@@ -26,9 +26,11 @@ export const DISCOUNT_REASONS = [
   { ar: "مدير", en: "Manager's call" },
 ];
 
-export function LineSheet({ item, guests, startTab = "edit", onOptions, onClose, onSave, onVoid, onDiscount }: {
+export function LineSheet({ item, guests, startTab = "edit", last = false, onOptions, onClose, onSave, onVoid, onDiscount }: {
   item: OrderItem | null;
   startTab?: "edit" | "discount" | "void";
+  /** the check's only line: voiding it cancels the whole check */
+  last?: boolean;
   /** reopen the item's options (size, combo, extras, notes) to change them; only before the kitchen has the line */
   onOptions?: (it: OrderItem) => void;
   guests: number;
@@ -146,6 +148,7 @@ export function LineSheet({ item, guests, startTab = "edit", onOptions, onClose,
           <>
             <ReasonPicker reasons={VOID_REASONS} value={reason} onChange={setReason} />
             {!isNew ? <WasteChoice value={waste} onChange={setWaste} /> : null}
+            {last ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] font-semibold text-warn">{L("ده آخر صنف في الفاتورة: إلغاؤه هيلغي الفاتورة كلها.", "This is the check's last line: voiding it cancels the whole check.")}</p> : null}
             {!isNew ? <p className="text-[13px] text-muted">{L("هيتطبع تيكت إلغاء للمطبخ وهيتسجل في السجل.", "A void ticket goes to the kitchen and the audit log.")}</p> : null}
           </>
         )}

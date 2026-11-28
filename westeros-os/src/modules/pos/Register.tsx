@@ -444,23 +444,32 @@ export default function Register() {
     newTicket(kind);
   };
   /** the order already went to the kitchen: one approval and a reason void every line, then the check is cancelled (Saqr 2026-11-26) */
-  const cancelSent = async () => {
+  const cancelSent = async (reason = cancelReason, waste = cancelWaste) => {
     const t = await ticket();
-    if (!t || !cancelReason.trim() || cancelWaste === null) return;
+    if (!t || !reason.trim() || waste === null) return;
     const paidNow = payments.filter((p) => p.status === "captured");
     // a paid order is refunded as part of the cancel (Saqr 2026-11-26)
     const who = await approve(paidNow.length ? { kind: "refund" } : { kind: "void", afterSend: true }, paidNow.length ? L("إلغاء طلب مدفوع وإرجاع المبلغ", "Cancel a paid order and refund") : L("إلغاء طلب دخل المطبخ", "Cancel an order sent to the kitchen"));
     if (!who) return;
     setDlg(null);
-    const r = cancelReason.trim();
+    const r = reason.trim();
     const ok = await run(async () => {
       for (const p of paidNow) await refundOpenPayment(db, p, r, who.id);
-      await cancelSentTicket(db, t, r, who.id, cancelWaste);
+      await cancelSentTicket(db, t, r, who.id, waste);
       return true;
     });
     if (!ok) return;
     toast({ title: L("الطلب اتلغى", "Order cancelled"), tone: "success" });
     newTicket(kind);
+  };
+
+  /** حذف آخر صنف في الفاتورة = إلغاء الفاتورة، برسالة السبب والهدر لو دخلت المطبخ (Saqr 2026-11-28) */
+  const isLastLine = (it: OrderItem) => !!check && !items.some((x) => x.id !== it.id && x.status !== "void");
+  const cancelByLast = (it: OrderItem) => {
+    if (!isLastLine(it)) return false;
+    setLineItem(null);
+    void discard();
+    return true;
   };
 
   /** a closed order's receipt, to see and print again (Saqr 2026-11-26) */
@@ -490,6 +499,7 @@ export default function Register() {
     if (!check) return;
     setLineItem(null);
     await run(async () => {
+      if (patch.qty != null && patch.qty <= 0 && cancelByLast(it)) return;
       if (patch.qty != null && patch.qty !== it.qty) await setLineQty(db, check.id, it, patch.qty);
       const { qty: _q, ...rest } = patch;
       await updateLine(db, check.id, it, rest);
@@ -497,6 +507,12 @@ export default function Register() {
   };
   const onLineVoid = async (it: OrderItem, reason: string, waste = true) => {
     if (!check) return;
+    // the last line: the reason and waste just picked cancel the whole order
+    if (isLastLine(it)) {
+      setLineItem(null);
+      if (items.some((i) => i.status !== "new" && i.status !== "void")) return void cancelSent(reason, waste);
+      return void discard();
+    }
     const afterSend = it.status !== "new";
     const who = await approve({ kind: "void", afterSend }, L(`إلغاء ${loc(it.name)}`, `Void ${loc(it.name)}`));
     if (!who) return;
@@ -689,12 +705,12 @@ export default function Register() {
       onLine={(it) => (setLineTab("edit"), setLineItem(it))}
       onLineDiscount={(it) => (setLineTab("discount"), setLineItem(it))}
       onSwipe={(it) => {
-        if (!check) return;
+        if (!check || cancelByLast(it)) return;
         if (it.status === "new") void run(() => setLineQty(db, check.id, it, 0));
         else (setLineTab("void"), setLineItem(it));
       }}
       onToGo={(it) => check && void run(() => db.update("orderItems", it.id, { toGo: !it.toGo }))}
-      onQty={(it, q) => check && void run(() => setLineQty(db, check.id, it, q))}
+      onQty={(it, q) => check && !(q <= 0 && cancelByLast(it)) && void run(() => setLineQty(db, check.id, it, q))}
       onSend={() => void send()}
       onResend={may("pos.resend", "view") ? () => void resend() : undefined}
       onFire={(c) => void fire(c)}
@@ -818,7 +834,7 @@ export default function Register() {
           else void add(it, c);
         }}
       />
-      <LineSheet item={lineItem} guests={guests} startTab={lineTab}
+      <LineSheet item={lineItem} guests={guests} startTab={lineTab} last={!!lineItem && isLastLine(lineItem)}
         onOptions={(it) => {
           const mi = menu.items.find((x) => x.id === it.itemId);
           if (!mi?.modifierGroupIds.length) return toast({ title: L("الصنف ده مالوش اختيارات", "No options on this item"), tone: "warn" });
