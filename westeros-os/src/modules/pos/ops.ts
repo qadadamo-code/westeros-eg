@@ -2,6 +2,7 @@
  * POS ticket operations on the data layer. Every write goes through Db (scoped to the restaurant), so the floor, the
  * kitchen display and other tablets see each change live. Totals are always recomputed with @finance/tax.
  */
+import { inChunks } from "@/lib/batch";
 import { channelFor, levelPrice } from "@/data/channels";
 import type { Db } from "@/data/hooks";
 import { nextOrderNumber, recomputeCheck, setTableStatus } from "@/data/ops";
@@ -333,10 +334,19 @@ export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "
 
 /** Cancel an empty (or never-sent) check. */
 /** إلغاء طلب دخل المطبخ (Saqr 2026-11-26): every line the kitchen got is voided with the reason (cost goes to waste, audit log), then the check is cancelled */
+/**
+ * إلغاء الطلب كله مرة واحدة (Saqr 2026-11-28: it used to go line by line). The order is voided first, so the kitchen screen
+ * drops the whole ticket at once; then every line together, one recalculation of the check, one record in the log.
+ */
 export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approvedBy: string | null, waste = true) {
   const sent = t.items.filter((i) => i.status !== "new" && i.status !== "void");
-  for (const it of sent) await voidLine(db, t.check.id, it, reason, approvedBy, waste);
-  await db.audit("order.cancel", "checks", t.check.id, { items: sent.length, reason, waste }, approvedBy);
+  const at = nowIso();
+  await Promise.all(t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })));
+  await inChunks(sent, (it) => db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId }));
+  await db.audit("order.cancel", "checks", t.check.id, { items: sent.length, lines: sent.map((i) => `${i.qty}× ${i.name.en}`), reason, waste }, approvedBy);
+  // inventory: wasted = its cost moves from cost of sales to waste; not wasted = the stock comes back
+  for (const it of sent) await onLineVoided(db, { ...it, voidReason: reason }, { waste });
+  await recomputeCheck(db, t.check.id);
   await discardTicket(db, { ...t, items: t.items.map((i) => (sent.some((x) => x.id === i.id) ? { ...i, status: "void" as const } : i)) });
 }
 

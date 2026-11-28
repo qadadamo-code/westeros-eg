@@ -32,8 +32,10 @@ export function printersFor(p: PrintSetup, categoryId: string | null | undefined
 }
 
 /** rank of each menu item by its category's place in the menu (for ترتيب حسب الفئة); unknown items go last */
-export function categoryRank(items: { id: string; categoryId: string | null }[], cats: { id: string; sort: number }[]): Map<string, number> {
-  const pos = new Map([...cats].sort((a, b) => a.sort - b.sort).map((c, i) => [c.id, i]));
+export function categoryRank(items: { id: string; categoryId: string | null }[], cats: { id: string; sort: number }[], order?: string[] | null): Map<string, number> {
+  const at = new Map((order ?? []).map((id, i) => [id, i]));
+  const big = at.size;
+  const pos = new Map([...cats].sort((a, b) => (at.get(a.id) ?? big + a.sort) - (at.get(b.id) ?? big + b.sort)).map((c, i) => [c.id, i]));
   return new Map(items.map((m) => [m.id, m.categoryId ? pos.get(m.categoryId) ?? 9999 : 9999]));
 }
 

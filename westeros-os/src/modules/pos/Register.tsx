@@ -219,9 +219,23 @@ export default function Register() {
     setAggCh(null);
     setActiveId(null);
     setShares(null);
-    setDraft({ ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : {}) });
+    const d: TicketDraft = { ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : {}) };
+    setDraft(d);
     if (c.kind === "dine_in") setDlg("table");
     else if (c.kind === "delivery") setDlg("customer");
+    // the item tapped before the order type was picked goes into the new order (Saqr 2026-11-28)
+    else void openWithPending(d);
+  };
+  /** opens the order from a draft and adds the item waiting for it (tapped before the order type, table or customer was set) */
+  const openWithPending = async (d: TicketDraft) => {
+    const p = pendingItem.current;
+    pendingItem.current = null;
+    if (!p) return;
+    const t = await run(() => openTicket(db, d));
+    if (!t) return;
+    setActiveId(t.check.id);
+    const mods = p.choice?.modifiers ?? menu.mods.filter((m) => p.item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
+    await run(() => addLine(db, { orderId: t.order.id, checkId: t.check.id, items: [], tableId: d.tableIds[0] ?? null }, { item: p.item, modifiers: mods, qty: p.choice?.qty ?? 1, notes: p.choice?.notes ?? "", seat: p.choice?.seat ?? null, course: p.choice?.course ?? 1 }, menu.cats, menu.items));
   };
   const openByChannel = useMemo(() => {
     const n = new Map<string, number>();
@@ -251,6 +265,11 @@ export default function Register() {
       const o = await activeOrderFor(db, check, { source: "pos", mode: order?.mode ?? "dine_in", tableId: check.tableIds[0] ?? null });
       return { checkId: check.id, orderId: o.id };
     }
+    // الكاشير بيفتح فاضي، وأول صنف بيسأل عن نوع الطلب (Saqr 2026-11-28)
+    if (!draft.channelId && !draft.tableIds.length && !draft.customerId && visibleChannels.length) {
+      askChannel();
+      return null;
+    }
     if (draft.mode === "dine_in" && !draft.tableIds.length) {
       setDlg("table");
       return null;
@@ -261,11 +280,11 @@ export default function Register() {
   };
 
   const add = async (item: MenuItem, choice: ModifierChoice | null) => {
+    // kept before ensure: picking the only channel opens the order right away and takes this item
+    pendingItem.current = { item, choice };
     const t = await run(ensure);
-    if (!t) {
-      pendingItem.current = { item, choice };
-      return;
-    }
+    if (!t) return;
+    pendingItem.current = null;
     const mods = choice?.modifiers ?? menu.mods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
     const current = activeId === t.checkId ? items : [];
     await run(() =>
@@ -360,15 +379,7 @@ export default function Register() {
     setActiveId(null);
     const d = { ...NEW_DRAFT("dine_in"), tableIds: [tableId], guests: draft.guests || 2, channelId: draft.mode === "dine_in" ? draft.channelId : null };
     setDraft(d);
-    const p = pendingItem.current;
-    pendingItem.current = null;
-    if (p) {
-      const t = await run(() => openTicket(db, d));
-      if (!t) return;
-      setActiveId(t.check.id);
-      const mods = p.choice?.modifiers ?? menu.mods.filter((m) => p.item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
-      await run(() => addLine(db, { orderId: t.order.id, checkId: t.check.id, items: [], tableId }, { item: p.item, modifiers: mods, qty: p.choice?.qty ?? 1, notes: p.choice?.notes ?? "", seat: p.choice?.seat ?? null, course: p.choice?.course ?? 1 }, menu.cats, menu.items));
-    }
+    await openWithPending(d);
   };
 
   const onCustomer = async (r: CustomerResult) => {
@@ -377,7 +388,11 @@ export default function Register() {
       const t = await loadTicket(db, check.id);
       if (t) await run(() => setTicketMeta(db, t, { customerId: r.customer?.id ?? null, ...(order?.mode === "delivery" ? { delivery: r.delivery, deliveryFee: r.deliveryFee, driverId: r.driverId ?? null } : {}) }));
       if (r.pickupAt) for (const o of orders) await db.update("orders", o.id, { pickupAt: r.pickupAt });
-    } else setDraft((d) => ({ ...d, customerId: r.customer?.id ?? null, delivery: r.delivery, deliveryFee: r.deliveryFee, pickupAt: r.pickupAt, driverId: r.driverId ?? null }));
+    } else {
+      const d = { ...draft, customerId: r.customer?.id ?? null, delivery: r.delivery, deliveryFee: r.deliveryFee, pickupAt: r.pickupAt, driverId: r.driverId ?? null };
+      setDraft(d);
+      await openWithPending(d);
+    }
   };
 
   /* ── ticket actions ── */
@@ -438,10 +453,12 @@ export default function Register() {
     if (!who) return;
     setDlg(null);
     const r = cancelReason.trim();
-    await run(async () => {
+    const ok = await run(async () => {
       for (const p of paidNow) await refundOpenPayment(db, p, r, who.id);
       await cancelSentTicket(db, t, r, who.id, cancelWaste);
+      return true;
     });
+    if (!ok) return;
     toast({ title: L("الطلب اتلغى", "Order cancelled"), tone: "success" });
     newTicket(kind);
   };
@@ -810,7 +827,7 @@ export default function Register() {
           setModItem(mi);
         }}
         onClose={() => setLineItem(null)} onSave={onLineSave} onVoid={onLineVoid} onDiscount={onLineDiscount} />
-      <Dialog open={chOpen} onClose={() => setChOpen(false)} size="sm" title={L("طلب جديد: اختار قناة البيع", "New order: pick the channel")}>
+      <Dialog open={chOpen} onClose={() => ((pendingItem.current = null), setChOpen(false))} size="sm" title={L("طلب جديد: اختار قناة البيع", "New order: pick the channel")}>
         <div className="grid gap-2 sm:grid-cols-2">
           {visibleChannels.map((c) => (
             <button key={c.id} type="button" onClick={() => startChannel(c)} className="flex h-16 flex-col items-start justify-center rounded-2xl border border-line bg-surface px-4 text-start hover:border-primary hover:bg-primary-soft">
@@ -820,8 +837,8 @@ export default function Register() {
           ))}
         </div>
       </Dialog>
-      <Dialog open={!!aggCh} onClose={() => setAggCh(null)} size="sm" title={L(`طلب ${aggCh?.name ?? ""}: اكتب كود الطلب`, `${aggCh?.name ?? ""} order: enter its code`)}
-        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setAggCh(null)}>{L("إلغاء", "Cancel")}</Button><Button disabled={!aggRef.trim()} onClick={() => aggCh && startChannel(aggCh, aggRef.trim())}>{L("ابدأ الطلب", "Start")}</Button></div>}>
+      <Dialog open={!!aggCh} onClose={() => ((pendingItem.current = null), setAggCh(null))} size="sm" title={L(`طلب ${aggCh?.name ?? ""}: اكتب كود الطلب`, `${aggCh?.name ?? ""} order: enter its code`)}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => ((pendingItem.current = null), setAggCh(null))}>{L("إلغاء", "Cancel")}</Button><Button disabled={!aggRef.trim()} onClick={() => aggCh && startChannel(aggCh, aggRef.trim())}>{L("ابدأ الطلب", "Start")}</Button></div>}>
         <form onSubmit={(e) => { e.preventDefault(); if (aggCh && aggRef.trim()) startChannel(aggCh, aggRef.trim()); }}>
           <Input label={L("كود الطلب في التطبيق", "The app's order code")} dir="ltr" className="num" autoFocus value={aggRef} onChange={(e) => setAggRef(e.target.value)} />
         </form>
@@ -872,7 +889,7 @@ export default function Register() {
       />
       <CustomerDialog
         open={dlg === "customer"}
-        onClose={() => setDlg(null)}
+        onClose={() => ((pendingItem.current = null), setDlg(null))}
         kind={chKind === "delivery" || kind === "delivery" ? "delivery" : kind === "pickup" ? "pickup" : "takeaway"}
         initial={{ customerId: check?.customerId ?? draft.customerId, delivery: order?.delivery ?? draft.delivery, deliveryFee: order?.deliveryFee ?? draft.deliveryFee, pickupAt: order?.pickupAt ?? draft.pickupAt, driverId: check ? order?.driverId ?? null : draft.driverId ?? null }}
         onDone={(r) => void onCustomer(r)}

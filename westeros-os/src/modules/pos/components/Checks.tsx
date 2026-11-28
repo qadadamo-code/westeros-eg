@@ -1,6 +1,5 @@
 /** Open checks list (recall a held ticket), and the transfer / merge dialogs built on it. */
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
 import { ArrowLeftRight, Bike, Clock, LayoutGrid, Search, ShoppingBag, Store, Utensils } from "lucide-react";
 import type { Check, DiningTable, Order, OrderItem } from "@/data/types";
 import { useT } from "@/i18n/i18n";
@@ -8,7 +7,7 @@ import { matches } from "@/lib/arabic";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/money";
 import { ago } from "@/lib/time";
-import { Badge, Button, Dialog, EmptyState, Segmented, spring, useReduced } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Segmented } from "@/ui";
 import { useChannelName } from "../channelName";
 
 export interface CheckRow {
@@ -27,20 +26,17 @@ const MODE_ICON = { dine_in: Utensils, takeaway: ShoppingBag, delivery: Bike, pi
 
 export function CheckCard({ row, active, onClick, disabled }: { row: CheckRow; active?: boolean; onClick: () => void; disabled?: boolean }) {
   const { L, lang } = useT();
-  const reduced = useReduced();
   const mode = row.order?.pickupAt ? "pickup" : (row.order?.mode ?? "dine_in");
   const chName = useChannelName()(row.order);
   const Icon = MODE_ICON[mode];
   const age = Math.floor((Date.now() - Date.parse(row.check.openedAt)) / 60_000);
   return (
-    <motion.button
+    // a plain button with a CSS press effect: the animated one could take the first tap on a tablet (Saqr 2026-11-28)
+    <button
       type="button"
-      layout={!reduced}
       disabled={disabled}
-      whileTap={reduced ? undefined : { scale: 0.97 }}
-      transition={spring.snappy}
       onClick={onClick}
-      className={cn("flex min-h-[104px] flex-col rounded-2xl border bg-surface p-3 text-start shadow-sf-sm transition-colors hover:border-line-strong disabled:opacity-40", active ? "border-primary ring-2 ring-primary/30" : "border-line")}
+      className={cn("flex min-h-[104px] touch-manipulation flex-col rounded-2xl border bg-surface p-3 text-start shadow-sf-sm transition-[colors,transform] hover:border-line-strong active:scale-[0.97] disabled:opacity-40", active ? "border-primary ring-2 ring-primary/30" : "border-line")}
     >
       {/* اختصار الفاتورة (Saqr 2026-11-24): الزبون أو الموظف وتحته الهاتف، رقم الفاتورة واضح، القيمة، عدد الأصناف، وقت الطلب ومدته، والطاولة أو كود تطبيق التوصيل */}
       <span className="flex items-start gap-2">
@@ -67,7 +63,7 @@ export function CheckCard({ row, active, onClick, disabled }: { row: CheckRow; a
         </span>
         <span className="num text-[17px] font-bold">{formatMoney(row.check.total, { lang })}</span>
       </span>
-    </motion.button>
+    </button>
   );
 }
 

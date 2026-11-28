@@ -122,8 +122,9 @@ function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string
       <Card className="grid gap-3 p-4">
         <CardHeader title="ترتيب الأصناف" subtitle="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
         <Segmented label="ترتيب الأصناف" value={setup.kitchenSort ?? "entry"} onChange={(v) => !readOnly && void save({ kitchenSort: v })}
-          options={[{ value: "entry", label: "زي ما الكاشير دخلها" }, { value: "category", label: "حسب فئة الصنف" }]} />
+          options={[{ value: "entry", label: "زي ما الكاشير دخلها" }, { value: "category", label: "حسب فئة الصنف" }, { value: "custom", label: "ترتيب خاص" }]} />
         {setup.kitchenSort === "category" ? <p className="text-[13px] text-muted">الأصناف بتترتب بترتيب الفئات في المنيو (أول فئة فوق).</p> : null}
+        {setup.kitchenSort === "custom" ? <CustomCatOrder cats={cats} order={setup.kitchenCatOrder ?? []} readOnly={readOnly} onSave={(kitchenCatOrder) => void save({ kitchenCatOrder })} /> : null}
       </Card>
       <KitchenTimeEdit setup={setup} save={save} readOnly={readOnly} />
       {!setup.kitchenPrint ? <ReviewEdit setup={setup} save={save} readOnly={readOnly} /> : null}
@@ -273,6 +274,34 @@ function TicketOrder({ design, set, readOnly }: { design: KitchenTicketDesign; s
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** ترتيب خاص للفئات (Saqr 2026-11-28): the kitchen shows the lines in the order the categories are put here */
+function CustomCatOrder({ cats, order, readOnly, onSave }: { cats: { id: string; name: { ar: string; en: string }; sort: number }[]; order: string[]; readOnly: boolean; onSave: (o: string[]) => void }) {
+  const at = new Map(order.map((id, i) => [id, i]));
+  const list = [...cats].sort((a, b) => (at.get(a.id) ?? order.length + a.sort) - (at.get(b.id) ?? order.length + b.sort));
+  const move = (i: number, d: -1 | 1) => {
+    const ids = list.map((c) => c.id);
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    onSave(ids);
+  };
+  return (
+    <div className="grid gap-1.5" data-cat-order>
+      <p className="text-[13px] text-muted">رتّب الفئات بالأسهم: الفئة اللي فوق أصنافها بتظهر الأول في طلبية وشاشة المطبخ.</p>
+      <ol className="grid gap-1">
+        {list.map((c, i) => (
+          <li key={c.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5">
+            <span className="num w-6 text-[13px] text-muted">{i + 1}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{c.name.ar || c.name.en}</span>
+            <IconButton size="sm" label="لفوق" disabled={readOnly || i === 0} onClick={() => move(i, -1)}>↑</IconButton>
+            <IconButton size="sm" label="لتحت" disabled={readOnly || i === list.length - 1} onClick={() => move(i, 1)}>↓</IconButton>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

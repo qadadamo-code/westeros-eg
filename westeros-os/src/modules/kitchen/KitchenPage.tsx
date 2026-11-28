@@ -61,13 +61,13 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
   // ترتيب الأصناف حسب الفئة من اعدادات التشغيل > شاشة المطبخ (Saqr 2026-11-26)
   const { branchId: kBranch, staff } = useSession();
   const kSetup = printOf(listsOf(useLive("mfgSettings").data[0]), kBranch);
-  const byCat = kSetup.kitchenSort === "category";
+  const byCat = kSetup.kitchenSort === "category" || kSetup.kitchenSort === "custom";
   // نظام الطابعات: the kitchen screen is for viewing only, orders become ready by themselves (Saqr 2026-11-26)
   const displayOnly = !!kSetup.kitchenPrint;
   const printIssues = useKitchenPrintIssues();
   const kMenu = useLive("menuItems", undefined, { enabled: byCat }).data;
   const kCats = useLive("menuCategories", undefined, { enabled: byCat }).data;
-  const itemRank = useMemo(() => (byCat ? categoryRank(kMenu, kCats) : null), [byCat, kMenu, kCats]);
+  const itemRank = useMemo(() => (byCat ? categoryRank(kMenu, kCats, kSetup.kitchenSort === "custom" ? kSetup.kitchenCatOrder : null) : null), [byCat, kMenu, kCats, kSetup.kitchenSort, kSetup.kitchenCatOrder]);
   // مراجعة (Saqr 2026-11-27): lines waiting for review leave the tickets, all-day and الباس
   const reviewOn = reviewMinOf(kSetup) > 0;
   const kItems = useMemo(() => data.items.filter((i) => !inReview(i)), [data.items]);

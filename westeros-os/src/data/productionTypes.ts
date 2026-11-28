@@ -400,7 +400,9 @@ export interface PrintSetup {
   /** طابعة ستيكرات الصلاحية (التصنيع) */
   stickerPrinterId?: string | null;
   /** ترتيب الأصناف في طلبية وشاشة المطبخ (Saqr 2026-11-26): as entered, or by the menu category order */
-  kitchenSort?: "entry" | "category";
+  kitchenSort?: "entry" | "category" | "custom";
+  /** ترتيب خاص (Saqr 2026-11-28): menu category ids in the order the kitchen shows them; a category not listed goes after, by the menu order */
+  kitchenCatOrder?: string[];
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */

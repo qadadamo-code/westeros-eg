@@ -37,7 +37,7 @@ export function usePrintRenderer() {
   const items = useLive("orderItems", { gte: { firedAt: since } }, { enabled: kitchenOn }).data;
   const orders = useLive("orders", { gte: { createdAt: dayAgo } }, { enabled: kitchenOn }).data;
   const menu = useLive("menuItems", undefined, { enabled: kitchenOn }).data;
-  const cats = useLive("menuCategories", undefined, { enabled: kitchenOn && setup.kitchenSort === "category" }).data;
+  const cats = useLive("menuCategories", undefined, { enabled: kitchenOn && (setup.kitchenSort === "category" || setup.kitchenSort === "custom") }).data;
   const chName = useChannelName();
   const seen = useRef(new Set<string>());
   const [tick, bump] = useState(0);
@@ -65,7 +65,7 @@ export function usePrintRenderer() {
         plan.set(k, [...(plan.get(k) ?? []), i]);
       }
     }
-    const rank = setup.kitchenSort === "category" ? categoryRank(menu, cats) : null;
+    const rank = setup.kitchenSort === "category" || setup.kitchenSort === "custom" ? categoryRank(menu, cats, setup.kitchenSort === "custom" ? setup.kitchenCatOrder : null) : null;
     for (const [k, unsorted] of plan) {
       const lines = rank ? [...unsorted].sort((a, b) => (rank.get(a.itemId) ?? 9999) - (rank.get(b.itemId) ?? 9999)) : unsorted;
       const [orderId, firedAt, pid] = k.split("|");
