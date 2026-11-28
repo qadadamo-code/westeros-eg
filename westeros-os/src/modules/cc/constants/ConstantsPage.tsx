@@ -5,7 +5,8 @@ import { Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide
 import { Navigate, useLocation } from "react-router-dom";
 import { RouteTabs } from "@/modules/marketing/ui";
 import { useDb, useLive } from "@/data/hooks";
-import type { CodeRange, MfgCategoryDef, MfgLists, MfgMeatType, MfgSettings, MfgUnitDef, StoreTypeDef } from "@/data/types";
+import type { CodeRange, MfgCategoryDef, MfgLists, MfgSettings, MfgUnitDef, RawCatKind, StoreTypeDef } from "@/data/types";
+import { RAW_KIND_LABEL, rawKinds } from "@/modules/production/methodSetup";
 import { uuid } from "@/lib/id";
 import { PageHeader } from "@/shell/PageHeader";
 import { Num } from "@/modules/production/ui";
@@ -56,6 +57,7 @@ function ConstantsPageBody() {
   const cats = prod.categories;
   const setCat = (id: string, p: Partial<MfgCategoryDef>) => patch({ productCategories: cats.map((c) => (c.id === id ? { ...c, ...p } : c)) });
   const usedCats = new Set(prod.products.map((x) => x.category));
+  const burgerCats = new Set(prod.products.filter((x) => x.method === "burger").map((x) => x.category));
   const usedRawCats = new Set(cc.raws.map((i) => specOf(i, lists).category));
   const usedTypes = new Set<string>([...locations.map((l) => l.type ?? ""), ...cc.raws.map((i) => specOf(i, lists).storeType ?? ""), ...prod.products.map((x) => x.storeType ?? "")].filter(Boolean));
   // مدى أكواد كل فئة: a new item takes the next free code of its category
@@ -75,32 +77,13 @@ function ConstantsPageBody() {
     }
     const raw = Object.fromEntries(Object.entries(ranges.raw).map(([k, v]) => [k === old ? next : k, v]));
     const packCat = lists.packagingCategory ?? lists.rawCategories.find((c) => c.includes("تغليف")) ?? "";
+    const meatCat = lists.meatCategory ?? lists.rawCategories.find((c) => c.includes("لحوم")) ?? "";
+    const kinds: Record<string, RawCatKind> = Object.fromEntries(Object.entries(rawKinds(lists)).map(([k, v]) => [k === old ? next : k, v]));
     const moved = cc.raws.filter((i) => specOf(i, lists).category === old);
-    await patch({ lists: { ...lists, rawCategories: lists.rawCategories.map((c) => (c === old ? next : c)), codeRanges: { ...lists.codeRanges, raw }, ...(meatCat === old ? { meatCategory: next } : {}), ...(packCat === old ? { packagingCategory: next } : {}) } });
+    await patch({ lists: { ...lists, rawCategories: lists.rawCategories.map((c) => (c === old ? next : c)), codeRanges: { ...lists.codeRanges, raw }, rawCategoryKinds: kinds, ...(meatCat === old ? { meatCategory: next } : {}), ...(packCat === old ? { packagingCategory: next } : {}) } });
     for (const i of moved) await db.update("stockItems", i.id, i.spec ? { spec: { ...i.spec, category: next } } : { note: next });
     toast({ tone: "success", title: "تم تعديل اسم الفئة", description: moved.length ? `اتنقل معاها ${moved.length} مادة خام` : undefined });
     return true;
-  };
-  const setMeat = (id: string, p: Partial<MfgMeatType>) => patch({ meatTypes: s.meatTypes.map((m) => (m.id === id ? { ...m, ...p } : m)) });
-  // تعريف اللحوم: only the raw materials of the meat category, also the warehouse-only ones (choosing one brings it into manufacturing)
-  const meatCat = lists.meatCategory ?? lists.rawCategories.find((c) => c.includes("لحوم")) ?? "";
-  const meatOptions = (chosen: string | null) => [{ value: "", label: "—" }, ...cc.raws.filter((i) => i.active && (!meatCat || specOf(i, lists).category === meatCat || i.id === chosen)).map((i) => ({ value: i.id, label: `${i.name.ar} · ${i.sku}` }))];
-  // دجاج الفرم: the meat category's raw materials, plus the manufactured products of the chicken category
-  const chickenCat = lists.chickenProductCategory ?? prod.categories.find((c) => !c.burger && (c.id === "chicken" || c.name.ar.includes("دجاج")))?.id ?? "";
-  const chickenCats = new Set(chickenCat ? [chickenCat] : []);
-  const mincedOptions = [...meatOptions(s.mincedChickenItemId), ...prod.products.filter((x) => x.active && chickenCats.has(x.category) && cc.itemById.has(x.stockItemId)).map((x) => ({ value: x.stockItemId, label: `${x.name.ar} · ${x.code} (منتج مصنع)` }))];
-  // دهن برجر اللحم: raw materials of the meat and chicken categories, plus the manufactured products of the meat and chicken categories (such as الدهن الجاهز: its price and stock are the product's own)
-  const isMeatName = (n: string) => /لحم|لحوم|دجاج|فراخ/.test(n);
-  const fatRawCats = new Set([meatCat, ...lists.rawCategories.filter(isMeatName)].filter(Boolean));
-  const fatProductCats = new Set(cats.filter((c) => c.burger || c.id === chickenCat || isMeatName(c.name.ar)).map((c) => c.id));
-  const fatOptions = [
-    { value: "", label: "—" },
-    ...cc.raws.filter((x) => x.active && (fatRawCats.has(specOf(x, lists).category) || x.id === s.rawFatItemId) && !prod.products.some((pr) => pr.stockItemId === x.id)).map((x) => ({ value: x.id, label: `${x.name.ar} · ${x.sku}` })),
-    ...prod.products.filter((x) => x.active && (fatProductCats.has(x.category) || x.stockItemId === s.rawFatItemId) && cc.itemById.has(x.stockItemId)).map((x) => ({ value: x.stockItemId, label: `${x.name.ar} · ${x.code} (منتج مصنع)` })),
-  ];
-  const pick = (id: string) => {
-    if (id && cc.itemById.get(id)?.mfg === false) void db.update("stockItems", id, { mfg: true });
-    return id || null;
   };
   return (
     <div className="grid gap-5">
@@ -120,11 +103,15 @@ function ConstantsPageBody() {
         <StoreTypesCard lists={lists} setLists={setLists} used={usedTypes} />
 
         <Card className="lg:col-span-2">
-          <CardHeader title="تعريف فئات مواد الخام" subtitle="لكل فئة مدى أكواد: بداية الكود وعدد الأصناف. الخام الجديد ياخد أول كود فاضي في فئته" />
-          <CompactList cols={RANGE_COLS} head={["اسم الفئة", "بداية الكود", "عدد الأصناف", "الأكواد", ""]} wide>
+          <CardHeader title="تعريف فئات مواد الخام" subtitle="طبيعة الفئة (لحوم، دجاج، تغليف) بيعرف منها النظام القوايم في تعريف المنتجات والباكيج والحسابات. ولكل فئة مدى أكواد: الخام الجديد ياخد أول كود فاضي في فئته" />
+          <CompactList cols={RANGE_COLS} head={["اسم الفئة", "طبيعة الفئة", "بداية الكود", "عدد الأصناف", "الأكواد", ""]} wide>
             {lists.rawCategories.map((c) => (
               <CompactRow key={c} cols={RANGE_COLS}>
                 <SmallInput aria-label="اسم الفئة" defaultValue={c} onBlur={(e) => { const el = e.target; void renameRawCat(c, el.value).then((ok) => { if (!ok) el.value = c; }); }} />
+                <select aria-label="طبيعة الفئة" className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-[13px]" value={rawKinds(lists)[c] ?? ""}
+                  onChange={(e) => { const k = { ...rawKinds(lists) }; if (e.target.value) k[c] = e.target.value as RawCatKind; else delete k[c]; void setLists({ rawCategoryKinds: k }); }}>
+                  {(Object.keys(RAW_KIND_LABEL) as (RawCatKind | "")[]).map((k) => <option key={k} value={k}>{RAW_KIND_LABEL[k]}</option>)}
+                </select>
                 <RangeInputs id={c} ranges={ranges.raw} nameOf={(k) => k} onSave={(r) => saveRange("raw", c, r)} />
                 <IconButton size="sm" label={usedRawCats.has(c) ? "مستخدمة في مواد خام" : "حذف"} disabled={usedRawCats.has(c)} onClick={() => setLists({ rawCategories: lists.rawCategories.filter((x) => x !== c) })}><Trash2 /></IconButton>
               </CompactRow>
@@ -156,13 +143,16 @@ function ConstantsPageBody() {
         <Chips title="طريقة التخزين" subtitle="القائمة المعرفة مسبقاً في بيانات المنتج المصنع" values={s.storageMethods} onChange={(storageMethods) => patch({ storageMethods })} placeholder="طريقة تخزين جديدة" />
         {/* فئات أصناف البيع بتتعرف من المنيو بس (Saqr 2026-11-28 11:03) */}
         <Card>
-          <CardHeader title="تعريف فئات الأصناف المصنعة" subtitle="كود الفئة هو أول رقم في رقم التشغيلة. ولكل فئة مدى أكواد لمنتجاتها"
+          <CardHeader title="تعريف فئات الأصناف المصنعة" subtitle="كود الفئة هو أول رقم في رقم التشغيلة. علّم «فيها برجر؟» على الفئة اللي فيها منتجات برجر (لحم أو دجاج بيتحدد على كل منتج)"
             action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => patch({ productCategories: [...cats, { id: uuid(), name: { ar: "فئة جديدة", en: "New category" }, code: Math.max(0, ...cats.map((c) => c.code)) + 1, burger: null }] })}>فئة جديدة</Button>} />
-          <CompactList cols={PRODUCT_COLS} head={["اسم الفئة", "كود الفئة", "بداية الكود", "عدد الأصناف", ""]}>
+          <CompactList cols={PRODUCT_COLS} head={["اسم الفئة", "كود الفئة", "فيها برجر؟", "بداية الكود", "عدد الأصناف", ""]}>
             {cats.map((c) => (
               <CompactRow key={c.id} cols={PRODUCT_COLS}>
                 <SmallInput aria-label="اسم الفئة" defaultValue={c.name.ar} onBlur={(e) => e.target.value.trim() && e.target.value !== c.name.ar && setCat(c.id, { name: { ar: e.target.value.trim(), en: e.target.value.trim() } })} />
                 <SmallInput aria-label="كود الفئة" inputMode="numeric" dir="ltr" className="num" defaultValue={String(c.code)} onBlur={(e) => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); if (n !== c.code) setCat(c.id, { code: n }); }} />
+                <label className="flex items-center justify-center" title={c.burger && burgerCats.has(c.id) ? "فيها منتجات برجر" : undefined}>
+                  <input type="checkbox" aria-label={`${c.name.ar}: فيها برجر`} className="size-5 accent-[var(--sf-primary)]" checked={!!c.burger} disabled={!!c.burger && burgerCats.has(c.id)} onChange={(e) => setCat(c.id, { burger: e.target.checked ? "beef" : null })} />
+                </label>
                 <RangeInputs noText id={c.id} ranges={ranges.product} nameOf={(k) => cats.find((x) => x.id === k)?.name.ar ?? ""} onSave={(r) => saveRange("product", c.id, r)} />
                 <IconButton size="sm" label={usedCats.has(c.id) ? "فيها منتجات، انقلها أولاً" : "حذف"} disabled={usedCats.has(c.id)} onClick={() => patch({ productCategories: cats.filter((x) => x.id !== c.id) })}><Trash2 /></IconButton>
               </CompactRow>
@@ -171,42 +161,6 @@ function ConstantsPageBody() {
           <div className="pb-4" />
         </Card>
 
-
-        <Card>
-          <CardHeader title="تعريف أنواع البرجر" subtitle="اختر فئة المنتجات لكل نوع، عشان طريقة تصنيع البرجر تعرف منتجاتها" />
-          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
-            {(["beef", "chicken"] as const).map((kind) => (
-              <Select key={kind} label={kind === "beef" ? "برجر لحم (لحم ودهن)" : "برجر دجاج (فرم)"} value={cats.find((c) => c.burger === kind)?.id ?? ""}
-                onChange={(e) => patch({ productCategories: cats.map((c) => (c.id === e.target.value ? { ...c, burger: kind } : c.burger === kind ? { ...c, burger: null } : c)) })}
-                options={[{ value: "", label: "بدون" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar }))]} />
-            ))}
-          </div>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader title="تعريف اللحوم" subtitle="نوع قطعية اللحم، ربط بمادة خام محددة، وزن الدهن"
-            action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => patch({ meatTypes: [...s.meatTypes, { id: uuid(), name: { ar: "قطعية جديدة", en: "New cut" }, stockItemId: null, fatGramsPerKg: 200 }] })}>قطعية جديدة</Button>} />
-          <div className="grid gap-3 px-5 pb-3 sm:grid-cols-2">
-            <Select label="فئة الخام للحوم" hint="كل قوائم المواد الخام في تعريف اللحوم تعرض خامات هذه الفئة فقط" value={meatCat} onChange={(e) => setLists({ meatCategory: e.target.value })} options={[{ value: "", label: "كل الفئات" }, ...lists.rawCategories.map((c) => ({ value: c, label: c }))]} />
-            <Select label="فئة المصنعات للدجاج" hint="منتجات هذه الفئة المصنعة تظهر في قائمة دجاج الفرم" value={chickenCat} onChange={(e) => setLists({ chickenProductCategory: e.target.value })} options={[{ value: "", label: "بدون" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar }))]} />
-          </div>
-          <ul className="grid gap-2 px-5 pb-3">
-            {s.meatTypes.map((m) => (
-              <li key={m.id} className="grid items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_170px_auto]">
-                <Input label="نوع قطعية اللحم" defaultValue={m.name.ar} onBlur={(e) => e.target.value.trim() && e.target.value !== m.name.ar && setMeat(m.id, { name: { ar: e.target.value.trim(), en: e.target.value.trim() } })} />
-                <Select label="مادة الخام" value={m.stockItemId ?? ""} onChange={(e) => setMeat(m.id, { stockItemId: pick(e.target.value) })} options={meatOptions(m.stockItemId)} />
-                <Num label="وزن الدهن لكل كيلو لحم" suffix="جم" value={m.fatGramsPerKg} onChange={(n) => setMeat(m.id, { fatGramsPerKg: Math.round(n) })} />
-                <IconButton label="حذف" onClick={() => patch({ meatTypes: s.meatTypes.filter((x) => x.id !== m.id) })}><Trash2 /></IconButton>
-              </li>
-            ))}
-            {s.meatTypes.length ? null : <li className="text-[14px] text-muted">أضف أول قطعية لحم.</li>}
-          </ul>
-          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3">
-            <Select label="الدهن في برجر اللحم" value={s.rawFatItemId ?? ""} onChange={(e) => patch({ rawFatItemId: pick(e.target.value) })} options={fatOptions} hint="المستخدم في تصنيع برجر اللحم: خامات ومصنعات فئات اللحوم والدجاج، سعره وكميته من المخزن" />
-            <Select label="دجاج الفرم لبرجر الدجاج" value={s.mincedChickenItemId ?? ""} onChange={(e) => patch({ mincedChickenItemId: pick(e.target.value) })} options={mincedOptions} hint="خامات فئة اللحوم ومنتجات فئة الدجاج المصنعة" />
-            <Select label="مادة الخام الواحدة (الدجاج)" value={s.chickenItemId ?? ""} onChange={(e) => patch({ chickenItemId: pick(e.target.value) })} options={meatOptions(s.chickenItemId)} />
-          </div>
-        </Card>
 
         <Card className="lg:col-span-2">
           <CardHeader title="تعريف اسماء الوصفات" subtitle="الرئيسية، الفرعية، الجزئية. تحت كل اسم: الوصفة دي إيه وبتستخدم في إيه" />
@@ -252,8 +206,8 @@ function Chips({ title, subtitle, values, onChange, placeholder, used }: { title
 }
 
 /* ───── compact lists (Saqr 2026-11-28: categories smaller and easier to handle): one short row per category ───── */
-const RANGE_COLS = "grid-cols-[minmax(0,1fr)_84px_84px_auto] sm:grid-cols-[minmax(0,1fr)_96px_96px_110px_auto]";
-const PRODUCT_COLS = "grid-cols-[minmax(0,1fr)_56px_76px_76px_auto]";
+const RANGE_COLS = "grid-cols-[minmax(0,1fr)_84px_76px_76px_auto] sm:grid-cols-[minmax(0,1fr)_100px_96px_96px_110px_auto]";
+const PRODUCT_COLS = "grid-cols-[minmax(0,1fr)_52px_56px_72px_72px_auto]";
 const TYPE_COLS = "grid-cols-[minmax(0,1fr)_96px_auto]";
 
 function CompactList({ cols, head, children, wide }: { cols: string; head: string[]; children: ReactNode; wide?: boolean }) {

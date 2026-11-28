@@ -15,15 +15,18 @@ import type { StockItem, StockMove } from "@/data/inventoryTypes";
 import type { MfgLists } from "@/data/productionTypes";
 import type { Valued } from "./valuation";
 
+import { rawCatsOf } from "@/modules/production/methodSetup";
 export const STOCK_KEYS = ["stock.raw", "stock.product", "stock.packaging", "stock.supplies"] as const;
 export type StockKey = (typeof STOCK_KEYS)[number];
 
 /** Which stock account an item belongs to: a manufactured product, packaging, supplies, else raw material. */
-export function stockKeyOf(item: Pick<StockItem, "kind" | "spec" | "note"> | undefined, lists: Pick<MfgLists, "packagingCategory" | "rawCategories"> | null | undefined): StockKey {
+export function stockKeyOf(item: Pick<StockItem, "kind" | "spec" | "note"> | undefined, lists: Pick<MfgLists, "packagingCategory" | "rawCategories" | "rawCategoryKinds" | "meatCategory"> | null | undefined): StockKey {
   if (!item) return "stock.raw";
   if (item.kind === "prep") return "stock.product";
-  const pack = lists?.packagingCategory ?? lists?.rawCategories?.find((c) => c.includes("تغليف")) ?? "تغليف";
-  if ((item.spec?.category ?? item.note) === pack) return "stock.packaging";
+  // فئات طبيعتها «تغليف» (Saqr 2026-11-28); none defined = the category named تغليف
+  const packs = rawCatsOf(lists, "packaging");
+  const cat = item.spec?.category ?? item.note;
+  if (packs.size ? packs.has(cat ?? "") : cat === "تغليف") return "stock.packaging";
   if (item.spec?.storeType === "supplies") return "stock.supplies";
   return "stock.raw";
 }

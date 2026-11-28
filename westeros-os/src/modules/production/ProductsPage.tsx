@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { BookOpenCheck, Plus, Search } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb } from "@/data/hooks";
-import type { MfgChickenMode, MfgMethod, MfgProduct, MfgRecipeLine, MfgStorageTemp, StockItem } from "@/data/types";
+import type { MfgCategoryDef, MfgChickenMode, MfgMethod, MfgProduct, MfgRecipeLine, MfgStorageTemp, StockItem } from "@/data/types";
+import { rawCatOf, rawCatsOf, setupItemIds } from "./methodSetup";
 import { useT } from "@/i18n/i18n";
 import { formatMoney } from "@/lib/money";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, Textarea, useToast, type Column } from "@/ui";
@@ -148,9 +149,9 @@ function ProductDialog({ product, prod, readOnly, onClose }: { product: MfgProdu
 
 /** باكيج التخزين: the raw materials of the packaging category (فئة التغليف) only; every raw material when there is no such category. */
 export function packagingItems(prod: Pick<Prod, "items" | "settings">, selfStockId?: string): StockItem[] {
-  const l = prod.settings?.lists;
-  const cat = l?.packagingCategory ?? l?.rawCategories?.find((c) => c.includes("تغليف")) ?? "";
-  return prod.items.filter((i) => i.kind === "raw" && i.id !== selfStockId && (!cat || (i.spec?.category ?? i.note) === cat));
+  // فئات طبيعتها «تغليف» (Saqr 2026-11-28)
+  const cats = rawCatsOf(prod.settings?.lists, "packaging");
+  return prod.items.filter((i) => i.kind === "raw" && i.id !== selfStockId && (!cats.size || cats.has(rawCatOf(i))));
 }
 
 /**
@@ -160,12 +161,14 @@ export function packagingItems(prod: Pick<Prod, "items" | "settings">, selfStock
  * and the ones named in تعريف اللحوم. The methods weigh them on their own. Fat (دهن) does appear: Mohammed asked for
  * it back, since a product like "دهن جاهز" is made from it.
  */
-export function recipeItems(prod: Pick<Prod, "items" | "products" | "settings">, type: MfgProduct["recipeType"], selfStockId?: string): StockItem[] {
+export function recipeItems(prod: Pick<Prod, "items" | "products" | "settings"> & { categories?: MfgCategoryDef[] }, type: MfgProduct["recipeType"], selfStockId?: string): StockItem[] {
   const s = prod.settings;
   const fat = (i: StockItem) => i.id === s?.rawFatItemId || i.name.ar.includes("دهن");
-  const named = new Set<string>([s?.chickenItemId, s?.mincedChickenItemId, ...(s?.meatTypes ?? []).map((m) => m.stockItemId), selfStockId].filter((x): x is string => !!x && x !== s?.rawFatItemId));
-  const meatCat = s?.lists?.meatCategory ?? s?.lists?.rawCategories?.find((c) => c.includes("لحوم")) ?? "";
-  const hidden = new Set<string>([...named, ...(meatCat ? prod.items.filter((i) => i.kind === "raw" && (i.spec?.category ?? i.note) === meatCat && !fat(i)).map((i) => i.id) : [])]);
+  const used = setupItemIds(prod.products, s, prod.categories ?? s?.productCategories ?? []);
+  const named = new Set<string>([s?.chickenItemId, s?.mincedChickenItemId, ...(s?.meatTypes ?? []).map((m) => m.stockItemId), ...used.main, selfStockId].filter((x): x is string => !!x && x !== s?.rawFatItemId && !used.fat.has(x)));
+  // the raw materials of the categories whose kind is «لحوم»
+  const meatCats = rawCatsOf(s?.lists, "meat");
+  const hidden = new Set<string>([...named, ...prod.items.filter((i) => i.kind === "raw" && meatCats.has(rawCatOf(i)) && !fat(i)).map((i) => i.id)]);
   const typeOf = new Map(prod.products.map((p) => [p.stockItemId, p.recipeType]));
   const allowed = type === "main" ? ["sub", "marinade"] : type === "sub" ? ["marinade"] : [];
   return prod.items.filter((i) => !hidden.has(i.id) && (i.kind !== "prep" || allowed.includes(typeOf.get(i.id) ?? "main")));

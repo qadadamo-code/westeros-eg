@@ -16,7 +16,11 @@ export type BatchDraft =
   | { method: "weight"; productId: string; meals: number; netKg: number; lines: DraftLine[]; packaging: DraftLine[] }
   | { method: "portion"; productId: string; meals: number; netCount: number; lines: DraftLine[]; packaging: DraftLine[] }
   | { method: "chicken"; /** the raw material being cut; absent = the default one of the constants */ itemId?: string | null; chickenKg: number; outputs: { productId: string; weightKg: number; count: number; lines: DraftLine[]; packaging: DraftLine[] }[] }
-  | { method: "burger"; kind: "beef" | "chicken"; meatTypeId: string | null; meatKg: number; netKg: number; fatKg: number; lines: DraftLine[]; packaging: DraftLine[]; products: { productId: string; count: number }[] };
+  | {
+      method: "burger"; kind: "beef" | "chicken"; meatTypeId: string | null; meatKg: number; netKg: number; fatKg: number; lines: DraftLine[]; packaging: DraftLine[]; products: { productId: string; count: number }[];
+      /** the product's own answers (Saqr 2026-11-28); absent = the old constants */
+      cuts?: { id: string; stockItemId: string | null; fatGramsPerKg: number }[]; fatItemId?: string | null; minceItemId?: string | null;
+    };
 
 export interface BuildCtx {
   products: Map<string, MfgProduct>;
@@ -120,9 +124,9 @@ export function buildBatch(d: BatchDraft, ctx: BuildCtx): BuiltBatch {
     const rows = d.products.map((x) => ({ x, p: ctx.products.get(x.productId) })).filter((r): r is { x: (typeof d.products)[number]; p: MfgProduct } => !!r.p && pos(r.x.count));
     const first = rows[0]?.p;
     const b = empty("burger", first?.category ?? "", first?.categoryCode ?? 0);
-    const meat: MfgMeatType | undefined = beef ? ctx.settings?.meatTypes.find((m) => m.id === d.meatTypeId) : undefined;
-    const mainId = beef ? (meat?.stockItemId ?? null) : (ctx.settings?.mincedChickenItemId ?? null);
-    const fatId = ctx.settings?.rawFatItemId ?? null;
+    const meat: Pick<MfgMeatType, "id" | "stockItemId" | "fatGramsPerKg"> | undefined = beef ? (d.cuts ?? ctx.settings?.meatTypes ?? []).find((m) => m.id === d.meatTypeId) : undefined;
+    const mainId = beef ? (meat?.stockItemId ?? null) : (d.minceItemId !== undefined ? d.minceItemId : (ctx.settings?.mincedChickenItemId ?? null));
+    const fatId = d.fatItemId !== undefined ? d.fatItemId : (ctx.settings?.rawFatItemId ?? null);
     if (beef && !meat) errors.push("meatType");
     if (!mainId || !ctx.items.has(mainId)) errors.push(beef ? "meatType" : "minceItem");
     if (beef && !pos(d.meatKg)) errors.push("meat");

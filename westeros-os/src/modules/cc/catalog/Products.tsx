@@ -2,13 +2,15 @@
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
 import { useMemo, useState } from "react";
-import { ChefHat, Plus, Search } from "lucide-react";
+import { ChefHat, Plus, Search, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import type { MfgChickenMode, MfgMethod, MfgProduct, MfgStorageTemp } from "@/data/types";
+import type { MfgChickenMode, MfgCut, MfgMethod, MfgMethodSetup, MfgProduct, MfgStorageTemp } from "@/data/types";
+import { rawCatOf, rawCatsOf, setupOf } from "@/modules/production/methodSetup";
+import { uuid } from "@/lib/id";
 import { Num } from "@/modules/production/ui";
 import { categoryName } from "@/modules/production/useProduction";
-import { Button, Card, Dialog, EmptyState, Input, Select, Table, Textarea, useToast, type Column } from "@/ui";
+import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, Textarea, useToast, type Column } from "@/ui";
 import { codeRanges, nextCodeIn, num, productStoreType, storeTypeOptions, storeTemp, storeTypeName, tempOfStoreType } from "../lib";
 import { ExportButton, ImageField, ReadOnly } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
@@ -195,6 +197,11 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
   }));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
+  // أسئلة طريقة التصنيع (Saqr 2026-11-28): an older product starts from the old constants it followed
+  const [setup, setSetup] = useState<Required<Omit<MfgMethodSetup, "cuts">> & { cuts: MfgCut[] }>(() => {
+    const r = setupOf(product ?? { setup: null, category: d.category }, prod.settings, prod.categories);
+    return { rawItemId: r.rawItemId, burger: r.burger, cuts: r.cuts.map(({ id, stockItemId, fatGramsPerKg }) => ({ id, stockItemId, fatGramsPerKg })), fatItemId: r.fatItemId, minceItemId: r.minceItemId };
+  });
   // كود المنتج: the next free code of the category's range (ثوابت النظام)
   const nextNo = nextCodeIn(codeRanges(cc.lists.codeRanges?.product, prod.categories.map((c) => c.id))[d.category], prod.products.map((p) => p.code));
   const nextCode = nextNo ? `M${String(nextNo).padStart(3, "0")}` : "";
@@ -213,6 +220,12 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
         name, imageUrl: d.imageUrl, category: d.category, categoryCode: c?.code ?? product?.categoryCode ?? 0, mfgUnit, storageMethod: d.storageMethod, storageQty: d.storageQty || null, storeType: d.storeType, storageTemp: tempOfStoreType(d.storeType),
         shelfLifeDays: Math.round(d.shelfLifeDays), ingredientsText: d.ingredientsText, portionGrams: d.portionGrams || null, method: opt.method, chickenMode: opt.mode, unit,
       };
+      const answers: MfgMethodSetup | undefined = opt.method === "chicken" ? { ...(product?.setup ?? {}), rawItemId: setup.rawItemId }
+        : opt.method === "burger" ? { ...(product?.setup ?? {}), burger: setup.burger, ...(setup.burger === "beef" ? { cuts: setup.cuts.filter((c) => c.stockItemId), fatItemId: setup.fatItemId } : { minceItemId: setup.minceItemId }) }
+        : undefined;
+      if (answers) Object.assign(fields, { setup: answers });
+      // a raw material picked here that the warehouses kept out of manufacturing comes in
+      for (const id of [answers?.rawItemId, answers?.fatItemId, answers?.minceItemId, ...(answers?.cuts ?? []).map((c) => c.stockItemId)]) if (id && cc.itemById.get(id)?.mfg === false) await db.update("stockItems", id, { mfg: true });
       const stock = { name, baseUnit: unit === "kg" ? ("g" as const) : ("pc" as const), countUnit: unit === "kg" ? "kg" : "pc" };
       if (product) {
         await db.update("mfgProducts", product.id, fields);
@@ -253,8 +266,75 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
           <Num label="وزن الحصة" suffix="جم" value={d.portionGrams} onChange={(portionGrams) => set({ portionGrams })} hint="ان وجد" />
           <Select label="طريقة التصنيع" disabled={locked} hint={locked ? "لا تتغير بعد تسجيل تشغيلات" : undefined} value={d.method} onChange={(e) => set({ method: e.target.value })} options={METHOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
         </div>
+        {opt.method === "chicken" || opt.method === "burger" ? <MethodQuestions cc={cc} method={opt.method} category={d.category} selfStockId={product?.stockItemId} setup={setup} onChange={(p) => setSetup((x) => ({ ...x, ...p }))} /> : null}
         <Textarea label="المكونات (شرح مبسط للمكونات لطباعة ستيكر الصلاحية)" rows={2} value={d.ingredientsText} onChange={(e) => set({ ingredientsText: e.target.value })} />
       </fieldset>
     </Dialog>
+  );
+}
+
+/** أسئلة طريقة التصنيع على المنتج (Saqr 2026-11-28), instead of أنواع البرجر وتعريف اللحوم in the constants */
+function MethodQuestions({ cc, method, category, selfStockId, setup, onChange }: {
+  cc: Cc; method: "chicken" | "burger"; category: string; selfStockId?: string;
+  setup: { rawItemId: string | null; burger: "beef" | "chicken"; cuts: MfgCut[]; fatItemId: string | null; minceItemId: string | null };
+  onChange: (p: Partial<{ rawItemId: string | null; burger: "beef" | "chicken"; cuts: MfgCut[]; fatItemId: string | null; minceItemId: string | null }>) => void;
+}) {
+  const prod = cc.prod;
+  const lists = cc.lists;
+  const made = new Set(prod.products.map((p) => p.stockItemId));
+  const raws = cc.raws.filter((i) => i.active && !made.has(i.id));
+  const rawOpt = (i: (typeof raws)[number]) => ({ value: i.id, label: `${i.name.ar} · ${i.sku}` });
+  const ofKinds = (...k: Parameters<typeof rawCatsOf> extends [unknown, ...infer R] ? R : never) => { const cats = rawCatsOf(lists, ...k); return raws.filter((i) => cats.has(rawCatOf(i))); };
+  const keep = (list: { value: string; label: string }[], id: string | null) => (id && !list.some((o) => o.value === id) && cc.itemById.get(id) ? [...list, { value: id, label: cc.itemById.get(id)!.name.ar }] : list);
+  const productOpts = (filter: (p: MfgProduct) => boolean) => prod.products.filter((p) => p.active && p.stockItemId !== selfStockId && filter(p) && cc.itemById.has(p.stockItemId)).map((p) => ({ value: p.stockItemId, label: `${p.name.ar} · ${p.code} (منتج مصنع)` }));
+  const none = { value: "", label: "—" };
+  const cat = prod.categories.find((c) => c.id === category);
+  if (method === "chicken") {
+    return (
+      <div className="grid gap-2 rounded-2xl border border-primary/40 bg-primary-soft/40 p-3">
+        <p className="text-[14px] font-bold">من مادة خام واحدة</p>
+        <Select label="من أنهي مادة خام؟" hint="الشيف بيوزنها في التشغيلة، وممكن أكتر من منتج يطلعوا من نفس المادة الخام" value={setup.rawItemId ?? ""} onChange={(e) => onChange({ rawItemId: e.target.value || null })}
+          options={keep([none, ...raws.map(rawOpt)], setup.rawItemId)} />
+      </div>
+    );
+  }
+  const meatRaws = ofKinds("meat");
+  const cutOpts = keep([none, ...(meatRaws.length ? meatRaws : raws).map(rawOpt)], null);
+  const fatOpts = keep([none, ...ofKinds("meat", "chicken").map(rawOpt), ...productOpts(() => true)], setup.fatItemId);
+  const chickenRaws = ofKinds("chicken");
+  const minceOpts = keep([none, ...(chickenRaws.length ? chickenRaws : ofKinds("meat")).map(rawOpt), ...productOpts((p) => p.method !== "burger")], setup.minceItemId);
+  const setCut = (id: string, p: Partial<MfgCut>) => onChange({ cuts: setup.cuts.map((c) => (c.id === id ? { ...c, ...p } : c)) });
+  return (
+    <div className="grid gap-3 rounded-2xl border border-primary/40 bg-primary-soft/40 p-3">
+      <p className="text-[14px] font-bold">تصنيع البرجر</p>
+      {cat && !cat.burger ? <p className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] font-semibold text-warn">الفئة «{cat.name.ar}» مش متعلم عليها «فيها برجر؟» في ثوابت النظام › التصنيع. علّمها علشان المنتج يظهر في تشغيلة البرجر.</p> : null}
+      <div className="flex gap-2">
+        {(["beef", "chicken"] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={setup.burger === k} onClick={() => onChange({ burger: k })}
+            className={`min-h-10 flex-1 rounded-xl border px-3 text-[14px] font-semibold ${setup.burger === k ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface"}`}>{k === "beef" ? "برجر لحم" : "برجر دجاج"}</button>
+        ))}
+      </div>
+      {setup.burger === "beef" ? (
+        <>
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[13.5px] font-semibold">قطعيات اللحم <span className="text-[12px] font-normal text-muted">(الشيف بيختار منها وقت التشغيلة)</span></span>
+              <Button size="sm" variant="outline" icon={<Plus />} onClick={() => onChange({ cuts: [...setup.cuts, { id: uuid(), stockItemId: null, fatGramsPerKg: 200 }] })}>قطعية</Button>
+            </div>
+            {setup.cuts.map((c) => (
+              <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_150px_auto] items-end gap-2">
+                <Select aria-label="مادة الخام" value={c.stockItemId ?? ""} onChange={(e) => setCut(c.id, { stockItemId: e.target.value || null })} options={keep(cutOpts, c.stockItemId)} />
+                <Num label="جرام دهن لكل كيلو" suffix="جم" value={c.fatGramsPerKg} onChange={(n) => setCut(c.id, { fatGramsPerKg: Math.max(0, Math.round(n)) })} />
+                <IconButton label="حذف القطعية" onClick={() => onChange({ cuts: setup.cuts.filter((x) => x.id !== c.id) })}><Trash2 /></IconButton>
+              </div>
+            ))}
+            {!setup.cuts.length ? <p className="text-[13px] text-muted">ضيف القطعيات من خامات فئة «لحوم».</p> : null}
+          </div>
+          <Select label="الدهن من أنهي صنف؟" hint="خامات اللحوم والدجاج أو منتج مصنع (زي الدهن الجاهز)، سعره وكميته من المخزن" value={setup.fatItemId ?? ""} onChange={(e) => onChange({ fatItemId: e.target.value || null })} options={fatOpts} />
+        </>
+      ) : (
+        <Select label="دجاج الفرم من أنهي صنف؟" hint="مادة خام من فئة «دجاج»، أو منتج مصنع" value={setup.minceItemId ?? ""} onChange={(e) => onChange({ minceItemId: e.target.value || null })} options={minceOpts} />
+      )}
+    </div>
   );
 }

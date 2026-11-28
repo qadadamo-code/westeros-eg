@@ -49,8 +49,31 @@ export interface MfgCategoryDef {
   id: string;
   name: Loc;
   code: number;
-  /** نوع البرجر: set on the categories the burger method makes — meat (with fat and trimmings) or minced chicken */
+  /**
+   * فيها برجر؟ (Saqr 2026-11-28): non-null = the category holds burger products. Each product says whether it is meat or
+   * chicken (MfgMethodSetup.burger); this value is only what a product saved before that inherits.
+   */
   burger: "beef" | "chicken" | null;
+}
+/** طبيعة فئة الخام (Saqr 2026-11-28): fixed kinds the system needs to know a category by */
+export type RawCatKind = "meat" | "chicken" | "packaging";
+/** a meat cut of a beef burger product: its raw material and the fat it takes per kilo */
+export interface MfgCut { id: string; stockItemId: string | null; fatGramsPerKg: number }
+/**
+ * أسئلة طريقة التصنيع (Saqr 2026-11-28): asked on the product instead of the old system constants. A missing field
+ * means the product still follows the old constants (meat types, fat, minced chicken, the one raw material).
+ */
+export interface MfgMethodSetup {
+  /** مادة خام واحدة: the raw material the product is cut from */
+  rawItemId?: string | null;
+  /** البرجر: meat or chicken */
+  burger?: "beef" | "chicken";
+  /** برجر لحم: the cuts the chef picks from on the batch, each with its fat grams per kilo */
+  cuts?: MfgCut[];
+  /** برجر لحم: the fat added (raw or manufactured), costed at its price */
+  fatItemId?: string | null;
+  /** برجر دجاج: the minced chicken (raw or manufactured) */
+  minceItemId?: string | null;
 }
 export type MfgStorageTemp = "chilled" | "frozen" | "room";
 
@@ -106,6 +129,8 @@ export interface MfgProduct extends Row {
   mfgUnit?: string;
   /** كمية وحدة التخزين: how much of the product one storage unit holds */
   storageQty?: number | null;
+  /** 0068: the answers to its method's questions (MfgMethodSetup) */
+  setup?: MfgMethodSetup | null;
   active: boolean;
   sort: number;
 }
@@ -253,6 +278,8 @@ export interface MfgLists {
   mfgUnits: MfgUnitDef[];
   /** فئات مواد الخام */
   rawCategories: string[];
+  /** طبيعة كل فئة خام (Saqr 2026-11-28): category name → kind. A category not listed is a plain one. */
+  rawCategoryKinds?: Record<string, RawCatKind>;
   /** فئة الخام that holds the meats: تعريف اللحوم offers only its raw materials. Unset = the category named لحوم. */
   meatCategory?: string;
   /** فئة الخام that holds storage packaging: باكيج التخزين offers only its raw materials. Unset = the category named تغليف. */

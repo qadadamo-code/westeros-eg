@@ -20,6 +20,7 @@ import { buildBatch, scaleLines, type BatchDraft, type BuildCtx } from "./build"
 import { categoryName } from "./defaults";
 import { LabelDialog } from "./LabelDialog";
 import { packagingItems, recipeItems } from "./ProductsPage";
+import { setupOf } from "./methodSetup";
 import { BatchError, saveBatch } from "./ops";
 import { ERROR_TEXT, LinesEditor, Num, ResultPanel, r3 } from "./ui";
 import { useProduction, type Prod } from "./useProduction";
@@ -87,7 +88,7 @@ function ByProduct({ prod, initial }: { prod: Prod; initial: MfgProduct | undefi
         <div className="min-w-0">
           <p className="text-[12.5px] text-muted">الصنف اللي بيتصنع</p>
           <p className="truncate font-sans text-[18px] font-bold">{loc(p.name)} <span className="num text-[13px] font-semibold text-muted">{p.code}</span></p>
-          <p className="text-[13px] text-muted">{loc(categoryName(prod.categories, p.category))}{p.method === "burger" ? " · تشغيلة واحدة بتطلع كل أصناف البرجر في الفئة دي" : ""}</p>
+          <p className="text-[13px] text-muted">{loc(categoryName(prod.categories, p.category))}{p.method === "burger" ? ` · تشغيلة واحدة بتطلع كل أصناف برجر ${setupOf(p, prod.settings, prod.categories).burger === "beef" ? "اللحم" : "الدجاج"} في الفئة دي` : ""}</p>
         </div>
         <Button variant="outline" icon={<RefreshCw />} onClick={() => setProductId("")}>تغيير الصنف</Button>
       </Card>
@@ -97,7 +98,7 @@ function ByProduct({ prod, initial }: { prod: Prod; initial: MfgProduct | undefi
         <ChickenForm key={key} prod={prod} onDone={again} initial={p} chosen />
       ) : (
         // one burger run makes every burger product of the category: meat with fat for the beef type, minced chicken otherwise
-        <BurgerForm key={`${p.category}-${run}`} kind={prod.categories.find((c) => c.id === p.category)?.burger ?? "chicken"} categoryId={p.category} prod={prod} onDone={again} />
+        <BurgerForm key={`${p.category}-${run}`} kind={setupOf(p, prod.settings, prod.categories).burger} categoryId={p.category} leadId={p.id} prod={prod} onDone={again} />
       )}
     </div>
   );
@@ -464,9 +465,11 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
-  const list = useMemo(() => prod.products.filter((p) => p.active && p.method === "chicken"), [prod.products]);
   const [chickenKg, setChickenKg] = useState(0);
   const [rows, setRows] = useState<ChickenRow[]>(() => (initial ? [{ productId: initial.id, weightKg: 0, count: 0, lines: initial.lines, packaging: initial.packaging }] : []));
+  // more products from the same quantity: the ones cut from the same raw material
+  const firstRaw = (() => { const f = prod.productById.get(rows[0]?.productId ?? ""); return f ? setupOf(f, prod.settings, prod.categories).rawItemId : null; })();
+  const list = useMemo(() => prod.products.filter((p) => p.active && p.method === "chicken" && (!COST_CONTROL_ONLY || !firstRaw || setupOf(p, prod.settings, prod.categories).rawItemId === firstRaw)), [prod.products, prod.settings, prod.categories, firstRaw]);
   const [keepEdited, setKeep] = useState(!!initial && !initial.lines.length);
   // Cost Control: ingredients and packaging are numbers only, always straight from each product's recipe
   const fixed = COST_CONTROL_ONLY;
@@ -476,8 +479,11 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
   // the raw material this batch is cut from. Cost Control: always the one fixed in ثوابت النظام › تعريف اللحوم
   // (مادة الخام الواحدة), the chef cannot change it; the full system lets any raw item be picked.
   const raws = useMemo(() => prod.items.filter((i) => i.active && i.kind === "raw"), [prod.items]);
-  const [pickedRaw, setRawId] = useState<string>(() => prod.settings?.chickenItemId ?? "");
-  const rawId = fixed ? (prod.settings?.chickenItemId ?? "") : pickedRaw;
+  // مادة الخام الواحدة بتتحدد على المنتج (Saqr 2026-11-28): the batch is cut from the raw material of the first product picked
+  const lead = prod.productById.get(rows[0]?.productId ?? initial?.id ?? "");
+  const leadRaw = lead ? setupOf(lead, prod.settings, prod.categories).rawItemId ?? "" : "";
+  const [pickedRaw, setRawId] = useState<string>(() => leadRaw);
+  const rawId = fixed ? leadRaw : pickedRaw;
   const chicken = rawId ? prod.itemById.get(rawId) : undefined;
   const toggle = (id: string) =>
     setRows((r) => {
@@ -504,7 +510,7 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
         />
       }
     >
-      <Block step={1} title={L("المادة الخام ووزنها", "Raw material & weight")} hint={chicken ? `${fixed ? `${loc(chicken.name)} · ` : ""}${formatMoney(prod.unitCost(chicken.id) * 1000, { lang })} / ${L("كجم", "kg")}` : fixed ? "حدد مادة الخام الواحدة من ثوابت النظام › تعريف اللحوم" : L("اختر المادة الخام التي ستُقطّع", "Pick the raw material being cut")}>
+      <Block step={1} title={L("المادة الخام ووزنها", "Raw material & weight")} hint={chicken ? `${fixed ? `${loc(chicken.name)} · ` : ""}${formatMoney(prod.unitCost(chicken.id) * 1000, { lang })} / ${L("كجم", "kg")}` : fixed ? (rows.length ? "حدد المادة الخام في بيانات المنتج (التصنيع › المنتجات)" : "اختار المنتج الأول") : L("اختر المادة الخام التي ستُقطّع", "Pick the raw material being cut")}>
         <div className="grid gap-3 sm:grid-cols-2">
           {fixed ? null : <Select label={L("المادة الخام", "Raw material")} value={rawId} onChange={(e) => setRawId(e.target.value)} options={[{ value: "", label: L("اختر", "Choose") }, ...raws.map((i) => ({ value: i.id, label: loc(i.name) }))]} />}
           <Num big label={L("الوزن قبل التجهيز", "Weight before prep")} suffix={L("كجم", "kg")} value={chickenKg} onChange={setChickenKg} />
@@ -538,32 +544,45 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
 
 /* ───────── 4 · burger ───────── */
 
-/** نوع البرجر: the categories marked as burger in the constants. */
+/** نوع البرجر: every burger category, meat and chicken apart (one category may hold both, Saqr 2026-11-28). */
 function BurgerTab({ prod, onDone, initial }: { prod: Prod; onDone: () => void; initial?: MfgProduct }) {
   const { L, loc } = useT();
-  const types = prod.categories.filter((c) => c.burger);
-  const [catId, setCatId] = useState(() => (initial && types.some((c) => c.id === initial.category) ? initial.category : (types[0]?.id ?? "")));
-  const cat = types.find((c) => c.id === catId) ?? types[0];
-  if (!cat) return <EmptyState title={L("لا يوجد نوع برجر معرّف. حدده على فئة من الثوابت.", "No burger type is defined. Mark a category as burger in Constants.")} />;
+  const types = useMemo(() => {
+    const out: { key: string; categoryId: string; kind: "beef" | "chicken"; leadId: string; label: string }[] = [];
+    for (const p of prod.products) {
+      if (!p.active || p.method !== "burger") continue;
+      const kind = setupOf(p, prod.settings, prod.categories).burger;
+      const key = `${p.category}:${kind}`;
+      if (out.some((t) => t.key === key)) continue;
+      const c = prod.categories.find((x) => x.id === p.category);
+      out.push({ key, categoryId: p.category, kind, leadId: p.id, label: `${c ? loc(c.name) : "—"} · ${kind === "beef" ? "لحم" : "دجاج"}` });
+    }
+    return out;
+  }, [prod.products, prod.settings, prod.categories, loc]);
+  const [key, setKey] = useState(() => (initial ? `${initial.category}:${setupOf(initial, prod.settings, prod.categories).burger}` : (types[0]?.key ?? "")));
+  const t = types.find((x) => x.key === key) ?? types[0];
+  if (!t) return <EmptyState title={L("لا توجد منتجات برجر. أضفها من المنتجات بطريقة البرجر.", "No burger products yet. Add them in Products.")} />;
   return (
     <div className="grid gap-4">
-      {types.length > 1 ? <Segmented label={L("نوع البرجر", "Burger type")} value={cat.id} onChange={setCatId} options={types.map((c) => ({ value: c.id, label: loc(c.name) }))} /> : null}
-      <BurgerForm key={cat.id} kind={cat.burger ?? "beef"} categoryId={cat.id} prod={prod} onDone={onDone} />
+      {types.length > 1 ? <Segmented label={L("نوع البرجر", "Burger type")} value={t.key} onChange={setKey} options={types.map((x) => ({ value: x.key, label: x.label }))} /> : null}
+      <BurgerForm key={t.key} kind={t.kind} categoryId={t.categoryId} leadId={t.leadId} prod={prod} onDone={onDone} />
     </div>
   );
 }
 
-function BurgerForm({ kind, categoryId, prod, onDone }: { kind: "beef" | "chicken"; categoryId: string; prod: Prod; onDone: () => void }) {
+function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" | "chicken"; categoryId: string; leadId: string; prod: Prod; onDone: () => void }) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
   const levels = useLive("stockLevels").data;
   const beef = kind === "beef";
-  const list = useMemo(() => prod.products.filter((p) => p.active && p.method === "burger" && p.category === categoryId), [prod.products, categoryId]);
-  const first = list[0];
+  const list = useMemo(() => prod.products.filter((p) => p.active && p.method === "burger" && p.category === categoryId && setupOf(p, prod.settings, prod.categories).burger === kind), [prod.products, prod.settings, prod.categories, categoryId, kind]);
+  const first = list.find((p) => p.id === leadId) ?? list[0];
+  // the cuts, fat and minced chicken come from the product (Saqr 2026-11-28)
+  const setup = setupOf(first, prod.settings, prod.categories);
   // one run makes every burger product of the category: each product's notes, the same text shown once
   const burgerNotes = [...new Map(list.filter((x) => x.mfgNotes?.trim()).map((x) => [x.mfgNotes!.trim(), { id: x.id, name: loc(x.name), text: x.mfgNotes!.trim() }])).values()];
-  const meats = prod.settings?.meatTypes ?? [];
+  const meats = setup.cuts.map((c) => ({ ...c, label: c.name || (c.stockItemId ? loc(prod.itemById.get(c.stockItemId)?.name ?? { ar: "—", en: "—" }) : "—") }));
   const [meatTypeId, setMeatTypeId] = useState<string | null>(null);
   const [meatKg, setMeatKg] = useState(0);
   const [netKg, setNetKg] = useState(0);
@@ -593,16 +612,17 @@ function BurgerForm({ kind, categoryId, prod, onDone }: { kind: "beef" | "chicke
   const packBy = fixed ? list.reduce((a, p) => a + Math.round(counts[p.id] ?? 0), 0) : mixKg;
   const draft: BatchDraft = {
     method: "burger", kind, meatTypeId, meatKg, netKg, fatKg, lines: scaleLines(lines, mixKg), packaging: scaleLines(packaging, packBy),
+    cuts: setup.cuts, fatItemId: setup.fatItemId, minceItemId: setup.minceItemId,
     products: list.map((p) => ({ productId: p.id, count: Math.round(counts[p.id] ?? 0) })),
   };
   const built = useMemo(() => buildBatch(draft, burgerCtx), [JSON.stringify(draft), burgerCtx]); // eslint-disable-line react-hooks/exhaustive-deps
   const savePortions = async () => {
     for (const p of missing) if (portions[p.id] > 0 && (counts[p.id] ?? 0) > 0) await db.update("mfgProducts", p.id, { portionGrams: portions[p.id] });
   };
-  const mince = prod.settings?.mincedChickenItemId ? prod.itemById.get(prod.settings.mincedChickenItemId) : undefined;
+  const mince = setup.minceItemId ? prod.itemById.get(setup.minceItemId) : undefined;
   const suggested = built.suggestedFatKg ?? 0;
   // the fat of a meat burger is a stock item of its own (the ready fat product): its price and what the stores hold
-  const fatItem = beef && prod.settings?.rawFatItemId ? prod.itemById.get(prod.settings.rawFatItemId) : undefined;
+  const fatItem = beef && setup.fatItemId ? prod.itemById.get(setup.fatItemId) : undefined;
   const fatOnHandKg = fatItem ? Math.round(levels.reduce((a, l) => (l.itemId === fatItem.id ? a + l.qty : a), 0)) / 1000 : 0;
   if (!list.length) return <EmptyState title={L("لا توجد منتجات في هذه الفئة بطريقة البرجر. أضفها من صفحة المنتجات.", "No burger products in this category yet. Add them in Products.")} />;
   return (
@@ -620,7 +640,7 @@ function BurgerForm({ kind, categoryId, prod, onDone }: { kind: "beef" | "chicke
             <div className="flex flex-wrap gap-1.5">
               {meats.map((m) => (
                 <button key={m.id} type="button" aria-pressed={m.id === meatTypeId} onClick={() => setMeatTypeId(m.id)} className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-[14.5px] font-semibold transition-colors", m.id === meatTypeId ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-surface-2")}>
-                  {loc(m.name)}
+                  {m.label}
                   <span className="num text-[12px] opacity-70">{m.fatGramsPerKg}{L("جم دهن", "g fat")}</span>
                 </button>
               ))}
@@ -629,7 +649,7 @@ function BurgerForm({ kind, categoryId, prod, onDone }: { kind: "beef" | "chicke
               <Num big label={L("وزن اللحم قبل التنظيف", "Meat before trimming")} suffix={L("كجم", "kg")} value={meatKg} onChange={setMeatKg} hint={meat?.stockItemId ? `${formatMoney(prod.unitCost(meat.stockItemId) * 1000, { lang })} / ${L("كجم", "kg")}` : undefined} />
               <Num big label={L("الوزن الصافي بعد التنظيف", "Net after trimming")} suffix={L("كجم", "kg")} value={netKg} onChange={setNetKg} />
               <div className="grid gap-1.5">
-                <Num big label={L("وزن الدهن المضاف", "Fat added")} suffix={L("كجم", "kg")} value={fatKg} onChange={setFatKg} hint={fatItem ? `${loc(fatItem.name)} · ${formatMoney(prod.unitCost(fatItem.id) * 1000, { lang })} / ${L("كجم", "kg")}` : L("حدد الدهن من ثوابت النظام", "Set the fat in the constants")} />
+                <Num big label={L("وزن الدهن المضاف", "Fat added")} suffix={L("كجم", "kg")} value={fatKg} onChange={setFatKg} hint={fatItem ? `${loc(fatItem.name)} · ${formatMoney(prod.unitCost(fatItem.id) * 1000, { lang })} / ${L("كجم", "kg")}` : "حدد الدهن في بيانات المنتج"} />
                 {fatItem ? (
                   <span className={cn("num text-[12.5px]", fatKg > fatOnHandKg + 1e-9 ? "font-semibold text-danger" : "text-muted")}>
                     {L(`المتاح في المخزن ${fatOnHandKg} كجم`, `In stock ${fatOnHandKg} kg`)}
@@ -646,7 +666,7 @@ function BurgerForm({ kind, categoryId, prod, onDone }: { kind: "beef" | "chicke
           </div>
         </Block>
       ) : (
-        <Block step={1} title={L("دجاج الفرم", "Minced chicken")} hint={mince ? `${loc(mince.name)} · ${formatMoney(prod.unitCost(mince.id) * 1000, { lang })} / ${L("كجم", "kg")}` : L("حدد خامة دجاج الفرم من الثوابت", "Set the minced chicken item in Constants")}>
+        <Block step={1} title={L("دجاج الفرم", "Minced chicken")} hint={mince ? `${loc(mince.name)} · ${formatMoney(prod.unitCost(mince.id) * 1000, { lang })} / ${L("كجم", "kg")}` : "حدد دجاج الفرم في بيانات المنتج"}>
           <Num big className="max-w-56" label={L("وزن دجاج الفرم", "Minced chicken weight")} suffix={L("كجم", "kg")} value={netKg} onChange={setNetKg} />
         </Block>
       )}
