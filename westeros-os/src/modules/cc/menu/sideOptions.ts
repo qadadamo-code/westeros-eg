@@ -11,6 +11,19 @@ import { norm } from "./bonbell";
 
 export type SideOpt = NonNullable<MfgLists["sideOptions"]>[number];
 
+/** الإضافات لكل فرع (Saqr 2026-11-28): the branch's own side options; the main branch (or no branch) keeps the main list */
+export const sideOptionsOf = (lists: Pick<MfgLists, "sideOptions" | "sideOptionsByBranch"> | null | undefined, branchId: string | null, main: string | null): SideOpt[] =>
+  (branchId && branchId !== main ? lists?.sideOptionsByBranch?.[branchId] : undefined) ?? lists?.sideOptions ?? [];
+/** the lists with the branch's side options replaced */
+export const withSideOptionsFor = (lists: MfgLists, branchId: string | null, main: string | null, next: SideOpt[]): MfgLists =>
+  branchId && branchId !== main ? { ...lists, sideOptionsByBranch: { ...(lists.sideOptionsByBranch ?? {}), [branchId]: next } } : { ...lists, sideOptions: next };
+/** every branch's side options by id (the main list first): أصناف البيع costs each option once */
+export const allSideOptions = (lists: Pick<MfgLists, "sideOptions" | "sideOptionsByBranch"> | null | undefined): SideOpt[] => {
+  const seen = new Map<string, SideOpt>();
+  for (const o of [...(lists?.sideOptions ?? []), ...Object.values(lists?.sideOptionsByBranch ?? {}).flat()]) if (!seen.has(o.id)) seen.set(o.id, o);
+  return [...seen.values()];
+};
+
 /** the modifier columns that come from the side option */
 export const modFieldsOf = (o: SideOpt) => ({
   name: { ar: o.nameAr?.trim() || o.name, en: o.name },

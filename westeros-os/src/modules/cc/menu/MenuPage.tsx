@@ -23,7 +23,7 @@ import { ItemDialog } from "./ItemDialog";
 import { channelsOf, soldOn } from "@/data/channels";
 import { SideOptions } from "./SideOptions";
 import { groupsOf } from "./bonbell";
-import { linkPlan } from "./sideOptions";
+import { linkPlan, sideOptionsOf, withSideOptionsFor } from "./sideOptions";
 import { rangeClash, rangeOf, suggestRange } from "./codes";
 import { useAutoCodes } from "./useAutoCodes";
 import { PriceTable } from "./PriceTable";
@@ -92,10 +92,10 @@ function Body() {
     if (!manage || linked.current || !settings || !mods.length || !items.length) return;
     linked.current = true;
     const lists = listsOf(settings);
-    const plan = linkPlan(lists.sideOptions ?? [], mods, items);
+    const plan = linkPlan(sideOptionsOf(lists, mb, main), mods, items);
     void (async () => {
       try {
-        if (plan.libraryChanged) await db.update("mfgSettings", settings.id, { lists: { ...lists, sideOptions: plan.library } });
+        if (plan.libraryChanged) await db.update("mfgSettings", settings.id, { lists: withSideOptionsFor(lists, mb, main, plan.library) });
         await inChunks(plan.links, (l) => db.update("modifiers", l.id, { sideOptionId: l.sideOptionId, menuItemId: l.menuItemId }));
       } catch (e) {
         toast({ tone: "error", title: "تعذر ربط الخيارات بالخيارات الجانبية", description: err(e) });
@@ -180,7 +180,7 @@ function Body() {
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "الخيارات الجانبية" },
       ]} />
-      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={modsAll} items={items} /> : (
+      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} /> : (
         <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           {view === "menu" ? (
             <Card className="grid content-start gap-2 p-3">

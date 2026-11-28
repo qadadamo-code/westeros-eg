@@ -11,20 +11,24 @@ import { uuid } from "@/lib/id";
 import { Button, Card, EmptyState, IconButton, Input, Select, Switch, useToast } from "@/ui";
 import { Confirm } from "../finance/ui";
 import { listsOf } from "../lib";
-import { inStep, modFieldsOf, type SideOpt } from "./sideOptions";
+import { inStep, modFieldsOf, sideOptionsOf, withSideOptionsFor, type SideOpt } from "./sideOptions";
 
-export function SideOptions({ readOnly, mods, items }: { readOnly: boolean; mods: Modifier[]; items: MenuItem[] }) {
+/** الإضافات لكل فرع (Saqr 2026-11-28): `mods` are the branch's options only, so a change stays in that branch */
+export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnly: boolean; mods: Modifier[]; items: MenuItem[]; branchId: string | null; main: string | null }) {
   const db = useDb();
   const { toast } = useToast();
   const settings = useLive("mfgSettings").data[0];
   const lists = listsOf(settings);
-  const list = lists.sideOptions ?? [];
+  const list = sideOptionsOf(lists, branchId, main);
   const [d, setD] = useState({ name: "", nameAr: "", price: "0", menuItemId: "" });
   const [q, setQ] = useState("");
   const [drop, setDrop] = useState<SideOpt | null>(null);
   // a side option with a price is also a row of أصناف البيع (its components and cost): deleting it here removes it there too
   const remove = async (o: SideOpt) => {
     await save(list.filter((x) => x.id !== o.id));
+    // another branch still has this option: its components stay
+    const elsewhere = [lists.sideOptions ?? [], ...Object.entries(lists.sideOptionsByBranch ?? {}).filter(([b]) => b !== branchId).map(([, l]) => l)];
+    if ((branchId && branchId !== main ? elsewhere : elsewhere.slice(1)).some((l) => l.some((x) => x.id === o.id))) return (setDrop(null), toast({ tone: "success", title: "اتحذف الخيار من منيو الفرع ده" }));
     try {
       for (const r of await db.list("recipes", { where: { ownerType: "modifier", ownerId: o.id } })) await db.remove("recipes", r.id);
     } catch { /* the option is gone; a leftover recipe matches nothing */ }
@@ -34,7 +38,7 @@ export function SideOptions({ readOnly, mods, items }: { readOnly: boolean; mods
   const save = async (next: SideOpt[], changed?: SideOpt) => {
     if (!settings) return toast({ tone: "error", title: "ثوابت النظام لسه ما اتعملتش" });
     try {
-      await db.update("mfgSettings", settings.id, { lists: { ...lists, sideOptions: next } });
+      await db.update("mfgSettings", settings.id, { lists: withSideOptionsFor(lists, branchId, main, next) });
       // the option changes on every item that uses it
       if (changed) {
         const f = modFieldsOf(changed);
@@ -61,7 +65,7 @@ export function SideOptions({ readOnly, mods, items }: { readOnly: boolean; mods
   const rows = list.filter((o) => !n || o.name.toLowerCase().includes(n) || (o.nameAr ?? "").includes(q.trim()));
   return (
     <Card className="grid gap-3 p-3">
-      <p className="text-[13px] text-muted">اسم الخيار وسعره وإتاحته بيتعدلوا من هنا بس، والتعديل بيتطبق على كل الأصناف اللي فيها الخيار ده. ولو الخيار صنف من المنيو (زي برجر جوه بوكس)، اختار الصنف عشان يظهر تحته في الفاتورة ويتحسب في مبيعاته.</p>
+      <p className="text-[13px] text-muted">اسم الخيار وسعره وإتاحته بيتعدلوا من هنا بس، والتعديل بيتطبق على كل أصناف الفرع ده اللي فيها الخيار ده (كل فرع إضافاته لوحده). ولو الخيار صنف من المنيو (زي برجر جوه بوكس)، اختار الصنف عشان يظهر تحته في الفاتورة ويتحسب في مبيعاته.</p>
       {!readOnly ? (
         <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_100px_minmax(0,1fr)_auto]">
           <Input label="الاسم بالإنجليزي" dir="ltr" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />

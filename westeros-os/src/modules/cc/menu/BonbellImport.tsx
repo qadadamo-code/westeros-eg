@@ -11,6 +11,7 @@ import { uuid } from "@/lib/id";
 import { UNITS_PER_MAJOR } from "@/lib/money";
 import { Badge, Button, Dialog, Spinner, useToast } from "@/ui";
 import { listsOf } from "../lib";
+import { sideOptionsOf, withSideOptionsFor } from "./sideOptions";
 import { groupRow, itemFields, planImport, type BbMenu } from "./bonbell";
 
 export function BonbellImport({ onClose }: { onClose: () => void }) {
@@ -42,9 +43,10 @@ export function BonbellImport({ onClose }: { onClose: () => void }) {
       // الخيارات الجانبية: added to the list by name, nothing removed
       if (settings) {
         const lists = listsOf(settings);
-        const have = new Set((lists.sideOptions ?? []).map((o) => o.name.toLowerCase()));
+        const cur = sideOptionsOf(lists, menuBranch, main);
+        const have = new Set(cur.map((o) => o.name.toLowerCase()));
         const add = menu.sideOptions.filter((o) => !have.has(o.name.toLowerCase())).map((o) => ({ id: uuid(), name: o.name, price: o.price }));
-        if (add.length) await db.update("mfgSettings", settings.id, { lists: { ...lists, sideOptions: [...(lists.sideOptions ?? []), ...add] } });
+        if (add.length) await db.update("mfgSettings", settings.id, { lists: withSideOptionsFor(lists, menuBranch, main, [...cur, ...add]) });
       }
       // الفئات
       const catOf = new Map<string, MenuCategory>();

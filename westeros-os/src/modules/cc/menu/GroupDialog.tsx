@@ -8,8 +8,8 @@ import { useDb, useLive } from "@/data/hooks";
 import type { MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { Button, Dialog, IconButton, Input, Segmented, Select, useToast } from "@/ui";
 import { listsOf } from "../lib";
-import { modFieldsOf } from "./sideOptions";
-import { useMenuBranch } from "./menuBranch";
+import { modFieldsOf, sideOptionsOf } from "./sideOptions";
+import { mainBranchOf, useMenuBranch } from "./menuBranch";
 
 interface Row { id: string | null; sideOptionId: string; minQty: string; maxQty: string }
 const num = (s: string) => {
@@ -30,7 +30,8 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
   const menuBranch = useMenuBranch();
   const { toast } = useToast();
   const settings = useLive("mfgSettings").data[0];
-  const library = listsOf(settings).sideOptions ?? [];
+  const main = mainBranchOf(useLive("branches").data);
+  const library = sideOptionsOf(listsOf(settings), menuBranch, main);
   const own = useMemo(() => (group ? mods.filter((m) => m.groupId === group.id) : []), [group, mods]);
   const [f, setF] = useState(() => ({
     ar: group?.name.ar ?? "",

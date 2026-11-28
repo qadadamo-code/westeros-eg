@@ -15,7 +15,7 @@ import { nextCode } from "../menu/codes";
 import { useAutoCodes } from "../menu/useAutoCodes";
 import { mainBranchOf, onMenuOf, sameItem } from "../menu/menuBranch";
 import { useCc, type Cc } from "../useCc";
-import type { SideOpt } from "../menu/sideOptions";
+import { allSideOptions, type SideOpt } from "../menu/sideOptions";
 import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
 
 const money = (u: number) => formatMoney(u, { lang: "ar" });
@@ -56,7 +56,7 @@ export default function SaleItems() {
   const [editSide, setEditSide] = useState<SideOpt | null>(null);
   // الإضافات الجانبية (Saqr 2026-11-25): every side option with a price, straight from المنيو > الخيارات الجانبية, so its
   // components and cost are set here. An option that stands for a menu item uses that item's recipe, so it isn't listed.
-  const sides = (cc.lists.sideOptions ?? []).filter((o) => o.price > 0 && !o.menuItemId);
+  const sides = allSideOptions(cc.lists).filter((o) => o.price > 0 && !o.menuItemId);
   const sideRecipeOf = (id: string) => recipes.find((r) => r.ownerType === "modifier" && r.ownerId === id && !r.scopeItemId) ?? null;
   const sideRows = useMemo(() => {
     const n = q.trim().toLowerCase();

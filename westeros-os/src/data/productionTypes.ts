@@ -272,6 +272,8 @@ export interface MfgLists {
   /** اعدادات التشغيل لكل فرع (Saqr 2026-11-25); a branch without its own uses `printing` */
   printingByBranch?: Record<string, PrintSetup>;
   sideOptions?: { id: string; name: string; nameAr?: string; price: number; available?: boolean; menuItemId?: string | null }[];
+  /** الإضافات لكل فرع (Saqr 2026-11-28): another branch's own side options (same ids, its own names, prices and on/off); the main branch keeps `sideOptions`. A branch with none yet starts from the main branch's list */
+  sideOptionsByBranch?: Record<string, NonNullable<MfgLists["sideOptions"]>>;
   /** وحدة التخزين لمواد الخام */
   storageUnits: string[];
   /** وحدة التصنيع لمواد الخام */
