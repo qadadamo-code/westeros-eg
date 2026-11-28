@@ -34,14 +34,16 @@ export default function OpsConstants({ settings, branchId, readOnly }: { setting
   return (
     <div className="grid gap-5">
       <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }]} />
-      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} /> : <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} />}
+      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} />}
     </div>
   );
 }
 
 type Props = { setup: PrintSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean };
 
-function Cashier({ setup, save, readOnly }: Props) {
+function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
+  const { branches } = useSession();
+  const posCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
   const [del, setDel] = useState<PrinterDef | null>(null);
   const [mine, setMine] = useState(devicePrinter());
   const setPrinter = (id: string, p: Partial<PrinterDef>) => void save({ printers: setup.printers.map((x) => (x.id === id ? { ...x, ...p } : x)) });
@@ -77,6 +79,13 @@ function Cashier({ setup, save, readOnly }: Props) {
           <p className="text-[12.5px] text-muted">علشان يطبع من غير ما يسأل كل مرة: شغّل كروم على الجهاز ده بخيار الطباعة الصامتة (--kiosk-printing) وخلي الطابعة دي هي الافتراضية في ويندوز.</p>
         </Card>
       ) : null}
+
+      <Card className="grid gap-3 p-4">
+        <CardHeader title="ترتيب فئات الكاشير" subtitle="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />
+        <Segmented label="ترتيب فئات الكاشير" value={setup.posCatOrder?.length ? "custom" : "menu"} onChange={(v) => !readOnly && void save({ posCatOrder: v === "custom" ? posCats.map((c) => c.id) : [] })}
+          options={[{ value: "menu", label: "زي ترتيب المنيو" }, { value: "custom", label: "ترتيب خاص" }]} />
+        {setup.posCatOrder?.length ? <CustomCatOrder cats={posCats} order={setup.posCatOrder} readOnly={readOnly} where="شاشة الكاشير" onSave={(posCatOrder) => void save({ posCatOrder })} /> : null}
+      </Card>
 
       <Card className="grid gap-3 p-4">
         <CardHeader title="طابعة فواتير الكاشير" subtitle="الفاتورة بتطلع على مقاس ورق الطابعة دي" />
@@ -279,7 +288,7 @@ function TicketOrder({ design, set, readOnly }: { design: KitchenTicketDesign; s
 }
 
 /** ترتيب خاص للفئات (Saqr 2026-11-28): the kitchen shows the lines in the order the categories are put here */
-function CustomCatOrder({ cats, order, readOnly, onSave }: { cats: { id: string; name: { ar: string; en: string }; sort: number }[]; order: string[]; readOnly: boolean; onSave: (o: string[]) => void }) {
+function CustomCatOrder({ cats, order, readOnly, onSave, where = "طلبية وشاشة المطبخ" }: { cats: { id: string; name: { ar: string; en: string }; sort: number }[]; order: string[]; readOnly: boolean; onSave: (o: string[]) => void; where?: string }) {
   const at = new Map(order.map((id, i) => [id, i]));
   const list = [...cats].sort((a, b) => (at.get(a.id) ?? order.length + a.sort) - (at.get(b.id) ?? order.length + b.sort));
   const move = (i: number, d: -1 | 1) => {
@@ -291,7 +300,7 @@ function CustomCatOrder({ cats, order, readOnly, onSave }: { cats: { id: string;
   };
   return (
     <div className="grid gap-1.5" data-cat-order>
-      <p className="text-[13px] text-muted">رتّب الفئات بالأسهم: الفئة اللي فوق أصنافها بتظهر الأول في طلبية وشاشة المطبخ.</p>
+      <p className="text-[13px] text-muted">رتّب الفئات بالأسهم: الفئة اللي فوق أصنافها بتظهر الأول في {where}.</p>
       <ol className="grid gap-1">
         {list.map((c, i) => (
           <li key={c.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5">

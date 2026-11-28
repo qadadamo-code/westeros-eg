@@ -180,7 +180,7 @@ function Body() {
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "الخيارات الجانبية" },
       ]} />
-      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={mods} items={items} /> : (
+      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={modsAll} items={items} /> : (
         <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           {view === "menu" ? (
             <Card className="grid content-start gap-2 p-3">

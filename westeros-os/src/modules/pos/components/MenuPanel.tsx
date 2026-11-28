@@ -32,7 +32,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
   const [cat, setCat] = useState<string | "all" | "discounts">("all");
   const discounted = useMemo(() => items.filter((i) => (i.discount ?? 0) > 0), [items]);
   const [q, setQ] = useState("");
-  const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats]);
+  const catById = useMemo(() => new Map(cats.map((c, i) => [c.id, { ...c, sort: i }])), [cats]);
   const shown = useMemo(() => {
     const list = q.trim() ? items.filter((i) => matches(`${i.name.ar} ${i.name.en} ${i.sku ?? ""} ${catById.get(i.categoryId)?.name.ar ?? ""}`, q)) : cat === "all" ? items : cat === "discounts" ? discounted : items.filter((i) => i.categoryId === cat);
     return cat === "all" && !q.trim() ? [...list].sort((a, b) => (catById.get(a.categoryId)?.sort ?? 0) - (catById.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort) : list;

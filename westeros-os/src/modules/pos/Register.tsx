@@ -47,6 +47,7 @@ import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
 import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
+import { printOf } from "../cc/print/setup";
 import { DRIVER } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
@@ -293,6 +294,13 @@ export default function Register() {
   };
 
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
+  // ترتيب فئات الكاشير من اعدادات التشغيل (Saqr 2026-11-28); a category not listed goes after, by the menu order
+  const posOrder = printOf(listsOf(mfgSettings), session.branchId).posCatOrder;
+  const posCats = useMemo(() => {
+    if (!posOrder?.length) return menu.cats;
+    const at = new Map(posOrder.map((id, i) => [id, i]));
+    return [...menu.cats].sort((a, b) => (at.get(a.id) ?? posOrder.length + a.sort) - (at.get(b.id) ?? posOrder.length + b.sort));
+  }, [menu.cats, posOrder]);
   const stockOf = useBranchStock(session.branchId, menu.items);
   // الوقت المتوقع للأوردر الجديد فوق زر الإرسال (Saqr 2026-11-26): refreshed as lines change and every 20s
   const [eta, setEta] = useState<number | null>(null);
@@ -790,7 +798,7 @@ export default function Register() {
 
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-          <MenuPanel ref={searchRef} cats={menu.cats} items={channelItems} counts={counts} onPick={pick} fame={fame} stock={stockOf} />
+          <MenuPanel ref={searchRef} cats={posCats} items={channelItems} counts={counts} onPick={pick} fame={fame} stock={stockOf} />
         </div>
         {!isMobile ? <aside aria-label={L("الشيك", "Check")} data-pos-ticket className="w-[340px] shrink-0 border-s border-line lg:w-[380px] 2xl:w-[420px]">{ticketPanel}</aside> : null}
       </div>
