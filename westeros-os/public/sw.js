@@ -1,5 +1,5 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1";
+const VERSION = "sufra-os-v1"; // v2 2026-11-29: push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -46,4 +46,20 @@ self.addEventListener("notificationclick", (e) => {
       return self.clients.openWindow(url);
     }),
   );
+});
+// تنبيه الزبون والموبايل مقفول (Saqr 2026-11-29): Web Push from the restaurant when the order is ready
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: e.data ? e.data.text() : "" }; }
+  const title = d.title || "طلبك جاهز";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || "",
+    tag: d.tag || "pickup",
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [500, 200, 500, 200, 800, 200, 500],
+    icon: "/app/icons/icon-192.png",
+    badge: "/app/icons/icon-192.png",
+    data: { url: d.url || self.registration.scope },
+  }));
 });

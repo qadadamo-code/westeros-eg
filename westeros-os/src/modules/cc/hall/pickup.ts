@@ -86,3 +86,29 @@ export async function submitPickupSurvey(repo: Repo, orderId: string, answers: n
   await repo.update("orders", o.id, { reward, rewardCode: code } as never);
   return reward;
 }
+
+/**
+ * تنبيه والموبايل مقفول: subscribes this phone to the restaurant's push for this order. Needs the notification
+ * permission and a service worker (on iPhone only from the app added to the home screen). Returns whether it worked.
+ */
+export async function subscribePickup(repo: Repo, orderId: string): Promise<boolean> {
+  try {
+    if (repo.kind === "local" || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return false;
+    const key = await rpc<string | null>(repo, "guest_push_key", { p_order_id: orderId });
+    if (!key) return false;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
+    if (!reg?.pushManager) return false;
+    const { unb64u } = await import("@/lib/webpush");
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      // a subscription made with another key can't be reused
+      const cur = sub.options?.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      const want = unb64u(key);
+      if (!cur || cur.length !== want.length || cur.some((b, i) => b !== want[i])) (await sub.unsubscribe(), (sub = null));
+    }
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) as BufferSource });
+    return await rpc<boolean>(repo, "guest_pickup_subscribe", { p_order_id: orderId, p_sub: sub.toJSON() });
+  } catch {
+    return false;
+  }
+}

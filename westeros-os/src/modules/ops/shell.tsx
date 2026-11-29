@@ -2,6 +2,7 @@
  * Mounted once by the app shell (AppShell.tsx): diagnostics capture, the walkie-talkie runtime for the signed-in member,
  * the floating push-to-talk button (manager, waiter, kitchen/chef, delivery) and toasts for incoming radio clips + alerts.
  */
+import { PushRelay } from "@/modules/cc/hall/PushRelay";
 import { PrintRenderer } from "@/modules/cc/print/renderer";
 import { AutoReady } from "@/modules/kitchen/AutoReady";
 import { COST_CONTROL_ONLY } from "@/costControl";
@@ -110,6 +111,7 @@ export function OpsShellExtras() {
       {COST_CONTROL_ONLY ? <KitchenPrinter /> : null}
       <PrintRenderer />
       <AutoReady />
+      {COST_CONTROL_ONLY ? <PushRelay /> : null}
       <AlertToasts />
       {COST_CONTROL_ONLY ? null : <PttFab />}
     </>

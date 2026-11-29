@@ -1178,6 +1178,7 @@ export interface Collections {
   peopleCounts: PeopleCount;
   radioClips: RadioClip;
   printJobs: PrintJob;
+  pickupPush: PickupPush;
   supportTickets: SupportTicket;
   opsSettings: OpsSettings;
   opsAcks: OpsAck;
@@ -1299,6 +1300,7 @@ export const TABLE_NAMES: { [C in CollectionName]: string } = {
   peopleCounts: "people_counts",
   radioClips: "radio_clips",
   printJobs: "print_jobs",
+  pickupPush: "pickup_push",
   supportTickets: "support_tickets",
   opsSettings: "ops_settings",
   opsAcks: "ops_acks",
@@ -1327,6 +1329,16 @@ export const TABLE_NAMES: { [C in CollectionName]: string } = {
 export const COLLECTIONS = Object.keys(TABLE_NAMES) as CollectionName[];
 
 /** محطة الطباعة (0060): a print asked by any device, printed by the restaurant's print-station PC */
+/** a customer's Web Push subscription for one self-service order (0072, Saqr 2026-11-29) */
+export interface PickupPush extends TenantRow {
+  branchId: string | null;
+  orderId: string;
+  endpoint: string;
+  sub: { endpoint: string; keys: { p256dh: string; auth: string } };
+  readyAt: string | null;
+  notifiedAt: string | null;
+  error: string | null;
+}
 export interface PrintJob extends TenantRow {
   printerId: string;
   kind: "receipt" | "kitchen" | "sticker" | "test";

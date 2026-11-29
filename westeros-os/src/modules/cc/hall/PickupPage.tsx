@@ -9,7 +9,7 @@ import { Bell, BellRing, Check, ChefHat, Copy, Gift, PartyPopper, Star } from "l
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
-import { fetchPickup, qrOf, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
+import { fetchPickup, qrOf, subscribePickup, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
 import type { PickupStage } from "./setup";
 
 const STEPS: { stage: PickupStage; label: string }[] = [
@@ -30,6 +30,8 @@ export default function PickupPage() {
   // armed = the customer tapped «فعّل التنبيه» on this visit: the sound is open and the screen stays on
   const [armed, setArmed] = useState(false);
   const [calling, setCalling] = useState(false);
+  // the phone is subscribed to the restaurant's push: it is called even with the screen locked
+  const [pushed, setPushed] = useState(false);
   const last = useRef<PickupStage | null>(null);
 
   const load = useCallback(async () => {
@@ -61,6 +63,10 @@ export default function PickupPage() {
     }
   }, [info]);
 
+  useEffect(() => {
+    if (notifyState() === "granted") void subscribePickup(repo, orderId).then((ok) => ok && (setPushed(true), setArmed(true)));
+  }, [repo, orderId]);
+
   // keeps ringing and vibrating until the customer taps «تمام» (at most 3 minutes)
   useEffect(() => {
     if (!calling) return;
@@ -91,9 +97,11 @@ export default function PickupPage() {
   const arm = async () => {
     unlockAudio();
     setArmed(true);
-    if (perm === "default") setPerm(await askNotify());
     ring("chime", 1);
     buzz();
+    const p = perm === "default" ? await askNotify() : perm;
+    setPerm(p);
+    if (p === "granted") setPushed(await subscribePickup(repo, orderId));
   };
   const mins = info.dueAt ? Math.max(1, Math.round((Date.parse(info.dueAt) - Date.now()) / 60_000)) : null;
 
@@ -104,7 +112,7 @@ export default function PickupPage() {
         <h1 className="mt-1 text-[20px] font-bold text-white">{qr.title || "طلبك"}</h1>
       </header>
 
-      {armed && rank < 2 ? <p className="mx-4 mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-[#d4b46a]"><BellRing className="size-4" /> التنبيه شغال، سيب الصفحة مفتوحة</p> : null}
+      {armed && rank < 2 ? <p className="mx-4 mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-[#d4b46a]"><BellRing className="size-4" /> {pushed ? "التنبيه شغال، هنبلغك حتى لو قفلت الموبايل" : "التنبيه شغال، سيب الصفحة مفتوحة"}</p> : null}
       {calling ? (
         <button type="button" onClick={() => setCalling(false)} className="fixed inset-0 z-50 grid place-items-center bg-[#d4b46a] p-6 text-center text-black">
           <span className="grid gap-3">
