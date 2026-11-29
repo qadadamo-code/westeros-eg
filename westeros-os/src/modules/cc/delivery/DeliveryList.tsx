@@ -47,6 +47,8 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
                 <span className="font-bold">{m.name}</span>
                 <Badge size="sm" tone={m.type === "external" ? "info" : "brass"}>{TYPE_LABEL[m.type]}</Badge>
                 {m.active ? null : <Badge size="sm" tone="neutral">موقوفة</Badge>}
+                {m.isDefault ? <Badge size="sm" tone="ok">تلقائي في الكاشير</Badge> : null}
+                {(m.branchIds ?? []).length ? <Badge size="sm" tone="neutral">{(m.branchIds ?? []).length} فرع</Badge> : null}
                 <span className="flex-1" />
                 <IconButton label="تعديل" disabled={readOnly} onClick={() => setMethod(m)}><Pencil /></IconButton>
                 <IconButton label="حذف" disabled={readOnly} onClick={() => setDrop({ kind: "method", m })}><Trash2 /></IconButton>
@@ -112,6 +114,7 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
   const [tiers, setTiers] = useState<{ km: string; fee: string }[]>(() => (start.distanceTiers?.length ? start.distanceTiers.map((t) => ({ km: String(t.upToKm), fee: toText(t.fee) })) : [{ km: "2", fee: "" }, { km: "4", fee: "" }]));
   const [extra, setExtra] = useState(toText(start.extraPerKm || undefined));
   const [busy, setBusy] = useState(false);
+  const tills = useLive("branches").data.filter((b) => !b.isCentral);
   const isNew = !all.some((x) => x.id === start.id);
   const v: DeliveryMethod = { ...m, sharePct: Number(pct) || 0, monthlyFee: fromText(monthly), fixedFee: fromText(fixed),
     distanceTiers: tiers.filter((t) => t.km.trim() || t.fee.trim()).map((t) => ({ upToKm: Number(t.km.replace(",", ".")) || 0, fee: fromText(t.fee) })), extraPerKm: fromText(extra) };
@@ -173,7 +176,19 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
             </div>
           </div>
         ) : null}
-        <div className="sm:col-span-2"><Switch checked={m.active} onChange={(a) => setM({ ...m, active: a })} label="شغال" description="مقدم الخدمة الموقوف ما بيظهرش في الكاشير ولا مبيعات اليوم، وحركاته القديمة تفضل." /></div>
+        <div className="grid gap-2 sm:col-span-2">
+          <span className="text-[13.5px] font-semibold">الفروع اللي الشركة شغالة فيها</span>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={(m.branchIds ?? []).length ? "outline" : "primary"} onClick={() => setM({ ...m, branchIds: [] })}>كل الفروع</Button>
+            {tills.map((b) => {
+              const on = (m.branchIds ?? []).includes(b.id);
+              return <Button key={b.id} size="sm" variant={on ? "primary" : "outline"} onClick={() => setM({ ...m, branchIds: on ? (m.branchIds ?? []).filter((x) => x !== b.id) : [...(m.branchIds ?? []), b.id] })}>{b.name.ar}</Button>;
+            })}
+          </div>
+          <span className="text-[12.5px] text-muted">مقدم الخدمة ومندوبينه بيظهروا في كاشير الفروع دي بس.</span>
+        </div>
+        <div className="sm:col-span-2"><Switch checked={m.active} onChange={(a) => setM({ ...m, active: a })} label="شغال (مفتاح التفعيل)" description="مقدم الخدمة الموقوف ما بيظهرش في الكاشير ولا مبيعات اليوم، وحركاته القديمة تفضل." /></div>
+        <div className="sm:col-span-2"><Switch checked={!!m.isDefault} onChange={(a) => setM({ ...m, isDefault: a })} label="اختيار تلقائي في الكاشير" description="بيتختار لوحده في طلب التوصيل الجديد في الكاشير، والكاشير يقدر يغيره." /></div>
       </div>
     </Dialog>
   );

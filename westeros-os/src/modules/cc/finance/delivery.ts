@@ -84,6 +84,11 @@ export function zoneByArea<Z extends { name: { ar: string; en: string }; active:
   if (!a) return null;
   return zones.find((z) => z.active && (norm(z.name.ar) === a || norm(z.name.en).toLowerCase() === a.toLowerCase())) ?? null;
 }
+/** مقدمي الخدمة الشغالين في فرع الكاشير، والتلقائي منهم الأول (Saqr 2026-11-29) */
+export const providersFor = (methods: DeliveryMethod[], branchId: string | null | undefined) => {
+  const on = methods.filter((m) => m.active && (!branchId || !(m.branchIds ?? []).length || (m.branchIds ?? []).includes(branchId)));
+  return [...on.filter((m) => m.isDefault), ...on.filter((m) => !m.isDefault)];
+};
 export const methodsOf = (data: { delivery?: { methods: DeliveryMethod[] } }) => (data.delivery?.methods ?? []).map((m) => ({ ...newMethod(m.id), ...m }));
 /** the fee is on the invoice, so it is entered with the day's sales */
 export const onInvoice = (m: DeliveryMethod) => m.type === "own" || m.collection !== "outside";
@@ -139,7 +144,9 @@ export async function saveMethod(db: Db, m: DeliveryMethod): Promise<DeliveryMet
   };
   const problem = methodProblem(clean, all);
   if (problem) throw new JournalError(problem);
-  const methods = all.some((x) => x.id === m.id) ? all.map((x) => (x.id === m.id ? clean : x)) : [...all, clean];
+  // one automatic choice for the cashier (Saqr 2026-11-29)
+  const others = clean.isDefault ? all.map((x) => (x.isDefault ? { ...x, isDefault: false } : x)) : all;
+  const methods = others.some((x) => x.id === m.id) ? others.map((x) => (x.id === m.id ? clean : x)) : [...others, clean];
   await saveSettings(db, { delivery: { methods } });
   return methods;
 }

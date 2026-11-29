@@ -917,6 +917,7 @@ export default function Register() {
         kind={chKind === "delivery" || kind === "delivery" ? "delivery" : kind === "pickup" ? "pickup" : "takeaway"}
         initial={{ customerId: check?.customerId ?? draft.customerId, delivery: order?.delivery ?? draft.delivery, deliveryFee: order?.deliveryFee ?? draft.deliveryFee, pickupAt: order?.pickupAt ?? draft.pickupAt, driverId: check ? order?.driverId ?? null : draft.driverId ?? null }}
         onDone={(r) => void onCustomer(r)}
+        channelName={channel?.name ?? null}
       />
       <Dialog open={dlg === "guests"} onClose={() => setDlg(null)} size="sm" title={L("عدد الأفراد", "Guests")}>
         <div className="grid place-items-center gap-4 py-2">

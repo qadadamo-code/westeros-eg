@@ -200,6 +200,10 @@ export interface DeliveryMethod {
   /** نسبة التحصيل: the beneficiary's share of the fee, 0 to 100; the rest goes to the revenue account */
   sharePct: number;
   active: boolean;
+  /** الفروع اللي الشركة شغالة فيها (Saqr 2026-11-29); empty or missing = every branch */
+  branchIds?: string[];
+  /** الاختيار التلقائي في شاشة الكاشير (Saqr 2026-11-29) */
+  isDefault?: boolean;
 }
 
 /** One row per restaurant. */

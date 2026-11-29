@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bike, Clock, MapPin, Phone, Plus, UserPlus, UserRound } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import { coordsOf, DRIVER, driverOf, feeFor, FEE_BASIS_LABEL, methodsOf, straightKm, zoneByArea } from "@/modules/cc/finance/delivery";
+import { coordsOf, DRIVER, driverOf, feeFor, FEE_BASIS_LABEL, methodsOf, providersFor, straightKm, zoneByArea } from "@/modules/cc/finance/delivery";
 import type { Customer, DeliveryInfo } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { latinDigits } from "@/lib/arabic";
@@ -20,8 +20,10 @@ export interface CustomerResult {
   driverId?: string | null;
 }
 
-export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
+export function CustomerDialog({ open, onClose, kind, initial, onDone, channelName }: {
   open: boolean;
+  /** قناة البيع: the dialog is titled «طلب <القناة>» (Saqr 2026-11-29) */
+  channelName?: string | null;
   onClose: () => void;
   kind: "delivery" | "pickup" | "takeaway";
   initial: { customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: Units; pickupAt: string | null; driverId?: string | null };
@@ -40,9 +42,10 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
   const [pickupIn, setPickupIn] = useState(20);
   // مقدم خدمة التوصيل ومنطقة العنوان أو لوكيشن الزبون: the fee is worked out from them
   const finSettings = useLive("finSettings").data[0];
-  const providers = useMemo(() => methodsOf(finSettings?.data ?? {}).filter((m) => m.active), [finSettings]);
-  const zones = useLive("deliveryZones", { orderBy: [{ field: "sort" }] }).data.filter((z) => z.active);
   const { branchId, branches } = useSession();
+  // مقدمي الخدمة الشغالين في فرع الكاشير، والتلقائي الأول (Saqr 2026-11-29)
+  const providers = useMemo(() => providersFor(methodsOf(finSettings?.data ?? {}), branchId), [finSettings, branchId]);
+  const zones = useLive("deliveryZones", { orderBy: [{ field: "sort" }] }).data.filter((z) => z.active);
   const settingsRow = useLive("settings").data[0];
   const [providerId, setProviderId] = useState("");
   const [zoneId, setZoneId] = useState("");
@@ -64,7 +67,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
     setNotes(initial.delivery?.notes ?? c?.addresses[0]?.notes ?? "");
     setFee(String((initial.deliveryFee || major(35)) / 100_000));
     const d = initial.delivery ?? c?.addresses[0] ?? null;
-    setProviderId(initial.delivery?.providerId ?? "");
+    setProviderId(initial.delivery?.providerId ?? providers.find((m) => m.isDefault)?.id ?? "");
     setZoneId(d?.zoneId ?? zoneByArea(zones, d?.area ?? "")?.id ?? "");
     setLoc(d && d.lat != null && d.lng != null ? `${d.lat}, ${d.lng}` : "");
     setAddrIdx(c ? c.addresses.findIndex((a) => a.address === (initial.delivery?.address ?? c.addresses[0]?.address)) : -1);
@@ -73,7 +76,9 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const digits = latinDigits(phone).replace(/\D/g, "");
-  const matches = useMemo(() => (digits.length >= 3 ? customers.filter((c) => c.phone.includes(digits) || (name && c.name.includes(name))).slice(0, 5) : []), [customers, digits, name]);
+  // البحث عن الزبون بالموبايل أو بالاسم (Saqr 2026-11-29)
+  const nameQ = name.trim();
+  const matches = useMemo(() => (picked ? [] : digits.length >= 3 || nameQ.length >= 2 ? customers.filter((c) => (digits.length >= 3 && c.phone.includes(digits)) || (nameQ.length >= 2 && c.name.includes(nameQ))).slice(0, 6) : []), [customers, digits, nameQ, picked]);
   const exact = customers.find((c) => c.phone === digits) ?? null;
 
   const pickAddress = (c: Customer | null, i: number) => {
@@ -96,7 +101,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
   const provider = providers.find((m) => m.id === providerId) ?? (providers.length === 1 ? providers[0] : null);
   const zone = zones.find((z) => z.id === zoneId) ?? null;
   // drivers of the chosen service: a company's own drivers for an outside company, the restaurant's for its own delivery
-  const drivers = provider ? allDrivers.filter((d) => { const x = driverOf(d); return provider.type === "external" ? x.affiliation === "company" && x.companyMethodId === provider.id : x.affiliation !== "company"; }) : allDrivers;
+  // and only those of the cashier's branch (a driver with no branch works in every branch)
+  const drivers = (provider ? allDrivers.filter((d) => { const x = driverOf(d); return provider.type === "external" ? x.affiliation === "company" && x.companyMethodId === provider.id : x.affiliation !== "company"; }) : allDrivers).filter((d) => !branchId || !d.branchId || d.branchId === branchId);
   const saved = picked ?? exact;
   const branch = branches.find((b) => b.id === branchId) ?? branches[0];
   const origin = coordsOf(branch?.mapUrl) ?? settingsRow?.delivery?.origin ?? null;
@@ -132,7 +138,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
       open={open}
       onClose={onClose}
       size="lg"
-      title={kind === "delivery" ? L("طلب دليفري", "Delivery order") : kind === "pickup" ? L("استلام من الفرع", "Pickup order") : L("العميل", "Customer")}
+      title={kind === "delivery" ? (channelName ? L(`طلب ${channelName}`, `${channelName} order`) : L("طلب دليفري", "Delivery order")) : kind === "pickup" ? L("استلام من الفرع", "Pickup order") : L("العميل", "Customer")}
       footer={
         <Button size="lg" disabled={!valid} loading={busy} onClick={done} data-autofocus={false}>
           {L("تمام", "Done")}
@@ -142,7 +148,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={L("الموبايل", "Mobile")} icon={<Phone />} value={phone} onChange={(e) => (setPhone(e.target.value), setPicked(null))} inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoFocus />
-          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون", "Type the mobile or the name to search")} />
         </div>
         {matches.length ? (
           <ul className="grid gap-1.5" aria-label={L("عملاء", "Customers")}>
@@ -209,9 +215,24 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone }: {
               <Input label={L("رسوم التوصيل", "Delivery fee")} icon={<Bike />} value={fee} disabled={auto != null} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" hint={needs || (auto != null && provider ? L(`محسوبة ${FEE_BASIS_LABEL[basis]}`, "Worked out automatically") : formatMoney(major(Number(fee || 0)), { lang }))} />
             </div>
             {drivers.length ? (
-              <Select label={L("مندوب التوصيل", "Driver")} value={drivers.some((d) => d.id === driverId) ? driverId : ""} onChange={(e) => setDriverId(e.target.value)}
-                hint={L("الطلب بيتسجل على حسابه مؤقتاً", "The order goes on his account for now")}
-                options={[{ value: "", label: L("بعدين", "Later") }, ...drivers.map((d) => ({ value: d.id, label: d.name }))]} />
+              <div className="grid gap-1.5" role="radiogroup" aria-label={L("مندوب التوصيل", "Driver")}>
+                <span className="text-[13px] font-semibold text-ink-2">{L("مندوب التوصيل", "Driver")} <span className="font-normal text-muted">· {L("الطلب بيتسجل على حسابه مؤقتاً", "The order goes on his account for now")}</span></span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" role="radio" aria-checked={!drivers.some((d) => d.id === driverId)} onClick={() => setDriverId("")}
+                    className={cn("rounded-xl border px-3 py-2 text-[13px] font-semibold", !drivers.some((d) => d.id === driverId) ? "border-primary bg-primary-soft" : "border-line hover:bg-surface-2")}>{L("بعدين", "Later")}</button>
+                  {drivers.map((d) => {
+                    const x = driverOf(d);
+                    const on = d.id === driverId;
+                    return (
+                      <button key={d.id} type="button" role="radio" aria-checked={on} onClick={() => setDriverId(d.id)}
+                        className={cn("rounded-xl border px-3 py-2 text-start", on ? "border-primary bg-primary-soft" : "border-line hover:bg-surface-2")}>
+                        <span className="block text-[14px] font-semibold">{d.name}{x.title ? <span className="ms-1.5 text-[11.5px] font-normal text-muted">{x.title}</span> : null}</span>
+                        {x.phone ? <span className="num block text-[12px] text-muted" dir="ltr">{x.phone}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ) : null}
           </>
         ) : null}
