@@ -37,6 +37,7 @@ import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
 import { ClosedChecksDialog } from "./components/ClosedChecks";
 import { KitchenStrip } from "./components/KitchenStrip";
+import { DeliveryBoard } from "./components/DeliveryBoard";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { OpenShiftDialog } from "./components/OpenShiftDialog";
 import { Stepper } from "./components/bits";
@@ -84,21 +85,25 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   /* ── live data ── */
-  const check = useRow("checks", activeId).data;
-  const ordersLive = useLive("orders", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "openedAt" }] }, { enabled: !!activeId }).data;
-  const orders = activeId ? ordersLive.filter((o) => o.checkId === activeId) : [];
-  const itemsQ = useLive("orderItems", { where: { orderId: orders.map((o) => o.id) }, orderBy: [{ field: "createdAt" }] }, { enabled: orders.length > 0 });
-  const itemsLive = itemsQ.data;
-  const items = orders.length ? itemsLive.filter((i) => orders.some((o) => o.id === i.orderId)) : [];
-  const paymentsLive = useLive("payments", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "createdAt" }] }, { enabled: !!activeId }).data;
-  const payments = activeId ? paymentsLive.filter((p) => p.checkId === activeId) : [];
   const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"] }, orderBy: [{ field: "openedAt" }] }).data;
   const openOrders = useLive("orders", { where: { checkId: openChecks.map((c) => c.id) } }, { enabled: openChecks.length > 0 }).data;
   const openItems = useLive("orderItems", { where: { orderId: openOrders.map((o) => o.id) } }, { enabled: openOrders.length > 0 }).data;
+  // فتح الطلب على طول (Saqr 2026-11-29): an open check shows from the open lists already loaded while its own rows load
+  const checkQ = useRow("checks", activeId);
+  const check = checkQ.data ?? (activeId && checkQ.loading ? openChecks.find((c) => c.id === activeId) ?? null : null);
+  const ordersQ = useLive("orders", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "openedAt" }] }, { enabled: !!activeId });
+  const ownOrders = activeId ? ordersQ.data.filter((o) => o.checkId === activeId) : [];
+  const orders = activeId && !ownOrders.length && ordersQ.loading ? openOrders.filter((o) => o.checkId === activeId).sort((a, b) => a.openedAt.localeCompare(b.openedAt)) : ownOrders;
+  const itemsQ = useLive("orderItems", { where: { orderId: orders.map((o) => o.id) }, orderBy: [{ field: "createdAt" }] }, { enabled: orders.length > 0 });
+  const itemsLive = itemsQ.loading && !itemsQ.data.length ? openItems.filter((i) => orders.some((o) => o.id === i.orderId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : itemsQ.data;
+  const items = orders.length ? itemsLive.filter((i) => orders.some((o) => o.id === i.orderId)) : [];
+  const paymentsLive = useLive("payments", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "createdAt" }] }, { enabled: !!activeId }).data;
+  const payments = activeId ? paymentsLive.filter((p) => p.checkId === activeId) : [];
   const tables = useLive("tables", { where: { active: true }, orderBy: [{ field: "label" }] }).data;
   const zones = useLive("zones", { orderBy: [{ field: "sort" }] }).data;
   const customers = useLive("customers").data;
   const staffNames = useStaffNames();
+  const openDeliveries = openOrders.filter((o) => o.mode === "delivery" && (!session.branchId || o.branchId === session.branchId)).length;
   const rows = useCheckRows(openChecks, openOrders, openItems, tables, customers, (id) => (id ? staffNames.get(id)?.name ?? "" : ""));
   // a sales-channel button opens only that channel's open invoices (Saqr 2026-11-24)
   const [chFilter, setChFilter] = useState<string | null>(null);
@@ -123,7 +128,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -417,7 +422,7 @@ export default function Register() {
   const deliveryAsked = useRef(new Set<string>());
   const sendNow = (t: Awaited<ReturnType<typeof ticket>>) => {
     if (!t) return Promise.resolve(0);
-    const p = sendToKitchen(db, t).catch((e) => (fail(e), 0));
+    const p = sendToKitchen(db, t, undefined, { background: true }).catch((e) => (fail(e), 0));
     sendingRef.current = p.finally(() => sendingRef.current === p && (sendingRef.current = null));
     return p;
   };
@@ -477,7 +482,7 @@ export default function Register() {
     const r = reason.trim();
     const ok = await run(async () => {
       for (const p of paidNow) await refundOpenPayment(db, p, r, who.id);
-      await cancelSentTicket(db, t, r, who.id, waste);
+      await cancelSentTicket(db, t, r, who.id, waste, { background: true });
       return true;
     });
     if (!ok) return;
@@ -792,6 +797,10 @@ export default function Register() {
         <Button size="sm" variant="secondary" icon={<ReceiptText className="size-4" />} onClick={() => setDlg("closed")}>
           {L("المغلقة", "Closed")}
         </Button>
+        {/* طلبات التوصيل: زر ثابت فوق (Saqr 2026-11-29) */}
+        <Button size="sm" variant="secondary" icon={<Bike className="size-4" />} onClick={() => setDlg("deliveries")}>
+          {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
+        </Button>
         <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
         <div className="flex-1" />
         <ShiftBranch />
@@ -1022,6 +1031,8 @@ export default function Register() {
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}
+      <DeliveryBoard open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
+        onPick={(c, isOpenCheck) => (isOpenCheck ? (setActiveId(c.id), setDlg(null)) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog
         open={!!receipt}

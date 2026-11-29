@@ -407,6 +407,8 @@ export interface PrintSetup {
   kitchenCatOrder?: string[];
   /** ترتيب فئات الكاشير (Saqr 2026-11-28): menu category ids in the order the cashier shows them; empty = the menu order */
   posCatOrder?: string[];
+  /** قفل عهدة المندوبين عند تسليم الوردية (Saqr 2026-11-29): close_all = لازم كل الفواتير المفتوحة تتقفل الأول؛ carry = تترحل مفتوحة بإجماليها */
+  deliveryClose?: "close_all" | "carry";
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */

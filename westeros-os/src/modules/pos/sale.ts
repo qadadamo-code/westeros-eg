@@ -347,6 +347,8 @@ export interface ZReportU {
   lastNumber: number | null;
   /** receipt numbers of the device not in this shift (older reports have none) */
   missing?: number[];
+  /** فواتير مفتوحة اترحلت مع تسليم الوردية (Saqr 2026-11-29) */
+  carried?: { count: number; total: Units; numbers: number[] };
   sales: { count: number; net: Units; service: Units; vat: Units; delivery: Units; discount: Units; total: Units };
   returns: { count: number; net: Units; vat: Units; total: Units };
   byCategory: Record<string, Units>;
@@ -384,7 +386,7 @@ export function buildZ(shift: Shift, receipts: Receipt[], moves: { kind: CashMov
   });
 }
 
-export async function closeShift(db: Db, shift: Shift, counted: Units) {
+export async function closeShift(db: Db, shift: Shift, counted: Units, carried?: ZReportU["carried"]) {
   const [own, loose] = await Promise.all([db.list("receipts", { where: { shiftId: shift.id } }), db.list("receipts", looseReceipts(shift))]);
   const receipts = [...own, ...loose];
   const moves = await db.list("cashMovements", { where: { shiftId: shift.id } });
@@ -392,7 +394,7 @@ export async function closeShift(db: Db, shift: Shift, counted: Units) {
   const z = buildZ(shift, receipts, moves, toPiastre(counted), closedAt);
   const prev = await db.list("shifts", { where: { branchId: shift.branchId, device: shift.device, status: "closed" }, orderBy: [{ field: "zNumber", dir: "desc" }], limit: 1 });
   const zNumber = (prev[0]?.zNumber ?? 0) + 1;
-  const zu = zToUnits(z);
+  const zu: ZReportU = { ...zToUnits(z), ...(carried?.count ? { carried } : {}) };
   const row = await db.update("shifts", shift.id, {
     status: "closed", closedAt, closedBy: db.actorId, countedCash: toPiastre(counted), expectedCash: zu.cash.expected, difference: zu.cash.difference, zNumber, zReport: zu as unknown as Record<string, unknown>,
   });

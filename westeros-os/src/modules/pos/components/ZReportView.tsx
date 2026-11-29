@@ -44,6 +44,7 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <T l={L("إلى", "To")} v={formatStamp(z.closedAt)} />
       {cashier ? <T l={L("الكاشير", "Cashier")} v={cashier} /> : null}
       <T l={L("إيصالات", "Receipts")} v={z.firstNumber == null ? "—" : `${z.firstNumber} → ${z.lastNumber}`} />
+      {z.carried?.count ? <T l={L(`فواتير مفتوحة اترحلت (${z.carried.count})`, `Open checks carried (${z.carried.count})`)} v={formatMoney(z.carried.total, { lang, bare: true })} /> : null}
       {z.missing?.length ? <T l={L("أرقام في وردية تانية", "Numbers in another shift")} v={z.missing.length > 6 ? `${z.missing.slice(0, 6).join("، ")}…` : z.missing.join("، ")} /> : null}
       <h2>{L("المبيعات", "Sales")}</h2>
       <T l={L("عدد", "Count")} v={z.sales.count} />

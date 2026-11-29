@@ -22,6 +22,8 @@ import { buildZ, looseReceipts, cashMove, closeShift, setDeviceCode, zToUnits, t
 import { useShift, useStaffNames } from "./usePos";
 import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
+import { listsOf } from "@/modules/cc/lib";
+import { printOf } from "@/modules/cc/print/setup";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -123,6 +125,17 @@ export default function ShiftPage() {
   const [dlg, setDlg] = useState<null | "open" | "count" | "device" | CashMoveKind>(null);
   const [report, setReport] = useState<{ z: ZReportU; kind: "X" | "Z"; zNumber: number | null; cashier: string | null } | null>(null);
   const [dev, setDev] = useState(device);
+  // قفل العهدة (Saqr 2026-11-29): الفواتير المفتوحة في الفرع، تتقفل الأول أو تترحل بإجماليها حسب اعدادات التشغيل > التوصيل
+  const mfgSettings = useLive("mfgSettings").data[0] ?? null;
+  const closeMode = printOf(listsOf(mfgSettings), shift?.branchId ?? null).deliveryClose ?? "carry";
+  const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
+  const openOrders = useLive("orders", { where: { checkId: openChecks.length ? openChecks.map((c) => c.id) : ["-"] } }, { enabled: !!shift && openChecks.length > 0 }).data;
+  const carried = { count: openChecks.length, total: openChecks.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) as Units, numbers: openOrders.map((o) => o.number).sort((a, b) => a - b) };
+  const askClose = () => {
+    if (closeMode === "close_all" && openChecks.length)
+      return toast({ title: L(`لازم تقفل ${openChecks.length} فاتورة مفتوحة الأول (${formatMoney(carried.total, { lang })})`, `Close the ${openChecks.length} open checks first`), description: L("اعدادات التشغيل: تسليم العهدة بعد قفل كل الفواتير المفتوحة.", "Operations settings: the shift closes only when every open check is closed."), tone: "error" });
+    setDlg("count");
+  };
 
   const x = useMemo(() => {
     if (!shift) return null;
@@ -151,7 +164,7 @@ export default function ShiftPage() {
     if (!shift) return;
     setDlg(null);
     try {
-      const r = await closeShift(db, shift, counted);
+      const r = await closeShift(db, shift, counted, closeMode === "carry" ? carried : undefined);
       setReport({ z: r.z, kind: "Z", zNumber: r.zNumber, cashier: staff?.name ?? null });
     } catch (e) {
       toast({ title: String((e as Error).message), tone: "error" });
@@ -180,7 +193,7 @@ export default function ShiftPage() {
               <Button variant="secondary" icon={<FileBarChart2 className="size-4" />} disabled={!xr} onClick={() => xr && setReport({ z: xr, kind: "X", zNumber: null, cashier: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null })}>
                 {L("تقرير X", "X report")}
               </Button>
-              <Button variant="danger" icon={<Lock className="size-4" />} onClick={() => setDlg("count")}>
+              <Button variant="danger" icon={<Lock className="size-4" />} onClick={askClose}>
                 {L("اقفل الوردية (Z)", "Close shift (Z)")}
               </Button>
             </>

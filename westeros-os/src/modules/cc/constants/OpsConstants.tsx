@@ -5,7 +5,9 @@
  *   شاشة المطبخ  تفعيل طابعة المطبخ (أو الشغل على شاشة المطبخ الداخلية بس)، وشكل طلبية المطبخ
  */
 import { lazy, Suspense, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChefHat, Plus, Printer, Receipt, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { ArrowDown, ArrowUp, Bike, Check, ChefHat, Plus, Printer, Receipt, Trash2 } from "lucide-react";
+import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
 import type { KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
 import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
@@ -26,20 +28,37 @@ import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
 
 export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
-  const [part, setPart] = useState<"cashier" | "kitchen">("cashier");
+  const [params] = useSearchParams();
+  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery">(params.get("part") === "delivery" ? "delivery" : params.get("part") === "kitchen" ? "kitchen" : "cashier");
   const db = useDb();
   const lists = listsOf(settings);
   const setup = printOf(lists, branchId);
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }]} />
-      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} />}
+      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }]} />
+      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
     </div>
   );
 }
 
 type Props = { setup: PrintSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean };
+
+/** التوصيل (Saqr 2026-11-29): طريقة قفل عهدة المندوبين مع تسليم الوردية، ومقدم خدمة التوصيل والمندوبين */
+function Delivery({ setup, save, readOnly }: Props) {
+  const mode = setup.deliveryClose ?? "carry";
+  return (
+    <div className="grid gap-5">
+      <Card className="grid gap-3 p-4">
+        <CardHeader title="قفل العهدة مع تسليم الوردية" subtitle="المندوب بياخد الطلب من غير ما يحاسب، وبيحاسب قبل إقفال اليوم. اختار إزاي الفواتير المفتوحة تتعامل وقت تسليم الوردية." />
+        <Segmented label="قفل العهدة" value={mode} onChange={(v) => !readOnly && void save({ deliveryClose: v })}
+          options={[{ value: "close_all", label: "قفل كل الفواتير المفتوحة الأول" }, { value: "carry", label: "ترحيل الفواتير المفتوحة" }]} />
+        <p className="text-[12.5px] text-muted">{mode === "close_all" ? "الوردية مش هتتقفل إلا لما كل الفواتير المفتوحة في الفرع تتقفل." : "الوردية تتقفل والفواتير المفتوحة تترحل للوردية اللي بعدها، وإجماليها بيظهر في تقرير Z."}</p>
+      </Card>
+      <DeliverySection />
+    </div>
+  );
+}
 
 function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const { branches } = useSession();

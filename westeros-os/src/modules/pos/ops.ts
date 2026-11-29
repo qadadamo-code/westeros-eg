@@ -171,7 +171,7 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 }
 
 /** Fires every sendable line (course 1 + fired courses), or one held course. Kitchen displays pick them up live. */
-export async function sendToKitchen(db: Db, t: Ticket, course?: number): Promise<number> {
+export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean }): Promise<number> {
   const list = course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course);
   const at = nowIso();
   const dueAt = list.length ? await kitchenDueAt(db, t, list, at) : null;
@@ -183,9 +183,14 @@ export async function sendToKitchen(db: Db, t: Ticket, course?: number): Promise
       ...t.orders.filter((o) => orderIds.has(o.id) && (o.status === "open" || o.status === "ready" || o.status === "served")).map((o) => db.update("orders", o.id, { status: "sent" })),
       ...t.check.tableIds.map((tid) => setTableStatus(db, tid, "ordered")),
     ]);
-    await db.audit(course == null ? "order.send" : "order.fire_course", "checks", t.check.id, { items: list.length, course: course ?? null });
-    // inventory: deduct recipes at send (never throws; see src/modules/inventory/deduct.ts)
-    await deductForItems(db, list, { trigger: "send", branchId: t.check.branchId });
+    // the log and the stock come after: the cashier doesn't wait for them (Saqr 2026-11-29: faster send)
+    const tail = async () => {
+      await db.audit(course == null ? "order.send" : "order.fire_course", "checks", t.check.id, { items: list.length, course: course ?? null });
+      // inventory: deduct recipes at send (never throws; see src/modules/inventory/deduct.ts)
+      await deductForItems(db, list, { trigger: "send", branchId: t.check.branchId });
+    };
+    if (opts?.background) void tail().catch((e) => console.error("send tail", e));
+    else await tail();
   }
   return list.length;
 }
@@ -338,22 +343,32 @@ export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "
  * إلغاء الطلب كله مرة واحدة (Saqr 2026-11-28: it used to go line by line). The order is voided first, so the kitchen screen
  * drops the whole ticket at once; then every line together, one recalculation of the check, one record in the log.
  */
-export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approvedBy: string | null, waste = true) {
+export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approvedBy: string | null, waste = true, opts?: { background?: boolean }) {
   const sent = t.items.filter((i) => i.status !== "new" && i.status !== "void");
   const at = nowIso();
-  await Promise.all(t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })));
-  await inChunks(sent, (it) => db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId }));
-  await db.audit("order.cancel", "checks", t.check.id, { items: sent.length, lines: sent.map((i) => `${i.qty}× ${i.name.en}`), reason, waste }, approvedBy);
-  // inventory: wasted = its cost moves from cost of sales to waste; not wasted = the stock comes back
-  for (const it of sent) await onLineVoided(db, { ...it, voidReason: reason }, { waste });
+  await Promise.all([
+    ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
+    inChunks(sent, (it) => db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId })),
+  ]);
   await recomputeCheck(db, t.check.id);
   await discardTicket(db, { ...t, items: t.items.map((i) => (sent.some((x) => x.id === i.id) ? { ...i, status: "void" as const } : i)) });
+  // the log and the stock after the order is gone from the screen (Saqr 2026-11-29: faster cancel)
+  const tail = async () => {
+    await db.audit("order.cancel", "checks", t.check.id, { items: sent.length, lines: sent.map((i) => `${i.qty}× ${i.name.en}`), reason, waste }, approvedBy);
+    // inventory: wasted = its cost moves from cost of sales to waste; not wasted = the stock comes back
+    for (const it of sent) await onLineVoided(db, { ...it, voidReason: reason }, { waste });
+  };
+  if (opts?.background) void tail().catch((e) => console.error("cancel tail", e));
+  else await tail();
 }
 
 export async function discardTicket(db: Db, t: Ticket) {
   if (t.items.some((i) => i.status !== "new" && i.status !== "void")) throw new Error("sent items need a void first");
-  for (const i of t.items.filter((x) => x.status === "new")) await db.remove("orderItems", i.id); // voided lines stay as the record of what was cancelled
-  for (const o of t.orders) await db.update("orders", o.id, { status: "void", closedAt: nowIso() });
-  await db.update("checks", t.check.id, { status: "void", closedAt: nowIso() });
-  for (const tid of t.check.tableIds) await setTableStatus(db, tid, "free");
+  const at = nowIso();
+  await Promise.all([
+    ...t.items.filter((x) => x.status === "new").map((i) => db.remove("orderItems", i.id)), // voided lines stay as the record of what was cancelled
+    ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
+    db.update("checks", t.check.id, { status: "void", closedAt: at }),
+    ...t.check.tableIds.map((tid) => setTableStatus(db, tid, "free")),
+  ]);
 }

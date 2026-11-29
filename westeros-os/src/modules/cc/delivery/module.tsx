@@ -12,7 +12,7 @@ export default defineModule({
   title: { ar: "خدمة التوصيل", en: "Delivery service" },
   description: { ar: "طرق التوصيل ونسبة تحصيل الرسوم، ومندوبو التوصيل وحساباتهم", en: "Delivery methods, fee shares, drivers and their accounts" },
   permission: "accounting.view",
-  nav: { path: "/delivery", group: "admin", order: 11 },
+  // جوه اعدادات التشغيل > التوصيل (Saqr 2026-11-29): no menu item of its own
   routes: [{ path: "/delivery/*", element: lazy(() => import("./DeliveryPage")) }],
   keywords: ["توصيل", "مندوب", "طيار", "ديلفري", "delivery", "driver"],
 });
