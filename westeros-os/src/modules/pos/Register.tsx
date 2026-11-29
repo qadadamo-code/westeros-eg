@@ -13,7 +13,7 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
 import { activeOrderFor, recomputeCheck } from "@/data/ops";
-import type { Check, Discount, MenuItem, OrderItem, Payment } from "@/data/types";
+import type { Check, DeliveryInfo, Discount, MenuItem, OrderItem, Payment } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
@@ -131,6 +131,8 @@ export default function Register() {
   const [codeVal, setCodeVal] = useState("");
   const drivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER);
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
+  const [closedDel, setClosedDel] = useState<{ customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: number; pickupAt: null; driverId: string | null; channelName: string | null } | null>(null);
+  const [closedDelOpen, setClosedDelOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ model: ReceiptModel; etaError: string | null; title?: string } | null>(null);
   const pendingItem = useRef<{ item: MenuItem; choice: ModifierChoice | null } | null>(null);
   const pendingMoves = useRef<{ itemId: string; qty: number }[]>([]);
@@ -499,6 +501,9 @@ export default function Register() {
     const r = [...rs].filter((x) => x.kind === "SC").sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))[0];
     if (!r) return toast({ title: L("مفيش فاتورة للطلب ده", "No receipt for this order"), tone: "warn" });
     setDlg(null);
+    // طلب توصيل مقفول: بياناته والمندوب للمشاهدة بس (Saqr 2026-11-29)
+    const dOrder = os.find((o) => o.mode === "delivery") ?? null;
+    setClosedDel(dOrder ? { customerId: c.customerId ?? dOrder.customerId ?? null, delivery: dOrder.delivery, deliveryFee: dOrder.deliveryFee, pickupAt: null, driverId: dOrder.driverId ?? null, channelName: channelFor(settings, dOrder)?.name ?? null } : null);
     setReceipt({ model: receiptSrc.fromReceipt(r, c, os, ps, null, null), etaError: null, title: L(`إيصال ${r.receiptNo}`, `Receipt ${r.receiptNo}`) });
   };
 
@@ -1014,18 +1019,26 @@ export default function Register() {
           if (fresh && fresh.status !== "paid" && fresh.paid >= fresh.total) await finish();
         }}
       />
+      {closedDel ? (
+        <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
+      ) : null}
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog
         open={!!receipt}
         onClose={() => {
           setReceipt(null);
+          setClosedDel(null);
           if (check && check.status === "paid") newTicket(kind);
         }}
         model={receipt?.model ?? null}
         title={receipt?.title}
         etaError={receipt?.etaError}
         actions={
-          check?.status === "paid" ? (
+          closedDel && check?.status !== "paid" ? (
+            <Button size="lg" variant="secondary" icon={<Bike className="size-5" />} onClick={() => setClosedDelOpen(true)}>
+              {L("بيانات التوصيل", "Delivery details")}
+            </Button>
+          ) : check?.status === "paid" ? (
             <Button size="lg" variant="secondary" icon={<Plus className="size-5" />} onClick={() => (setReceipt(null), newTicket(kind))}>
               {L("طلب جديد", "New order")}
             </Button>

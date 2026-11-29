@@ -20,7 +20,9 @@ export interface CustomerResult {
   driverId?: string | null;
 }
 
-export function CustomerDialog({ open, onClose, kind, initial, onDone, channelName }: {
+export function CustomerDialog({ open, onClose, kind, initial, onDone, channelName, readOnly = false }: {
+  /** فاتورة مقفولة: البيانات للمشاهدة بس (Saqr 2026-11-29) */
+  readOnly?: boolean;
   open: boolean;
   /** قناة البيع: the dialog is titled «طلب <القناة>» (Saqr 2026-11-29) */
   channelName?: string | null;
@@ -140,11 +142,18 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       size="lg"
       title={kind === "delivery" ? (channelName ? L(`طلب ${channelName}`, `${channelName} order`) : L("طلب دليفري", "Delivery order")) : kind === "pickup" ? L("استلام من الفرع", "Pickup order") : L("العميل", "Customer")}
       footer={
-        <Button size="lg" disabled={!valid} loading={busy} onClick={done} data-autofocus={false}>
-          {L("تمام", "Done")}
-        </Button>
+        readOnly ? (
+          <Button size="lg" variant="secondary" onClick={onClose} data-autofocus={false}>
+            {L("إغلاق", "Close")}
+          </Button>
+        ) : (
+          <Button size="lg" disabled={!valid} loading={busy} onClick={done} data-autofocus={false}>
+            {L("تمام", "Done")}
+          </Button>
+        )
       }
     >
+      <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={L("الموبايل", "Mobile")} icon={<Phone />} value={phone} onChange={(e) => (setPhone(e.target.value), setPicked(null))} inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoFocus />
@@ -251,6 +260,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
           </div>
         ) : null}
       </div>
+      </fieldset>
     </Dialog>
   );
 }
