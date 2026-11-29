@@ -44,7 +44,11 @@ export function qrOf(info: Pick<PickupInfo, "qr"> | null): HallSetup["qr"] {
 const stripUse = (r: Order["reward"] | null | undefined): PickupReward | null => (r ? { code: r.code, kind: r.kind, value: r.value, expiresAt: r.expiresAt, note: (r as { note?: string }).note, usedAt: r.usedAt ?? undefined } : null);
 
 export async function fetchPickup(repo: Repo, orderId: string): Promise<PickupInfo | null> {
-  if (repo.kind !== "local") return rpc<PickupInfo | null>(repo, "guest_pickup", { p_order_id: orderId });
+  if (repo.kind !== "local") {
+    const v = await rpc<PickupInfo | null>(repo, "guest_pickup", { p_order_id: orderId });
+    // restaurants.name is {ar,en} in the cloud
+    return v ? { ...v, restaurant: nameOf(v.restaurant), qr: v.qr ?? {} } : null;
+  }
   const o = await repo.get("orders", orderId);
   if (!o || o.status === "void") return null;
   const [items, [settings], [r], fb] = await Promise.all([
