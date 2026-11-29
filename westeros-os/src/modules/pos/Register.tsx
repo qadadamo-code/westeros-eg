@@ -204,7 +204,6 @@ export default function Register() {
     setShares(null);
     if (!prompt) return;
     if (k === "dine_in") setDlg("table");
-    else if (k === "delivery") setDlg("customer");
   };
 
   /** "طلب جديد": the cashier picks the sales channel first; the previous order's table, customer and lines are cleared. */
@@ -223,7 +222,7 @@ export default function Register() {
     const d: TicketDraft = { ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : {}) };
     setDraft(d);
     if (c.kind === "dine_in") setDlg("table");
-    else if (c.kind === "delivery") setDlg("customer");
+    // delivery: the customer and driver are asked after the items, before the kitchen (Saqr 2026-11-29)
     // the item tapped before the order type was picked goes into the new order (Saqr 2026-11-28)
     else void openWithPending(d);
   };
@@ -347,7 +346,7 @@ export default function Register() {
       toast({ title: L(`الطلب اتحول لـ ${c.name}`, `Order moved to ${c.name}`), tone: "success" });
     }
     if (c.kind === "dine_in") setDlg(check ? "moveTable" : "table");
-    else if (c.kind === "delivery") setDlg("customer");
+    else if (c.kind === "delivery" && check) setDlg("customer");
     else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
   };
   const saveCode = async () => {
@@ -396,6 +395,11 @@ export default function Register() {
       const t = await loadTicket(db, check.id);
       if (t) await run(() => setTicketMeta(db, t, { customerId: r.customer?.id ?? null, ...(order?.mode === "delivery" ? { delivery: r.delivery, deliveryFee: r.deliveryFee, driverId: r.driverId ?? null } : {}) }));
       if (r.pickupAt) for (const o of orders) await db.update("orders", o.id, { pickupAt: r.pickupAt });
+      deliveryAsked.current.add(check.id);
+      const next = afterCustomer.current;
+      afterCustomer.current = null;
+      if (next === "send" && r.delivery?.address) await send(true);
+      else if (next === "pay" && r.delivery?.address) pay(true);
     } else {
       const d = { ...draft, customerId: r.customer?.id ?? null, delivery: r.delivery, deliveryFee: r.deliveryFee, pickupAt: r.pickupAt, driverId: r.driverId ?? null };
       setDraft(d);
@@ -407,13 +411,21 @@ export default function Register() {
   const ticket = async () => (check ? loadTicket(db, check.id) : null);
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
+  const afterCustomer = useRef<"send" | "pay" | null>(null);
+  const deliveryAsked = useRef(new Set<string>());
   const sendNow = (t: Awaited<ReturnType<typeof ticket>>) => {
     if (!t) return Promise.resolve(0);
     const p = sendToKitchen(db, t).catch((e) => (fail(e), 0));
     sendingRef.current = p.finally(() => sendingRef.current === p && (sendingRef.current = null));
     return p;
   };
-  const send = async () => {
+  /** توصيل: بيانات الزبون والمندوب بتتطلب بعد تسجيل الأصناف وقبل دخول الطلب للمطبخ (Saqr 2026-11-29) */
+  const needsDelivery = () => !!check && order?.mode === "delivery" && (order.source ?? "pos") !== "aggregator" && items.some((i) => i.status === "new") && (!order.delivery?.address || (!order.driverId && !deliveryAsked.current.has(check.id)));
+  const send = async (checked = false) => {
+    if (!checked && needsDelivery()) {
+      afterCustomer.current = "send";
+      return setDlg("customer");
+    }
     const t = await ticket();
     if (!t) return;
     const n = await sendNow(t);
@@ -551,8 +563,12 @@ export default function Register() {
     afterShift.current = then;
     setDlg("shift");
   };
-  const pay = () => {
+  const pay = (checked = false) => {
     if (!check || !items.some((i) => i.status !== "void")) return;
+    if (!checked && needsDelivery()) {
+      afterCustomer.current = "pay";
+      return setDlg("customer");
+    }
     requireShift(() => {
       setDlg("pay");
       // paid before it went to the kitchen: the kitchen ticket goes now (Mohammed 2026-11-23)
@@ -674,6 +690,13 @@ export default function Register() {
             <span className="num block truncate text-[12.5px] text-muted" dir={customer?.phone ? "ltr" : undefined}>{customer?.phone || L("أضف اسم ورقم الزبون", "Add the customer's name and phone")}</span>
           </span>
         </button>
+        {chKind === "delivery" ? (
+          <button type="button" onClick={() => setDlg("customer")} title={L("تعديل المندوب وبيانات الزبون", "Edit the driver and customer details")}
+            className="grid w-20 shrink-0 place-items-center gap-0.5 rounded-xl border border-line bg-surface px-1.5 py-1 text-center hover:bg-surface-2">
+            <Bike className="size-5 text-primary" />
+            <span className="max-w-full truncate text-[11.5px] font-semibold">{driverName || L("المندوب", "Driver")}</span>
+          </button>
+        ) : null}
         <div className="grid shrink-0 place-items-center rounded-xl bg-primary-soft px-3 py-1 text-center">
           <span className="max-w-24 truncate text-[11px] font-semibold text-primary">{channel?.name ?? ""}</span>
           <span className="num text-[22px] font-black leading-none text-ink" title={L("رقم الطلب", "Order number")}>{order ? `#${order.number}` : L("جديد", "New")}</span>
@@ -723,7 +746,7 @@ export default function Register() {
       onResend={may("pos.resend", "view") ? () => void resend() : undefined}
       onFire={(c) => void fire(c)}
       onHold={() => void hold()}
-      onPay={pay}
+      onPay={() => pay()}
       onDiscount={() => setDlg("discount")}
       onPromo={() => setDlg("promo")}
       onSplit={() => setDlg("split")}
@@ -913,7 +936,7 @@ export default function Register() {
       />
       <CustomerDialog
         open={dlg === "customer"}
-        onClose={() => ((pendingItem.current = null), setDlg(null))}
+        onClose={() => ((pendingItem.current = null), (afterCustomer.current = null), setDlg(null))}
         kind={chKind === "delivery" || kind === "delivery" ? "delivery" : kind === "pickup" ? "pickup" : "takeaway"}
         initial={{ customerId: check?.customerId ?? draft.customerId, delivery: order?.delivery ?? draft.delivery, deliveryFee: order?.deliveryFee ?? draft.deliveryFee, pickupAt: order?.pickupAt ?? draft.pickupAt, driverId: check ? order?.driverId ?? null : draft.driverId ?? null }}
         onDone={(r) => void onCustomer(r)}
