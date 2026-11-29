@@ -8,7 +8,7 @@ import { useParams } from "react-router-dom";
 import { Bell, BellRing, Check, ChefHat, Copy, Gift, PartyPopper, Star } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
-import { askNotify, buzz, notify, notifyState, ring } from "./alert";
+import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
 import { fetchPickup, qrOf, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
 import type { PickupStage } from "./setup";
 
@@ -27,6 +27,9 @@ export default function PickupPage() {
   const [state, setState] = useState<"loading" | "ok" | "missing">("loading");
   const [perm, setPerm] = useState(notifyState());
   const [dismissed, setDismissed] = useState(false);
+  // armed = the customer tapped «فعّل التنبيه» on this visit: the sound is open and the screen stays on
+  const [armed, setArmed] = useState(false);
+  const [calling, setCalling] = useState(false);
   const last = useRef<PickupStage | null>(null);
 
   const load = useCallback(async () => {
@@ -53,11 +56,27 @@ export default function PickupPage() {
     const prev = last.current;
     last.current = info.stage;
     if (prev && prev !== "ready" && info.stage === "ready") {
-      ring("bell", 3);
-      buzz();
+      setCalling(true);
       void notify(`طلبك رقم ${info.number} جاهز`, info.pager ? `اتفضل استلمه (بيجر ${info.pager})` : "اتفضل استلمه من الاستلام", `pickup-${info.orderId}`);
     }
   }, [info]);
+
+  // keeps ringing and vibrating until the customer taps «تمام» (at most 3 minutes)
+  useEffect(() => {
+    if (!calling) return;
+    const go = () => (ring("bell", 2), buzz());
+    go();
+    const t = setInterval(go, 4000);
+    const stop = setTimeout(() => setCalling(false), 180_000);
+    return () => (clearInterval(t), clearTimeout(stop));
+  }, [calling]);
+  useEffect(() => {
+    if (info && info.stage !== "ready") setCalling(false);
+  }, [info?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the screen stays on while waiting, so the page stays awake to call (phones stop a page's work when they lock)
+  const waiting = !!info && RANK[info.stage] < 2;
+  useEffect(() => (armed && waiting ? keepAwake() : undefined), [armed, waiting]);
 
   useEffect(() => {
     document.title = info ? `طلب ${info.number}` : "طلبك";
@@ -68,7 +87,14 @@ export default function PickupPage() {
 
   const qr = qrOf(info);
   const rank = RANK[info.stage];
-  const showAsk = perm === "default" && !dismissed && rank < 2;
+  const showAsk = !armed && !dismissed && rank < 2;
+  const arm = async () => {
+    unlockAudio();
+    setArmed(true);
+    if (perm === "default") setPerm(await askNotify());
+    ring("chime", 1);
+    buzz();
+  };
   const mins = info.dueAt ? Math.max(1, Math.round((Date.parse(info.dueAt) - Date.now()) / 60_000)) : null;
 
   return (
@@ -78,13 +104,25 @@ export default function PickupPage() {
         <h1 className="mt-1 text-[20px] font-bold text-white">{qr.title || "طلبك"}</h1>
       </header>
 
+      {armed && rank < 2 ? <p className="mx-4 mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-[#d4b46a]"><BellRing className="size-4" /> التنبيه شغال، سيب الصفحة مفتوحة</p> : null}
+      {calling ? (
+        <button type="button" onClick={() => setCalling(false)} className="fixed inset-0 z-50 grid place-items-center bg-[#d4b46a] p-6 text-center text-black">
+          <span className="grid gap-3">
+            <BellRing className="mx-auto size-20 animate-bounce" />
+            <span className="text-[26px] font-black">طلبك جاهز!</span>
+            <span className="num text-[96px] font-black leading-none">{info.number}</span>
+            {info.pager ? <span className="text-[18px] font-bold">بيجر {info.pager}</span> : null}
+            <span className="mt-4 rounded-2xl bg-black px-8 py-4 text-[18px] font-bold text-[#d4b46a]">تمام، جاي أستلمه</span>
+          </span>
+        </button>
+      ) : null}
       {showAsk ? (
         <div className="mx-4 mt-4 rounded-2xl border border-[#d4b46a]/50 bg-[#d4b46a]/10 p-4 text-center">
           <Bell className="mx-auto size-7 text-[#d4b46a]" />
-          <p className="mt-2 text-[15px] font-bold text-white">فعّل الإشعارات علشان نبلغك أول ما طلبك يجهز</p>
-          <p className="mt-1 text-[12.5px] text-white/60">حتى لو قفلت الشاشة أو فتحت تطبيق تاني</p>
+          <p className="mt-2 text-[15px] font-bold text-white">فعّل التنبيه علشان نناديك بصوت واهتزاز أول ما طلبك يجهز</p>
+          <p className="mt-1 text-[12.5px] text-white/60">سيب الصفحة دي مفتوحة، والشاشة هتفضل منورة لحد ما طلبك يجهز</p>
           <div className="mt-3 flex justify-center gap-2">
-            <button type="button" onClick={async () => { const p = await askNotify(); setPerm(p); ring("chime", 1); }} className="h-11 rounded-xl bg-[#d4b46a] px-5 text-[15px] font-bold text-black">فعّل الإشعارات</button>
+            <button type="button" onClick={() => void arm()} className="h-11 rounded-xl bg-[#d4b46a] px-5 text-[15px] font-bold text-black">فعّل التنبيه</button>
             <button type="button" onClick={() => setDismissed(true)} className="h-11 rounded-xl px-4 text-[14px] text-white/60">مش دلوقتي</button>
           </div>
         </div>
@@ -125,7 +163,7 @@ export default function PickupPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div dir="rtl" className="flex min-h-dvh flex-col bg-[#0b0b0c] font-sans">
+    <div dir="rtl" onPointerDown={unlockAudio} className="flex min-h-dvh flex-col bg-[#0b0b0c] font-sans">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col">{children}</div>
     </div>
   );

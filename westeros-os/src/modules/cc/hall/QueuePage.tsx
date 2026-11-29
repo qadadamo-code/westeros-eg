@@ -10,7 +10,7 @@ import { useLive } from "@/data/hooks";
 import { listsOf } from "@/modules/cc/lib";
 import { cn } from "@/lib/cn";
 import { startOfDay } from "@/lib/time";
-import { ring } from "./alert";
+import { keepAwake, ring, unlockAudio } from "./alert";
 import { hallOf, pickupStage, type PickupStage } from "./setup";
 
 type Row = { id: string; number: number; pager: string | null; stage: PickupStage; due: string | null; readyAt: string | null };
@@ -63,6 +63,7 @@ export default function QueuePage() {
     seen.current = ids;
   }, [ready.map((r) => r.id).join(","), armed]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => (armed ? keepAwake() : undefined), [armed]);
   const [img, setImg] = useState(0);
   useEffect(() => {
     if (q.images.length < 2) return;
@@ -74,7 +75,7 @@ export default function QueuePage() {
   const mins = (due: string | null) => (due ? Math.max(1, Math.round((Date.parse(due) - Date.now()) / 60_000)) : null);
 
   return (
-    <div dir="rtl" onClick={() => !armed && (setArmed(true), ring("chime", 1))} className={cn("flex h-dvh flex-col overflow-hidden", dark ? "bg-[#0b0b0c] text-white" : "bg-[#f7f5ef] text-[#141414]")}>
+    <div dir="rtl" onClick={() => !armed && (unlockAudio(), setArmed(true), ring("chime", 1))} className={cn("flex h-dvh flex-col overflow-hidden", dark ? "bg-[#0b0b0c] text-white" : "bg-[#f7f5ef] text-[#141414]")}>
       <header className={cn("flex items-center justify-between px-8 py-4", dark ? "border-b border-white/10" : "border-b border-black/10")}>
         <h1 className="text-[clamp(22px,2.6vw,40px)] font-black">{q.title || "الطلبات"}</h1>
         {!armed && q.sound !== "none" ? <span className="flex items-center gap-2 rounded-full bg-[#d4b46a] px-4 py-1.5 text-[15px] font-bold text-black"><Volume2 className="size-5" /> اضغط على الشاشة لتشغيل الصوت</span> : null}
