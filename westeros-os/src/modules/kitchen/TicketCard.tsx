@@ -51,7 +51,9 @@ export const TicketCard = memo(function TicketCard({ ticket, index, now, setting
   const baseLabel = ticket.kind === "takeaway" ? k("k.takeaway") : ticket.kind === "delivery" ? k("k.delivery") : ticket.kind === "qr" ? k("k.qr", { t: tables }) : k("k.dineIn", { t: tables || "—" });
   // اسم قناة البيع (Saqr 2026-11-25) with the table when it has one
   const chName = useChannelName()(o);
-  const kindLabel = chName ? (tables ? `${chName} · ${tables}` : chName) : baseLabel;
+  const kindLabel0 = chName ? (tables ? `${chName} · ${tables}` : chName) : baseLabel;
+  // رقم البيجر في الخدمة الذاتية (Saqr 2026-11-29)
+  const kindLabel = o.pager ? (ticket.kind === "dine_in" && !tables && !chName ? `صالة · بيجر ${o.pager}` : `${kindLabel0} · بيجر ${o.pager}`) : kindLabel0;
   const prio = o.priority ?? "normal";
   const held = groupBy(ticket.held, (i) => i.course);
 

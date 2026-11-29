@@ -77,6 +77,7 @@ function Run({ printerId }: { printerId: string }) {
       const data: KitchenTicketData = {
         number: o?.number ?? "—",
         channel: chName(o),
+        pager: o?.pager ?? null,
         table: o?.tableIds.length ? o.tableIds.map((t) => tables.find((x) => x.id === t)?.label ?? "?").join("+") : null,
         customer: o?.customerId ? customers.find((c) => c.id === o.customerId)?.name ?? null : null,
         cashier: o?.waiterId ? members.find((m) => m.id === o.waiterId)?.name ?? null : null,

@@ -179,7 +179,14 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
     </div>
   ) : null;
 
-  const promo: ReactNode = model.promo ? (
+  const pickup: ReactNode = model.pickup ? (
+    <div data-pickup-qr style={{ border: "1.5px solid currentColor", borderRadius: "2mm", padding: "2mm", margin: "2mm 0", textAlign: "center" }}>
+      <div style={{ fontWeight: 800 }}>{model.pickup.title}</div>
+      {model.pickup.body ? <div style={{ fontSize: ".9em" }}>{model.pickup.body}</div> : null}
+      <Qr text={model.pickup.qr} mm={a4 ? 26 : 30} label="QR" />
+    </div>
+  ) : null;
+  const promo0: ReactNode = model.promo ? (
     <div className="promo" style={{ border: "1px dashed currentColor", borderRadius: "2mm", padding: "2mm", margin: "2mm 0", textAlign: "center" }}>
       <div style={{ fontWeight: 700 }}>
         <Bi v={model.promo.title} lang={lang} />
@@ -195,6 +202,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
       {model.promo.qr ? <Qr text={model.promo.qr} mm={a4 ? 22 : 24} /> : null}
     </div>
   ) : null;
+  const promo: ReactNode = pickup || promo0 ? <>{pickup}{promo0}</> : null;
 
   // الخصومات والعروض and the data rows the design moved under the totals
   const below: ReactNode = (

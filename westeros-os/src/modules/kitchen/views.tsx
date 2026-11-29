@@ -107,7 +107,9 @@ export function ExpoView({
   const partial = tickets.filter((t) => t.state !== "ready");
   if (!tickets.length) return <EmptyState icon={<CircleCheck />} title={k("k.expoEmpty")} />;
   const kindIcon = (t: Ticket) => (t.kind === "takeaway" ? <ShoppingBag /> : t.kind === "delivery" ? <Truck /> : t.kind === "qr" ? <QrCode /> : <UtensilsCrossed />);
-  const where = (t: Ticket) => (t.kind === "takeaway" ? k("k.takeaway") : t.kind === "delivery" ? k("k.delivery") : k("k.dineIn", { t: t.order.tableIds.map((x) => tableLabel.get(x) ?? "?").join("+") }));
+  const where0 = (t: Ticket) => (t.kind === "takeaway" ? k("k.takeaway") : t.kind === "delivery" ? k("k.delivery") : k("k.dineIn", { t: t.order.tableIds.map((x) => tableLabel.get(x) ?? "?").join("+") }));
+  // a hall order with no table shows its pager only (خدمة ذاتية)
+  const where = (t: Ticket) => (t.order.pager ? (t.kind === "dine_in" && !t.order.tableIds.length ? `صالة · بيجر ${t.order.pager}` : `${where0(t)} · بيجر ${t.order.pager}`) : where0(t));
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <section aria-label={k("k.readyPickup")}>

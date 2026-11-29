@@ -95,6 +95,7 @@ export function usePrintRenderer() {
         ]);
         const data: KitchenTicketData = {
           ...base,
+          pager: o.pager ?? null,
           table: o.tableIds.length ? tbls.map((t) => t?.label ?? "?").join("+") : null,
           customer: customer?.name ?? null,
           cashier: waiter?.name ?? null,

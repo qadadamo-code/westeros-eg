@@ -231,7 +231,8 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
       ...t.orders.map((o) => {
         // still cooking = sent to the kitchen and not ready; a line never sent (new) doesn't keep a paid order open (Saqr 2026-11-24)
         const open = t.items.some((i) => i.orderId === o.id && ["sent", "preparing"].includes(i.status));
-        return o.mode === "dine_in" || !open ? db.update("orders", o.id, { status: "closed", closedAt: now }) : null;
+        // a hall order with no table (خدمة ذاتية / شبه ذاتية, Saqr 2026-11-29) is paid first, so it stays open like a takeaway until it is cooked
+        return (o.mode === "dine_in" && o.tableIds.length > 0) || !open ? db.update("orders", o.id, { status: "closed", closedAt: now }) : null;
       }),
       ...t.check.tableIds.map(async (tid) => {
         const others = (await db.list("checks", { where: { status: ["open", "bill_requested"] }, contains: { tableIds: tid } })).filter((c) => c.id !== checkId);

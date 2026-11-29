@@ -77,7 +77,7 @@ export function SalesChannels({ can }: { can: boolean }) {
                   <td className="p-2"><BranchChips off={c.offBranches} disabled={!can} onChange={(off) => void edit(c, { offBranches: off })} /></td>
                   <td className="p-2 text-end">
                     <div className="flex items-center justify-end gap-1">
-                      {c.kind === "dine_in" ? <Link to="/floor?design=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[12.5px] font-semibold hover:bg-surface-2"><LayoutGrid className="size-4" /> شكل الصالة</Link> : null}
+                      {c.kind === "dine_in" ? <Link to="/ops-settings?part=hall" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[12.5px] font-semibold hover:bg-surface-2"><LayoutGrid className="size-4" /> شكل الصالة</Link> : null}
                       {can ? <IconButton size="sm" label="حذف القناة" disabled={list.length <= 1} onClick={() => void save(list.filter((x) => x.id !== c.id))}><Trash2 /></IconButton> : null}
                     </div>
                   </td>

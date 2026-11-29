@@ -120,6 +120,8 @@ export interface ReceiptModel {
   issuedAt: string;
   /** marketing promo block (Settings.invoice.promo) — next-visit coupon, loyalty/feedback QR */
   promo: { title: Localized; body: Localized; code: string | null; qr: string | null } | null;
+  /** الاستدعاء من غير بيجر (Saqr 2026-11-29): QR يفتح شاشة الزبون لطلب الصالة */
+  pickup?: { title: string; body: string; qr: string } | null;
 }
 
 const pct = (bp: number) => `${(bp / 100).toFixed(bp % 100 ? 2 : 0).replace(/\.?0+$/, "")}%`;

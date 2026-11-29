@@ -6,7 +6,9 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, Check, ChefHat, Plus, Printer, Receipt, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, Check, ChefHat, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
+import { hallOf } from "../hall/setup";
+const HallSettings = lazy(() => import("../hall/HallSettings"));
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
 import type { KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
@@ -29,15 +31,16 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 
 export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
   const [params] = useSearchParams();
-  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery">(params.get("part") === "delivery" ? "delivery" : params.get("part") === "kitchen" ? "kitchen" : "cashier");
+  const p0 = params.get("part");
+  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery" | "hall">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" ? p0 : "cashier");
   const db = useDb();
   const lists = listsOf(settings);
   const setup = printOf(lists, branchId);
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }]} />
-      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
+      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }]} />
+      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
     </div>
   );
 }

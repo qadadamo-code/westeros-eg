@@ -6,6 +6,8 @@ export interface KitchenTicketData {
   number: number | string;
   channel: string | null;
   table: string | null;
+  /** رقم البيجر (الخدمة الذاتية) بيظهر مكان الترابيزة */
+  pager?: string | null;
   customer: string | null;
   cashier: string | null;
   at: string;
@@ -22,7 +24,7 @@ export function KitchenTicketView({ data, design, paper }: { data: KitchenTicket
   const value: Record<string, string | null> = {
     appCode: design.appCode !== false && data.appCode ? `كود الطلب: ${data.appCode}` : null,
     channel: design.channel && data.channel ? data.channel : null,
-    table: design.table && data.table ? `ترابيزة ${data.table}` : null,
+    table: design.table && (data.pager || data.table) ? (data.pager ? `بيجر ${data.pager}` : `ترابيزة ${data.table}`) : null,
     customer: design.customer && data.customer ? data.customer : null,
     cashier: design.cashier && data.cashier ? `الكاشير: ${data.cashier}` : null,
     time: design.time ? new Date(data.at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : null,

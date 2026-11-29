@@ -375,6 +375,11 @@ export interface Order extends TenantRow {
   priority?: OrderPriority;
   /** delivery/online-order workflow: accept, prep ETA, driver hand-off, proof, aggregator. Optional: 0006_delivery.sql */
   dispatch?: DispatchInfo | null;
+  /** رقم جهاز الاستدعاء (بيجر) في الخدمة الذاتية (Saqr 2026-11-29). 0071 */
+  pager?: string | null;
+  /** مكافأة استطلاع الرأي من شاشة الزبون: كود خصم للطلب الجاي، مرة واحدة. 0071 */
+  rewardCode?: string | null;
+  reward?: { code: string; kind: "pct" | "amount"; value: number; expiresAt: string; usedAt?: string | null; usedCheckId?: string | null } | null;
 }
 export type OrderPriority = "normal" | "rush" | "vip";
 

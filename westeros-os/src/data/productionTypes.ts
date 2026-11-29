@@ -409,6 +409,8 @@ export interface PrintSetup {
   posCatOrder?: string[];
   /** قفل عهدة المندوبين عند تسليم الوردية (Saqr 2026-11-29): close_all = لازم كل الفواتير المفتوحة تتقفل الأول؛ carry = تترحل مفتوحة بإجماليها */
   deliveryClose?: "close_all" | "carry";
+  /** نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة */
+  hall?: Partial<HallSetup>;
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */
@@ -420,4 +422,24 @@ export interface KitchenTime {
   baseOrders: number;
   perOrder: number;
   perCategory: number;
+}
+
+/** نظام الصالة (Saqr 2026-11-29): خدمة ذاتية، شبه ذاتية، أو خدمة كاملة */
+export type HallSystem = "self" | "semi" | "full";
+export interface HallSetup {
+  system: HallSystem;
+  /** أجهزة الاستدعاء (بيجر): أرقامها، والكاشير بيختار واحد لطلب الصالة */
+  pagers: { on: boolean; numbers: string[] };
+  /** شاشة الاستدعاء (كيو) */
+  queue: { on: boolean; title: string; sound: "bell" | "chime" | "none"; theme: "dark" | "light"; info: string; images: string[] };
+  /** الاستدعاء من غير بيجر: QR على الفاتورة يفتح شاشة الزبون */
+  qr: {
+    on: boolean;
+    title: string;
+    welcome: string;
+    survey: { on: boolean; questions: string[] };
+    googleUrl: string;
+    /** مكافأة على الاستطلاع بس (جوجل بتمنع المكافأة على التقييم) */
+    reward: { on: boolean; kind: "pct" | "amount"; value: number; days: number; note: string };
+  };
 }

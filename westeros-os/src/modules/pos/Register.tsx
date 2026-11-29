@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRow } from "@/data/hooks";
@@ -16,7 +16,7 @@ import { activeOrderFor, recomputeCheck } from "@/data/ops";
 import type { Check, DeliveryInfo, Discount, MenuItem, OrderItem, Payment } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
-import { formatMoney, type Units } from "@/lib/money";
+import { formatMoney, major, type Units } from "@/lib/money";
 import { saveRaw } from "@/lib/storage";
 import type { ReceiptModel } from "@/lib/receipt";
 import { AnimatedMoney, Button, Dialog, Input, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
@@ -52,6 +52,9 @@ import { printOf } from "../cc/print/setup";
 import { DRIVER } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
+import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
+import { PagerDialog } from "./components/PagerDialog";
+import { startOfDay } from "@/lib/time";
 
 const ACTIVE_KEY = "sufra-os.pos.active";
 type Kind = "dine_in" | "takeaway" | "pickup" | "delivery";
@@ -128,7 +131,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries" | "pager">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -210,7 +213,7 @@ export default function Register() {
     setDraft(NEW_DRAFT(k));
     setShares(null);
     if (!prompt) return;
-    if (k === "dine_in") setDlg("table");
+    if (k === "dine_in" && cashierPicksTable(hall)) setDlg("table");
   };
 
   /** "طلب جديد": the cashier picks the sales channel first; the previous order's table, customer and lines are cleared. */
@@ -228,7 +231,8 @@ export default function Register() {
     setShares(null);
     const d: TicketDraft = { ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : {}) };
     setDraft(d);
-    if (c.kind === "dine_in") setDlg("table");
+    // نظام الصالة (Saqr 2026-11-29): the cashier picks the table only in خدمة كاملة
+    if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("table");
     // delivery: the customer and driver are asked after the items, before the kitchen (Saqr 2026-11-29)
     // the item tapped before the order type was picked goes into the new order (Saqr 2026-11-28)
     else void openWithPending(d);
@@ -277,7 +281,7 @@ export default function Register() {
       askChannel();
       return null;
     }
-    if (draft.mode === "dine_in" && !draft.tableIds.length) {
+    if (draft.mode === "dine_in" && !draft.tableIds.length && cashierPicksTable(hall)) {
       setDlg("table");
       return null;
     }
@@ -300,6 +304,13 @@ export default function Register() {
   };
 
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
+  // نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة
+  const hall = hallOf(listsOf(mfgSettings), session.branchId);
+  const pagerOn = needsPager(hall);
+  const daySince = useMemo(() => startOfDay().toISOString(), []);
+  const dayDineIn = useLive("orders", { where: { mode: "dine_in", ...(session.branchId ? { branchId: session.branchId } : {}) }, gte: { openedAt: daySince } }, { enabled: pagerOn }).data;
+  const pagerOrders = dayDineIn.filter((o) => o.pager);
+  const pagerItems = useLive("orderItems", { where: { orderId: pagerOrders.length ? pagerOrders.map((o) => o.id) : ["-"] } }, { enabled: pagerOn && pagerOrders.length > 0 }).data;
   // ترتيب فئات الكاشير من اعدادات التشغيل (Saqr 2026-11-28); a category not listed goes after, by the menu order
   const posOrder = printOf(listsOf(mfgSettings), session.branchId).posCatOrder;
   const posCats = useMemo(() => {
@@ -352,7 +363,7 @@ export default function Register() {
       await run(() => changeChannel(db, t, c, menu.items));
       toast({ title: L(`الطلب اتحول لـ ${c.name}`, `Order moved to ${c.name}`), tone: "success" });
     }
-    if (c.kind === "dine_in") setDlg(check ? "moveTable" : "table");
+    if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg(check ? "moveTable" : "table");
     else if (c.kind === "delivery" && check) setDlg("customer");
     else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
   };
@@ -419,6 +430,17 @@ export default function Register() {
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
+  const afterPager = useRef<"send" | "pay" | null>(null);
+  /** الخدمة الذاتية: رقم البيجر بيتطلب قبل دخول الطلب للمطبخ */
+  const needsPagerNow = () => !!check && order?.mode === "dine_in" && pagerOn && !order.pager && items.some((i) => i.status === "new");
+  const onPager = async (n: string) => {
+    setDlg(null);
+    if (order) await run(() => db.update("orders", order.id, { pager: n }));
+    const next = afterPager.current;
+    afterPager.current = null;
+    if (next === "send") await send(true);
+    else if (next === "pay") pay(true);
+  };
   const deliveryAsked = useRef(new Set<string>());
   const sendNow = (t: Awaited<ReturnType<typeof ticket>>) => {
     if (!t) return Promise.resolve(0);
@@ -432,6 +454,10 @@ export default function Register() {
     if (!checked && needsDelivery()) {
       afterCustomer.current = "send";
       return setDlg("customer");
+    }
+    if (!checked && needsPagerNow()) {
+      afterPager.current = "send";
+      return setDlg("pager");
     }
     const t = await ticket();
     if (!t) return;
@@ -499,6 +525,11 @@ export default function Register() {
     return true;
   };
 
+  /** الاستدعاء من غير بيجر: QR على فاتورة طلب الصالة يفتح شاشة الزبون (Saqr 2026-11-29) */
+  const withPickup = (model: ReceiptModel, os: { id: string; mode: string }[]): ReceiptModel => {
+    const o = os.find((x) => x.mode === "dine_in");
+    return hall.system === "self" && hall.qr.on && o ? { ...model, pickup: { title: hall.qr.title || "تابع طلبك", body: hall.qr.welcome, qr: pickupUrl(o.id) } } : model;
+  };
   /** a closed order's receipt, to see and print again (Saqr 2026-11-26) */
   const showClosed = async (c: Check) => {
     if (!receiptSrc) return;
@@ -509,7 +540,7 @@ export default function Register() {
     // طلب توصيل مقفول: بياناته والمندوب للمشاهدة بس (Saqr 2026-11-29)
     const dOrder = os.find((o) => o.mode === "delivery") ?? null;
     setClosedDel(dOrder ? { customerId: c.customerId ?? dOrder.customerId ?? null, delivery: dOrder.delivery, deliveryFee: dOrder.deliveryFee, pickupAt: null, driverId: dOrder.driverId ?? null, channelName: channelFor(settings, dOrder)?.name ?? null } : null);
-    setReceipt({ model: receiptSrc.fromReceipt(r, c, os, ps, null, null), etaError: null, title: L(`إيصال ${r.receiptNo}`, `Receipt ${r.receiptNo}`) });
+    setReceipt({ model: withPickup(receiptSrc.fromReceipt(r, c, os, ps, null, null), os), etaError: null, title: L(`إيصال ${r.receiptNo}`, `Receipt ${r.receiptNo}`) });
   };
 
   const policy = { discountApprovalPct: settings?.discountApprovalPct ?? 10 };
@@ -523,6 +554,23 @@ export default function Register() {
       await run(() => setBillDiscount(db, check.id, d, reason, who.id));
     } else await run(() => setBillDiscount(db, check.id, null, null, null));
     setDlg(null);
+  };
+  /** كود مكافأة الاستطلاع: one use, before it expires; the discount needs no manager PIN (the restaurant set it) */
+  const redeemReward = async (code: string): Promise<string | null> => {
+    if (!check) return null;
+    const [src] = await db.list("orders", { where: { rewardCode: code }, limit: 1 });
+    const rw = src?.reward;
+    if (!src || !rw) return L("الكود ده مش موجود", "Code not found");
+    if (rw.usedAt) return L("الكود ده اتستخدم قبل كده", "Code already used");
+    if (rw.expiresAt && new Date(rw.expiresAt).getTime() < Date.now()) return L("الكود ده انتهت صلاحيته", "Code expired");
+    const d: Discount = rw.kind === "amount" ? { kind: "amount", value: major(Number(rw.value) || 0) } : { kind: "percent", rate: Math.min(10_000, Math.round((Number(rw.value) || 0) * 100)) };
+    const ok = await run(async () => {
+      await setBillDiscount(db, check.id, d, `مكافأة استطلاع ${code}`, session.staff?.id ?? null);
+      await db.update("orders", src.id, { reward: { ...rw, usedAt: new Date().toISOString(), usedCheckId: check.id } });
+      return true;
+    });
+    if (ok) setDlg(null);
+    return null;
   };
 
   const onLineSave = async (it: OrderItem, patch: { qty?: number; notes?: string; seat?: number | null; course?: number }) => {
@@ -579,6 +627,10 @@ export default function Register() {
       afterCustomer.current = "pay";
       return setDlg("customer");
     }
+    if (!checked && needsPagerNow()) {
+      afterPager.current = "pay";
+      return setDlg("pager");
+    }
     requireShift(() => {
       setDlg("pay");
       // paid before it went to the kitchen: the kitchen ticket goes now (Mohammed 2026-11-23)
@@ -600,7 +652,7 @@ export default function Register() {
     setShares(null);
     // بعد الدفع الفاتورة بتتطبع على طول من غير معاينة (Saqr 2026-11-25); the preview stays for an ETA error
     if (fresh) {
-      const model = receiptSrc.fromReceipt(res.receipt, fresh.check, fresh.orders, pays, null, res.zatca);
+      const model = withPickup(receiptSrc.fromReceipt(res.receipt, fresh.check, fresh.orders, pays, null, res.zatca), fresh.orders);
       if (res.etaError) setReceipt({ model, etaError: res.etaError, title: L(`إيصال ${res.receipt.receiptNo}`, `Receipt ${res.receipt.receiptNo}`) });
       else {
         printReceipt(model);
@@ -712,7 +764,15 @@ export default function Register() {
           <span className="num text-[22px] font-black leading-none text-ink" title={L("رقم الطلب", "Order number")}>{order ? `#${order.number}` : L("جديد", "New")}</span>
         </div>
       </div>
-      {chKind === "dine_in" ? (
+      {chKind === "dine_in" && !cashierPicksTable(hall) ? (
+        pagerOn ? (
+          <button type="button" onClick={() => (check ? setDlg("pager") : null)} disabled={!check} className={chip}>
+            <BellRing /> <span className="num truncate">{order?.pager ? `بيجر ${order.pager}` : L("اختار رقم البيجر", "Pick the pager")}</span>
+          </button>
+        ) : hall.system === "semi" ? (
+          <span className={cn(chip, "text-muted")}><Users /> <span className="truncate">{L("الويتر هيحدد مكان الزبون", "The waiter places the guest")}</span></span>
+        ) : null
+      ) : chKind === "dine_in" ? (
         <div className="flex gap-2">
           <button type="button" onClick={() => setDlg(check ? "moveTable" : "table")} className={cn(chip, "flex-1")}>
             <LayoutGrid /> <span className="truncate">{tableLabel ? `${L("ترابيزة", "Table")} ${tableLabel}` : L("اختار الترابيزة", "Pick a table")}</span>
@@ -982,6 +1042,7 @@ export default function Register() {
         limitPct={policy.discountApprovalPct}
         preview={preview}
         onApply={(d, r) => void applyDiscount(d, r)}
+        onReward={hall.qr.on && hall.qr.reward.on ? redeemReward : undefined}
       />
       <PromoDialog
         open={dlg === "promo"}
@@ -1031,6 +1092,7 @@ export default function Register() {
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}
+      <PagerDialog open={dlg === "pager"} onClose={() => ((afterPager.current = null), setDlg(null))} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id)} current={order?.pager ?? null} onPick={(n) => void onPager(n)} />
       <DeliveryBoard open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setActiveId(c.id), setDlg(null)) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />

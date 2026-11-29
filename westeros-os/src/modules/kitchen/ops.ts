@@ -38,13 +38,15 @@ export async function syncOrders(db: Db, orderIds: string[]) {
  * طلبات اندفعت وضلت شغالة (Saqr 2026-11-24): an order whose check is paid and that has nothing sent to the kitchen
  * still cooking is closed. Safe to run again.
  */
-export async function closePaidOrders(db: Db, orders: { id: string; checkId: string | null; status: string; mode: string }[]): Promise<number> {
+export async function closePaidOrders(db: Db, orders: { id: string; checkId: string | null; status: string; mode: string; tableIds?: string[] }[]): Promise<number> {
   const live = orders.filter((o) => o.checkId && o.status !== "closed" && o.status !== "void");
   if (!live.length) return 0;
   const checkIds = [...new Set(live.map((o) => o.checkId!))];
   const [checks, items] = await Promise.all([db.list("checks", { where: { id: checkIds } }), db.list("orderItems", { where: { orderId: live.map((o) => o.id) } })]);
   const paid = new Set(checks.filter((c) => c.status === "paid").map((c) => c.id));
-  const done = live.filter((o) => paid.has(o.checkId!) && !items.some((i) => i.orderId === o.id && (i.status === "sent" || i.status === "preparing")));
+  // a hall order with no table (خدمة ذاتية) stays on the pass until it is handed over (ready counts as waiting)
+  const waiting = (o: (typeof live)[number]) => (o.mode === "dine_in" && !o.tableIds?.length ? ["sent", "preparing", "ready"] : ["sent", "preparing"]);
+  const done = live.filter((o) => paid.has(o.checkId!) && !items.some((i) => i.orderId === o.id && waiting(o).includes(i.status)));
   const at = nowIso();
   await Promise.all(done.map((o) => db.update("orders", o.id, { status: "closed", closedAt: at })));
   return done.length;
