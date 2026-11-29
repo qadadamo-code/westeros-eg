@@ -345,6 +345,8 @@ export interface ZReportU {
   closedAt: string;
   firstNumber: number | null;
   lastNumber: number | null;
+  /** receipt numbers of the device not in this shift (older reports have none) */
+  missing?: number[];
   sales: { count: number; net: Units; service: Units; vat: Units; delivery: Units; discount: Units; total: Units };
   returns: { count: number; net: Units; vat: Units; total: Units };
   byCategory: Record<string, Units>;
@@ -360,9 +362,14 @@ export function zToUnits(z: ZReport): ZReportU {
   return conv(z) as ZReportU;
 }
 
+/** receipts issued on the shift's till since it opened by a screen that passed no shift (they count in the shift) */
+export const looseReceipts = (shift: Pick<Shift, "branchId" | "device" | "openedAt">) => ({ where: { branchId: shift.branchId, device: shift.device, shiftId: null }, gte: { issuedAt: shift.openedAt } });
+
 export function buildZ(shift: Shift, receipts: Receipt[], moves: { kind: CashMoveKind; amount: Units; reason: string }[], counted: Units | null, closedAt = nowIso()): ZReport {
+  // a receipt issued on this till while the shift was open, from a screen that passed no shift, belongs to it (Saqr 2026-11-29)
+  const mine = (r: Receipt) => r.shiftId === shift.id || (!r.shiftId && r.branchId === shift.branchId && r.device === shift.device && r.issuedAt >= shift.openedAt && r.issuedAt <= closedAt);
   const docs: ShiftDoc[] = receipts
-    .filter((r) => r.shiftId === shift.id)
+    .filter(mine)
     .sort((a, b) => a.seq - b.seq)
     .map((r) => ({ number: r.seq, kind: r.kind === "SC" ? "sale" : "return", bill: toFinanceBill(r.bill), payments: toFinancePayments(r.payments), at: r.issuedAt }));
   return zReport({
@@ -378,7 +385,8 @@ export function buildZ(shift: Shift, receipts: Receipt[], moves: { kind: CashMov
 }
 
 export async function closeShift(db: Db, shift: Shift, counted: Units) {
-  const receipts = await db.list("receipts", { where: { shiftId: shift.id } });
+  const [own, loose] = await Promise.all([db.list("receipts", { where: { shiftId: shift.id } }), db.list("receipts", looseReceipts(shift))]);
+  const receipts = [...own, ...loose];
   const moves = await db.list("cashMovements", { where: { shiftId: shift.id } });
   const closedAt = nowIso();
   const z = buildZ(shift, receipts, moves, toPiastre(counted), closedAt);
