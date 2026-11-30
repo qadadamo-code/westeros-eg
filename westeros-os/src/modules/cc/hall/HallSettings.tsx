@@ -4,9 +4,9 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { BellRing, ExternalLink, LayoutGrid, MonitorPlay, QrCode, Utensils } from "lucide-react";
+import { BellRing, ClipboardCheck, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
-import type { HallSetup, HallSystem, PrintSetup } from "@/data/types";
+import type { HallSetup, HallSystem, PrintSetup, StaffTask } from "@/data/types";
 import { Button, Card, CardHeader, Input, Segmented, Select, Skeleton, Switch, Textarea } from "@/ui";
 import { DEFAULT_HALL, HALL_LABEL } from "./setup";
 
@@ -37,7 +37,20 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
           <Queue hall={hall} set={set} readOnly={readOnly} />
           <QrCall hall={hall} set={set} readOnly={readOnly} />
         </>
-      ) : null}
+      ) : (
+        <Card className="grid gap-2 p-4">
+          <CardHeader icon={<Utensils />} title="شاشات الصالة" subtitle="بتظهر في قائمة التشغيل للأدوار اللي ليها صلاحيتها (المستخدمين > الأدوار)" />
+          <ul className="grid gap-1 text-[13px] text-muted">
+            <li>• <b className="text-text">شاشة الويتر</b>: {hall.system === "semi" ? "يحدد مكان الزبون على شكل الصالة، ويوصله نداء الباس لما الطلب يجهز." : "طلبات الترابيزات وشيك كل ترابيزة ووقت التجهيز، ونداء الباس لما الطلب يجهز."}</li>
+            {hall.system === "full" ? <li>• <b className="text-text">شاشة الهوست</b>: الترابيزات وحالتها والحجوزات والنداءات.</li> : null}
+            <li>• <b className="text-text">شاشة الخدمات</b>: نداءات الترابيزات والمرافق، والمهام الدورية.</li>
+            {hall.system === "full" ? <li>• الطباعة من الكاشير بس، لمين معاه صلاحية «طباعة الشيك والفاتورة».</li> : null}
+          </ul>
+        </Card>
+      )}
+
+      <Facilities hall={hall} set={set} readOnly={readOnly} />
+      <Tasks hall={hall} set={set} readOnly={readOnly} />
 
       <Card className="grid gap-3 p-4">
         <CardHeader icon={<LayoutGrid />} title="شكل الصالة" subtitle="الترابيزات وأماكنها وأرقامها (اتنقل هنا من الحسابات)" />
@@ -142,6 +155,47 @@ function QrCall({ hall, set, readOnly }: PartProps) {
           </div>
         </>
       ) : null}
+    </Card>
+  );
+}
+
+function Facilities({ hall, set, readOnly }: PartProps) {
+  const [text, setText] = useState(hall.facilities.join("، "));
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader icon={<Sparkles />} title="المرافق" subtitle="أماكن غير الترابيزات الويتر يقدر ينادي الخدمات ليها" />
+      <Input label="المرافق" value={text} disabled={readOnly} onChange={(e) => setText(e.target.value)} hint="اكتبها بفواصل، زي: الحمامات، منطقة الأطفال، المدخل"
+        onBlur={() => set({ facilities: [...new Set(text.split(/[,،\n]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 30) })} />
+    </Card>
+  );
+}
+
+const newTask = (): StaffTask => ({ id: Math.random().toString(36).slice(2, 10), title: "", place: "", everyMin: 60, from: "", to: "" });
+
+function Tasks({ hall, set, readOnly }: PartProps) {
+  const tasks = hall.tasks;
+  const put = (next: StaffTask[]) => set({ tasks: next });
+  const edit = (id: string, p: Partial<StaffTask>) => put(tasks.map((t) => (t.id === id ? { ...t, ...p } : t)));
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader icon={<ClipboardCheck />} title="مهام الموظفين" subtitle="مهام دورية بتظهر في شاشة الخدمات، والموظف بيدوس «تم» فيتسجل وقت التنفيذ، وفيه تقرير يومي بنسبة الإنجاز"
+        action={readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={() => put([...tasks, { ...newTask(), title: "مهمة جديدة" }])}>مهمة</Button>} />
+      {tasks.length ? (
+        <div className="grid gap-2">
+          {tasks.map((t) => (
+            <div key={t.id} className="grid items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-[2fr_1.4fr_0.8fr_0.8fr_0.8fr_auto]">
+              <Input label="المهمة" defaultValue={t.title} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== t.title && edit(t.id, { title: e.target.value.trim() || t.title })} />
+              <Input label="المكان" defaultValue={t.place} disabled={readOnly} placeholder="الحمامات" onBlur={(e) => e.target.value.trim() !== t.place && edit(t.id, { place: e.target.value.trim() })} />
+              <Input label="كل (دقيقة)" inputMode="numeric" defaultValue={String(t.everyMin)} disabled={readOnly} onBlur={(e) => { const v = Math.max(5, Math.round(Number(e.target.value) || 60)); if (v !== t.everyMin) edit(t.id, { everyMin: v }); }} />
+              <Input label="من" type="time" defaultValue={t.from ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.from ?? "") && edit(t.id, { from: e.target.value })} />
+              <Input label="لحد" type="time" defaultValue={t.to ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.to ?? "") && edit(t.id, { to: e.target.value })} />
+              {readOnly ? null : <Button variant="ghost" size="sm" aria-label="امسح المهمة" icon={<Trash2 />} onClick={() => put(tasks.filter((x) => x.id !== t.id))} />}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted">لسه مفيش مهام. مثال: تنظيف الحمامات كل 60 دقيقة.</p>
+      )}
     </Card>
   );
 }

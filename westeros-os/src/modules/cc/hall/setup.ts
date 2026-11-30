@@ -17,6 +17,8 @@ export const DEFAULT_HALL: HallSetup = {
     googleUrl: "",
     reward: { on: false, kind: "pct", value: 10, days: 30, note: "خصم على طلبك الجاي" },
   },
+  facilities: ["الحمامات", "منطقة الأطفال", "المدخل"],
+  tasks: [],
 };
 
 export function hallOf(lists: Pick<MfgLists, "printing" | "printingByBranch"> | null | undefined, branchId?: string | null): HallSetup {
@@ -31,6 +33,8 @@ export function hallOf(lists: Pick<MfgLists, "printing" | "printingByBranch"> | 
       survey: { ...DEFAULT_HALL.qr.survey, ...(h.qr?.survey ?? {}) },
       reward: { ...DEFAULT_HALL.qr.reward, ...(h.qr?.reward ?? {}) },
     },
+    facilities: h.facilities ?? DEFAULT_HALL.facilities,
+    tasks: h.tasks ?? [],
   };
 }
 
@@ -62,3 +66,43 @@ export function pickupStage(items: Pick<OrderItem, "status">[]): PickupStage {
 
 /** the customer's page for an order (QR on the receipt) */
 export const pickupUrl = (orderId: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${import.meta.env.BASE_URL ?? "/"}p/${orderId}`.replace(/([^:])\/\/+/g, "$1/");
+
+/* ───── مهام الموظفين ───── */
+const hm = (s: string | undefined, fallback: number) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
+};
+/** is the task active at this minute of the day (from/to may wrap past midnight) */
+export function taskActive(t: { from?: string; to?: string }, at = new Date()): boolean {
+  const now = at.getHours() * 60 + at.getMinutes();
+  const a = hm(t.from, 0);
+  const b = hm(t.to, 24 * 60);
+  return a <= b ? now >= a && now < b : now >= a || now < b;
+}
+/** when the task is due next: its last «تم» + every, or now when never done today */
+export function taskDue(t: { everyMin: number }, lastDone: string | null, dayStart: Date): Date {
+  const every = Math.max(5, t.everyMin || 60) * 60_000;
+  if (!lastDone || Date.parse(lastDone) < dayStart.getTime()) return new Date(Math.max(dayStart.getTime(), Date.now() - 1));
+  return new Date(Date.parse(lastDone) + every);
+}
+/** التقرير اليومي: per task, times done, times expected so far today (active minutes / every), and done on time */
+export function taskReport(tasks: { id: string; title: string; everyMin: number; from?: string; to?: string }[], log: { taskId: string; doneAt: string; dueAt: string | null; doneBy: string | null }[], dayStart: Date, now = new Date()) {
+  return tasks.map((t) => {
+    const mine = log.filter((l) => l.taskId === t.id && Date.parse(l.doneAt) >= dayStart.getTime());
+    let active = 0;
+    for (let m = dayStart.getTime(); m < now.getTime(); m += 60_000) if (taskActive(t, new Date(m))) active++;
+    const expected = Math.max(mine.length ? 1 : 0, Math.floor(active / Math.max(5, t.everyMin || 60)));
+    const onTime = mine.filter((l) => !l.dueAt || Date.parse(l.doneAt) <= Date.parse(l.dueAt) + 5 * 60_000).length;
+    return { id: t.id, title: t.title, done: mine.length, expected, onTime, rate: expected ? Math.min(100, Math.round((mine.length / expected) * 100)) : 100 };
+  });
+}
+
+/**
+ * طباعة الشيك والفاتورة (Saqr 2026-11-29): in خدمة كاملة only members with the permission print. It takes effect once
+ * management ticks it on at least one role, so the cashiers of roles saved before it keep printing.
+ */
+export function printAllowed(member: { id: string; role: string } | null | undefined, lists: MfgLists | null | undefined, hall: HallSetup, can: (perm: "pos.print") => boolean): boolean {
+  if (hall.system !== "full" || !member || member.role === "owner") return true;
+  const configured = (lists?.userTypes ?? []).some((t) => t.perms?.includes("pos.print"));
+  return !configured || can("pos.print");
+}

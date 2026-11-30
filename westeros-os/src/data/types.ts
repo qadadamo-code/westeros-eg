@@ -1179,6 +1179,9 @@ export interface Collections {
   radioClips: RadioClip;
   printJobs: PrintJob;
   pickupPush: PickupPush;
+  hallCalls: HallCall;
+  staffTaskLog: StaffTaskLog;
+  staffPush: StaffPush;
   supportTickets: SupportTicket;
   opsSettings: OpsSettings;
   opsAcks: OpsAck;
@@ -1301,6 +1304,9 @@ export const TABLE_NAMES: { [C in CollectionName]: string } = {
   radioClips: "radio_clips",
   printJobs: "print_jobs",
   pickupPush: "pickup_push",
+  hallCalls: "hall_calls",
+  staffTaskLog: "staff_task_log",
+  staffPush: "staff_push",
   supportTickets: "support_tickets",
   opsSettings: "ops_settings",
   opsAcks: "ops_acks",
@@ -1339,6 +1345,40 @@ export interface PickupPush extends TenantRow {
   notifiedAt: string | null;
   error: string | null;
 }
+/** نداءات الصالة (0073): الباس ← الويتر (waiter)، الويتر ← الخدمات (service) */
+export interface HallCall extends TenantRow {
+  branchId: string | null;
+  kind: "waiter" | "service";
+  orderId: string | null;
+  tableId: string | null;
+  place: string;
+  note: string;
+  status: "open" | "ack" | "done" | "cancelled";
+  createdBy: string | null;
+  ackBy: string | null;
+  ackAt: string | null;
+  doneBy: string | null;
+  doneAt: string | null;
+}
+/** مهمة دورية اتعملت (0073) */
+export interface StaffTaskLog extends TenantRow {
+  branchId: string | null;
+  taskId: string;
+  title: string;
+  place: string;
+  dueAt: string | null;
+  doneBy: string | null;
+  doneAt: string;
+}
+/** موبايل موظف مشترك في إشعارات شاشة (0073) */
+export interface StaffPush extends TenantRow {
+  branchId: string | null;
+  memberId: string | null;
+  kind: "waiter" | "service" | "host";
+  endpoint: string;
+  sub: { endpoint: string; keys: { p256dh: string; auth: string } };
+}
+
 export interface PrintJob extends TenantRow {
   printerId: string;
   kind: "receipt" | "kitchen" | "sticker" | "test";

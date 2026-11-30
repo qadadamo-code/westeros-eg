@@ -12,6 +12,7 @@ import { useToast } from "@/ui";
 import { queuePrint, viaStation } from "@/modules/cc/print/station";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
+import { useCanPrint } from "@/modules/cc/hall/useCanPrint";
 
 /** prints a receipt straight away on the branch's receipt printer (through the print station when it is on) */
 export function useReceiptPrint() {
@@ -22,7 +23,9 @@ export function useReceiptPrint() {
   const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
   const printer = setup.printers.find((p) => p.id === setup.receiptPrinterId) ?? null;
   const station = viaStation(setup, setup.receiptPrinterId);
+  const canPrint = useCanPrint();
   return (model: ReceiptModel) => {
+    if (!canPrint) return void toast({ title: L("الطباعة من الكاشير بس", "Printing is for the cashier only"), description: L("دورك مالوش صلاحية «طباعة الشيك والفاتورة»", "Your role can't print checks"), tone: "warn" });
     const paper = printer?.paper ?? model.design.paper;
     const m = { ...model, design: { ...model.design, paper } };
     if (station) return void queuePrint(db, { printer: station, kind: "receipt", payload: { model: m } }, staff?.id ?? null, setup).then(() => toast({ title: L(`الفاتورة اتبعتت للطباعة على ${station.name}`, `Receipt sent to ${station.name}`), tone: "success", duration: 1800 }), () => printNode(<ReceiptView model={m} />, paper));
@@ -46,8 +49,9 @@ export function ReceiptDialog({ open, onClose, model, title, etaError, actions }
   const { toast } = useToast();
   // محطة الطباعة: from any device the receipt goes to the station, which prints it on the receipt printer by IP
   const station = viaStation(setup, setup.receiptPrinterId);
+  const canPrint = useCanPrint();
   const print = () => {
-    if (!m) return;
+    if (!m || !canPrint) return;
     if (station) return void queuePrint(db, { printer: station, kind: "receipt", payload: { model: m } }, staff?.id ?? null, setup).then(() => toast({ title: L(`اتبعتت للطباعة على ${station.name}`, `Sent to ${station.name}`), tone: "success", duration: 1800 }), () => printNode(<ReceiptView model={m} />, paper));
     return printNode(<ReceiptView model={m} />, paper);
   };
@@ -61,8 +65,8 @@ export function ReceiptDialog({ open, onClose, model, title, etaError, actions }
       footer={
         <>
           {actions}
-          <Button size="lg" icon={<Printer className="size-5" />} onClick={print} data-autofocus>
-            {L("اطبع", "Print")}
+          <Button size="lg" icon={<Printer className="size-5" />} onClick={print} disabled={!canPrint} title={canPrint ? undefined : L("الطباعة من الكاشير بس", "Cashier only")} data-autofocus>
+            {canPrint ? L("اطبع", "Print") : L("الطباعة من الكاشير", "Cashier prints")}
           </Button>
         </>
       }

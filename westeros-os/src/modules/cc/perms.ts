@@ -41,6 +41,7 @@ export const HR_PERMS = [
 /** الكاشير (Saqr 2026-11-25) */
 export const POS_PERMS = [
   { id: "pos.sellOut", label: "البيع في الكاشير لمنتجات غير متوفرة في الفرع", help: "يقدر يضيف للطلب صنف عليه علامة تعجب (مكوناته مش كفاية في مخزون الفرع). من غيرها الكاشير بيرفض الصنف لحد ما المخزون يكفي." },
+  { id: "pos.print", label: "طباعة الشيك والفاتورة", help: "في نظام الخدمة الكاملة: يطبع الشيك المبدئي والفاتورة. الويتر اللي بيدخل الطلبات من غيرها ما يقدرش يطبع (Saqr 2026-11-29)." },
 ] as const;
 /** شاشة المطبخ (Saqr 2026-11-27) */
 export const KITCHEN_PERMS = [
@@ -95,11 +96,11 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print"],
   chef: [],
   kitchen: [],
-  cashier: [],
+  cashier: ["pos.print"],
 };
 /** the permissions in `perms` a role has: its ticked list, else what its level allowed */
 export const otherPermsOf = (t: MfgUserType): string[] => t.perms ?? LEVEL_PERMS[t.role];

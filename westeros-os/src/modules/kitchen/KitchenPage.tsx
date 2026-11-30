@@ -24,6 +24,8 @@ import { categoryRank, printOf } from "@/modules/cc/print/setup";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
 import { inReview, reviewMinOf, stampChef } from "./review";
 import { ReviewView } from "./ReviewView";
+import { hallOf } from "@/modules/cc/hall/setup";
+import { useCallWaiter } from "@/modules/cc/hall/staffUi";
 
 type View = "line" | "allday" | "expo" | "review" | "86";
 const VIEWS: View[] = ["line", "allday", "expo", "review", "86"];
@@ -60,7 +62,9 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
 
   // ترتيب الأصناف حسب الفئة من اعدادات التشغيل > شاشة المطبخ (Saqr 2026-11-26)
   const { branchId: kBranch, staff } = useSession();
-  const kSetup = printOf(listsOf(useLive("mfgSettings").data[0]), kBranch);
+  const kLists = listsOf(useLive("mfgSettings").data[0]);
+  const kSetup = printOf(kLists, kBranch);
+  const hallStaff = hallOf(kLists, kBranch).system !== "self";
   const byCat = kSetup.kitchenSort === "category" || kSetup.kitchenSort === "custom";
   // نظام الطابعات: the kitchen screen is for viewing only, orders become ready by themselves (Saqr 2026-11-26)
   const displayOnly = !!kSetup.kitchenPrint;
@@ -158,12 +162,17 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
     },
     [db],
   );
+  const callWaiter = useCallWaiter();
   const ping = useCallback(
     async (tk: Ticket) => {
+      if (hallStaff) {
+        await callWaiter(tk.order);
+        return toast({ title: `اتبعت نداء للويتر: طلب #${tk.order.number}`, tone: "success" });
+      }
       const c = await pingWaiter(db, tk.order);
       toast({ title: c ? k("k.pinged", { t: tk.order.tableIds.map((x) => data.tableLabel.get(x) ?? "?").join("+") }) : k("k.noTable"), tone: c ? "success" : "default" });
     },
-    [db, toast, k, data.tableLabel],
+    [db, toast, k, data.tableLabel, hallStaff, callWaiter],
   );
 
   /* keyboard / bump bar */
@@ -304,7 +313,7 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
       ) : view === "allday" ? (
         <AllDayView items={kItems} stationId={stationValid} stationById={data.stationById} prep={data.prep} now={now} settings={data.settings} />
       ) : view === "expo" ? (
-        <ExpoView tickets={expo} stationById={data.stationById} tableLabel={data.tableLabel} now={now} settings={data.settings} onServe={serve} onPing={ping} />
+        <ExpoView tickets={expo} stationById={data.stationById} tableLabel={data.tableLabel} now={now} settings={data.settings} onServe={serve} onPing={ping} pingAll={hallStaff} />
       ) : view === "review" ? (
         <ReviewView off={!reviewOn ? (kSetup.kitchenPrint ? "print" : "zero") : null} orders={data.orders} items={data.items} staffName={data.staffName} tableLabel={data.tableLabel} now={now} />
       ) : (

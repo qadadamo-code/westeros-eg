@@ -5,11 +5,14 @@ import { useViewBranch } from "@/auth/viewBranch";
 import { homeFor, visibleModules } from "@/modules/registry";
 import type { ModuleDef } from "@/modules/types";
 import { useScreenAccess } from "./useScreenAccess";
+import { useLive } from "@/data/hooks";
+import { listsOf } from "@/modules/cc/lib";
+import { hallOf } from "@/modules/cc/hall/setup";
 
 export const GROUPS = ["service", "manage", "admin"] as const;
 
 /** the till screens (cashier, orders, menu, kitchen screen): a central-kitchen branch only manufactures, so they're hidden there (Saqr 2026-11-24) */
-export const TILL_MODULES = new Set(["cc-pos", "cc-orders", "cc-menu", "cc-kitchen", "pos", "orders"]);
+export const TILL_MODULES = new Set(["cc-pos", "cc-orders", "cc-menu", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "pos", "orders"]);
 export function useCentralBranch(): boolean {
   const { branchId, branches } = useSession();
   const v = useViewBranch();
@@ -19,7 +22,7 @@ export function useCentralBranch(): boolean {
 }
 
 /** التشغيل (Saqr 2026-11-24): manufacturing, menu, cashier, orders and the kitchen screen sit under one menu; each keeps its own routes and permissions */
-export const OPS_MODULES = ["cc-mfg", "cc-menu", "cc-pos", "cc-orders", "cc-kitchen", "cc-opsset"];
+export const OPS_MODULES = ["cc-mfg", "cc-menu", "cc-pos", "cc-orders", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "cc-opsset"];
 function opsMenu(members: ModuleDef[]): ModuleDef {
   const first = members[0];
   const sub = members.map((m) => ({ to: m.nav!.path, label: m.title.ar, Icon: m.icon, paths: [{ to: m.nav!.path, end: false }], module: m }));
@@ -39,8 +42,10 @@ export function useNav() {
   const { role } = useSession();
   const access = useScreenAccess();
   const central = useCentralBranch();
+  const { branchId } = useSession();
+  const system = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId).system;
   return useMemo(() => {
-    const all = visibleModules(role).filter((m) => !central || !TILL_MODULES.has(m.id));
+    const all = visibleModules(role).filter((m) => (!central || !TILL_MODULES.has(m.id)) && (!m.hall || m.hall.includes(system)));
     const ops = OPS_MODULES.map((id) => all.find((m) => m.id === id)).filter((m): m is ModuleDef => !!m);
     const items = ops.length > 1 ? [...all.filter((m) => !OPS_MODULES.includes(m.id)), opsMenu(ops)] : all;
     const home = homeFor(role);
@@ -49,5 +54,5 @@ export function useNav() {
     const isHome = (m: ModuleDef) => m.nav!.path === home || !!m.nav!.activePaths?.includes(home);
     const mobile: ModuleDef[] = [...mobilePool.filter(isHome), ...mobilePool.filter((m) => !isHome(m))].slice(0, 4);
     return { items, grouped, mobile, home };
-  }, [role, access, central]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [role, access, central, system]); // eslint-disable-line react-hooks/exhaustive-deps
 }

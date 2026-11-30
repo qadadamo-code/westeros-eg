@@ -442,4 +442,18 @@ export interface HallSetup {
     /** مكافأة على الاستطلاع بس (جوجل بتمنع المكافأة على التقييم) */
     reward: { on: boolean; kind: "pct" | "amount"; value: number; days: number; note: string };
   };
+  /** المرافق اللي الويتر يقدر ينادي الخدمات ليها (حمامات، مدخل، منطقة أطفال…) */
+  facilities: string[];
+  /** مهام الموظفين الدورية: كل مهمة كل كام دقيقة، والموظف بيدوس «تم» */
+  tasks: StaffTask[];
+}
+export interface StaffTask {
+  id: string;
+  title: string;
+  place: string;
+  /** كل كام دقيقة */
+  everyMin: number;
+  /** from/to "HH:MM" (empty = all day) */
+  from?: string;
+  to?: string;
 }

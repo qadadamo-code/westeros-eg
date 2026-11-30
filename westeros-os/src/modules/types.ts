@@ -71,6 +71,8 @@ export interface ModuleDef {
   tabs?: { path: string; title: Localized }[];
   /** extra search words for ⌘K */
   keywords?: string[];
+  /** نظام الصالة: the nav item shows only when the branch's hall system is one of these (Saqr 2026-11-29) */
+  hall?: ("self" | "semi" | "full")[];
 }
 
 export function defineModule(m: ModuleDef): ModuleDef {

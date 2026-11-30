@@ -90,6 +90,7 @@ export function ExpoView({
   settings,
   onServe,
   onPing,
+  pingAll,
 }: {
   tickets: Ticket[];
   stationById: Map<string, KitchenStation>;
@@ -98,6 +99,8 @@ export function ExpoView({
   settings: KdsSettings;
   onServe: (t: Ticket) => void;
   onPing: (t: Ticket) => void;
+  /** نظام الصالة شبه الذاتي أو الكامل: the pass calls the waiter for any hall order (Saqr 2026-11-29) */
+  pingAll?: boolean;
 }) {
   const k = useDict(kdict);
   const { loc } = useT();
@@ -144,7 +147,7 @@ export function ExpoView({
                   <Button size="lg" className="flex-1" icon={<Check className="size-5" />} onClick={() => onServe(t)}>
                     {k("k.served")}
                   </Button>
-                  {t.order.tableIds.length ? (
+                  {t.order.tableIds.length || (pingAll && t.kind === "dine_in") ? (
                     <Button size="lg" variant="brass" icon={<BellRing className="size-5" />} onClick={() => onPing(t)} aria-label={k("k.ping")}>
                       <span className="max-lg:sr-only">{k("k.ping")}</span>
                     </Button>

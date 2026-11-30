@@ -99,6 +99,10 @@ const LISTED: Area[] = [
   { id: "kitchen", screen: "cc-kitchen", label: "شاشة المطبخ", acts: ["view"] },
   { id: "ops.settings", screen: "cc-opsset", label: "اعدادات التشغيل", acts: ["view", "edit"], note: "الطابعات وشكل فاتورة الكاشير وطلبية المطبخ وطابعة الستيكرات، لكل فرع." },
 
+  { id: "waiter", screen: "cc-waiter", label: "شاشة الويتر", acts: ["view"], note: "في الخدمة شبه الذاتية والكاملة: مكان الزبون على شكل الصالة، نداءات الباس، شيك كل ترابيزة ووقت التجهيز، ونداء الخدمات." },
+  { id: "host", screen: "cc-host", label: "شاشة الهوست", acts: ["view"], note: "في الخدمة الكاملة: الترابيزات وحالتها والحجوزات والنداءات." },
+  { id: "services", screen: "cc-services", label: "شاشة الخدمات", acts: ["view"], note: "نداءات الترابيزات والمرافق، والمهام الدورية بزر «تم»، والتقرير اليومي." },
+
   { id: "radio.settings", screen: "cc-radio", label: "صلاحيات اللاسلكي والمجموعات", acts: ["view", "edit"] },
   { id: "radio.log", screen: "cc-radio", label: "سجل المحادثات", acts: ["view"] },
 
