@@ -492,7 +492,7 @@ export default function Register() {
   const discard = async () => {
     const t = await ticket();
     if (!t) return;
-    if (t.items.some((i) => i.status !== "new" && i.status !== "void")) return (setCancelReason(""), setCancelWaste(null), setDlg("cancel"));
+    if (t.items.some((i) => i.status !== "new" && i.status !== "void")) return (setCancelReason(L("العميل لغى", "Customer cancelled")), setCancelWaste(null), setDlg("cancel"));
     await run(() => discardTicket(db, t));
     newTicket(kind);
   };
@@ -506,14 +506,17 @@ export default function Register() {
     if (!who) return;
     setDlg(null);
     const r = reason.trim();
-    const ok = await run(async () => {
-      for (const p of paidNow) await refundOpenPayment(db, p, r, who.id);
-      await cancelSentTicket(db, t, r, who.id, waste, { background: true });
-      return true;
-    });
-    if (!ok) return;
+    // faster cancel (Saqr 2026-11-30): the screen moves on at once, the voids, refund and stock finish behind it
     toast({ title: L("الطلب اتلغى", "Order cancelled"), tone: "success" });
     newTicket(kind);
+    void (async () => {
+      try {
+        for (const p of paidNow) await refundOpenPayment(db, p, r, who.id);
+        await cancelSentTicket(db, t, r, who.id, waste, { background: true });
+      } catch (e) {
+        fail(e);
+      }
+    })();
   };
 
   /** حذف آخر صنف في الفاتورة = إلغاء الفاتورة، برسالة السبب والهدر لو دخلت المطبخ (Saqr 2026-11-28) */

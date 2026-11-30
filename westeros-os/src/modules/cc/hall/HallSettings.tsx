@@ -4,10 +4,13 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { BellRing, ClipboardCheck, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Utensils } from "lucide-react";
+import { BellRing, ClipboardCheck, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
 import type { HallSetup, HallSystem, PrintSetup, StaffTask } from "@/data/types";
-import { Button, Card, CardHeader, Input, Segmented, Select, Skeleton, Switch, Textarea } from "@/ui";
+import { Button, Card, CardHeader, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
+import { useRepo } from "@/data/hooks";
+import { cn } from "@/lib/cn";
+import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
 import { DEFAULT_HALL, HALL_LABEL } from "./setup";
 
 const FloorPage = lazy(() => import("@/modules/floor/FloorPage"));
@@ -80,16 +83,43 @@ export function parsePagers(text: string): string[] {
 }
 
 function Pagers({ hall, set, readOnly }: PartProps) {
-  const [text, setText] = useState(hall.pagers.numbers.join("، "));
+  const nums = hall.pagers.numbers;
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const put = (numbers: string[]) => set({ pagers: { ...hall.pagers, numbers: [...new Set(numbers)].sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, 300) } });
+  const add = () => {
+    const a = Number(from);
+    const b = to ? Number(to) : a;
+    if (!Number.isFinite(a) || a <= 0 || !Number.isFinite(b) || b <= 0) return;
+    put([...nums, ...parsePagers(`${a}-${b}`)]);
+    setFrom("");
+    setTo("");
+  };
   return (
     <Card className="grid gap-3 p-4">
       <CardHeader icon={<BellRing />} title="أجهزة الاستدعاء (بيجر)" subtitle="الكاشير بيختار رقم الجهاز لطلب الصالة، والرقم بيظهر على طلبية المطبخ وشاشة الباس" />
       <Switch label="شغالة" checked={hall.pagers.on} disabled={readOnly} onChange={(on) => set({ pagers: { ...hall.pagers, on } })} />
       {hall.pagers.on ? (
         <>
-          <Input label="أرقام الأجهزة" value={text} disabled={readOnly} onChange={(e) => setText(e.target.value)} onBlur={() => set({ pagers: { ...hall.pagers, numbers: parsePagers(text) } })}
-            hint="اكتب الأرقام بفواصل، أو مدى زي 1-20" />
-          <p className="text-[12.5px] text-muted">{hall.pagers.numbers.length ? `${hall.pagers.numbers.length} جهاز: ${hall.pagers.numbers.slice(0, 20).join("، ")}${hall.pagers.numbers.length > 20 ? "…" : ""}` : "لسه مفيش أرقام."} الجهاز بيفضل محجوز لحد ما الطلب يتسلم.</p>
+          {readOnly ? null : (
+            <div className="flex flex-wrap items-end gap-2">
+              <Input label="من رقم" inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-28" onKeyDown={(e) => e.key === "Enter" && add()} />
+              <Input label="لحد رقم (اختياري)" inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-36" onKeyDown={(e) => e.key === "Enter" && add()} />
+              <Button icon={<Plus />} disabled={!from} onClick={add}>ضيف</Button>
+              {nums.length ? <Button variant="ghost" icon={<Trash2 />} onClick={() => put([])}>امسح الكل</Button> : null}
+            </div>
+          )}
+          {nums.length ? (
+            <div className="flex flex-wrap gap-1.5" aria-label="أرقام الأجهزة">
+              {nums.map((n) => (
+                <span key={n} className="inline-flex h-9 items-center gap-1 rounded-lg border border-line bg-surface-2 ps-3 pe-1 text-[15px] font-bold num">
+                  {n}
+                  {readOnly ? null : <button type="button" aria-label={`شيل جهاز ${n}`} onClick={() => put(nums.filter((x) => x !== n))} className="grid size-7 place-items-center rounded-md text-muted hover:bg-danger-soft hover:text-danger">×</button>}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <p className="text-[12.5px] text-muted">{nums.length ? `${nums.length} جهاز.` : "لسه مفيش أجهزة. اكتب أول رقم وآخر رقم ودوس «ضيف»، أو رقم واحد بس."} الجهاز بيفضل محجوز لحد ما الطلب يتسلم.</p>
         </>
       ) : null}
     </Card>
@@ -111,11 +141,84 @@ function Queue({ hall, set, readOnly }: PartProps) {
             <Select label="الشكل" value={q.theme} disabled={readOnly} onChange={(e) => put({ theme: e.target.value as HallSetup["queue"]["theme"] })} options={[{ value: "dark", label: "غامق" }, { value: "light", label: "فاتح" }]} />
           </div>
           <Textarea label="معلومات المطعم (تحت الشاشة)" defaultValue={q.info} disabled={readOnly} rows={2} onBlur={(e) => e.target.value !== q.info && put({ info: e.target.value })} />
-          <Textarea label="صور الوجبات (لينك صورة في كل سطر)" defaultValue={q.images.join("\n")} disabled={readOnly} rows={3} dir="ltr"
-            onBlur={(e) => put({ images: e.target.value.split(/\n+/).map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x)).slice(0, 20) })} />
+          <QueueMedia q={q} put={put} readOnly={readOnly} />
         </>
       ) : null}
     </Card>
+  );
+}
+
+function QueueMedia({ q, put, readOnly }: { q: HallSetup["queue"]; put: (p: Partial<HallSetup["queue"]>) => void; readOnly: boolean }) {
+  const repo = useRepo();
+  const { restaurant } = useSession();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(0);
+  const [link, setLink] = useState("");
+  const list = q.images;
+  const upload = async (files: FileList | null) => {
+    if (!files?.length || !restaurant) return;
+    const got: string[] = [];
+    setBusy(files.length);
+    for (const f of Array.from(files).slice(0, 20)) {
+      const r = await uploadHallMedia(repo, restaurant.id, f);
+      if ("url" in r) got.push(r.url);
+      else toast({ title: `${f.name}: ${r.error}`, tone: "warn" });
+      setBusy((n) => n - 1);
+    }
+    if (got.length) put({ images: [...list, ...got].slice(0, 30) });
+  };
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= list.length) return;
+    const next = [...list];
+    [next[i], next[j]] = [next[j], next[i]];
+    put({ images: next });
+  };
+  const remove = (url: string) => {
+    put({ images: list.filter((x) => x !== url) });
+    void removeHallMedia(repo, url);
+  };
+  return (
+    <div className="grid gap-3 rounded-xl border border-line p-3">
+      <p className="text-[14px] font-bold">صور وفيديوهات الوجبات</p>
+      {list.length ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
+          {list.map((src, i) => (
+            <li key={src} className="grid gap-1 rounded-xl border border-line bg-surface-2 p-1.5">
+              <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
+                {isVideo(src) ? <video src={src} muted playsInline preload="metadata" className="size-full object-cover" /> : <img src={src} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />}
+                {isVideo(src) ? <span className="absolute start-1 top-1 rounded bg-black/70 px-1.5 text-[11px] font-bold text-white">فيديو</span> : null}
+                <span className="absolute end-1 top-1 rounded bg-black/70 px-1.5 text-[11px] font-bold text-white num">{i + 1}</span>
+              </div>
+              {readOnly ? null : (
+                <div className="flex items-center justify-between">
+                  <IconButton size="sm" label="قبلها" disabled={i === 0} onClick={() => move(i, -1)}>→</IconButton>
+                  <IconButton size="sm" label="امسح" onClick={() => remove(src)}><Trash2 /></IconButton>
+                  <IconButton size="sm" label="بعدها" disabled={i === list.length - 1} onClick={() => move(i, 1)}>←</IconButton>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-[13px] text-muted">لسه مفيش صور أو فيديوهات.</p>}
+      {readOnly ? null : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className={cn(buttonClass("brass", "md"), "cursor-pointer")}>
+            <Upload className="size-4" /> {busy ? `بيترفع… (${busy})` : "ارفع صور أو فيديو من الجهاز"}
+            <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple className="sr-only" disabled={!!busy} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+          </label>
+          <Input label="أو لينك" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} className="min-w-48 flex-1" />
+          <Button variant="outline" icon={<Plus />} disabled={!/^https?:\/\//.test(link.trim())} onClick={() => (put({ images: [...list, link.trim()].slice(0, 30) }), setLink(""))}>ضيف</Button>
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Segmented label="مكانها على الشاشة" value={q.mediaAt ?? "end"} onChange={(v) => !readOnly && put({ mediaAt: v })}
+          options={[{ value: "start", label: "يمين" }, { value: "end", label: "شمال" }, { value: "top", label: "فوق" }, { value: "bottom", label: "تحت" }]} />
+        <Segmented label="حجمها" value={q.mediaSize ?? "m"} onChange={(v) => !readOnly && put({ mediaSize: v })}
+          options={[{ value: "s", label: "صغير" }, { value: "m", label: "وسط" }, { value: "l", label: "كبير" }]} />
+      </div>
+      <p className="text-[12.5px] text-muted">الصور بتتغير كل 7 ثواني، والفيديو بيشتغل من غير صوت لحد ما يخلص. الفيديو لحد {MAX_MB} ميجا.</p>
+    </div>
   );
 }
 

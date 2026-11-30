@@ -16,7 +16,7 @@ import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitch
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/cn";
 import { printNode } from "@/lib/receipt";
-import { Button, Card, CardHeader, EmptyState, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
+import { Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
 import { listsOf } from "../lib";
 import { Confirm } from "../finance/ui";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
@@ -48,18 +48,20 @@ export default function OpsConstants({ settings, branchId, readOnly }: { setting
 type Props = { setup: PrintSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean };
 
 /** التوصيل (Saqr 2026-11-29): طريقة قفل عهدة المندوبين مع تسليم الوردية، ومقدم خدمة التوصيل والمندوبين */
-function Delivery({ setup, save, readOnly }: Props) {
+function Delivery(_: Props) {
+  return <DeliverySection />;
+}
+
+/** قفل العهدة مع تسليم الوردية (Saqr 2026-11-29، اتنقل لخانة الكاشير 2026-11-30) */
+function ShiftCloseCard({ setup, save, readOnly }: Props) {
   const mode = setup.deliveryClose ?? "carry";
   return (
-    <div className="grid gap-5">
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="قفل العهدة مع تسليم الوردية" subtitle="المندوب بياخد الطلب من غير ما يحاسب، وبيحاسب قبل إقفال اليوم. اختار إزاي الفواتير المفتوحة تتعامل وقت تسليم الوردية." />
-        <Segmented label="قفل العهدة" value={mode} onChange={(v) => !readOnly && void save({ deliveryClose: v })}
-          options={[{ value: "close_all", label: "قفل كل الفواتير المفتوحة الأول" }, { value: "carry", label: "ترحيل الفواتير المفتوحة" }]} />
-        <p className="text-[12.5px] text-muted">{mode === "close_all" ? "الوردية مش هتتقفل إلا لما كل الفواتير المفتوحة في الفرع تتقفل." : "الوردية تتقفل والفواتير المفتوحة تترحل للوردية اللي بعدها، وإجماليها بيظهر في تقرير Z."}</p>
-      </Card>
-      <DeliverySection />
-    </div>
+    <Card className="grid gap-3 p-4">
+      <CardHeader title="قفل العهدة مع تسليم الوردية" subtitle="المندوب بياخد الطلب من غير ما يحاسب، وبيحاسب قبل إقفال اليوم. اختار إزاي الفواتير المفتوحة تتعامل وقت تسليم الوردية." />
+      <Segmented label="قفل العهدة" value={mode} onChange={(v) => !readOnly && void save({ deliveryClose: v })}
+        options={[{ value: "close_all", label: "قفل كل الفواتير المفتوحة الأول" }, { value: "carry", label: "ترحيل الفواتير المفتوحة" }]} />
+      <p className="text-[12.5px] text-muted">{mode === "close_all" ? "الوردية مش هتتقفل إلا لما كل الفواتير المفتوحة في الفرع تتقفل." : "الوردية تتقفل والفواتير المفتوحة تترحل للوردية اللي بعدها، وإجماليها بيظهر في تقرير Z."}</p>
+    </Card>
   );
 }
 
@@ -68,6 +70,7 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
   const posCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
   const [del, setDel] = useState<PrinterDef | null>(null);
   const [mine, setMine] = useState(devicePrinter());
+  const [posOpen, setPosOpen] = useState(false);
   const setPrinter = (id: string, p: Partial<PrinterDef>) => void save({ printers: setup.printers.map((x) => (x.id === id ? { ...x, ...p } : x)) });
   const add = () => void save({ printers: [...setup.printers, { id: uuid(), name: `طابعة ${setup.printers.length + 1}`, paper: "80", ip: "" }] });
   const remove = (id: string) => {
@@ -102,11 +105,13 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
         </Card>
       ) : null}
 
+      <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
+
       <Card className="grid gap-3 p-4">
         <CardHeader title="ترتيب فئات الكاشير" subtitle="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />
-        <Segmented label="ترتيب فئات الكاشير" value={setup.posCatOrder?.length ? "custom" : "menu"} onChange={(v) => !readOnly && void save({ posCatOrder: v === "custom" ? posCats.map((c) => c.id) : [] })}
+        <Segmented label="ترتيب فئات الكاشير" value={setup.posCatOrder?.length ? "custom" : "menu"} onChange={(v) => !readOnly && (void save({ posCatOrder: v === "custom" ? posCats.map((c) => c.id) : [] }), setPosOpen(v === "custom"))}
           options={[{ value: "menu", label: "زي ترتيب المنيو" }, { value: "custom", label: "ترتيب خاص" }]} />
-        {setup.posCatOrder?.length ? <CustomCatOrder cats={posCats} order={setup.posCatOrder} readOnly={readOnly} where="شاشة الكاشير" onSave={(posCatOrder) => void save({ posCatOrder })} /> : null}
+        {setup.posCatOrder?.length ? <CustomCatOrder cats={posCats} order={setup.posCatOrder} readOnly={readOnly} where="شاشة الكاشير" open={posOpen} setOpen={setPosOpen} onSave={(posCatOrder) => void save({ posCatOrder })} /> : null}
       </Card>
 
       <Card className="grid gap-3 p-4">
@@ -134,6 +139,7 @@ const FIELDS: [keyof KitchenTicketDesign, string][] = [
 
 function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const k = setup.kitchen;
+  const [catOpen, setCatOpen] = useState(false);
   // the branch's own menu categories (منيو منفصل لكل فرع)
   const { branches } = useSession();
   const main = mainBranchOf(branches);
@@ -152,10 +158,10 @@ function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string
     <div className="grid gap-5">
       <Card className="grid gap-3 p-4">
         <CardHeader title="ترتيب الأصناف" subtitle="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
-        <Segmented label="ترتيب الأصناف" value={setup.kitchenSort ?? "entry"} onChange={(v) => !readOnly && void save({ kitchenSort: v })}
+        <Segmented label="ترتيب الأصناف" value={setup.kitchenSort ?? "entry"} onChange={(v) => !readOnly && (void save({ kitchenSort: v }), setCatOpen(v === "custom"))}
           options={[{ value: "entry", label: "زي ما الكاشير دخلها" }, { value: "category", label: "حسب فئة الصنف" }, { value: "custom", label: "ترتيب خاص" }]} />
         {setup.kitchenSort === "category" ? <p className="text-[13px] text-muted">الأصناف بتترتب بترتيب الفئات في المنيو (أول فئة فوق).</p> : null}
-        {setup.kitchenSort === "custom" ? <CustomCatOrder cats={cats} order={setup.kitchenCatOrder ?? []} readOnly={readOnly} onSave={(kitchenCatOrder) => void save({ kitchenCatOrder })} /> : null}
+        {setup.kitchenSort === "custom" ? <CustomCatOrder cats={cats} order={setup.kitchenCatOrder ?? []} readOnly={readOnly} open={catOpen} setOpen={setCatOpen} onSave={(kitchenCatOrder) => void save({ kitchenCatOrder })} /> : null}
       </Card>
       <KitchenTimeEdit setup={setup} save={save} readOnly={readOnly} />
       {!setup.kitchenPrint ? <ReviewEdit setup={setup} save={save} readOnly={readOnly} /> : null}
@@ -310,7 +316,8 @@ function TicketOrder({ design, set, readOnly }: { design: KitchenTicketDesign; s
 }
 
 /** ترتيب خاص للفئات (Saqr 2026-11-28): the kitchen shows the lines in the order the categories are put here */
-function CustomCatOrder({ cats, order, readOnly, onSave, where = "طلبية وشاشة المطبخ" }: { cats: { id: string; name: { ar: string; en: string }; sort: number }[]; order: string[]; readOnly: boolean; onSave: (o: string[]) => void; where?: string }) {
+/** الترتيب الخاص (Saqr 2026-11-30): الفئات في قائمة لوحدها، بتفتح لما تدوس «ترتيب خاص» أو «رتّب الفئات» */
+function CustomCatOrder({ cats, order, readOnly, onSave, open, setOpen, where = "طلبية وشاشة المطبخ" }: { cats: { id: string; name: { ar: string; en: string }; sort: number }[]; order: string[]; readOnly: boolean; onSave: (o: string[]) => void; open: boolean; setOpen: (v: boolean) => void; where?: string }) {
   const at = new Map(order.map((id, i) => [id, i]));
   const list = [...cats].sort((a, b) => (at.get(a.id) ?? order.length + a.sort) - (at.get(b.id) ?? order.length + b.sort));
   const move = (i: number, d: -1 | 1) => {
@@ -320,19 +327,26 @@ function CustomCatOrder({ cats, order, readOnly, onSave, where = "طلبية و�
     [ids[i], ids[j]] = [ids[j], ids[i]];
     onSave(ids);
   };
+  const names = list.map((c) => c.name.ar || c.name.en);
   return (
-    <div className="grid gap-1.5" data-cat-order>
-      <p className="text-[13px] text-muted">رتّب الفئات بالأسهم: الفئة اللي فوق أصنافها بتظهر الأول في {where}.</p>
-      <ol className="grid gap-1">
-        {list.map((c, i) => (
-          <li key={c.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5">
-            <span className="num w-6 text-[13px] text-muted">{i + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{c.name.ar || c.name.en}</span>
-            <IconButton size="sm" label="لفوق" disabled={readOnly || i === 0} onClick={() => move(i, -1)}>↑</IconButton>
-            <IconButton size="sm" label="لتحت" disabled={readOnly || i === list.length - 1} onClick={() => move(i, 1)}>↓</IconButton>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <>
+      <div className="flex flex-wrap items-center gap-2" data-cat-order>
+        <p className="min-w-0 flex-1 truncate text-[13px] text-muted">{names.slice(0, 5).join(" ← ")}{names.length > 5 ? " …" : ""}</p>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>رتّب الفئات ({list.length})</Button>
+      </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="ترتيب الفئات" footer={<Button onClick={() => setOpen(false)}>تمام</Button>}>
+        <p className="mb-2 text-[13px] text-muted">رتّب بالأسهم: الفئة اللي فوق أصنافها بتظهر الأول في {where}.</p>
+        <ol className="grid max-h-[60dvh] gap-1 overflow-y-auto">
+          {list.map((c, i) => (
+            <li key={c.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5">
+              <span className="num w-6 text-[13px] text-muted">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{c.name.ar || c.name.en}</span>
+              <IconButton size="sm" label="لفوق" disabled={readOnly || i === 0} onClick={() => move(i, -1)}>↑</IconButton>
+              <IconButton size="sm" label="لتحت" disabled={readOnly || i === list.length - 1} onClick={() => move(i, 1)}>↓</IconButton>
+            </li>
+          ))}
+        </ol>
+      </Dialog>
+    </>
   );
 }

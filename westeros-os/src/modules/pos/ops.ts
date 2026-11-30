@@ -350,10 +350,10 @@ export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approv
     ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
     inChunks(sent, (it) => db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId })),
   ]);
-  await recomputeCheck(db, t.check.id);
   await discardTicket(db, { ...t, items: t.items.map((i) => (sent.some((x) => x.id === i.id) ? { ...i, status: "void" as const } : i)) });
-  // the log and the stock after the order is gone from the screen (Saqr 2026-11-29: faster cancel)
+  // the totals, the log and the stock after the order is gone from the screen (Saqr 2026-11-29/30: faster cancel)
   const tail = async () => {
+    await recomputeCheck(db, t.check.id);
     await db.audit("order.cancel", "checks", t.check.id, { items: sent.length, lines: sent.map((i) => `${i.qty}× ${i.name.en}`), reason, waste }, approvedBy);
     // inventory: wasted = its cost moves from cost of sales to waste; not wasted = the stock comes back
     for (const it of sent) await onLineVoided(db, { ...it, voidReason: reason }, { waste });

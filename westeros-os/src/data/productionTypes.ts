@@ -431,7 +431,14 @@ export interface HallSetup {
   /** أجهزة الاستدعاء (بيجر): أرقامها، والكاشير بيختار واحد لطلب الصالة */
   pagers: { on: boolean; numbers: string[] };
   /** شاشة الاستدعاء (كيو) */
-  queue: { on: boolean; title: string; sound: "bell" | "chime" | "none"; theme: "dark" | "light"; info: string; images: string[] };
+  queue: {
+    on: boolean; title: string; sound: "bell" | "chime" | "none"; theme: "dark" | "light"; info: string;
+    /** صور وفيديوهات الوجبات (لينكات؛ الفيديو بامتداده mp4/webm/mov) */
+    images: string[];
+    /** مكان الصور والفيديوهات على الشاشة وحجمها (Saqr 2026-11-30) */
+    mediaAt?: "end" | "start" | "top" | "bottom";
+    mediaSize?: "s" | "m" | "l";
+  };
   /** الاستدعاء من غير بيجر: QR على الفاتورة يفتح شاشة الزبون */
   qr: {
     on: boolean;

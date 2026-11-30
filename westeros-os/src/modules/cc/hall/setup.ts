@@ -8,7 +8,7 @@ export const DEFAULT_HALL: HallSetup = {
   // خدمة كاملة = what the cashier did before (it picks the table)
   system: "full",
   pagers: { on: false, numbers: [] },
-  queue: { on: false, title: "الطلبات الجاهزة", sound: "bell", theme: "dark", info: "", images: [] },
+  queue: { on: false, title: "الطلبات الجاهزة", sound: "bell", theme: "dark", info: "", images: [], mediaAt: "end", mediaSize: "m" },
   qr: {
     on: false,
     title: "طلبك",

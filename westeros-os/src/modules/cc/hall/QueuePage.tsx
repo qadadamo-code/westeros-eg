@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { startOfDay } from "@/lib/time";
 import { keepAwake, ring, unlockAudio } from "./alert";
 import { hallOf, pickupStage, type PickupStage } from "./setup";
+import { isVideo } from "./media";
 
 type Row = { id: string; number: number; pager: string | null; stage: PickupStage; due: string | null; readyAt: string | null };
 
@@ -64,24 +65,22 @@ export default function QueuePage() {
   }, [ready.map((r) => r.id).join(","), armed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => (armed ? keepAwake() : undefined), [armed]);
-  const [img, setImg] = useState(0);
-  useEffect(() => {
-    if (q.images.length < 2) return;
-    const t = setInterval(() => setImg((i) => (i + 1) % q.images.length), 7000);
-    return () => clearInterval(t);
-  }, [q.images.length]);
+  const media = q.images;
+  const at = q.mediaAt ?? "end";
+  const size = q.mediaSize ?? "m";
 
   const dark = q.theme !== "light";
   const mins = (due: string | null) => (due ? Math.max(1, Math.round((Date.parse(due) - Date.now()) / 60_000)) : null);
 
   return (
     <div dir="rtl" onClick={() => !armed && (unlockAudio(), setArmed(true), ring("chime", 1))} className={cn("flex h-dvh flex-col overflow-hidden", dark ? "bg-[#0b0b0c] text-white" : "bg-[#f7f5ef] text-[#141414]")}>
-      <header className={cn("flex items-center justify-between px-8 py-4", dark ? "border-b border-white/10" : "border-b border-black/10")}>
-        <h1 className="text-[clamp(22px,2.6vw,40px)] font-black">{q.title || "الطلبات"}</h1>
-        {!armed && q.sound !== "none" ? <span className="flex items-center gap-2 rounded-full bg-[#d4b46a] px-4 py-1.5 text-[15px] font-bold text-black"><Volume2 className="size-5" /> اضغط على الشاشة لتشغيل الصوت</span> : null}
+      <header className={cn("relative flex items-center justify-center px-8 py-4", dark ? "border-b border-white/10" : "border-b border-black/10")}>
+        <h1 className="text-center text-[clamp(22px,2.6vw,40px)] font-black">{q.title || "الطلبات"}</h1>
+        {!armed && q.sound !== "none" ? <span className="absolute end-6 top-1/2 flex -translate-y-1/2 items-center gap-2 rounded-full bg-[#d4b46a] px-4 py-1.5 text-[15px] font-bold text-black"><Volume2 className="size-5" /> اضغط على الشاشة لتشغيل الصوت</span> : null}
       </header>
 
-      <main className={cn("grid min-h-0 flex-1 gap-0", q.images.length ? "grid-cols-[1fr_1fr_0.9fr]" : "grid-cols-2")}>
+      <div className={cn("flex min-h-0 flex-1", at === "top" ? "flex-col-reverse" : at === "bottom" ? "flex-col" : at === "start" ? "flex-row-reverse" : "flex-row")}>
+      <main className="grid min-h-0 min-w-0 flex-1 grid-cols-2 gap-0">
         <Column dark={dark} title="بيتحضر" icon={<ChefHat className="size-[1em]" />}>
           {preparing.map((r) => (
             <div key={r.id} className={cn("flex items-center justify-between rounded-2xl px-5 py-3", dark ? "bg-white/[0.06]" : "bg-black/[0.05]")}>
@@ -101,17 +100,36 @@ export default function QueuePage() {
             </div>
           ))}
         </Column>
-        {q.images.length ? (
-          <aside className="relative min-h-0 overflow-hidden">
-            {q.images.map((src, i) => (
-              <img key={src} src={src} alt="" referrerPolicy="no-referrer" className={cn("absolute inset-0 size-full object-cover transition-opacity duration-1000", i === img ? "opacity-100" : "opacity-0")} />
-            ))}
-          </aside>
-        ) : null}
       </main>
+        {media.length ? <MediaPane media={media} className={at === "top" || at === "bottom" ? (size === "s" ? "h-[22%]" : size === "l" ? "h-[50%]" : "h-[34%]") : (size === "s" ? "w-[24%]" : size === "l" ? "w-[46%]" : "w-[33%]")} /> : null}
+      </div>
 
       {q.info ? <footer className={cn("whitespace-pre-line px-8 py-3 text-center text-[clamp(14px,1.3vw,22px)]", dark ? "border-t border-white/10 text-white/70" : "border-t border-black/10 text-black/60")}>{q.info}</footer> : null}
     </div>
+  );
+}
+
+/** الصور كل 7 ثواني، والفيديو لحد ما يخلص (من غير صوت) */
+function MediaPane({ media, className }: { media: string[]; className: string }) {
+  const [i, setI] = useState(0);
+  const cur = i % media.length;
+  const next = () => setI((n) => (n + 1) % media.length);
+  const video = isVideo(media[cur]);
+  useEffect(() => {
+    if (video || media.length < 2) return;
+    const t = setTimeout(next, 7000);
+    return () => clearTimeout(t);
+  }, [cur, video, media.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <aside className={cn("relative shrink-0 overflow-hidden bg-black", className)}>
+      {media.map((src, k) =>
+        isVideo(src) ? (
+          k === cur ? <video key={src + k} src={src} autoPlay muted playsInline loop={media.length === 1} onEnded={next} onError={next} className="absolute inset-0 size-full object-cover" /> : null
+        ) : (
+          <img key={src + k} src={src} alt="" referrerPolicy="no-referrer" className={cn("absolute inset-0 size-full object-cover transition-opacity duration-1000", k === cur ? "opacity-100" : "opacity-0")} />
+        ),
+      )}
+    </aside>
   );
 }
 
