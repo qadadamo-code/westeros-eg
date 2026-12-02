@@ -8,11 +8,12 @@ import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
 import { hallOf } from "../hall/setup";
+import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
-import type { KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
+import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
 import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/cn";
@@ -49,8 +50,33 @@ export default function OpsConstants({ settings, branchId, readOnly }: { setting
 type Props = { setup: PrintSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean };
 
 /** التوصيل (Saqr 2026-11-29): طريقة قفل عهدة المندوبين مع تسليم الوردية، ومقدم خدمة التوصيل والمندوبين */
-function Delivery(_: Props) {
-  return <DeliverySection />;
+function Delivery(p: Props) {
+  return <div className="grid gap-4"><DriverRulesCard {...p} /><DeliverySection /></div>;
+}
+
+/** شاشة المندوب والمشرف (Saqr 2026-12-02): المسافة المسموحة للاستلام والتسليم، وأوقات التأخير */
+function DriverRulesCard({ setup, save, readOnly }: Props) {
+  const r = driverRulesOf(setup.driverRules);
+  const set = (k: keyof DriverRules, v: string) => {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    if (n !== r[k]) void save({ driverRules: { ...r, [k]: n } });
+  };
+  const field = (k: keyof DriverRules, label: string, unit: string, hint?: string) => (
+    <Input key={k} label={label} inputMode="numeric" dir="ltr" defaultValue={String(r[k])} disabled={readOnly} hint={hint} end={<span className="text-muted">{unit}</span>} onBlur={(e) => set(k, e.target.value)} />
+  );
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" subtitle="المسافات بالمتر من لوكيشن الفرع ولوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة وبيتلون بيها المتأخر في شاشة المشرف." />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {field("pickupM", "الاستلام مسموح في حدود", "متر", "من لوكيشن الفرع (لينك موقع الفرع في المخازن والفروع)")}
+        {field("dropM", "التسليم مسموح في حدود", "متر", "من لوكيشن الزبون اللي اتسجل في الطلب")}
+        {field("unassignedMin", "طلب من غير مندوب بعد", "دقيقة", "من وقت فتح الطلب")}
+        {field("latePickupMin", "تأخير المندوب في الاستلام بعد", "دقيقة", "من وقت ما الطلب يجهز")}
+        {field("lateRoadMin", "تأخير في التسليم بعد", "دقيقة", "من وقت الاستلام")}
+        {field("staleGpsMin", "الموقع مقطوع لو أقدم من", "دقيقة")}
+      </div>
+    </Card>
+  );
 }
 
 /** قفل العهدة مع تسليم الوردية (Saqr 2026-11-29، اتنقل لخانة الكاشير 2026-11-30) */

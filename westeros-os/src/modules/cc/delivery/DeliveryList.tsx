@@ -202,7 +202,8 @@ function DriverDialog({ fin, row, methods, employees, onClose }: { fin: Fin; row
   const [name, setName] = useState(row?.name ?? "");
   const [branchId, setBranchId] = useState(row ? row.branchId ?? "" : fin.branchId ?? "");
   const [active, setActive] = useState(row ? row.status === "active" : true);
-  const [d, setD] = useState<Omit<DriverData, "accountId">>({ role: x?.role ?? "driver", title: x?.title ?? "", nationalId: x?.nationalId ?? "", bike: x?.bike ?? "", phone: x?.phone ?? "", affiliation: x?.affiliation ?? (companies.length && !employees.length ? "company" : "employee"), companyMethodId: x?.companyMethodId ?? "", employeeId: x?.employeeId ?? "", note: x?.note ?? "" });
+  const [d, setD] = useState<Omit<DriverData, "accountId">>({ role: x?.role ?? "driver", title: x?.title ?? "", nationalId: x?.nationalId ?? "", bike: x?.bike ?? "", phone: x?.phone ?? "", affiliation: x?.affiliation ?? (companies.length && !employees.length ? "company" : "employee"), companyMethodId: x?.companyMethodId ?? "", employeeId: x?.employeeId ?? "", note: x?.note ?? "", memberId: x?.memberId ?? "" });
+  const users = useLive("memberships").data.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const [busy, setBusy] = useState(false);
   const pickEmployee = (id: string) => { const e = employees.find((y) => y.id === id); setD({ ...d, employeeId: id, nationalId: d.nationalId || ((e?.data as { nationalId?: string })?.nationalId ?? ""), phone: d.phone || ((e?.data as { phone?: string })?.phone ?? "") }); if (e && !name.trim()) setName(e.name); };
   const save = async () => {
@@ -224,6 +225,7 @@ function DriverDialog({ fin, row, methods, employees, onClose }: { fin: Fin; row
         <Input label="الرقم القومي" dir="ltr" inputMode="numeric" maxLength={14} value={d.nationalId} onChange={(e) => setD({ ...d, nationalId: e.target.value.replace(/\D/g, "") })} />
         <Input label="رقم المكنة" value={d.bike} onChange={(e) => setD({ ...d, bike: e.target.value })} />
         <Input label="التليفون" dir="ltr" inputMode="tel" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} />
+        <Select label="حساب الدخول (شاشة المندوب)" hint="المستخدم اللي المندوب بيدخل بيه علشان يشوف طلباته ويبعت موقعه" value={d.memberId ?? ""} onChange={(e) => setD({ ...d, memberId: e.target.value })} options={[{ value: "", label: "من غير حساب دخول" }, ...users.map((m) => ({ value: m.id, label: m.name }))]} />
         <BranchSelect fin={fin} label="الفرع" className="w-full" all="كل الفروع" value={branchId} onChange={setBranchId} />
         <div className="sm:col-span-2"><Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} /></div>
         <div className="sm:col-span-2"><Switch checked={active} onChange={setActive} label="شغال" description="المندوب الموقوف ما بيظهرش في مبيعات اليوم، وحسابه وحركاته تفضل." /></div>

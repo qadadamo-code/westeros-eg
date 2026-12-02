@@ -409,12 +409,29 @@ export interface PrintSetup {
   posCatOrder?: string[];
   /** قفل عهدة المندوبين عند تسليم الوردية (Saqr 2026-11-29): close_all = لازم كل الفواتير المفتوحة تتقفل الأول؛ carry = تترحل مفتوحة بإجماليها */
   deliveryClose?: "close_all" | "carry";
+  /** شاشة المندوب والمشرف (Saqr 2026-12-02): اعدادات التشغيل > التوصيل */
+  driverRules?: Partial<DriverRules>;
   /** نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة */
   hall?: Partial<HallSetup>;
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */
   kitchenReviewMin?: number;
+}
+
+export interface DriverRules {
+  /** الاستلام مسموح بس لو المندوب في حدود كام متر من الفرع (0 = من غير شرط) */
+  pickupM: number;
+  /** التسليم مسموح بس لو المندوب في حدود كام متر من الزبون (0 = من غير شرط) */
+  dropM: number;
+  /** الطلب جاهز والمندوب ما استلمش بعد كام دقيقة = متأخر في الاستلام */
+  latePickupMin: number;
+  /** المندوب في الطريق أكتر من كام دقيقة = متأخر في التسليم */
+  lateRoadMin: number;
+  /** آخر موقع أقدم من كام دقيقة = الموقع مقطوع */
+  staleGpsMin: number;
+  /** الطلب من غير مندوب بعد كام دقيقة من فتحه = تنبيه للمشرف */
+  unassignedMin: number;
 }
 
 export interface KitchenTime {

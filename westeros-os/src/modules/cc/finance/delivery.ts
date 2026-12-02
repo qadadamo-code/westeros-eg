@@ -182,6 +182,8 @@ export interface DriverData {
   note: string;
   /** his own account under ذمم مندوبي التوصيل */
   accountId: string;
+  /** حساب الدخول بتاعه (المستخدمين): بيفتح بيه «شاشة المندوب» (Saqr 2026-12-02) */
+  memberId?: string;
 }
 export const driverOf = (d: FinDoc): DriverData => ({ role: "driver", title: "", nationalId: "", bike: "", phone: "", affiliation: "employee", companyMethodId: "", employeeId: "", note: "", accountId: "", ...(d.data as Partial<DriverData>) });
 export const ROLE_LABEL: Record<DriverData["role"], string> = { driver: "مندوب توصيل", supervisor: "مشرف مندوبين" };
@@ -195,6 +197,7 @@ export function driverProblem(f: { name: string; data: Omit<DriverData, "account
   if (f.data.affiliation === "employee" && !f.data.employeeId) return "اختر الموظف المسجل في النظام";
   if (f.data.affiliation === "employee" && others.some((d) => driverOf(d).affiliation === "employee" && driverOf(d).employeeId === f.data.employeeId)) return "الموظف ده متعرف كمندوب بالفعل";
   if (f.data.affiliation === "company" && !f.data.companyMethodId) return "اختر شركة التوصيل";
+  if (f.data.memberId && others.some((d) => driverOf(d).memberId === f.data.memberId)) return "المستخدم ده مربوط بمندوب تاني";
   return "";
 }
 
