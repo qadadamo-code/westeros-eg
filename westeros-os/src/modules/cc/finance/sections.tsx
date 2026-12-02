@@ -2,7 +2,7 @@
  * أقسام الحسابات: the accounting departments, each with its own summary and pages.
  * The same list feeds the drop-down under الحسابات in the main menu and the section bar inside the page.
  */
-import { Bike, CalendarCheck, ChefHat, TrendingUp, CreditCard, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Store, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
+import { Bike, CalendarCheck, ChefHat, TrendingUp, CreditCard, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
@@ -63,7 +63,6 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/delivery-recon", label: "مطابقة التوصيل والعمولات", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/menu-analysis", label: "تكلفة الأكل وهندسة المنيو", icon: <ChefHat />, area: "finance.sales", simple: true },
       { to: "/finance/channels", label: "قنوات البيع", icon: <Split />, area: "finance.sales" },
-      { to: "/pos", label: "الكاشير: صالة وتيك أواي وتوصيل", icon: <Store />, area: "pos" },
       { to: "/orders", label: "الطلبات", icon: <ClipboardList />, area: "orders" },
       { to: "/finance/pos-audit", label: "تدقيق البيع والورديات", icon: <ScanSearch />, area: "finance.sales" },
       { to: "/finance/customers", label: "الزبائن", icon: <ContactRound />, area: "finance.sales" },

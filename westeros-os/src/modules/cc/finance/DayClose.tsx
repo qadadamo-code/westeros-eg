@@ -112,7 +112,7 @@ export default function DayClose() {
         <section className="grid gap-2.5">
           <GroupTitle>خطوات الإقفال</GroupTitle>
           <Step ok={!d.open.length && !unpaid.length} title={d.open.length ? `${d.open.length} وردية لسه مفتوحة` : unpaid.length ? `${unpaid.length} طلب لسه مفتوح ما اندفعش` : "كل الورديات مقفولة"}>
-            {d.open.length ? <>اقفلها من <Link to="/pos/shift" className="font-semibold text-brass hover:underline">الكاشير ← الوردية</Link>.</> : unpaid.length ? <>شوفهم من <Link to="/orders" className="font-semibold text-brass hover:underline">الطلبات</Link> وادفعهم أو الغيهم.</> : `${d.closed.length} وردية مقفولة.`}
+            {d.open.length ? <>اقفلها من شاشة الكاشير ← الوردية.</> : unpaid.length ? <>شوفهم من <Link to="/orders" className="font-semibold text-brass hover:underline">الطلبات</Link> وادفعهم أو الغيهم.</> : `${d.closed.length} وردية مقفولة.`}
           </Step>
           <Step ok={!d.diff} warn={d.diff < 0} title={d.diff ? `${d.diff < 0 ? "عجز" : "زيادة"} ${fmt(Math.abs(d.diff))} بجرد الدرج` : "جرد الدرج مظبوط"}>
             {d.diff ? "الفرق بيتسجل لحاله على حساب فروق الخزينة لما الوردية تترحل." : "المعدود طلع زي المتوقع."}
