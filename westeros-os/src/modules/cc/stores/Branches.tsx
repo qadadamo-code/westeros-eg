@@ -1,4 +1,5 @@
 /** الفروع: the branches of the restaurant; every warehouse sits in one of them. */
+import { coordsOf } from "../finance/delivery";
 import { useArea } from "../useAccess";
 import { useEffect, useState } from "react";
 import { ExternalLink, Pencil, Plus, Store, Trash2 } from "lucide-react";
@@ -96,7 +97,8 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         <Input label="اسم الفرع" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{code}</span></ReadOnly>
         <Input label="عنوان الفرع" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
-        <Input label="موقع الفرع (لينك لوكيشن)" dir="ltr" placeholder="https://maps.google.com/…" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })} />
+        <Input label="موقع الفرع (لينك لوكيشن أو الإحداثيات)" dir="ltr" placeholder="30.0626, 31.3417" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })}
+          hint={!d.mapUrl.trim() ? "الإحداثيات من جوجل ماب: اضغط مطولاً على مكان الفرع وانسخ الرقمين" : coordsOf(d.mapUrl) ? `تمام: ${coordsOf(d.mapUrl)!.lat.toFixed(5)}, ${coordsOf(d.mapUrl)!.lng.toFixed(5)}` : "اللينك ده مفيهوش الإحداثيات (زي اللينك المختصر maps.app.goo.gl). في جوجل ماب اضغط مطولاً على مكان الفرع وانسخ الرقمين اللي بيظهروا فوق، وحطهم هنا"} />
         <Select label="اسم مدير الفرع" value={d.managerId} onChange={(e) => setD({ ...d, managerId: e.target.value })} options={[{ value: "", label: "اختر من المستخدمين" }, ...cc.members.map((m) => ({ value: m.id, label: m.name }))]} />
         <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 text-[14.5px] hover:bg-surface-2 sm:col-span-2">
           <input type="checkbox" className="size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={d.isCentral} onChange={(e) => setD({ ...d, isCentral: e.target.checked })} />

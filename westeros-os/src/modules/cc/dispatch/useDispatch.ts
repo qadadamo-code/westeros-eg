@@ -30,8 +30,11 @@ export function useDispatch(days = 1) {
   const locations = useLive("driverLocations").data;
   const settings = useLive("mfgSettings").data[0];
   const rules = driverRulesOf(printOf(listsOf(settings), branchId).driverRules);
-  const branch = branches.find((b) => b.id === branchId) ?? branches[0] ?? null;
-  const shop = branchPoint(branch);
+  // الفروع من الداتا مباشرة (الجلسة بتحتفظ بنسخة من وقت الدخول، فلوكيشن الفرع الجديد ما كانش بيظهر، Saqr 9:40)
+  const liveBranches = useLive("branches").data;
+  const branch = liveBranches.find((b) => b.id === branchId) ?? branches.find((b) => b.id === branchId) ?? liveBranches[0] ?? branches[0] ?? null;
+  const origin = useLive("settings").data[0]?.delivery?.origin ?? null;
+  const shop = branchPoint(branch) ?? origin;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 20_000);

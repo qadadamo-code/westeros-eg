@@ -65,7 +65,7 @@ export default function SupervisorPage() {
             <Suspense fallback={<Skeleton className="h-[420px]" />}>
               <DeliveryMap className="h-[420px] lg:h-[calc(100vh-220px)]" ariaLabel="خريطة المندوبين والطلبات" pins={pins} selectedId={sel} onSelect={setSel} fitKey={pins.length} center={shop ?? undefined} />
             </Suspense>
-            {!shop ? <p className="px-4 py-2 text-[12.5px] text-muted">حط لينك لوكيشن الفرع في المخازن والفروع علشان الفرع يظهر ويتحسب منه الاستلام.</p> : null}
+            {!shop ? <p className="px-4 py-2 text-[12.5px] font-semibold text-danger">{d.branch?.mapUrl ? "لينك موقع الفرع مفيهوش الإحداثيات (غالباً لينك مختصر). في المخازن والفروع حط الإحداثيات بدله: في جوجل ماب اضغط مطولاً على مكان الفرع وانسخ الرقمين." : "حط موقع الفرع في المخازن والفروع علشان الفرع يظهر ويتحسب منه الاستلام."}</p> : null}
           </Card>
           <div className="grid gap-2">
             {live.length ? live.map((r) => (
