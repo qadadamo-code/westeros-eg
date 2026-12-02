@@ -12,7 +12,7 @@ import { hallOf } from "@/modules/cc/hall/setup";
 export const GROUPS = ["service", "manage", "admin"] as const;
 
 /** the till screens (cashier, orders, menu, kitchen screen): a central-kitchen branch only manufactures, so they're hidden there (Saqr 2026-11-24) */
-export const TILL_MODULES = new Set(["cc-pos", "cc-orders", "cc-menu", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "pos", "orders"]);
+export const TILL_MODULES = new Set(["cc-pos", "cc-orders", "cc-menu", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "cc-dispatch", "cc-driver", "pos", "orders"]);
 export function useCentralBranch(): boolean {
   const { branchId, branches } = useSession();
   const v = useViewBranch();
@@ -22,7 +22,7 @@ export function useCentralBranch(): boolean {
 }
 
 /** التشغيل (Saqr 2026-11-24): manufacturing, menu, cashier, orders and the kitchen screen sit under one menu; each keeps its own routes and permissions */
-export const OPS_MODULES = ["cc-mfg", "cc-menu", "cc-pos", "cc-orders", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "cc-opsset"];
+export const OPS_MODULES = ["cc-mfg", "cc-menu", "cc-pos", "cc-orders", "cc-kitchen", "cc-waiter", "cc-host", "cc-services", "cc-dispatch", "cc-driver", "cc-opsset"];
 function opsMenu(members: ModuleDef[]): ModuleDef {
   const first = members[0];
   const sub = members.map((m) => ({ to: m.nav!.path, label: m.title.ar, Icon: m.icon, paths: [{ to: m.nav!.path, end: false }], module: m }));

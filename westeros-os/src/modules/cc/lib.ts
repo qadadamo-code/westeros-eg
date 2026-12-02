@@ -156,6 +156,8 @@ export const SCREENS: { id: string; label: string }[] = [
   { id: "cc-waiter", label: "شاشة الويتر" },
   { id: "cc-host", label: "شاشة الهوست" },
   { id: "cc-services", label: "شاشة الخدمات" },
+  { id: "cc-dispatch", label: "مشرف المندوبين" },
+  { id: "cc-driver", label: "شاشة المندوب" },
   { id: "cc-radio", label: "اللاسلكي" },
 ];
 /** the screens of the till: a type that opens only these (and the summary) works at the cashier level */
