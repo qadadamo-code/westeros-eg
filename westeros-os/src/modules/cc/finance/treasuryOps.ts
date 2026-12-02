@@ -59,6 +59,33 @@ export async function ensureBranchTills(db: Db): Promise<number> {
   return made;
 }
 
+/**
+ * حسابات الفرع الجديد (Saqr 2026-12-02): خزنة باسم الفرع تحت خزائن الفروع، وعهدة كاشير باسم الفرع تحت عهد الكاشير.
+ * الإيرادات والمصروفات بتفضل حسابات موحدة والفرع بيتسجل على القيد. اللي موجود ما بيتكررش.
+ */
+export async function ensureBranchAccounts(db: Db, b: { id: string; name: { ar: string } }): Promise<string[]> {
+  const made: string[] = [];
+  let accounts = await db.list("finAccounts");
+  if (!accounts.some((a) => a.linkType === "branch-till" && a.linkId === b.id)) {
+    const a = await addMoneyAccount(db, { kind: "cash", name: `خزنة ${b.name.ar}`, branchId: b.id, link: { type: "branch-till", id: b.id } });
+    made.push(a.name.ar);
+    accounts = await db.list("finAccounts");
+  }
+  if (!accounts.some((a) => a.linkType === "branch-float" && a.linkId === b.id)) {
+    const j = await journalContext(db);
+    const parent = j.accounts.find((a) => a.code === j.settings.links["cash.floats"]);
+    if (parent) {
+      const a = await saveAccount(db, null, {
+        code: nextCode(parent.code, j.accounts), name: { ar: `عهدة كاشير ${b.name.ar}`, en: "" }, parentCode: parent.code, postable: true, kind: "cash", cashflow: parent.cashflow, branchId: b.id,
+        requireCentre: false, allowManual: true, alertMin: 0, alertMax: null, active: true, note: "",
+      });
+      await db.update("finAccounts", a.id, { linkType: "branch-float", linkId: b.id });
+      made.push(a.name.ar);
+    }
+  }
+  return made;
+}
+
 /* ───────── المصروفات المقدمة ───────── */
 
 export async function savePrepaid(db: Db, row: FinDoc | null, f: { name: string; branchId: string | null; data: Omit<PrepaidData, "posted"> }): Promise<FinDoc> {

@@ -8,6 +8,7 @@ import type { Branch } from "@/data/types";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
 import { ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
+import { ensureBranchAccounts } from "../finance/treasuryOps";
 
 /** كود الفرع: the saved code, else the branch's place in the list (the first branch is 1) */
 export const branchCode = (b: Branch, all: Branch[]) => b.code ?? all.indexOf(b) + 1;
@@ -55,6 +56,9 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
   const { toast } = useToast();
   const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address?.ar ?? "", mapUrl: row?.mapUrl ?? "", managerId: row?.managerId ?? "", isCentral: !!row?.isCentral });
   const [busy, setBusy] = useState(false);
+  // فرع جديد: رسالة تأكيد، واختيار إنشاء خزنة وعهدة كاشير باسم الفرع في شجرة الحسابات (Saqr 2026-12-02)
+  const [confirm, setConfirm] = useState(false);
+  const [accounts, setAccounts] = useState(true);
   const save = async () => {
     setBusy(true);
     try {
@@ -66,7 +70,17 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         mapUrl: d.mapUrl.trim(), managerId: d.managerId || null, code, isCentral: d.isCentral,
       };
       if (row) await db.update("branches", row.id, fields);
-      else await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code), openingHours: null });
+      else {
+        const b = await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code), openingHours: null });
+        if (accounts) {
+          try {
+            const made = await ensureBranchAccounts(db, b);
+            if (made.length) toast({ tone: "success", title: "اتعملت حسابات الفرع", description: made.join("، ") });
+          } catch (e) {
+            toast({ tone: "warn", title: "الفرع اتحفظ، بس حسابات الفرع ما اتعملتش", description: String((e as Error).message ?? e) });
+          }
+        }
+      }
       toast({ tone: "success", title: "تم حفظ الفرع" });
       onClose();
     } catch (e) {
@@ -77,7 +91,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
   };
   return (
     <Dialog open onClose={onClose} size="lg" title={row ? "تعديل فرع" : "اضافة فرع"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim()} onClick={save}>حفظ</Button></div>}>
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim()} onClick={() => (row ? void save() : setConfirm(true))}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم الفرع" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{code}</span></ReadOnly>
@@ -89,6 +103,18 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
           <span>مطبخ مركزي<span className="block text-[12.5px] text-muted">التشغيلات المصنعة تتخزن في مخازن هذا الفرع</span></span>
         </label>
       </div>
+      <Dialog open={confirm} onClose={() => (busy ? undefined : setConfirm(false))} size="sm" title={`إنشاء فرع «${d.name.trim()}»؟`}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>رجوع</Button><Button loading={busy} onClick={() => void save()}>إنشاء الفرع</Button></div>}>
+        <div className="grid gap-3 text-[14px]">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3 hover:bg-surface-2">
+            <input type="checkbox" className="mt-0.5 size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={accounts} onChange={(e) => setAccounts(e.target.checked)} />
+            <span>أنشئ حسابات الفرع في شجرة الحسابات
+              <span className="block text-[12.5px] text-muted">خزنة {d.name.trim()} (تحت خزائن الفروع) وعهدة كاشير {d.name.trim()} (تحت عهد الكاشير).</span>
+            </span>
+          </label>
+          <p className="text-[12.5px] text-muted">الإيرادات والمصروفات بتفضل حسابات واحدة لكل الفروع، وكل قيد بيتسجل عليه الفرع، فالتقارير بتطلع لكل فرع لوحده.</p>
+        </div>
+      </Dialog>
     </Dialog>
   );
 }
