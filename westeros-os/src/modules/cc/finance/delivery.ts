@@ -24,9 +24,9 @@ export const COLLECTION_LABEL: Record<DeliveryMethod["collection"], string> = {
   daily: "يومي من الكاشير (الرسوم على الفاتورة)",
   monthly: "رسوم شهرية ثابتة (الرسوم على الفاتورة)",
 };
-export const BENEFICIARY_LABEL: Record<DeliveryMethod["beneficiary"], string> = { company: "شركة التوصيل", driver: "مندوب التوصيل", employees: "موظفين محددين", restaurant: "المطعم" };
+export const BENEFICIARY_LABEL: Record<DeliveryMethod["beneficiary"], string> = { company: "مندوب التوصيل (الشركة)", driver: "مندوب التوصيل", employees: "مندوب التوصيل", restaurant: "المطعم" };
 /** who may get the fee for each kind of delivery */
-export const BENEFICIARIES: Record<DeliveryMethod["type"], DeliveryMethod["beneficiary"][]> = { external: ["company", "restaurant"], own: ["restaurant", "driver", "employees"] };
+export const BENEFICIARIES: Record<DeliveryMethod["type"], DeliveryMethod["beneficiary"][]> = { external: ["restaurant", "company"], own: ["restaurant", "driver"] } // لصالح المطعم أو المندوب بس (Saqr 2026-12-02);
 
 export const newMethod = (id: string): DeliveryMethod => ({ id, name: "", type: "own", company: "", collection: "daily", feeBasis: "area", fixedFee: 0, monthlyFee: 0, beneficiary: "restaurant", employeeIds: [], sharePct: 0, active: true });
 export const FEE_BASIS_LABEL: Record<NonNullable<DeliveryMethod["feeBasis"]>, string> = { area: "حسب المنطقة", distance: "حسب المسافة من الفرع", fixed: "مبلغ ثابت لكل طلب", manual: "الكاشير يكتبها" };
@@ -89,7 +89,8 @@ export const providersFor = (methods: DeliveryMethod[], branchId: string | null 
   const on = methods.filter((m) => m.active && (!branchId || !(m.branchIds ?? []).length || (m.branchIds ?? []).includes(branchId)));
   return [...on.filter((m) => m.isDefault), ...on.filter((m) => !m.isDefault)];
 };
-export const methodsOf = (data: { delivery?: { methods: DeliveryMethod[] } }) => (data.delivery?.methods ?? []).map((m) => ({ ...newMethod(m.id), ...m }));
+// «موظفين محددين» اتشال (Saqr 2026-12-02): الطرق القديمة بتتعامل كـ «مندوب التوصيل»
+export const methodsOf = (data: { delivery?: { methods: DeliveryMethod[] } }) => (data.delivery?.methods ?? []).map((m) => { const x = { ...newMethod(m.id), ...m }; return x.beneficiary === "employees" ? { ...x, beneficiary: "driver" as const, employeeIds: [] } : x; });
 /** the fee is on the invoice, so it is entered with the day's sales */
 export const onInvoice = (m: DeliveryMethod) => m.type === "own" || m.collection !== "outside";
 /** the beneficiary's share in percent; the restaurant's own fee has none */

@@ -116,7 +116,7 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
   const [busy, setBusy] = useState(false);
   const tills = useLive("branches").data.filter((b) => !b.isCentral);
   const isNew = !all.some((x) => x.id === start.id);
-  const v: DeliveryMethod = { ...m, sharePct: Number(pct) || 0, monthlyFee: fromText(monthly), fixedFee: fromText(fixed),
+  const v: DeliveryMethod = { ...m, sharePct: m.beneficiary === "restaurant" ? 0 : pct.trim() === "" ? 100 : Math.min(100, Math.max(0, Number(pct) || 0)), monthlyFee: fromText(monthly), fixedFee: fromText(fixed),
     distanceTiers: tiers.filter((t) => t.km.trim() || t.fee.trim()).map((t) => ({ upToKm: Number(t.km.replace(",", ".")) || 0, fee: fromText(t.fee) })), extraPerKm: fromText(extra) };
   const problem = methodProblem(v, all);
   const setType = (type: DeliveryMethod["type"]) => setM({ ...m, type, beneficiary: BENEFICIARIES[type].includes(m.beneficiary) ? m.beneficiary : BENEFICIARIES[type][0] });
@@ -160,8 +160,8 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
                 </div>
               </div>
             ) : null}
-            <Select label="الرسوم لصالح مين" value={m.beneficiary} onChange={(e) => setM({ ...m, beneficiary: e.target.value as DeliveryMethod["beneficiary"] })} options={BENEFICIARIES[m.type].map((k) => ({ value: k, label: BENEFICIARY_LABEL[k] }))} />
-            {m.beneficiary === "restaurant" ? null : <Input label="نسبة التحصيل لصالحه" dir="ltr" inputMode="decimal" placeholder="100" value={pct} onChange={(e) => setPct(e.target.value)} end={<span className="text-muted">%</span>} hint="الباقي بيتضاف لحساب الإيرادات" />}
+            <Select label="تحصيل رسوم التوصيل لصالح" hint={m.beneficiary === "restaurant" ? "الرسوم بتدخل في المبيعات وفي المتوقع في الدرج عند تسليم الوردية" : undefined} value={m.beneficiary} onChange={(e) => setM({ ...m, beneficiary: e.target.value as DeliveryMethod["beneficiary"] })} options={BENEFICIARIES[m.type].map((k) => ({ value: k, label: BENEFICIARY_LABEL[k] }))} />
+            {m.beneficiary === "restaurant" ? null : <Input label="نسبة التحصيل لصالحه" dir="ltr" inputMode="decimal" placeholder="100" value={pct} onChange={(e) => setPct(e.target.value)} end={<span className="text-muted">%</span>} hint="فاضي = 100%. نصيب المندوب ما بيدخلش في المبيعات ولا في المتوقع في الدرج عند تسليم الوردية، والباقي للمطعم." />}
           </>
         )}
         {m.beneficiary === "employees" && m.type === "own" ? (

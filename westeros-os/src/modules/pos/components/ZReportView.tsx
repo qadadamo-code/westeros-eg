@@ -74,6 +74,7 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <R l={L("مرتجع كاش", "Cash refunds")} v={-z.cash.refunds} />
       <R l={L("إيداع", "Paid in")} v={z.cash.moveIn} />
       <R l={L("صرف", "Paid out")} v={-z.cash.moveOut} />
+      {z.driverFees ? <R l={L("رسوم توصيل لصالح المندوب", "Driver delivery fees")} v={-z.driverFees} /> : null}
       <R l={L("المتوقع في الدرج", "Expected")} v={z.cash.expected} big />
       {z.cash.counted != null ? (
         <>

@@ -18,7 +18,8 @@ import { MoneyKeypad } from "./components/bits";
 import { OpenShiftDialog } from "./components/OpenShiftDialog";
 import { ZReportView } from "./components/ZReportView";
 import { ReasonPicker } from "./components/LineSheet";
-import { buildZ, looseReceipts, cashMove, closeShift, setDeviceCode, zToUnits, type ZReportU } from "./sale";
+import { buildZ, driverFeesOf, looseReceipts, cashMove, closeShift, setDeviceCode, withDriverFees, zToUnits, type ZReportU } from "./sale";
+import { methodsOf } from "@/modules/cc/finance/delivery";
 import { useShift, useStaffNames } from "./usePos";
 import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
@@ -137,14 +138,18 @@ export default function ShiftPage() {
     setDlg("count");
   };
 
+  // رسوم التوصيل اللي لصالح المندوب ما بتتحسبش في المتوقع (Saqr 2026-12-02)
+  const scIds = [...new Set(receipts.filter((r) => r.kind === "SC").map((r) => r.checkId))];
+  const feeOrders = useLive("orders", { where: { checkId: scIds.length ? scIds : ["-"], mode: "delivery" } }, { enabled: scIds.length > 0 }).data;
+  const finSettings = useLive("finSettings").data[0];
   const x = useMemo(() => {
     if (!shift) return null;
     try {
-      return zToUnits(buildZ(shift, receipts, moves, null));
+      return withDriverFees(zToUnits(buildZ(shift, receipts, moves, null)), driverFeesOf(receipts, feeOrders, methodsOf((finSettings?.data ?? {}) as never)));
     } catch (e) {
       return { error: String((e as Error).message) } as const;
     }
-  }, [shift, receipts, moves]);
+  }, [shift, receipts, moves, feeOrders, finSettings]);
   const xr = x && !("error" in x) ? x : null;
   const catName = (id: string) => (stations.find((s) => s.id === id) ? loc(stations.find((s) => s.id === id)!.name) : id === "food" ? L("أكل", "Food") : id);
 

@@ -17,7 +17,9 @@ import type { Db } from "@/data/hooks";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { setTableStatus } from "@/data/ops";
 import { priceItems, toTaxProfile } from "@/data/pricing";
-import type { CashMoveKind, Check, LedgerEntry, Payment, PaymentMethod, Receipt, ReceiptBill, Settings, Shift } from "@/data/types";
+import type { DeliveryMethod } from "@/data/financeTypes";
+import type { CashMoveKind, Check, LedgerEntry, Order, Payment, PaymentMethod, Receipt, ReceiptBill, Settings, Shift } from "@/data/types";
+import { feeSplit, methodsOf } from "@/modules/cc/finance/delivery";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
@@ -358,6 +360,46 @@ export interface ZReportU {
   rounding: Units;
   cash: { opening: Units; sales: Units; refunds: Units; moveIn: Units; moveOut: Units; expected: Units; counted: Units | null; difference: Units | null };
   vatDue: Units;
+  /** رسوم توصيل لصالح المندوب (Saqr 2026-12-02): مش في المبيعات ولا في المتوقع في الدرج */
+  driverFees?: Units;
+}
+
+/**
+ * رسوم التوصيل اللي لصالح المندوب في فواتير الوردية (Saqr 2026-12-02): نصيبه من رسوم كل فاتورة توصيل حسب مقدم الخدمة،
+ * بحد أقصى الكاش اللي اتدفع في الفاتورة (هو اللي بياخدها من الزبون).
+ */
+export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payments">[], orders: Pick<Order, "checkId" | "mode" | "deliveryFee" | "delivery">[], methods: DeliveryMethod[]): Units {
+  let sum = 0;
+  for (const r of receipts) {
+    if (r.kind !== "SC") continue;
+    const o = orders.find((x) => x.checkId === r.checkId && x.mode === "delivery");
+    const m = o ? methods.find((x) => x.id === o.delivery?.providerId) : null;
+    if (!o || !m || !o.deliveryFee) continue;
+    const cash = r.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0);
+    sum += Math.min(cash, feeSplit(m, o.deliveryFee).party);
+  }
+  return sum as Units;
+}
+
+/** takes the driver's fees out of the shift's sales and expected cash */
+export function withDriverFees(zu: ZReportU, fees: Units): ZReportU {
+  if (!fees) return zu;
+  const expected = (zu.cash.expected - fees) as Units;
+  return {
+    ...zu,
+    driverFees: fees,
+    sales: { ...zu.sales, delivery: (zu.sales.delivery - fees) as Units, total: (zu.sales.total - fees) as Units },
+    cash: { ...zu.cash, expected, difference: zu.cash.counted == null ? null : ((zu.cash.counted - expected) as Units) },
+  };
+}
+
+/** loads what driverFeesOf needs for a shift's receipts */
+export async function shiftDriverFees(db: Db, receipts: Receipt[]): Promise<Units> {
+  const ids = [...new Set(receipts.filter((r) => r.kind === "SC").map((r) => r.checkId))];
+  if (!ids.length) return 0 as Units;
+  const [orders, fin] = await Promise.all([db.list("orders", { where: { checkId: ids, mode: "delivery" } }), db.list("finSettings", {}).catch(() => [])]);
+  if (!orders.length) return 0 as Units;
+  return driverFeesOf(receipts, orders, methodsOf(((fin[0] as { data?: object } | undefined)?.data ?? {}) as never));
 }
 
 export function zToUnits(z: ZReport): ZReportU {
@@ -395,7 +437,7 @@ export async function closeShift(db: Db, shift: Shift, counted: Units, carried?:
   const z = buildZ(shift, receipts, moves, toPiastre(counted), closedAt);
   const prev = await db.list("shifts", { where: { branchId: shift.branchId, device: shift.device, status: "closed" }, orderBy: [{ field: "zNumber", dir: "desc" }], limit: 1 });
   const zNumber = (prev[0]?.zNumber ?? 0) + 1;
-  const zu: ZReportU = { ...zToUnits(z), ...(carried?.count ? { carried } : {}) };
+  const zu: ZReportU = withDriverFees({ ...zToUnits(z), ...(carried?.count ? { carried } : {}) }, await shiftDriverFees(db, receipts));
   const row = await db.update("shifts", shift.id, {
     status: "closed", closedAt, closedBy: db.actorId, countedCash: toPiastre(counted), expectedCash: zu.cash.expected, difference: zu.cash.difference, zNumber, zReport: zu as unknown as Record<string, unknown>,
   });
