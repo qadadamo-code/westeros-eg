@@ -19,6 +19,7 @@ import { AreaGate } from "../useAccess";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
 import DayClose from "./DayClose";
 import DeliveryRecon from "./DeliveryRecon";
+import DeliveryFees from "./DeliveryFees";
 import MenuAnalysis from "./MenuAnalysis";
 import SupplierPrices from "./SupplierPrices";
 import { Segmented } from "@/ui";
@@ -115,6 +116,7 @@ export default function FinancePage() {
         <Route path="buying-pay" element={<Navigate to="/finance/pay-methods?side=buying" replace />} />
         <Route path="day" element={gate("finance.sales", <DayClose />)} />
         <Route path="delivery-recon" element={gate("finance.sales", <DeliveryRecon />)} />
+        <Route path="delivery-fees" element={gate("finance.sales", <DeliveryFees />)} />
         <Route path="menu-analysis" element={gate("finance.sales", <MenuAnalysis />)} />
         <Route path="prices" element={gate("finance.purchases", <SupplierPrices />)} />
         <Route path="sales-invoice" element={gate("finance.sales", <SalesInvoice />)} />

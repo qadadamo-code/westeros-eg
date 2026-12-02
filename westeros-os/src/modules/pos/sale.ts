@@ -19,7 +19,7 @@ import { setTableStatus } from "@/data/ops";
 import { priceItems, toTaxProfile } from "@/data/pricing";
 import type { DeliveryMethod } from "@/data/financeTypes";
 import type { CashMoveKind, Check, LedgerEntry, Order, Payment, PaymentMethod, Receipt, ReceiptBill, Settings, Shift } from "@/data/types";
-import { feeSplit, methodsOf } from "@/modules/cc/finance/delivery";
+import { methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
@@ -365,9 +365,9 @@ export interface ZReportU {
 }
 
 /**
- * رسوم التوصيل اللي لصالح المندوب في فواتير الوردية (Saqr 2026-12-02): نصيبه من رسوم كل فاتورة توصيل حسب مقدم الخدمة.
- * لو الدفع كاش بياخده من الزبون، ولو مش كاش بياخده من الكاشير وقت دفع الفاتورة (8:59)، وفي الحالتين بيتخصم من الدرج.
- * نصيب شركة التوصيل بحد أقصى الكاش اللي اتدفع (الكاشير ما بيدفعلهاش من الدرج).
+ * رسوم التوصيل اللي المندوب بياخدها من الكاشير في فواتير الوردية (Saqr 2026-12-02): نصيب مقدم الخدمة من رسوم كل فاتورة
+ * لو طريقة التحصيل «تحصيل يومي من الكاشير» (المندوب بيحاسب بالصافي)، وبيتخصم من الدرج مهما كانت طريقة الدفع.
+ * «رسوم شهرية ثابتة» و«خارج الفاتورة» ما بيخصموش حاجة (9:25).
  */
 export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payments">[], orders: Pick<Order, "checkId" | "mode" | "deliveryFee" | "delivery">[], methods: DeliveryMethod[]): Units {
   let sum = 0;
@@ -376,9 +376,7 @@ export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payme
     const o = orders.find((x) => x.checkId === r.checkId && x.mode === "delivery");
     const m = o ? methods.find((x) => x.id === o.delivery?.providerId) : null;
     if (!o || !m || !o.deliveryFee) continue;
-    const cash = r.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0);
-    const party = feeSplit(m, o.deliveryFee).party;
-    sum += m.beneficiary === "driver" ? party : Math.min(cash, party);
+    sum += takenAtTill(m, o.deliveryFee);
   }
   return sum as Units;
 }

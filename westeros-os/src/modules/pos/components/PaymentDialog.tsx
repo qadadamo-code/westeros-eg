@@ -44,7 +44,7 @@ function useTenderOpts(plain: PaymentMethod[]): TenderOpt[] {
 }
 
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
-export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string }
+export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
 export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid }: {
   delivery?: PayDelivery | null;
@@ -330,12 +330,20 @@ function SplitTender({ due, busy, onTender }: { due: Units; busy: boolean; onTen
   );
 }
 
-/** رسوم التوصيل لصالح مين، وإزاي الدرج بيتأثر حسب طريقة الدفع (Saqr 2026-12-02، 8:56 و 8:59) */
+/** رسوم التوصيل لصالح مين، والمندوب بيحاسب على كام حسب طريقة التحصيل (Saqr 2026-12-02، 8:56 و 8:59 و 9:25) */
 function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: Units }) {
   const { L, lang } = useT();
   const f = (u: number) => formatMoney(u as Units, { lang });
   const driver = d.to === "driver" || d.to === "employees";
   const who = driver ? `${L("المندوب", "the driver")}${d.who ? ` ${d.who}` : ""}` : d.to === "company" ? d.who : L("المطعم", "the restaurant");
+  const note = (t: string) => <p className="mt-1 rounded-xl bg-surface px-3 py-2 font-semibold text-ink">{t}</p>;
+  if (d.mode === "outside")
+    return (
+      <div className="grid gap-1.5 rounded-2xl border border-brass/50 bg-brass-soft px-4 py-3 text-[13.5px]">
+        <div className="font-semibold">{L("رسوم التوصيل", "Delivery fee")} · {d.provider}</div>
+        {note(L(`الرسوم خارج الفاتورة: مش متسجلة ولا مطبوعة. المندوب بيحاسب على الفاتورة بس ${f(due)}`, `Fee outside the bill: the driver settles ${f(due)}`))}
+      </div>
+    );
   return (
     <div className="grid gap-1.5 rounded-2xl border border-brass/50 bg-brass-soft px-4 py-3 text-[13.5px]">
       <div className="flex items-center justify-between font-semibold">
@@ -354,13 +362,11 @@ function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: U
               <span className="num">{f(d.fee - d.party)}</span>
             </div>
           ) : null}
-          <p className="mt-1 rounded-xl bg-surface px-3 py-2 font-semibold text-ink">
-            {driver
-              ? cash
-                ? L(`كاش: المندوب بياخد نصيبه ${f(d.party)} من فلوس الزبون، ويدخل الدرج ${f(Math.max(0, due - d.party))}`, `Cash: the driver keeps ${f(d.party)}; the drawer gets ${f(Math.max(0, due - d.party))}`)
-                : L(`مش كاش: الزبون دفع الفاتورة كلها، فالمندوب ليه ${f(d.party)} من الدرج. سلمهاله دلوقتي وهي بتتخصم من الكاش المتوقع في الوردية`, `Not cash: give the driver ${f(d.party)} from the drawer now`)
-              : L(`نصيب ${who} بيتسجل مستحق ليها في الحسابات، مش من الدرج`, `${who}'s share is owed in the accounts, not paid from the drawer`)}
-          </p>
+          {d.mode === "monthly"
+            ? note(L(`رسوم شهرية: المندوب بيحاسب على الفاتورة كاملة ${f(due)} من غير ما ياخد رسوم. نصيب ${who} بيتجمع في «رسوم التوصيل الشهرية» في المبيعات ويتصرف آخر الشهر`, `Monthly: the driver settles the whole bill ${f(due)}`))
+            : cash
+              ? note(L(`تحصيل يومي: المندوب بيحاسب بالصافي ${f(Math.max(0, due - d.party))} وبياخد رسوم الخدمة ${f(d.party)}`, `Daily: the driver settles ${f(Math.max(0, due - d.party))} and keeps ${f(d.party)}`))
+              : note(L(`تحصيل يومي والدفع مش كاش: الزبون دفع الفاتورة كلها، فالمندوب بياخد رسوم الخدمة ${f(d.party)} من الدرج دلوقتي، وبتتخصم من الكاش المتوقع في الوردية`, `Daily, not cash: give the driver ${f(d.party)} from the drawer now`))}
         </>
       ) : (
         <p className="text-ink-2">{L("الرسوم كلها للمطعم", "The whole fee is the restaurant's")}</p>

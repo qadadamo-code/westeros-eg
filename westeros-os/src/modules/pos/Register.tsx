@@ -49,7 +49,7 @@ import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
-import { DRIVER, feeSplit, methodsOf, shareOf } from "@/modules/cc/finance/delivery";
+import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
@@ -120,7 +120,7 @@ export default function Register() {
       seen.add(c.id);
       sum += Math.max(0, c.total - (c.paid ?? 0));
       const m = methods.find((x) => x.id === o.delivery?.providerId);
-      if (m && o.deliveryFee) sum -= feeSplit(m, o.deliveryFee).party;
+      if (m && o.deliveryFee) sum -= takenAtTill(m, o.deliveryFee);
     }
     return Math.max(0, sum);
   }, [openDeliveryOrders, openChecks, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -157,12 +157,12 @@ export default function Register() {
   const drivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER);
   // شاشة الدفع: رسوم التوصيل لصالح مين ونصيبه (Saqr 2026-12-02)
   const payDelivery = useMemo(() => {
-    const o = check ? orders.find((x) => x.mode === "delivery" && x.deliveryFee) : null;
+    const o = check ? orders.find((x) => x.mode === "delivery" && x.delivery?.providerId) : null;
     const m = o ? methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId) : null;
     if (!o || !m) return null;
     const { party } = feeSplit(m, o.deliveryFee);
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
-    return { fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
+    return { fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
   }, [check, orders, finSettings, drivers]);
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
   const [closedDel, setClosedDel] = useState<{ customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: number; pickupAt: null; driverId: string | null; channelName: string | null } | null>(null);

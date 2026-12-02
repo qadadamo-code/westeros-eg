@@ -60,6 +60,7 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/day", label: "إقفال اليوم", icon: <CalendarCheck />, area: "finance.sales", simple: true },
       { to: "/finance/sales", label: "المبيعات اليومية والتسويات", icon: <ReceiptText />, area: "finance.sales", simple: true },
       { to: "/finance/sales-invoice", label: "فاتورة مبيعات", icon: <FileSpreadsheet />, area: "finance.sales", hidden: true },
+      { to: "/finance/delivery-fees", label: "رسوم التوصيل الشهرية", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/delivery-recon", label: "مطابقة التوصيل والعمولات", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/menu-analysis", label: "تكلفة الأكل وهندسة المنيو", icon: <ChefHat />, area: "finance.sales", simple: true },
       { to: "/finance/channels", label: "قنوات البيع", icon: <Split />, area: "finance.sales" },

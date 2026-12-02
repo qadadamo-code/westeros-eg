@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bike, Clock, MapPin, Phone, Plus, UserPlus, UserRound } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import { coordsOf, DRIVER, driverOf, feeFor, FEE_BASIS_LABEL, methodsOf, providersFor, straightKm, zoneByArea } from "@/modules/cc/finance/delivery";
+import { coordsOf, DRIVER, driverOf, feeFor, FEE_BASIS_LABEL, methodsOf, onInvoice, providersFor, straightKm, zoneByArea } from "@/modules/cc/finance/delivery";
 import type { Customer, DeliveryInfo } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { latinDigits } from "@/lib/arabic";
@@ -119,9 +119,11 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const km = origin && point ? straightKm(origin, point) : null;
   const auto = provider ? feeFor(provider, { zone, km }) : null;
   // the cashier can always change the fee; until then a saved address shows its last fee, a new one the fee of its area or distance
-  const feeText = keepFee || auto == null ? fee : String(auto / 100_000);
+  // «خارج الفاتورة»: الكاشير ما بيدخلش رسوم، ولا بتتسجل ولا بتتطبع (Saqr 2026-12-02 9:25)
+  const outside = !!provider && !onInvoice(provider);
+  const feeText = outside ? "0" : keepFee || auto == null ? fee : String(auto / 100_000);
   const basis = provider?.feeBasis ?? "area";
-  const needs = !provider || auto != null || basis === "manual" || keepFee ? "" : basis === "area" ? L("اختار منطقة العنوان", "Pick the area") : !origin ? L("حط لوكيشن الفرع من المخازن والفروع", "Set the branch location") : !point ? L("حط لوكيشن الزبون", "Add the customer location") : L("المسافة أبعد من آخر رينج", "Beyond the last range");
+  const needs = !provider || outside || auto != null || basis === "manual" || keepFee ? "" : basis === "area" ? L("اختار منطقة العنوان", "Pick the area") : !origin ? L("حط لوكيشن الفرع من المخازن والفروع", "Set the branch location") : !point ? L("حط لوكيشن الزبون", "Add the customer location") : L("المسافة أبعد من آخر رينج", "Beyond the last range");
   const valid = kind !== "delivery" || (digits.length >= 10 && address.trim().length > 3 && (!providers.length || !!provider) && (!provider || auto != null || basis === "manual" || (keepFee && Number(fee) > 0)));
   const done = async () => {
     setBusy(true);
@@ -228,8 +230,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
                 <Input label={L("المنطقة", "Area")} value={area} onChange={(e) => setArea(e.target.value)} />
               )}
               <Input label={L("ملاحظات للطيار", "Driver notes")} value={notes} onChange={(e) => setNotes(e.target.value)} />
-              <Input label={L("رسوم التوصيل", "Delivery fee")} icon={<Bike />} value={feeText} onChange={(e) => { setFee(e.target.value.replace(/[^\d.]/g, "")); setKeepFee(true); }} inputMode="decimal"
-                hint={needs || (keepFee && auto != null && auto !== major(Number(fee || 0)) ? L(`${addrIdx >= 0 ? "آخر رسوم للعنوان ده" : "متعدّلة"} · ${FEE_BASIS_LABEL[basis]} ${formatMoney(auto, { lang })}`, `Kept · worked out ${formatMoney(auto, { lang })}`) : keepFee && addrIdx >= 0 ? L("آخر رسوم اتدفعت للعنوان ده", "Last fee paid for this address") : auto != null && provider ? L(`محسوبة ${FEE_BASIS_LABEL[basis]} · تقدر تعدلها`, "Worked out · you can change it") : formatMoney(major(Number(fee || 0)), { lang }))} />
+              {outside ? <p className="self-end rounded-xl border border-line px-3 py-2.5 text-[13px] text-muted">{L("رسوم التوصيل خارج الفاتورة: مش بتتسجل ولا بتتطبع", "Delivery fee outside the bill")}</p> : <Input label={L("رسوم التوصيل", "Delivery fee")} icon={<Bike />} value={feeText} onChange={(e) => { setFee(e.target.value.replace(/[^\d.]/g, "")); setKeepFee(true); }} inputMode="decimal"
+                hint={needs || (keepFee && auto != null && auto !== major(Number(fee || 0)) ? L(`${addrIdx >= 0 ? "آخر رسوم للعنوان ده" : "متعدّلة"} · ${FEE_BASIS_LABEL[basis]} ${formatMoney(auto, { lang })}`, `Kept · worked out ${formatMoney(auto, { lang })}`) : keepFee && addrIdx >= 0 ? L("آخر رسوم اتدفعت للعنوان ده", "Last fee paid for this address") : auto != null && provider ? L(`محسوبة ${FEE_BASIS_LABEL[basis]} · تقدر تعدلها`, "Worked out · you can change it") : formatMoney(major(Number(fee || 0)), { lang }))} />}
             </div>
             {drivers.length ? (
               <div className="grid gap-1.5" role="radiogroup" aria-label={L("مندوب التوصيل", "Driver")}>

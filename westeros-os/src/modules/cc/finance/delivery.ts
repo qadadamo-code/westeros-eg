@@ -93,6 +93,13 @@ export const providersFor = (methods: DeliveryMethod[], branchId: string | null 
 export const methodsOf = (data: { delivery?: { methods: DeliveryMethod[] } }) => (data.delivery?.methods ?? []).map((m) => { const x = { ...newMethod(m.id), ...m }; return x.beneficiary === "employees" ? { ...x, beneficiary: "driver" as const, employeeIds: [] } : x; });
 /** the fee is on the invoice, so it is entered with the day's sales */
 export const onInvoice = (m: DeliveryMethod) => m.type === "own" || m.collection !== "outside";
+/**
+ * طريقة التحصيل وحساب المندوب (Saqr 2026-12-02 9:25): «تحصيل يومي من الكاشير» المندوب بيحاسب بالصافي وبياخد نصيبه من الكاشير،
+ * «رسوم شهرية ثابتة» بيحاسب على الفاتورة كاملة والرسوم بتتجمع لآخر الشهر، و«خارج الفاتورة» الرسوم ما بتدخلش الفاتورة أصلاً.
+ */
+export const collectMode = (m: DeliveryMethod): "daily" | "monthly" | "outside" => (m.type === "own" ? "daily" : m.collection === "monthly" ? "monthly" : m.collection === "outside" ? "outside" : "daily");
+/** what the driver takes from the cashier for one bill's fee */
+export const takenAtTill = (m: DeliveryMethod, fee: Units): Units => (collectMode(m) === "daily" ? feeSplit(m, fee).party : 0);
 /** the beneficiary's share in percent; the restaurant's own fee has none */
 export const shareOf = (m: DeliveryMethod) => (m.beneficiary === "restaurant" ? 0 : Math.min(100, Math.max(0, m.sharePct)));
 

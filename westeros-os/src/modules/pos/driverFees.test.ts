@@ -11,6 +11,11 @@ describe("رسوم التوصيل لصالح المندوب (Saqr 2026-12-02)", 
   it("counts only the driver's share, paid from the drawer even when the bill was not paid in cash", () => {
     expect(driverFeesOf([rc("a", 10000), rc("b", 10000), rc("c", 0)], [od("a", "rest", 2500), od("b", "drv", 2500), od("c", "drv", 2500)], methods)).toBe(2500 + 2500);
   });
+  it("follows the provider's collection: daily yes, monthly and outside no (9:25)", () => {
+    const ext = (id: string, collection: string) => ({ ...(m(id, "company", 100) as object), type: "external", collection }) as never;
+    const ms = [ext("d", "daily"), ext("mo", "monthly"), ext("out", "outside")];
+    expect(driverFeesOf([rc("a", 0), rc("b", 10000), rc("c", 10000)], [od("a", "d", 2000), od("b", "mo", 2000), od("c", "out", 2000)], ms)).toBe(2000);
+  });
   it("takes them out of sales and expected cash", () => {
     const z = { sales: { count: 1, net: 0, service: 0, vat: 0, delivery: 2500, discount: 0, total: 12500 }, cash: { opening: 0, sales: 12500, refunds: 0, moveIn: 0, moveOut: 0, expected: 12500, counted: 10000, difference: -2500 } } as unknown as ZReportU;
     const r = withDriverFees(z, 2500 as never);
