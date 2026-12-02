@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useDb } from "@/data/hooks";
+import { useSession } from "@/auth/session";
 import type { PayMethodDef } from "@/data/financeTypes";
 import { uuid } from "@/lib/id";
 import { Button, Card, IconButton, Input, Select, Switch, useToast } from "@/ui";
@@ -49,15 +50,15 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
       <p className="text-[14px] font-semibold">{side === "sales" ? "طرق الدفع في البيع" : "طرق الدفع في الشراء والمصاريف"}</p>
       <p className="text-[12.5px] text-muted">
         {side === "sales"
-          ? "الطرق المفعلة بتظهر في شاشة الدفع في الكاشير، وفلوس كل طريقة بتروح على الخزينة أو البنك المربوط بيها."
-          : "الطرق المفعلة بتظهر في فواتير الشراء النقدية وسداد الموردين والمصروفات، واختيار الطريقة بيختار الخزينة أو البنك بتاعها."}
+          ? "الطرق المفعلة بتظهر في شاشة الدفع في الكاشير، وفلوس كل طريقة بتروح على الخزينة أو البنك المربوط بيها. حدد فروع كل طريقة من عمود الفروع."
+          : "الطرق المفعلة بتظهر في فواتير الشراء النقدية وسداد الموردين والمصروفات، واختيار الطريقة بيختار الخزينة أو البنك بتاعها. حدد فروع كل طريقة من عمود الفروع."}
       </p>
       {list.length ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-[13.5px]">
             <thead>
               <tr className="border-b border-line text-[12.5px] text-muted">
-                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th><th className="p-2 text-start">مفعلة</th>{side === "sales" ? <th className="p-2 text-start">الفروع</th> : null}<th />
+                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th><th className="p-2 text-start">مفعلة</th><th className="p-2 text-start">الفروع</th><th />
               </tr>
             </thead>
             <tbody>
@@ -67,7 +68,7 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
                   {side === "sales" ? <td className="p-2"><Select aria-label="النوع" disabled={!can} value={m.base ?? "card"} onChange={(e) => edit(m, { base: e.target.value as PayMethodDef["base"] })} options={baseOptions} /></td> : null}
                   <td className="p-2"><Select aria-label="الحساب" disabled={!can} value={m.accountId} onChange={(e) => edit(m, { accountId: e.target.value })} options={accountOptions} /></td>
                   <td className="p-2"><Switch checked={m.active} disabled={!can} onChange={(v) => edit(m, { active: v })} label="مفعلة" /></td>
-                  {side === "sales" ? <td className="p-2"><BranchChips off={m.offBranches} disabled={!can} onChange={(off) => edit(m, { offBranches: off })} /></td> : null}
+                  <td className="p-2"><BranchChips off={m.offBranches} disabled={!can} onChange={(off) => edit(m, { offBranches: off })} /></td>
                   <td className="p-2 text-end">{can ? <IconButton size="sm" label="حذف الطريقة" onClick={() => void save(list.filter((x) => x.id !== m.id))}><Trash2 /></IconButton> : null}</td>
                 </tr>
               ))}
@@ -92,7 +93,9 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
  * Without methods defined it falls back to the plain list (or nothing when `fallback` is not given).
  */
 export function BuyMethodSelect({ settings, value, onPick, fallback, label = "طريقة الدفع" }: { settings: Partial<import("@/data/financeTypes").FinSettingsData>; value: string; onPick: (name: string, accountId: string | null) => void; fallback?: string[]; label?: string }) {
-  const list = payMethodsOf(settings, "buying").filter((m) => m.active);
+  const { branchId } = useSession();
+  // طرق الدفع لكل فرع لوحده (Saqr 2026-12-02)
+  const list = payMethodsOf(settings, "buying").filter((m) => m.active && (!branchId || !m.offBranches?.includes(branchId)));
   if (!list.length) return fallback ? <Select label={label} value={value} onChange={(e) => onPick(e.target.value, null)} options={fallback.map((m) => ({ value: m, label: m }))} /> : null;
   const cur = list.find((m) => m.name === value);
   return <Select label={label} value={cur?.id ?? ""} onChange={(e) => { const m = list.find((x) => x.id === e.target.value); if (m) onPick(m.name, m.accountId); }} options={[...(cur ? [] : [{ value: "", label: "اختر طريقة الدفع" }]), ...list.map((m) => ({ value: m.id, label: m.name }))]} />;

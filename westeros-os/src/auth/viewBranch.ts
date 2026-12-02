@@ -4,7 +4,7 @@
  * of the section; a user of one branch sees only that branch and can't switch. Menus themselves still follow the
  * role and permissions. The choice is kept per device.
  */
-import { useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { useSession } from "./session";
 import { loadRaw, saveRaw } from "@/lib/storage";
 
@@ -39,9 +39,17 @@ export function useViewBranchState(): [string, (id: string) => void] {
   return [v.value ?? "", (id: string) => setViewBranch(id || null)];
 }
 
+/**
+ * أقسام مش مخصصة لفرع (Saqr 2026-12-02): الحسابات العامة والمشتريات والمصاريف بتعرض كل الفروع دايماً ومن غير اختيار فرع.
+ * المبيعات والموظفين بيفضلوا حسب الفرع.
+ */
+export const BranchFree = createContext(false);
+
 export function useViewBranch(): ViewBranch {
   const { staff, branches } = useSession();
   const picked = useSyncExternalStore(subscribe, get, get);
+  const free = useContext(BranchFree);
+  if (free) return { value: null, set: () => undefined, ids: null, locked: false, allowed: null, inView: () => true };
   const allowed = staff && staff.branchIds.length ? staff.branchIds : null;
   const known = (id: string | null) => !!id && branches.some((b) => b.id === id) && (!allowed || allowed.includes(id));
   const locked = !!allowed && allowed.length === 1;

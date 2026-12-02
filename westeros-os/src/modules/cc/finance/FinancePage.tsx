@@ -2,6 +2,7 @@
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { PageHeader } from "@/shell/PageHeader";
 import { ViewBranchPicker } from "@/shell/ViewBranchPicker";
+import { BranchFree } from "@/auth/viewBranch";
 import { cn } from "@/lib/cn";
 import Assets from "./Assets";
 import Budget from "./Budget";
@@ -72,6 +73,9 @@ function FinNav({ groups, current }: { groups: Group[]; current: Group }) {
   );
 }
 
+/** صفحات الحسابات العامة والمشتريات والمصاريف (حتى لو مش ظاهرة في الوضع المبسّط) */
+const FREE_PATHS = ["/finance/general", "/finance/chart", "/finance/journal", "/finance/treasury", "/finance/vouchers", "/finance/centres", "/finance/opening", "/finance/assets", "/finance/reports", "/finance/tax", "/finance/budget", "/finance/close", "/finance/pay-methods", "/finance/settings", "/finance/buying", "/finance/purchases", "/finance/expenses", "/finance/prices"];
+
 export default function FinancePage() {
   const perms = useFinPerms();
   const reports = perms.has("reports");
@@ -87,7 +91,10 @@ export default function FinancePage() {
   if (!groups.length) return <AreaGate id="finance.dashboard">{null}</AreaGate>;
   const current = groups.find((g) => g.pages.some(at)) ?? groups[0];
   const page = current.pages.find(at) ?? current.pages.find((p) => !p.hidden)!;
+  // الحسابات العامة والمشتريات والمصاريف لكل الفروع؛ المبيعات والموظفين حسب الفرع (Saqr 2026-12-02)
+  const free = current.id === "general" || current.id === "buying" || FREE_PATHS.some((x) => pathname === x || pathname.startsWith(`${x}/`));
   return (
+    <BranchFree.Provider value={free}>
     <div className="grid gap-5">
       <PageHeader icon={page.label === "ملخص" ? current.icon : page.icon} kicker={current.id === "home" ? undefined : `الحسابات · ${current.label}`} title={current.id === "home" ? "الحسابات" : page.label === "ملخص" ? `ملخص ${current.label}` : page.label} actions={<div className="flex flex-wrap items-center gap-2"><Segmented size="sm" label="طريقة العرض" value={simple ? "simple" : "full"} onChange={(v) => setFinSimple(v === "simple")} options={[{ value: "simple", label: "مبسّط" }, { value: "full", label: "كامل للمحاسب" }]} /><ViewBranchPicker /></div>} />
       <FinNav groups={groups} current={current} />
@@ -129,6 +136,7 @@ export default function FinancePage() {
         <Route path="*" element={<Navigate to="/finance" replace />} />
       </Routes>
     </div>
+    </BranchFree.Provider>
   );
 }
 
