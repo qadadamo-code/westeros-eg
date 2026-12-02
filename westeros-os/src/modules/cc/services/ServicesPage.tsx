@@ -8,10 +8,9 @@ import { cn } from "@/lib/cn";
 import { PageHeader } from "@/shell/PageHeader";
 import { Badge, Button, Card, CardHeader, Segmented, useToast } from "@/ui";
 import { useNow } from "@/lib/service-calls";
-import { taskActive, taskDue, taskReport } from "@/modules/cc/hall/setup";
+import { MyTasks } from "@/modules/cc/tasks/MyTasks";
+import { taskPeriod } from "@/modules/cc/tasks/logic";
 import { AlertToggle, age, placeOf, useCallAlarm, useHall } from "@/modules/cc/hall/staffUi";
-
-const clockOf = (d: Date | string) => new Date(d).toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" });
 
 export default function ServicesPage() {
   const db = useDb();
@@ -33,19 +32,9 @@ export default function ServicesPage() {
     toast({ title: "تم", tone: "success" });
   };
 
-  const lastOf = (id: string) => log.filter((l) => l.taskId === id).map((l) => l.doneAt).sort().pop() ?? null;
-  const tasks = h.hall.tasks
-    .filter((t) => t.title && taskActive(t, new Date(now)))
-    .map((t) => ({ t, due: taskDue(t, lastOf(t.id), dayStart), last: lastOf(t.id) }))
-    .sort((a, b) => a.due.getTime() - b.due.getTime());
-  const doTask = async (t: (typeof tasks)[number]) => {
-    await db.insert("staffTaskLog", { branchId: h.branchId, taskId: t.t.id, title: t.t.title, place: t.t.place ?? "", dueAt: t.due.toISOString(), doneBy: h.staff?.id ?? null, doneAt: new Date().toISOString() } as never);
-    toast({ title: `تم: ${t.t.title}`, tone: "success" });
-  };
-
   return (
     <div className="grid gap-5">
-      <PageHeader icon={<Sparkles />} title="شاشة الخدمات" subtitle="نداءات الصالة والمرافق، والمهام الدورية" actions={<AlertToggle kind="service" />} />
+      <PageHeader icon={<Sparkles />} title="شاشة الخدمات" subtitle="نداءات الصالة والمرافق، ومهام الموظفين" actions={<AlertToggle kind="service" />} />
       <Segmented label="العرض" value={tab} onChange={setTab} options={[{ value: "now", label: "دلوقتي" }, { value: "report", label: "التقرير اليومي" }]} />
       {tab === "now" ? (
         <div className="grid gap-5 lg:grid-cols-2">
@@ -69,26 +58,7 @@ export default function ServicesPage() {
               {!calls.length ? <li className="py-5 text-center text-muted">مفيش نداءات دلوقتي</li> : null}
             </ul>
           </Card>
-          <Card>
-            <CardHeader icon={<ClipboardCheck />} title="المهام الدورية" subtitle={h.hall.tasks.length ? "اللي عليها الدور الأول" : "ضيفها من اعدادات التشغيل ← الصالة ← مهام الموظفين"} />
-            <ul className="grid gap-2 p-3 pt-0">
-              {tasks.map((x) => {
-                const late = !x.last || x.due.getTime() <= now;
-                return (
-                  <li key={x.t.id} className={cn("flex items-center gap-3 rounded-2xl border p-3", late ? "border-warn bg-warn-soft" : "border-line")}>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-bold">{x.t.title}</p>
-                      <p className="text-[12px] text-muted">
-                        {x.t.place ? `${x.t.place} · ` : ""}كل {x.t.everyMin} د · {late ? "عليها الدور" : `الجاية ${clockOf(x.due)}`}{x.last ? ` · آخر مرة ${clockOf(x.last)}` : ""}
-                      </p>
-                    </div>
-                    <Button variant={late ? "brass" : "outline"} icon={<Check />} onClick={() => void doTask(x)}>تم</Button>
-                  </li>
-                );
-              })}
-              {!tasks.length ? <li className="py-5 text-center text-muted">مفيش مهام دلوقتي</li> : null}
-            </ul>
-          </Card>
+          <MyTasks tasks={h.hall.tasks} memberId={h.staff?.id ?? null} branchId={h.branchId} restaurantId={h.restaurantId} all empty="مفيش مهام دلوقتي" />
         </div>
       ) : (
         <Report h={h} log={log} dayStart={dayStart} now={now} />
@@ -98,7 +68,11 @@ export default function ServicesPage() {
 }
 
 function Report({ h, log, dayStart, now }: { h: ReturnType<typeof useHall>; log: { taskId: string; doneAt: string; dueAt?: string | null; doneBy?: string | null }[]; dayStart: Date; now: number }) {
-  const rows = taskReport(h.hall.tasks, log.map((l) => ({ taskId: l.taskId, doneAt: l.doneAt, dueAt: l.dueAt ?? null, doneBy: l.doneBy ?? null })), dayStart, new Date(now));
+  const lg = log.map((l) => ({ taskId: l.taskId, doneAt: l.doneAt, doneBy: l.doneBy ?? null }));
+  const rows = h.hall.tasks.filter((t) => t.title).map((t) => {
+    const r = taskPeriod(t, lg, null, dayStart, new Date(now), new Date(now));
+    return { id: t.id, title: t.title, done: r.done, expected: r.expected, rate: r.expected ? Math.min(100, Math.round((r.done / r.expected) * 100)) : 100 };
+  });
   const svc = h.calls.filter((c) => c.kind === "service");
   const pass = h.calls.filter((c) => c.kind === "waiter");
   const avg = (cs: HallCall[]) => {
@@ -126,13 +100,12 @@ function Report({ h, log, dayStart, now }: { h: ReturnType<typeof useHall>; log:
         {stat("متوسط الاستجابة (ويتر)", a2 === null ? "—" : `${a2} د`)}
       </div>
       <Card>
-        <CardHeader icon={<ClipboardCheck />} title="المهام الدورية النهارده" />
+        <CardHeader icon={<ClipboardCheck />} title="مهام الموظفين النهارده" />
         <ul className="grid gap-1.5 p-3 pt-0">
           {rows.map((r) => (
             <li key={r.id} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[14px]">
               <span className="min-w-0 flex-1 truncate font-semibold">{r.title}</span>
               <span className="text-muted">{r.done} من {r.expected}</span>
-              <span className="text-muted">في وقتها {r.onTime}</span>
               <Badge size="sm" tone={r.rate >= 90 ? "ok" : r.rate >= 60 ? "warn" : "danger"}>{r.rate}%</Badge>
             </li>
           ))}

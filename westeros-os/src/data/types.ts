@@ -1369,6 +1369,8 @@ export interface StaffTaskLog extends TenantRow {
   dueAt: string | null;
   doneBy: string | null;
   doneAt: string;
+  /** صورة النتيجة (0075): مسار في task-photos أو data URL في نسخة التجربة */
+  photo?: string;
 }
 /** موبايل موظف مشترك في إشعارات شاشة (0073) */
 export interface StaffPush extends TenantRow {

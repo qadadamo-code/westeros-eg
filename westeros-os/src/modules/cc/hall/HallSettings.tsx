@@ -4,10 +4,10 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { BellRing, ClipboardCheck, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
+import { BellRing, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
-import type { HallSetup, HallSystem, PrintSetup, StaffTask } from "@/data/types";
-import { Button, Card, CardHeader, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
+import type { HallSetup, HallSystem, PrintSetup } from "@/data/types";
+import { Button, Card, CardHeader, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
@@ -25,20 +25,43 @@ type Props = { hall: HallSetup; save: (p: Partial<PrintSetup>) => Promise<unknow
 
 export default function HallSettings({ hall, save, readOnly }: Props) {
   const { can } = useSession();
+  const { toast } = useToast();
   const set = (p: Partial<HallSetup>) => !readOnly && void save({ hall: { ...hall, ...p } });
+  // نظام واحد بس، وبتأكيد قبل التغيير وتنبيه بعده (Saqr 2026-12-02)
+  const [nextSystem, setNextSystem] = useState<HallSystem | null>(null);
+  const mode = selfModeOf(hall);
+  const [nextMode, setNextMode] = useState<SelfMode | null>(null);
+  const applySystem = () => {
+    if (!nextSystem) return;
+    const from = HALL_LABEL[hall.system];
+    set({ system: nextSystem });
+    toast({ title: `تم تغيير نظام العمل في الصالة من «${from}» إلى «${HALL_LABEL[nextSystem]}»`, tone: "success" });
+    setNextSystem(null);
+  };
+  const applyMode = () => {
+    if (!nextMode) return;
+    set({ pagers: { ...hall.pagers, on: nextMode === "pager" }, queue: { ...hall.queue, on: nextMode === "queue" }, qr: { ...hall.qr, on: nextMode === "qr" } });
+    toast({ title: `تم تغيير طريقة الاستدعاء من «${mode ? SELF_MODE_LABEL[mode] : "من غير"}» إلى «${SELF_MODE_LABEL[nextMode]}»`, tone: "success" });
+    setNextMode(null);
+  };
   return (
     <div className="grid gap-5">
       <Card className="grid gap-3 p-4">
-        <CardHeader icon={<Utensils />} title="نظام الصالة" subtitle="الشاشات اللي في قائمة التشغيل بتتغير حسب النظام" />
-        <Segmented label="نظام الصالة" value={hall.system} onChange={(system) => set({ system })} options={(["self", "semi", "full"] as HallSystem[]).map((v) => ({ value: v, label: HALL_LABEL[v] }))} />
+        <CardHeader icon={<Utensils />} title="نظام الصالة" subtitle="نظام واحد بس للفرع. الشاشات اللي في قائمة التشغيل بتتغير حسبه" />
+        <Segmented label="نظام الصالة" value={hall.system} onChange={(system) => !readOnly && system !== hall.system && setNextSystem(system)} options={(["self", "semi", "full"] as HallSystem[]).map((v) => ({ value: v, label: HALL_LABEL[v] }))} />
         <p className="text-[13px] text-muted">{ABOUT[hall.system]}</p>
       </Card>
 
       {hall.system === "self" ? (
         <>
-          <Pagers hall={hall} set={set} readOnly={readOnly} />
-          <Queue hall={hall} set={set} readOnly={readOnly} />
-          <QrCall hall={hall} set={set} readOnly={readOnly} />
+          <Card className="grid gap-3 p-4">
+            <CardHeader icon={<BellRing />} title="طريقة استدعاء الزبون" subtitle="طريقة واحدة بس في الخدمة الذاتية" />
+            <Segmented label="طريقة الاستدعاء" value={mode ?? ("" as SelfMode)} onChange={(m) => !readOnly && m !== mode && setNextMode(m)} options={(["pager", "queue", "qr"] as SelfMode[]).map((v) => ({ value: v, label: SELF_MODE_LABEL[v] }))} />
+            {!mode ? <p className="text-[13px] text-warn">لسه ما اخترتش طريقة.</p> : null}
+          </Card>
+          {mode === "pager" ? <Pagers hall={hall} set={set} readOnly={readOnly} /> : null}
+          {mode === "queue" ? <Queue hall={hall} set={set} readOnly={readOnly} /> : null}
+          {mode === "qr" ? <QrCall hall={hall} set={set} readOnly={readOnly} /> : null}
         </>
       ) : (
         <Card className="grid gap-2 p-4">
@@ -53,7 +76,6 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
       )}
 
       <Facilities hall={hall} set={set} readOnly={readOnly} />
-      <Tasks hall={hall} set={set} readOnly={readOnly} />
 
       <Card className="grid gap-3 p-4">
         <CardHeader icon={<LayoutGrid />} title="شكل الصالة" subtitle="الترابيزات وأماكنها وأرقامها (اتنقل هنا من الحسابات)" />
@@ -63,8 +85,24 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
           <p className="text-[13px] text-muted">الدور بتاعك مالوش صلاحية تعديل شكل الصالة.</p>
         )}
       </Card>
+      <Dialog open={!!nextSystem} onClose={() => setNextSystem(null)} size="sm" title="تغيير نظام الصالة"
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setNextSystem(null)}>رجوع</Button><Button variant="brass" onClick={applySystem}>غيّر النظام</Button></div>}>
+        <p className="text-[15px]">هيتغير نظام العمل في الصالة من <b>«{HALL_LABEL[hall.system]}»</b> إلى <b>«{nextSystem ? HALL_LABEL[nextSystem] : ""}»</b>.</p>
+        <p className="mt-2 text-[13px] text-muted">الشاشات اللي في قائمة التشغيل هتتغير على كل الأجهزة في الفرع.</p>
+      </Dialog>
+      <Dialog open={!!nextMode} onClose={() => setNextMode(null)} size="sm" title="تغيير طريقة الاستدعاء"
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setNextMode(null)}>رجوع</Button><Button variant="brass" onClick={applyMode}>غيّر</Button></div>}>
+        <p className="text-[15px]">هتتغير طريقة استدعاء الزبون من <b>«{mode ? SELF_MODE_LABEL[mode] : "من غير"}»</b> إلى <b>«{nextMode ? SELF_MODE_LABEL[nextMode] : ""}»</b>، والطريقة القديمة هتتقفل.</p>
+      </Dialog>
     </div>
   );
+}
+
+type SelfMode = "pager" | "queue" | "qr";
+const SELF_MODE_LABEL: Record<SelfMode, string> = { pager: "أجهزة بيجر", queue: "شاشة استدعاء", qr: "QR على الفاتورة" };
+/** the one self-service call method that is on (older setups may have several: the first wins) */
+export function selfModeOf(h: HallSetup): SelfMode | null {
+  return h.pagers.on ? "pager" : h.queue.on ? "queue" : h.qr.on ? "qr" : null;
 }
 
 type PartProps = { hall: HallSetup; set: (p: Partial<HallSetup>) => false | void; readOnly: boolean };
@@ -98,7 +136,6 @@ function Pagers({ hall, set, readOnly }: PartProps) {
   return (
     <Card className="grid gap-3 p-4">
       <CardHeader icon={<BellRing />} title="أجهزة الاستدعاء (بيجر)" subtitle="الكاشير بيختار رقم الجهاز لطلب الصالة، والرقم بيظهر على طلبية المطبخ وشاشة الباس" />
-      <Switch label="شغالة" checked={hall.pagers.on} disabled={readOnly} onChange={(on) => set({ pagers: { ...hall.pagers, on } })} />
       {hall.pagers.on ? (
         <>
           {readOnly ? null : (
@@ -132,7 +169,6 @@ function Queue({ hall, set, readOnly }: PartProps) {
   return (
     <Card className="grid gap-3 p-4">
       <CardHeader icon={<MonitorPlay />} title="شاشة الاستدعاء (كيو)" subtitle="شاشة سمارت بتعرض أرقام الطلبات اللي بتتحضر واللي جاهزة للاستلام، بصوت" action={q.on ? <Link to="/queue" target="_blank"><Button size="sm" variant="outline" icon={<ExternalLink />}>افتح الشاشة</Button></Link> : null} />
-      <Switch label="شغالة" checked={q.on} disabled={readOnly} onChange={(on) => put({ on })} />
       {q.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -229,7 +265,6 @@ function QrCall({ hall, set, readOnly }: PartProps) {
   return (
     <Card className="grid gap-3 p-4">
       <CardHeader icon={<QrCode />} title="الاستدعاء من غير بيجر (QR)" subtitle="QR على فاتورة طلب الصالة. الزبون بيفتحه، فتظهر على موبايله شاشة فيها طلبه ومراحله، وبتستدعيه لما يجهز" />
-      <Switch label="شغال" checked={q.on} disabled={readOnly} onChange={(on) => put({ on })} />
       {q.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -273,32 +308,3 @@ function Facilities({ hall, set, readOnly }: PartProps) {
   );
 }
 
-const newTask = (): StaffTask => ({ id: Math.random().toString(36).slice(2, 10), title: "", place: "", everyMin: 60, from: "", to: "" });
-
-function Tasks({ hall, set, readOnly }: PartProps) {
-  const tasks = hall.tasks;
-  const put = (next: StaffTask[]) => set({ tasks: next });
-  const edit = (id: string, p: Partial<StaffTask>) => put(tasks.map((t) => (t.id === id ? { ...t, ...p } : t)));
-  return (
-    <Card className="grid gap-3 p-4">
-      <CardHeader icon={<ClipboardCheck />} title="مهام الموظفين" subtitle="مهام دورية بتظهر في شاشة الخدمات، والموظف بيدوس «تم» فيتسجل وقت التنفيذ، وفيه تقرير يومي بنسبة الإنجاز"
-        action={readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={() => put([...tasks, { ...newTask(), title: "مهمة جديدة" }])}>مهمة</Button>} />
-      {tasks.length ? (
-        <div className="grid gap-2">
-          {tasks.map((t) => (
-            <div key={t.id} className="grid items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-[2fr_1.4fr_0.8fr_0.8fr_0.8fr_auto]">
-              <Input label="المهمة" defaultValue={t.title} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== t.title && edit(t.id, { title: e.target.value.trim() || t.title })} />
-              <Input label="المكان" defaultValue={t.place} disabled={readOnly} placeholder="الحمامات" onBlur={(e) => e.target.value.trim() !== t.place && edit(t.id, { place: e.target.value.trim() })} />
-              <Input label="كل (دقيقة)" inputMode="numeric" defaultValue={String(t.everyMin)} disabled={readOnly} onBlur={(e) => { const v = Math.max(5, Math.round(Number(e.target.value) || 60)); if (v !== t.everyMin) edit(t.id, { everyMin: v }); }} />
-              <Input label="من" type="time" defaultValue={t.from ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.from ?? "") && edit(t.id, { from: e.target.value })} />
-              <Input label="لحد" type="time" defaultValue={t.to ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.to ?? "") && edit(t.id, { to: e.target.value })} />
-              {readOnly ? null : <Button variant="ghost" size="sm" aria-label="امسح المهمة" icon={<Trash2 />} onClick={() => put(tasks.filter((x) => x.id !== t.id))} />}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="text-[13px] text-muted">لسه مفيش مهام. مثال: تنظيف الحمامات كل 60 دقيقة.</p>
-      )}
-    </Card>
-  );
-}

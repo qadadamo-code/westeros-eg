@@ -463,4 +463,12 @@ export interface StaffTask {
   /** from/to "HH:MM" (empty = all day) */
   from?: string;
   to?: string;
+  /** مهام الموظفين (Saqr 2026-12-02): every = كل كام دقيقة، at = في مواعيد محددة، shift = مرة خلال الدوام */
+  mode?: "every" | "at" | "shift";
+  /** mode "at": "HH:MM" */
+  at?: string[];
+  /** الموظفين المسؤولين (فاضي = مهمة عامة لأي موظف) */
+  memberIds?: string[];
+  /** يطلب صورة النتيجة عند الانتهاء (default true) */
+  photo?: boolean;
 }

@@ -89,22 +89,42 @@ export function useCheckRows(checks: Check[], orders: Order[], items: OrderItem[
   }, [checks, orders, items, tables, customers]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function OpenChecksDialog({ open, onClose, rows, activeId, onPick, title, exclude, plain }: { open: boolean; onClose: () => void; rows: CheckRow[]; activeId: string | null; onPick: (c: Check) => void; title?: string; exclude?: string | null; /** one channel's orders: no search and no type filter (Saqr 2026-11-24) */ plain?: boolean }) {
+/**
+ * فواتير مفتوحة (Saqr 2026-12-02): القنوات فلتر جوه الشاشة، وعلى كل قناة عدد فواتيرها المفتوحة.
+ * Without `channels` (e.g. picking a check to merge into) it filters by order type as before.
+ */
+export function OpenChecksDialog({ open, onClose, rows, activeId, onPick, title, exclude, plain, channels, channelOf, initialChannel }: { open: boolean; onClose: () => void; rows: CheckRow[]; activeId: string | null; onPick: (c: Check) => void; title?: string; exclude?: string | null; /** no search and no filter */ plain?: boolean; channels?: { id: string; name: string; n: number }[]; channelOf?: (r: CheckRow) => string | null; initialChannel?: string | null }) {
   const { L } = useT();
   const [q, setQ] = useState("");
   const [f, setF] = useState<"all" | "dine_in" | "takeaway" | "delivery">("all");
+  const [ch, setCh] = useState<string>("all");
   useEffect(() => {
-    if (open) setQ("");
-  }, [open]);
-  const shown = rows.filter((r) => r.check.id !== exclude && (plain || ((f === "all" || r.order?.mode === f) && (!q || matches(`${r.tables} ${r.customer} ${r.phone ?? ""} ${r.order?.number ?? ""} ${r.order?.externalRef ?? ""}`, q)))));
+    if (open) (setQ(""), setCh(initialChannel ?? "all"));
+  }, [open, initialChannel]);
+  const byChannel = !!channels && !!channelOf;
+  const base = rows.filter((r) => r.check.id !== exclude);
+  const shown = base.filter((r) => plain || ((byChannel ? ch === "all" || channelOf!(r) === ch : f === "all" || r.order?.mode === f) && (!q || matches(`${r.tables} ${r.customer} ${r.phone ?? ""} ${r.order?.number ?? ""} ${r.order?.externalRef ?? ""}`, q))));
+  const chip = (id: string, name: string, n: number) => (
+    <button key={id} type="button" onClick={() => setCh(id)} aria-pressed={ch === id}
+      className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold", ch === id ? "border-primary bg-primary text-on-primary" : n ? "border-line-strong bg-surface text-ink-2 hover:bg-surface-2" : "border-line bg-surface text-faint")}>
+      {name} <span className={cn("num rounded-full px-1.5", ch === id ? "bg-white/20" : "bg-primary-soft text-primary")}>{n}</span>
+    </button>
+  );
   return (
     <Dialog open={open} onClose={onClose} size="xl" title={title ?? L("الشيكات المفتوحة", "Open checks")}>
-      {plain ? null : <div className="flex flex-wrap items-center gap-2">
+      {plain ? null : <div className="grid gap-2">
         <label className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ترابيزة، رقم، عميل…", "Table, number, customer…")} aria-label={L("بحث", "Search")} className="h-11 w-full rounded-xl border border-line bg-surface ps-9 pe-3 outline-none focus:border-primary" data-autofocus />
         </label>
-        <Segmented size="sm" label={L("النوع", "Type")} value={f} onChange={setF} options={[{ value: "all", label: L("الكل", "All") }, { value: "dine_in", label: L("صالة", "Dine-in") }, { value: "takeaway", label: L("تيك أواي", "Takeaway") }, { value: "delivery", label: L("دليفري", "Delivery") }]} />
+        {byChannel ? (
+          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label={L("قناة البيع", "Channel")}>
+            {chip("all", L("الكل", "All"), base.length)}
+            {channels!.map((c) => chip(c.id, c.name, base.filter((r) => channelOf!(r) === c.id).length))}
+          </div>
+        ) : (
+          <Segmented size="sm" label={L("النوع", "Type")} value={f} onChange={setF} options={[{ value: "all", label: L("الكل", "All") }, { value: "dine_in", label: L("صالة", "Dine-in") }, { value: "takeaway", label: L("تيك أواي", "Takeaway") }, { value: "delivery", label: L("دليفري", "Delivery") }]} />
+        )}
       </div>}
       {shown.length ? (
         <div className={cn("grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3", !plain && "mt-4")}>
@@ -113,7 +133,7 @@ export function OpenChecksDialog({ open, onClose, rows, activeId, onPick, title,
           ))}
         </div>
       ) : (
-        <EmptyState className="mt-6" icon={<LayoutGrid />} title={L("مفيش شيكات مفتوحة", "No open checks")} compact />
+        <EmptyState className="mt-6" icon={<LayoutGrid />} title={L("مفيش فواتير مفتوحة", "No open bills")} compact />
       )}
     </Dialog>
   );

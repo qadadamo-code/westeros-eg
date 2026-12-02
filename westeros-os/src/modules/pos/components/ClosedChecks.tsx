@@ -20,7 +20,7 @@ export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; o
   const chName = useChannelName();
   const rows = [...checks].sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   return (
-    <Dialog open={open} onClose={onClose} size="lg" title={L("الطلبات المغلقة النهارده", "Closed today")}>
+    <Dialog open={open} onClose={onClose} size="lg" title={L("فواتير مغلقة النهارده", "Closed bills today")}>
       {rows.length ? (
         <div className="grid gap-2">
           {rows.map((c) => {

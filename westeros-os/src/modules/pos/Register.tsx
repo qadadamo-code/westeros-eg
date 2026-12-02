@@ -49,7 +49,7 @@ import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
-import { DRIVER } from "@/modules/cc/finance/delivery";
+import { DRIVER, feeSplit, methodsOf } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
@@ -106,7 +106,24 @@ export default function Register() {
   const zones = useLive("zones", { orderBy: [{ field: "sort" }] }).data;
   const customers = useLive("customers").data;
   const staffNames = useStaffNames();
-  const openDeliveries = openOrders.filter((o) => o.mode === "delivery" && (!session.branchId || o.branchId === session.branchId)).length;
+  const openDeliveryOrders = openOrders.filter((o) => o.mode === "delivery" && (!session.branchId || o.branchId === session.branchId));
+  const openDeliveries = openDeliveryOrders.length;
+  // طلبات التوصيل: إجمالي التحصيل للفواتير المفتوحة بعد خصم نصيب مقدم الخدمة من الرسوم (Saqr 2026-12-02)
+  const finSettings = useLive("finSettings").data[0];
+  const deliveryCollect = useMemo(() => {
+    const methods = methodsOf((finSettings?.data ?? {}) as never);
+    const seen = new Set<string>();
+    let sum = 0;
+    for (const o of openDeliveryOrders) {
+      const c = o.checkId ? openChecks.find((x) => x.id === o.checkId) : null;
+      if (!c || seen.has(c.id)) continue;
+      seen.add(c.id);
+      sum += Math.max(0, c.total - (c.paid ?? 0));
+      const m = methods.find((x) => x.id === o.delivery?.providerId);
+      if (m && o.deliveryFee) sum -= feeSplit(m, o.deliveryFee).party;
+    }
+    return Math.max(0, sum);
+  }, [openDeliveryOrders, openChecks, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useCheckRows(openChecks, openOrders, openItems, tables, customers, (id) => (id ? staffNames.get(id)?.name ?? "" : ""));
   // a sales-channel button opens only that channel's open invoices (Saqr 2026-11-24)
   const [chFilter, setChFilter] = useState<string | null>(null);
@@ -842,27 +859,17 @@ export default function Register() {
         <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={askChannel}>
           {L("طلب جديد", "New")}
         </Button>
-        {channel ? <span className="rounded-full border border-brass/50 bg-brass-soft px-2.5 py-1 text-[12.5px] font-semibold text-brass-text">{channel.name}{orderRef ? <span className="num" dir="ltr"> · #{orderRef}</span> : null}</span> : null}
-        {/* open orders per sales channel, each on its own (Mohammed 2026-11-23) */}
-        {/* قناة فيها طلبات = زر بيفتح طلباتها؛ قناة فاضية = للعرض بس (Saqr 2026-11-24) */}
-        {openByChannel.map(({ c, n }) => n ? (
-          <button key={c.id} type="button" onClick={() => (setChFilter(c.id), setDlg("checks"))} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[12.5px] font-semibold text-ink-2 shadow-sf-sm hover:bg-surface-2">
-            {c.name} <span className="num rounded-full bg-primary-soft px-1.5 text-primary">{n}</span>
-          </button>
-        ) : (
-          <span key={c.id} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 py-1 text-[12.5px] font-semibold text-faint">
-            {c.name} <span className="num">0</span>
-          </span>
-        ))}
+        {/* فواتير مفتوحة: القنوات بقت فلتر جوه الشاشة بعددها (Saqr 2026-12-02) */}
         <Button size="sm" variant="secondary" icon={<ClipboardList className="size-4" />} onClick={() => (setChFilter(null), setDlg("checks"))}>
-          {L("المفتوح", "Open")} <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{rows.length}</span>
+          {L("فواتير مفتوحة", "Open bills")} <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{rows.length}</span>
         </Button>
         <Button size="sm" variant="secondary" icon={<ReceiptText className="size-4" />} onClick={() => setDlg("closed")}>
-          {L("المغلقة", "Closed")}
+          {L("فواتير مغلقة", "Closed bills")}
         </Button>
         {/* طلبات التوصيل: زر ثابت فوق (Saqr 2026-11-29) */}
         <Button size="sm" variant="secondary" icon={<Bike className="size-4" />} onClick={() => setDlg("deliveries")}>
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
+          {deliveryCollect ? <span className="num rounded-full bg-brass-soft px-1.5 text-[12px] text-brass-text" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{formatMoney(deliveryCollect as Units, { lang })}</span> : null}
         </Button>
         <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
         <div className="flex-1" />
@@ -1121,7 +1128,7 @@ export default function Register() {
           ) : null
         }
       />
-      <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={chFilter ? rows.filter((r) => channelFor(settings, r.order)?.id === chFilter) : rows} title={chFilter ? `${L("المفتوح", "Open")}: ${channelsOf(settings).find((c) => c.id === chFilter)?.name ?? ""}` : undefined} plain={!!chFilter} activeId={activeId} onPick={(c) => (setActiveId(c.id), setDlg(null), setChFilter(null))} />
+      <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setActiveId(c.id), setDlg(null), setChFilter(null))} />
       <OpenChecksDialog
         open={dlg === "merge"}
         onClose={() => setDlg(null)}

@@ -1,8 +1,12 @@
 /** صفحتي: الحضور والجدول، طلباتي وأرصدة إجازاتي، تدريبي (الدروس والاختبار والشهادة)، تقييماتي، إنذاراتي (إقرار الاستلام)، وقسائم راتبي. */
 import { useState } from "react";
-import { Award, BookOpen, CalendarDays, CheckCircle2, FileText, Gavel, Inbox, Plus, Printer, Wallet } from "lucide-react";
+import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, FileText, Gavel, Inbox, Plus, Printer, Wallet } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
-import { useDb } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
+import { useSession } from "@/auth/session";
+import { hallOf } from "../hall/setup";
+import { listsOf } from "../lib";
+import { MyTasks } from "../tasks/MyTasks";
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Segmented, useToast } from "@/ui";
 import { PageHeader } from "@/shell/PageHeader";
 import { cn } from "@/lib/cn";
@@ -15,7 +19,7 @@ import { printWarning } from "../hr/Discipline";
 import { dmy, err, money } from "../hr/ui";
 import { fmt } from "../finance/ui";
 
-type Tab = "time" | "requests" | "training" | "reviews" | "warnings" | "pay";
+type Tab = "time" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay";
 
 export default function MePage() {
   const hrx = useHrx();
@@ -32,6 +36,7 @@ export default function MePage() {
       <Segmented block label="صفحتي" value={tab} onChange={setTab} className="overflow-x-auto"
         options={[
           { value: "time", label: "حضوري", icon: <CalendarDays /> },
+          { value: "tasks", label: "مهامي", icon: <ClipboardCheck /> },
           { value: "requests", label: "طلباتي", icon: <Inbox /> },
           { value: "training", label: "تدريبي", icon: <BookOpen />, badge: todo || undefined },
           { value: "reviews", label: "تقييمي", icon: <Award /> },
@@ -39,6 +44,7 @@ export default function MePage() {
           { value: "pay", label: "راتبي", icon: <Wallet /> },
         ]} />
       {tab === "time" ? <><ClockCard /><MyWeek /><MyAttendance /></> : null}
+      {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
       {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} /> : null}
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}
       {tab === "reviews" ? <MyReviews hrx={hrx} rows={mine(K.evaluation)} /> : null}
@@ -46,6 +52,12 @@ export default function MePage() {
       {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} /> : null}
     </div>
   );
+}
+
+function MyTasksTab({ memberId }: { memberId: string }) {
+  const { branchId, restaurant } = useSession();
+  const hall = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId);
+  return <MyTasks tasks={hall.tasks} memberId={memberId} branchId={branchId} restaurantId={restaurant?.id ?? null} />;
 }
 
 function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {

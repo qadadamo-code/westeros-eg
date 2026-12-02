@@ -23,13 +23,18 @@ export const DEFAULT_HALL: HallSetup = {
 
 export function hallOf(lists: Pick<MfgLists, "printing" | "printingByBranch"> | null | undefined, branchId?: string | null): HallSetup {
   const h = printOf(lists, branchId).hall ?? {};
+  // الخدمة الذاتية بطريقة استدعاء واحدة بس (Saqr 2026-12-02): older setups with several keep the first
+  const pagerOn = !!h.pagers?.on;
+  const queueOn = !!h.queue?.on && !pagerOn;
+  const qrOn = !!h.qr?.on && !pagerOn && !queueOn;
   return {
     system: h.system ?? DEFAULT_HALL.system,
-    pagers: { ...DEFAULT_HALL.pagers, ...(h.pagers ?? {}) },
-    queue: { ...DEFAULT_HALL.queue, ...(h.queue ?? {}) },
+    pagers: { ...DEFAULT_HALL.pagers, ...(h.pagers ?? {}), on: pagerOn },
+    queue: { ...DEFAULT_HALL.queue, ...(h.queue ?? {}), on: queueOn },
     qr: {
       ...DEFAULT_HALL.qr,
       ...(h.qr ?? {}),
+      on: qrOn,
       survey: { ...DEFAULT_HALL.qr.survey, ...(h.qr?.survey ?? {}) },
       reward: { ...DEFAULT_HALL.qr.reward, ...(h.qr?.reward ?? {}) },
     },
