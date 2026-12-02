@@ -98,7 +98,7 @@ function Body() {
         if (plan.libraryChanged) await db.update("mfgSettings", settings.id, { lists: withSideOptionsFor(lists, mb, main, plan.library) });
         await inChunks(plan.links, (l) => db.update("modifiers", l.id, { sideOptionId: l.sideOptionId, menuItemId: l.menuItemId }));
       } catch (e) {
-        toast({ tone: "error", title: "تعذر ربط الخيارات بالخيارات الجانبية", description: err(e) });
+        toast({ tone: "error", title: "تعذر ربط الخيارات بالخيارات الإضافية", description: err(e) });
       }
     })();
   }, [manage, settings, mods, items, db, toast]);
@@ -178,7 +178,7 @@ function Body() {
         { value: "recommended", label: "المميزة" },
         { value: "discount", label: "عليها خصم" },
         { value: "off", label: "مش متاحة" },
-        { value: "side", label: "الخيارات الجانبية" },
+        { value: "side", label: "خيارات إضافية" },
       ]} />
       {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} /> : (
         <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">

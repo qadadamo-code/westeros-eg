@@ -54,7 +54,7 @@ export default function SaleItems() {
   const [cat, setCat] = useState("");
   const [edit, setEdit] = useState<MenuItem | "new" | null>(null);
   const [editSide, setEditSide] = useState<SideOpt | null>(null);
-  // الإضافات الجانبية (Saqr 2026-11-25): every side option with a price, straight from المنيو > الخيارات الجانبية, so its
+  // الخيارات الإضافية (Saqr 2026-11-25): every side option with a price, straight from المنيو > الخيارات الإضافية, so its
   // components and cost are set here. An option that stands for a menu item uses that item's recipe, so it isn't listed.
   const sides = allSideOptions(cc.lists).filter((o) => o.price > 0 && !o.menuItemId);
   const sideRecipeOf = (id: string) => recipes.find((r) => r.ownerType === "modifier" && r.ownerId === id && !r.scopeItemId) ?? null;
@@ -118,7 +118,7 @@ export default function SaleItems() {
       <p className="text-[13px] text-muted">أصناف البيع وفئاتها بتتضاف وتتعدل من المنيو بس. هنا بتحدد مكونات كل صنف وتكلفته.</p>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
         <Input icon={<Search />} placeholder="ابحث باسم الصنف أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar })), ...(sides.length ? [{ value: SIDES, label: "الإضافات الجانبية" }] : [])]} />
+        <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar })), ...(sides.length ? [{ value: SIDES, label: "الخيارات الإضافية" }] : [])]} />
         <ExportButton file="أصناف البيع" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات", "تكلفة محلي", "تكلفة استلام"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0, costOf(i.id, "dine") / 100_000, costOf(i.id, "pickup") / 100_000])} />
       </div>
       {manage ? <BulkBar count={sel.rows.length} noun="صنف" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}
@@ -127,8 +127,8 @@ export default function SaleItems() {
       </Card>
       {sideRows.length ? (
         <div className="grid gap-2">
-          <h3 className="font-sans text-[15px] font-bold">الإضافات الجانبية <span className="num text-[13px] font-normal text-muted">({sideRows.length})</span></h3>
-          <p className="text-[12.5px] text-muted">الإضافات اللي إلها سعر في المنيو. الاسم والسعر بيتعدلوا من المنيو &gt; الخيارات الجانبية، والمكونات والتكلفة من هنا.</p>
+          <h3 className="font-sans text-[15px] font-bold">الخيارات الإضافية <span className="num text-[13px] font-normal text-muted">({sideRows.length})</span></h3>
+          <p className="text-[12.5px] text-muted">الإضافات اللي إلها سعر في المنيو. الاسم والسعر بيتعدلوا من المنيو &gt; الخيارات الإضافية، والمكونات والتكلفة من هنا.</p>
           <Card className="overflow-hidden">
             <Table columns={sideColumns} rows={sideRows} rowKey={(o) => o.id} dense onRowClick={(o) => setEditSide(o)} />
           </Card>
@@ -236,14 +236,14 @@ function SideDialog({ opt, recipe, cc, readOnly, onClose }: { opt: SideOpt; reci
   };
   const ok = lines.filter((l) => l.qty > 0);
   return (
-    <Dialog open onClose={onClose} size="xl" title={`إضافة جانبية: ${opt.nameAr || opt.name}`}
+    <Dialog open onClose={onClose} size="xl" title={`خيار إضافي: ${opt.nameAr || opt.name}`}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} onClick={save}>حفظ</Button>}</div>}>
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-2 rounded-xl border border-line p-3 text-[13.5px] sm:grid-cols-3">
           <Info label="الاسم">{opt.nameAr || opt.name}</Info>
           <Info label="بالإنجليزي"><span dir="ltr">{opt.name}</span></Info>
           <Info label="سعر البيع"><span className="num">{money(Math.round(opt.price * 100_000))}</span></Info>
-          <p className="text-[12px] text-muted sm:col-span-3">الاسم والسعر بيتعدلوا من المنيو &gt; الخيارات الجانبية.</p>
+          <p className="text-[12px] text-muted sm:col-span-3">الاسم والسعر بيتعدلوا من المنيو &gt; الخيارات الإضافية.</p>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Result label="تكلفة محلي">{money(linesCost(ok, prod.unitCost, "dine"))}</Result>

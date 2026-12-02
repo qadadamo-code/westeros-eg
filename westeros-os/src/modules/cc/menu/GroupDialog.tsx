@@ -1,22 +1,22 @@
 /**
  * مجموعة خيارات لصنف (زي Bonbell): الاسم بالعربي والإنجليزي، مطلوبة أو اختيارية، خيار واحد أو أكتر، أقل وأكتر عدد
- * اختيارات. الخيارات بتتختار من الخيارات الجانبية (اسمها وسعرها من هناك)، وهنا بس أقل وأكتر عدد مرات يتختار كل خيار.
+ * اختيارات. الخيارات بتتختار من الخيارات الإضافية (اسمها وسعرها من هناك)، وهنا بس أقل وأكتر عدد مرات يتختار كل خيار.
  */
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { MenuItem, Modifier, ModifierGroup } from "@/data/types";
-import { Button, Dialog, IconButton, Input, Segmented, Select, useToast } from "@/ui";
+import { Button, Dialog, IconButton, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { listsOf } from "../lib";
 import { modFieldsOf, sideOptionsOf } from "./sideOptions";
 import { mainBranchOf, useMenuBranch } from "./menuBranch";
 
-interface Row { id: string | null; sideOptionId: string; minQty: string; maxQty: string }
+interface Row { id: string | null; sideOptionId: string; minQty: string; maxQty: string; isDefault: boolean }
 const num = (s: string) => {
   const n = Number(String(s).replace(/[^\d.]/g, ""));
   return Number.isFinite(n) ? n : 0;
 };
-const blankRow = (): Row => ({ id: null, sideOptionId: "", minQty: "0", maxQty: "1" });
+const blankRow = (): Row => ({ id: null, sideOptionId: "", minQty: "0", maxQty: "1", isDefault: false });
 
 /** the group's columns from the form: max ≥ 1 always; multi with max 0 = as many as the options */
 export function groupLimits(f: { required: boolean; multi: boolean; min: number; max: number }, options: number) {
@@ -43,11 +43,11 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
   }));
   const [rows, setRows] = useState<Row[]>(() =>
     own.length
-      ? own.map((m) => ({ id: m.id, sideOptionId: m.sideOptionId ?? library.find((o) => o.name.toLowerCase() === (m.name.en || m.name.ar).toLowerCase())?.id ?? "", minQty: String(m.minQty ?? 0), maxQty: String(m.maxQty ?? 1) }))
+      ? own.map((m) => ({ id: m.id, sideOptionId: m.sideOptionId ?? library.find((o) => o.name.toLowerCase() === (m.name.en || m.name.ar).toLowerCase())?.id ?? "", minQty: String(m.minQty ?? 0), maxQty: String(m.maxQty ?? 1), isDefault: !!m.isDefault }))
       : [blankRow()],
   );
   const [busy, setBusy] = useState(false);
-  const libOptions = [{ value: "", label: "اختار من الخيارات الجانبية" }, ...library.map((o) => ({ value: o.id, label: `${o.name}${o.nameAr ? ` · ${o.nameAr}` : ""} (${o.price})${o.available === false ? " · مش متاح" : ""}` }))];
+  const libOptions = [{ value: "", label: "اختار من الخيارات الإضافية" }, ...library.map((o) => ({ value: o.id, label: `${o.name}${o.nameAr ? ` · ${o.nameAr}` : ""} (${o.price})${o.available === false ? " · مش متاح" : ""}` }))];
   const setRow = (i: number, p: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const valid = rows.filter((r) => library.some((o) => o.id === r.sideOptionId));
   const save = async () => {
@@ -60,11 +60,11 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
       for (const [k, r] of valid.entries()) {
         const o = library.find((x) => x.id === r.sideOptionId)!;
         // name, price and availability come from the side option; here only how many times it may be picked
-        const m = { ...modFieldsOf(o), minQty: Math.round(num(r.minQty)), maxQty: Math.round(num(r.maxQty)), sort: k + 1 };
+        const m = { ...modFieldsOf(o), minQty: Math.round(num(r.minQty)), maxQty: Math.round(num(r.maxQty)), sort: k + 1, isDefault: r.isDefault };
         if (r.id) {
           await db.update("modifiers", r.id, m);
           keep.add(r.id);
-        } else await db.insert("modifiers", { ...m, groupId: g.id, isDefault: false });
+        } else await db.insert("modifiers", { ...m, groupId: g.id });
       }
       // an option taken off the group: orders keep its name and price on the line, so the row can go
       for (const m of own) if (!keep.has(m.id)) await db.remove("modifiers", m.id);
@@ -95,21 +95,23 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
         </div>
         <div className="grid gap-2">
           <p className="text-[14px] font-semibold">الخيارات</p>
-          {!library.length ? <p className="rounded-xl border border-line px-3 py-2 text-[13px] text-muted">مافيش خيارات جانبية لسه. ضيفها الأول من تبويب "الخيارات الجانبية".</p> : null}
+          {!library.length ? <p className="rounded-xl border border-line px-3 py-2 text-[13px] text-muted">مافيش خيارات إضافية لسه. ضيفها الأول من تبويب "الخيارات الإضافية".</p> : null}
           {rows.map((r, i) => {
             const o = library.find((x) => x.id === r.sideOptionId);
             return (
-              <div key={i} className="grid items-end gap-2 rounded-xl border border-line p-2 sm:grid-cols-[minmax(0,2.4fr)_90px_80px_80px_auto]">
+              <div key={i} className="grid items-end gap-2 rounded-xl border border-line p-2 sm:grid-cols-[minmax(0,2.4fr)_90px_80px_80px_auto_auto]">
                 <Select label={`الخيار ${i + 1}`} value={r.sideOptionId} onChange={(e) => setRow(i, { sideOptionId: e.target.value })} options={libOptions} />
                 <div className="pb-2 text-[13px]"><span className="block text-[12px] text-muted">السعر</span><span className="num font-semibold">{o ? o.price : "—"}</span>{o?.available === false ? <span className="block text-[11.5px] text-danger">مش متاح</span> : null}</div>
                 <Input label="أقل عدد" inputMode="numeric" className="num" dir="ltr" value={r.minQty} onChange={(e) => setRow(i, { minQty: e.target.value })} />
                 <Input label="أكتر عدد" inputMode="numeric" className="num" dir="ltr" value={r.maxQty} onChange={(e) => setRow(i, { maxQty: e.target.value })} />
+                {/* خيار تلقائي: بيتعلّم لوحده عند الكاشير (Saqr 2026-12-02) */}
+                <div className="pb-1"><Switch checked={r.isDefault} onChange={(v) => setRows((x) => x.map((y, j) => (j === i ? { ...y, isDefault: v } : !f.multi && v ? { ...y, isDefault: false } : y)))} label="تلقائي" /></div>
                 <IconButton label="شيل الخيار" onClick={() => setRows((x) => (x.length > 1 ? x.filter((_, j) => j !== i) : [blankRow()]))}><Trash2 /></IconButton>
               </div>
             );
           })}
           <div><Button size="sm" variant="soft" icon={<Plus />} onClick={() => setRows((x) => [...x, blankRow()])}>إضافة خيار</Button></div>
-          <p className="text-[12.5px] text-muted">الاسم والسعر والإتاحة بيتعدلوا من الخيارات الجانبية بس. "أكتر عدد" للخيار = كام مرة يتختار (زي 2 جبنة)، و0 = من غير حد.</p>
+          <p className="text-[12.5px] text-muted">الاسم والسعر والإتاحة بيتعدلوا من الخيارات الإضافية بس. "أكتر عدد" للخيار = كام مرة يتختار (زي 2 جبنة)، و0 = من غير حد. «تلقائي» = الخيار بيتعلّم لوحده عند الكاشير، والكاشير يقدر يغيره.</p>
         </div>
       </div>
     </Dialog>

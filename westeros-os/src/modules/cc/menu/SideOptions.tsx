@@ -1,10 +1,11 @@
 /**
- * الخيارات الجانبية (Side Options في Bonbell): المكان الوحيد اللي بيتعدل فيه اسم الخيار بالعربي والإنجليزي وسعره وإتاحته،
+ * الخيارات الإضافية (Side Options في Bonbell): المكان الوحيد اللي بيتعدل فيه اسم الخيار بالعربي والإنجليزي وسعره وإتاحته،
  * وأي تعديل بيتطبق على الخيار ده في كل الأصناف. والخيار ممكن يكون صنف من المنيو (زي برجر جوه بوكس) عشان يتحسب في مبيعاته.
  */
 import { inChunks } from "@/lib/batch";
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, Plus, Trash2 } from "lucide-react";
+import { readImage } from "@/modules/inventory/bits";
 import { useDb, useLive } from "@/data/hooks";
 import type { MenuItem, Modifier } from "@/data/types";
 import { uuid } from "@/lib/id";
@@ -72,13 +73,13 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
           <Input label="الاسم بالعربي" value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} />
           <Input label="السعر" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
           <Select label="صنف من المنيو" value={d.menuItemId} onChange={(e) => setD({ ...d, menuItemId: e.target.value })} options={itemOptions} />
-          <Button icon={<Plus />} disabled={!d.name.trim()} onClick={add}>إضافة خيار جانبي</Button>
+          <Button icon={<Plus />} disabled={!d.name.trim()} onClick={add}>إضافة خيار إضافي</Button>
         </div>
       ) : null}
       <Input wrapClassName="max-w-xs" placeholder="ابحث" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-[13.5px]">
-          <thead><tr className="border-b border-line text-[12.5px] text-muted"><th className="p-2 text-start">#</th><th className="p-2 text-start">بالإنجليزي</th><th className="p-2 text-start">بالعربي</th><th className="p-2 text-start">السعر</th><th className="p-2 text-start">صنف من المنيو</th><th className="p-2 text-start">متاح</th><th className="p-2 text-start">مستخدم في</th><th /></tr></thead>
+          <thead><tr className="border-b border-line text-[12.5px] text-muted"><th className="p-2 text-start">#</th><th className="p-2 text-start">بالإنجليزي</th><th className="p-2 text-start">بالعربي</th><th className="p-2 text-start">السعر</th><th className="p-2 text-start">صنف من المنيو</th><th className="p-2 text-start">الصورة</th><th className="p-2 text-start">متاح</th><th className="p-2 text-start">مستخدم في</th><th /></tr></thead>
           <tbody>
             {rows.map((o, i) => (
               <tr key={o.id} className="border-b border-line/60">
@@ -89,6 +90,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2">{o.nameAr || "—"}</td>
                     <td className="num p-2">{o.price}</td>
                     <td className="p-2 text-muted">{items.find((x) => x.id === o.menuItemId)?.name.ar ?? "—"}</td>
+                    <td className="p-2"><OptImage o={o} items={items} /></td>
                     <td className="p-2">{o.available === false ? "لأ" : "أيوه"}</td>
                   </>
                 ) : (
@@ -97,6 +99,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2"><Input aria-label="الاسم بالعربي" defaultValue={o.nameAr ?? ""} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (o.nameAr ?? "")) void edit(o, { nameAr: v || undefined }); }} /></td>
                     <td className="p-2"><Input aria-label="السعر" wrapClassName="w-24" inputMode="decimal" className="num" dir="ltr" defaultValue={String(o.price)} onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== o.price) void edit(o, { price: v }); }} /></td>
                     <td className="p-2"><Select aria-label="صنف من المنيو" value={o.menuItemId ?? ""} onChange={(e) => void edit(o, { menuItemId: e.target.value || null })} options={itemOptions} /></td>
+                    <td className="p-2"><OptImage o={o} items={items} onChange={(image) => void edit(o, { image })} /></td>
                     <td className="p-2"><Switch checked={o.available !== false} onChange={(v) => void edit(o, { available: v })} label="متاح" /></td>
                   </>
                 )}
@@ -108,10 +111,34 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
             ))}
           </tbody>
         </table>
-        {!rows.length ? <EmptyState compact title="مافيش خيارات جانبية" body="بتتملى لوحدها لما تستورد المنيو من Bonbell، أو ضيفها من هنا." /> : null}
+        {!rows.length ? <EmptyState compact title="مافيش خيارات إضافية" body="بتتملى لوحدها لما تستورد المنيو من Bonbell، أو ضيفها من هنا." /> : null}
       </div>
-      <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={() => drop && remove(drop)} danger title="حذف الخيار الجانبي؟" confirmLabel="حذف"
+      <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={() => drop && remove(drop)} danger title="حذف الخيار الإضافي؟" confirmLabel="حذف"
         description={drop ? `"${drop.nameAr || drop.name}" هيتحذف من المنيو${drop.price > 0 && !drop.menuItemId ? " ومن أصناف البيع في التصنيع، ومعاه مكوناته وتكلفته" : ""}.` : undefined} />
     </Card>
+  );
+}
+
+/** صورة الخيار الإضافي (Saqr 2026-12-02): الخيار المربوط بصنف رئيسي بياخد صورة الصنف، والباقي تتحطله صورة هنا وبتظهر للكاشير */
+function OptImage({ o, items, onChange }: { o: SideOpt; items: MenuItem[]; onChange?: (v: string | null) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
+  const linked = o.menuItemId ? items.find((x) => x.id === o.menuItemId) : null;
+  const src = linked ? linked.imageUrl : o.image;
+  const box = <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2 text-muted">{src ? <img src={src} alt="" className="size-full object-cover" /> : <Camera className="size-4" />}</span>;
+  if (linked || !onChange) return <span className="inline-flex items-center gap-1.5" title={linked ? "صورة الصنف الرئيسي" : undefined}>{box}{linked ? <span className="text-[11.5px] text-muted">من الصنف</span> : null}</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <button type="button" aria-label="اختيار صورة" onClick={() => file.current?.click()}>{box}</button>
+      {o.image ? <button type="button" className="text-[11.5px] text-danger" onClick={() => onChange(null)}>شيل</button> : null}
+      <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) return toast({ tone: "error", title: "الصورة أكبر من 2 MB" });
+        // صغيرة علشان ما تتقلش الإعدادات اللي بتتحمل مع كل شاشة
+        onChange(await readImage(f, 200, 0.7));
+      }} />
+    </span>
   );
 }

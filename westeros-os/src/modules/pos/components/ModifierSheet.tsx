@@ -8,6 +8,9 @@ import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/money";
 import { AnimatedMoney, Badge, Button, Dialog, spring, useHotkeys, useReduced } from "@/ui";
 import { Stepper } from "./bits";
+import { useLive } from "@/data/hooks";
+import { listsOf } from "@/modules/cc/lib";
+import { allSideOptions } from "@/modules/cc/menu/sideOptions";
 
 export interface ModifierChoice {
   modifiers: Modifier[];
@@ -42,6 +45,14 @@ export function ModifierSheet({ item, groups, mods, guests: _guests, seat: seat0
   const [seat, setSeat] = useState<number | null>(seat0);
   const [course, setCourse] = useState(course0);
   const quick = quickNotes ?? [];
+  // صور الخيارات الإضافية (Saqr 2026-12-02): صورة الصنف الرئيسي للخيار المربوط بيه، وإلا صورة الخيار نفسه
+  const mfg = useLive("mfgSettings").data[0];
+  const menuAll = useLive("menuItems").data;
+  const imgOf = useMemo(() => {
+    const side = new Map(allSideOptions(listsOf(mfg)).map((o) => [o.id, o.image ?? null]));
+    const itemImg = new Map(menuAll.map((x) => [x.id, x.imageUrl ?? null]));
+    return (m: Modifier) => (m.menuItemId ? itemImg.get(m.menuItemId) : null) ?? (m.sideOptionId ? side.get(m.sideOptionId) : null) ?? null;
+  }, [mfg, menuAll]);
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
@@ -151,6 +162,7 @@ export function ModifierSheet({ item, groups, mods, guests: _guests, seat: seat0
                       <span className={cn("num grid size-5 shrink-0 place-items-center border-2 text-[11px] font-bold transition-colors", g.max === 1 && !counter ? "rounded-full" : "rounded-md", on ? "border-primary bg-primary text-primary-ink" : "border-line-strong")}>
                         {on ? (counter ? c : <Check className="size-3.5" strokeWidth={3} />) : null}
                       </span>
+                      {imgOf(m) ? <img src={imgOf(m)!} alt="" className="size-11 shrink-0 rounded-lg object-cover" /> : null}
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14.5px] font-semibold leading-tight">{loc(m.name)}</span>
                         {m.price ? (

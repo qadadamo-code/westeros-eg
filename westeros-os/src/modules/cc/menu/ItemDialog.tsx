@@ -5,8 +5,8 @@ import { useMenuBranch } from "./menuBranch";
 import { channelsOf, soldOn, soldPatch } from "@/data/channels";
 import type { MenuCategory, MenuItem, SalesChannel } from "@/data/types";
 import { UNITS_PER_MAJOR } from "@/lib/money";
-import { Plus, Trash2 } from "lucide-react";
-import { Button, Dialog, IconButton, Input, Select, Switch, Textarea, useToast } from "@/ui";
+import { Trash2 } from "lucide-react";
+import { Button, Dialog, Input, Select, Switch, Textarea, useToast } from "@/ui";
 import { ImageField } from "../ui";
 
 /** the channels a till sells on, like Bonbell's scenarios */
@@ -120,21 +120,13 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
             })}
           </div>
         </div>
-        <div>
-          <p className="mb-1 text-[13px] font-semibold text-ink-2">أصناف داخل الصنف ده</p>
-          <p className="mb-2 text-[12.5px] text-muted">لو الصنف عرض أو بوكس بيشمل أصناف من المنيو، ضيفها هنا: هتظهر تحته في الفاتورة وهتتحسب في مبيعات كل صنف. ولو الزبون بيختار (زي برجرين من 4)، خليها مجموعة خيارات، والخيار الجانبي يكون مربوط بالصنف.</p>
-          <div className="grid gap-2">
-            {d.comboOf.map((c, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <div className="flex-1"><Select label={`الصنف ${i + 1}`} value={c.itemId} onChange={(e) => set({ comboOf: d.comboOf.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)) })}
-                  options={[{ value: "", label: "اختار صنف" }, ...items.filter((x) => x.id !== item?.id && !x.comboOf?.length).map((x) => ({ value: x.id, label: x.name.ar || x.name.en }))]} /></div>
-                <Input wrapClassName="w-20" label="العدد" inputMode="numeric" className="num" dir="ltr" value={String(c.qty)} onChange={(e) => set({ comboOf: d.comboOf.map((x, j) => (j === i ? { ...x, qty: Math.max(1, Math.round(num(e.target.value)) || 1) } : x)) })} />
-                <IconButton label="شيل الصنف" onClick={() => set({ comboOf: d.comboOf.filter((_, j) => j !== i) })}><Trash2 /></IconButton>
-              </div>
-            ))}
-            <div><Button size="sm" variant="soft" icon={<Plus />} onClick={() => set({ comboOf: [...d.comboOf, { itemId: "", qty: 1 }] })}>إضافة صنف جواه</Button></div>
+        {/* «أصناف داخل الصنف» اتلغت (Saqr 2026-12-02): البوكس بيتعمل بمجموعة خيارات، والخيار الإضافي مربوط بالصنف الرئيسي */}
+        {d.comboOf.length ? (
+          <div className="grid gap-2 rounded-xl border border-warn/50 bg-warn-soft px-3 py-2 text-[13px]">
+            <span>الصنف ده متعرّف بالطريقة القديمة («أصناف داخل الصنف»: {d.comboOf.map((c) => items.find((x) => x.id === c.itemId)?.name.ar ?? "—").join("، ")}). الطريقة دي اتلغت: اعمل مجموعة خيارات فيها خيارات إضافية مربوطة بالأصناف دي، وبعدين شيلها من هنا.</span>
+            <div><Button size="sm" variant="soft" icon={<Trash2 />} onClick={() => set({ comboOf: [] })}>شيل الأصناف القديمة</Button></div>
           </div>
-        </div>
+        ) : null}
         <div className="grid gap-2 sm:grid-cols-2">
           <Switch checked={d.active} onChange={(active) => set({ active })} label="ظاهر" description="الصنف المخفي ما بيظهرش للكاشير" />
           <Switch checked={d.recommended} onChange={(recommended) => set({ recommended })} label="مميز" />
