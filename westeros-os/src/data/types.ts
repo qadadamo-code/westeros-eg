@@ -343,6 +343,8 @@ export interface DeliveryInfo {
   providerId?: string | null;
   /** the delivery area of the address (delivery_zones.id) its fee came from */
   zoneId?: string | null;
+  /** the last delivery fee paid for this address: the cashier sees it first next time (Saqr 2026-12-02) */
+  fee?: Units | null;
 }
 
 export interface Order extends TenantRow {

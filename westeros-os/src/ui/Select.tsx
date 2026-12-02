@@ -76,12 +76,17 @@ export function Select({ label, hint, error, options, size = "md", className, id
       const left = Math.min(Math.max(8, rtl() ? r.right - width : r.left), vw - width - 8);
       setPos({ left, width, maxHeight: Math.max(160, Math.min(380, up ? above : below)), ...(up ? { bottom: vh - r.top + 6 } : { top: r.bottom + 6 }) });
     };
+    // scrolling the list itself must not move the panel (it used to snap the list back to the chosen row, Saqr 2026-12-02)
+    const onScroll = (e: Event) => {
+      if (panel.current && e.target instanceof Node && panel.current.contains(e.target)) return;
+      place();
+    };
     place();
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
   useEffect(() => {
@@ -111,7 +116,7 @@ export function Select({ label, hint, error, options, size = "md", className, id
   }, [placed]);
   useEffect(() => {
     if (open) list.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [open, active, pos]);
+  }, [open, active, placed]);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (!open) {
@@ -178,7 +183,7 @@ export function Select({ label, hint, error, options, size = "md", className, id
                   const on = o.value === value;
                   return (
                     <li key={o.value} role="option" aria-selected={on} aria-disabled={o.disabled || undefined} data-active={i === active}
-                      onPointerMove={() => i !== active && setActive(i)}
+                      onPointerMove={(e) => e.pointerType === "mouse" && i !== active && setActive(i)}
                       onClick={() => pick(o)}
                       className={cn(
                         "flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14.5px] leading-snug",

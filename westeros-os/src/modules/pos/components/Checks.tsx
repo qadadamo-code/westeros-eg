@@ -106,8 +106,8 @@ export function OpenChecksDialog({ open, onClose, rows, activeId, onPick, title,
   const shown = base.filter((r) => plain || ((byChannel ? ch === "all" || channelOf!(r) === ch : f === "all" || r.order?.mode === f) && (!q || matches(`${r.tables} ${r.customer} ${r.phone ?? ""} ${r.order?.number ?? ""} ${r.order?.externalRef ?? ""}`, q))));
   const chip = (id: string, name: string, n: number) => (
     <button key={id} type="button" onClick={() => setCh(id)} aria-pressed={ch === id}
-      className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold", ch === id ? "border-primary bg-primary text-on-primary" : n ? "border-line-strong bg-surface text-ink-2 hover:bg-surface-2" : "border-line bg-surface text-faint")}>
-      {name} <span className={cn("num rounded-full px-1.5", ch === id ? "bg-white/20" : "bg-primary-soft text-primary")}>{n}</span>
+      className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold", ch === id ? "border-brass bg-brass text-black shadow-sf-sm" : n ? "border-line-strong bg-surface text-ink hover:bg-surface-2" : "border-line bg-surface text-muted")}>
+      {name} <span className={cn("num rounded-full px-1.5", ch === id ? "bg-black/15 text-black" : "bg-brass-soft text-brass-text")}>{n}</span>
     </button>
   );
   return (

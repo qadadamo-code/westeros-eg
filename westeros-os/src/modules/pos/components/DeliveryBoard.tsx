@@ -6,30 +6,32 @@
  *   - order: open in the kitchen, open at the pass, open on the road, open delivered, then closed on the road, at the pass, delivered
  */
 import { useEffect, useMemo, useState } from "react";
-import { Bike, CheckCheck, Search } from "lucide-react";
+import { Bike, Search } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
-import type { Check, Customer, DispatchInfo, Order, OrderItem } from "@/data/types";
+import { useLive } from "@/data/hooks";
+import type { Check, Customer, Order, OrderItem } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
-import { nowIso, startOfDay } from "@/lib/time";
+import { startOfDay } from "@/lib/time";
 import { useT } from "@/i18n/i18n";
-import { Badge, Button, Dialog, EmptyState, Input, Select, type Tone } from "@/ui";
+import { Badge, Dialog, EmptyState, Input, Select, type Tone } from "@/ui";
 import { cn } from "@/lib/cn";
 
-export type DeliveryStage = "kitchen" | "pass" | "road" | "delivered";
+export type DeliveryStage = "new" | "kitchen" | "pass" | "road" | "delivered";
 
-export const STAGE_LABEL: Record<DeliveryStage, string> = { kitchen: "في المطبخ", pass: "في التسليم (الباس)", road: "الطيار في الطريق", delivered: "تم التسليم" };
-const STAGE_TONE: Record<DeliveryStage, Tone> = { kitchen: "warn", pass: "info", road: "brass", delivered: "ok" };
+export const STAGE_LABEL: Record<DeliveryStage, string> = { new: "لسه ما دخلش المطبخ", kitchen: "في المطبخ", pass: "في التسليم (الباس)", road: "الطيار في الطريق", delivered: "تم التسليم" };
+const STAGE_TONE: Record<DeliveryStage, Tone> = { new: "neutral", kitchen: "warn", pass: "info", road: "brass", delivered: "ok" };
 
 /** where a delivery order is now (pure) */
 export function stageOf(o: Pick<Order, "deliveryStatus">, items: Pick<OrderItem, "status">[]): DeliveryStage {
   if (o.deliveryStatus === "delivered") return "delivered";
   if (o.deliveryStatus === "picked_up") return "road";
   const live = items.filter((i) => i.status !== "void");
-  return live.length && live.every((i) => i.status === "ready" || i.status === "served") ? "pass" : "kitchen";
+  // لسه ما اتبعتش للمطبخ (Saqr 2026-12-02)
+  if (!live.length || live.every((i) => i.status === "new")) return "new";
+  return live.every((i) => i.status === "ready" || i.status === "served") ? "pass" : "kitchen";
 }
 
-const RANK: Record<string, number> = { "open:kitchen": 0, "open:pass": 1, "open:road": 2, "open:delivered": 3, "closed:road": 4, "closed:pass": 5, "closed:delivered": 6, "closed:kitchen": 7 };
+const RANK: Record<string, number> = { "open:new": -1, "closed:new": 8, "open:kitchen": 0, "open:pass": 1, "open:road": 2, "open:delivered": 3, "closed:road": 4, "closed:pass": 5, "closed:delivered": 6, "closed:kitchen": 7 };
 /** the board's order (pure): open ones first by stage, oldest first; then closed ones, newest first */
 export function rankOf(open: boolean, stage: DeliveryStage) {
   return RANK[`${open ? "open" : "closed"}:${stage}`] ?? 9;
@@ -37,7 +39,9 @@ export function rankOf(open: boolean, stage: DeliveryStage) {
 
 const isOpen = (c: Check | undefined) => !!c && (c.status === "open" || c.status === "bill_requested");
 
-export function DeliveryBoard({ open, onClose, customers, drivers, onPick }: {
+export function DeliveryBoard({ open, onClose, customers, drivers, onPick, collect }: {
+  /** إجمالي التحصيل للفواتير المفتوحة بعد خصم نصيب مقدم الخدمة (Saqr 2026-12-02) */
+  collect?: Units;
   open: boolean;
   onClose: () => void;
   customers: Customer[];
@@ -45,7 +49,6 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick }: {
   onPick: (c: Check, open: boolean) => void;
 }) {
   const { L, lang } = useT();
-  const db = useDb();
   const { branchId } = useSession();
   const since = useMemo(() => startOfDay().toISOString(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const br = branchId ? { branchId } : {};
@@ -95,11 +98,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick }: {
   const total = shown.reduce((a, r) => a + r.total, 0) as Units;
   const filtered = !!(term || inv || st || drv);
 
-  const move = (o: Order, to: "picked_up" | "delivered") => {
-    const at = nowIso();
-    const d = (o.dispatch ?? {}) as Partial<DispatchInfo>;
-    void db.update("orders", o.id, { deliveryStatus: to, dispatch: { ...d, stage: to, ...(to === "picked_up" ? { pickedUpAt: at } : { deliveredAt: at }) } as DispatchInfo });
-  };
+
   const time = (iso: string) => new Date(iso).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -114,6 +113,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick }: {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13.5px]">
           <span className="text-muted">{filtered ? L(`${shown.length} من ${rows.length} طلب`, `${shown.length} of ${rows.length}`) : L(`${rows.length} طلب`, `${rows.length} orders`)}</span>
           <span className="font-semibold">{L("إجمالي الفواتير الظاهرة", "Total shown")}: <span className="num">{formatMoney(total, { lang })}</span></span>
+          {collect != null ? <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("للتحصيل من المفتوح بعد نصيب مقدم الخدمة", "To collect")}: <span className="num">{formatMoney(collect, { lang })}</span></span> : null}
         </div>
         {shown.length ? (
           <div className="grid gap-1.5">
@@ -134,13 +134,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick }: {
                     <span className="num font-semibold text-ink">{formatMoney(r.total, { lang })}</span>
                   </span>
                 </button>
-                <span className="flex gap-1.5 justify-self-end">
-                  {r.stage === "kitchen" || r.stage === "pass" ? (
-                    <Button size="sm" variant="secondary" icon={<Bike />} onClick={() => move(r.o, "picked_up")}>{L("خرج مع الطيار", "Out")}</Button>
-                  ) : r.stage === "road" ? (
-                    <Button size="sm" variant="secondary" icon={<CheckCheck />} onClick={() => move(r.o, "delivered")}>{L("اتسلم", "Delivered")}</Button>
-                  ) : null}
-                </span>
+                {/* خرج للتوصيل / اتسلم: بيحددها المندوب من شاشته، مش الكاشير (Saqr 2026-12-02) */}
               </div>
             ))}
           </div>

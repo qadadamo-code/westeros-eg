@@ -291,9 +291,11 @@ export async function moveCheckToTable(db: Db, t: Ticket, tableId: string) {
 }
 
 export async function setTicketMeta(db: Db, t: Ticket, patch: { guests?: number; customerId?: string | null; delivery?: Order["delivery"]; deliveryFee?: number; note?: string; driverId?: string | null; externalRef?: string | null }) {
-  if (patch.guests != null || patch.customerId !== undefined) await db.update("checks", t.check.id, { ...(patch.guests != null ? { guests: patch.guests } : {}), ...(patch.customerId !== undefined ? { customerId: patch.customerId } : {}) });
-  for (const o of t.orders)
-    await db.update("orders", o.id, {
+  // كله مع بعض بدل واحد ورا التاني، والحساب بيتعاد بس لو الرسوم أو عدد الأفراد اتغيروا (اختيار المندوب كان بيعلق، Saqr 2026-12-02)
+  const recompute = (patch.guests != null && patch.guests !== t.check.guests) || (patch.deliveryFee != null && t.orders.some((o) => o.deliveryFee !== patch.deliveryFee));
+  await Promise.all([
+    patch.guests != null || patch.customerId !== undefined ? db.update("checks", t.check.id, { ...(patch.guests != null ? { guests: patch.guests } : {}), ...(patch.customerId !== undefined ? { customerId: patch.customerId } : {}) }) : null,
+    ...t.orders.map((o) => db.update("orders", o.id, {
       ...(patch.guests != null ? { guests: patch.guests } : {}),
       ...(patch.customerId !== undefined ? { customerId: patch.customerId } : {}),
       ...(patch.delivery !== undefined ? { delivery: patch.delivery } : {}),
@@ -301,8 +303,9 @@ export async function setTicketMeta(db: Db, t: Ticket, patch: { guests?: number;
       ...(patch.note != null ? { note: patch.note } : {}),
       ...(patch.driverId !== undefined ? { driverId: patch.driverId } : {}),
       ...(patch.externalRef !== undefined ? { externalRef: patch.externalRef } : {}),
-    });
-  await recomputeCheck(db, t.check.id);
+    })),
+  ]);
+  if (recompute) await recomputeCheck(db, t.check.id);
 }
 
 /**

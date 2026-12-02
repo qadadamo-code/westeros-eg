@@ -49,7 +49,7 @@ import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
-import { DRIVER, feeSplit, methodsOf } from "@/modules/cc/finance/delivery";
+import { DRIVER, feeSplit, methodsOf, shareOf } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
@@ -155,6 +155,15 @@ export default function Register() {
   const [aggRef, setAggRef] = useState("");
   const [codeVal, setCodeVal] = useState("");
   const drivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER);
+  // شاشة الدفع: رسوم التوصيل لصالح مين ونصيبه (Saqr 2026-12-02)
+  const payDelivery = useMemo(() => {
+    const o = check ? orders.find((x) => x.mode === "delivery" && x.deliveryFee) : null;
+    const m = o ? methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId) : null;
+    if (!o || !m) return null;
+    const { party } = feeSplit(m, o.deliveryFee);
+    const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
+    return { fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
+  }, [check, orders, finSettings, drivers]);
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
   const [closedDel, setClosedDel] = useState<{ customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: number; pickupAt: null; driverId: string | null; channelName: string | null } | null>(null);
   const [closedDelOpen, setClosedDelOpen] = useState(false);
@@ -869,7 +878,7 @@ export default function Register() {
         {/* طلبات التوصيل: زر ثابت فوق (Saqr 2026-11-29) */}
         <Button size="sm" variant="secondary" icon={<Bike className="size-4" />} onClick={() => setDlg("deliveries")}>
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
-          {deliveryCollect ? <span className="num rounded-full bg-brass-soft px-1.5 text-[12px] text-brass-text" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{formatMoney(deliveryCollect as Units, { lang })}</span> : null}
+          {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
         </Button>
         <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
         <div className="flex-1" />
@@ -1088,6 +1097,7 @@ export default function Register() {
         payments={payments}
         shares={shares}
         tipsEnabled={settings?.tipsEnabled ?? true}
+        delivery={payDelivery}
         busy={busy}
         onTender={tender}
         onVoid={(p) => void voidTender(p)}
@@ -1103,7 +1113,7 @@ export default function Register() {
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}
       <PagerDialog open={dlg === "pager"} onClose={() => ((afterPager.current = null), setDlg(null))} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id)} current={order?.pager ?? null} onPick={(n) => void onPager(n)} />
-      <DeliveryBoard open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
+      <DeliveryBoard collect={deliveryCollect as Units} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setActiveId(c.id), setDlg(null)) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog

@@ -9,7 +9,7 @@ export default defineModule({
   icon: ConciergeBell,
   title: { ar: "شاشة الهوست", en: "Host" },
   description: { ar: "الترابيزات وحالتها والحجوزات والنداءات", en: "Tables, status, reservations and calls" },
-  permission: "service_calls.handle",
+  // بتظهر حسب الشاشات المعلّمة على الدور (Saqr 2026-12-02)، مش حسب مستوى الصلاحيات
   hall: ["full"],
   nav: { path: "/host", group: "service", order: 11 },
   routes: [{ path: "/host", element: lazy(() => import("./HostPage")) }],

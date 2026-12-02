@@ -43,7 +43,11 @@ function useTenderOpts(plain: PaymentMethod[]): TenderOpt[] {
   }, [fs, lang, plain, branchId]);
 }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, busy, onTender, onVoid, onComplete, onLinkPaid }: {
+/** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
+export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string }
+
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid }: {
+  delivery?: PayDelivery | null;
   open: boolean;
   onClose: () => void;
   check: Check | null;
@@ -120,6 +124,8 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             <div className="mt-3 text-[13px] font-semibold opacity-80">{due ? L("الباقي", "Remaining") : L("اتدفع بالكامل", "Fully paid")}</div>
             <AnimatedMoney value={due} className="text-[40px] font-semibold leading-tight tracking-tight" />
           </div>
+
+          {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
           {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} /> : null}
 
@@ -320,6 +326,45 @@ function SplitTender({ due, busy, onTender }: { due: Units; busy: boolean; onTen
           {L("خد الدفع الموزع", "Take split payment")} {formatMoney(sum, { lang })}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** رسوم التوصيل لصالح مين، وإزاي الدرج بيتأثر حسب طريقة الدفع (Saqr 2026-12-02، 8:56 و 8:59) */
+function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: Units }) {
+  const { L, lang } = useT();
+  const f = (u: number) => formatMoney(u as Units, { lang });
+  const driver = d.to === "driver" || d.to === "employees";
+  const who = driver ? `${L("المندوب", "the driver")}${d.who ? ` ${d.who}` : ""}` : d.to === "company" ? d.who : L("المطعم", "the restaurant");
+  return (
+    <div className="grid gap-1.5 rounded-2xl border border-brass/50 bg-brass-soft px-4 py-3 text-[13.5px]">
+      <div className="flex items-center justify-between font-semibold">
+        <span>{L("رسوم التوصيل", "Delivery fee")} · {d.provider}</span>
+        <span className="num">{f(d.fee)}</span>
+      </div>
+      {d.party ? (
+        <>
+          <div className="flex items-center justify-between text-ink-2">
+            <span>{L(`لصالح ${who} (${d.pct}%)`, `To ${who} (${d.pct}%)`)}</span>
+            <span className="num">{f(d.party)}</span>
+          </div>
+          {d.fee - d.party ? (
+            <div className="flex items-center justify-between text-ink-2">
+              <span>{L("للمطعم", "Restaurant")}</span>
+              <span className="num">{f(d.fee - d.party)}</span>
+            </div>
+          ) : null}
+          <p className="mt-1 rounded-xl bg-surface px-3 py-2 font-semibold text-ink">
+            {driver
+              ? cash
+                ? L(`كاش: المندوب بياخد نصيبه ${f(d.party)} من فلوس الزبون، ويدخل الدرج ${f(Math.max(0, due - d.party))}`, `Cash: the driver keeps ${f(d.party)}; the drawer gets ${f(Math.max(0, due - d.party))}`)
+                : L(`مش كاش: الزبون دفع الفاتورة كلها، فالمندوب ليه ${f(d.party)} من الدرج. سلمهاله دلوقتي وهي بتتخصم من الكاش المتوقع في الوردية`, `Not cash: give the driver ${f(d.party)} from the drawer now`)
+              : L(`نصيب ${who} بيتسجل مستحق ليها في الحسابات، مش من الدرج`, `${who}'s share is owed in the accounts, not paid from the drawer`)}
+          </p>
+        </>
+      ) : (
+        <p className="text-ink-2">{L("الرسوم كلها للمطعم", "The whole fee is the restaurant's")}</p>
+      )}
     </div>
   );
 }

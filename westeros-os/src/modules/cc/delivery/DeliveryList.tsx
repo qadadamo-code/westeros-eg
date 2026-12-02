@@ -40,6 +40,23 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card>
         <CardHeader icon={<Truck />} title="مقدم خدمة التوصيل" subtitle="لكل مقدم خدمة: مين بيوصل، إزاي الرسوم بتتحسب وبتتحصل، الرسوم لصالح مين ونسبة التحصيل. الباقي بيروح لحساب الإيرادات." />
+        {methods.some((m) => m.active) ? (
+          <div className="px-5 pb-3">
+            {/* الاختيار التلقائي في الكاشير من هنا على طول (Saqr 2026-12-02) */}
+            <Select label="مقدم الخدمة التلقائي في الكاشير" disabled={readOnly || busy} value={methods.find((m) => m.isDefault && m.active)?.id ?? ""}
+              hint="بيتختار لوحده في طلب التوصيل الجديد، والكاشير يقدر يغيره."
+              options={[{ value: "", label: "من غير تلقائي" }, ...methods.filter((m) => m.active).map((m) => ({ value: m.id, label: m.name }))]}
+              onChange={async (e) => {
+                const id = e.target.value;
+                setBusy(true);
+                try {
+                  if (id) await saveMethod(db, { ...methods.find((m) => m.id === id)!, isDefault: true });
+                  else { const cur = methods.find((m) => m.isDefault); if (cur) await saveMethod(db, { ...cur, isDefault: false }); }
+                  toast({ tone: "success", title: "اتحفظ" });
+                } catch (x) { toast({ tone: "error", title: "تعذر الحفظ", description: err(x) }); } finally { setBusy(false); }
+              }} />
+          </div>
+        ) : null}
         <ul className="grid gap-2 px-5 pb-3">
           {methods.map((m) => (
             <li key={m.id} className="grid gap-1.5 rounded-xl border border-line p-3">

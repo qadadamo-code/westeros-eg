@@ -41,6 +41,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const [area, setArea] = useState("");
   const [notes, setNotes] = useState("");
   const [fee, setFee] = useState("35");
+  // the fee the cashier typed, or the last one paid for this address, wins over the one worked out from the area (Saqr 2026-12-02)
+  const [keepFee, setKeepFee] = useState(false);
   const [pickupIn, setPickupIn] = useState(20);
   // مقدم خدمة التوصيل ومنطقة العنوان أو لوكيشن الزبون: the fee is worked out from them
   const finSettings = useLive("finSettings").data[0];
@@ -67,8 +69,10 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
     setAddress(initial.delivery?.address ?? c?.addresses[0]?.address ?? "");
     setArea(initial.delivery?.area ?? c?.addresses[0]?.area ?? "");
     setNotes(initial.delivery?.notes ?? c?.addresses[0]?.notes ?? "");
-    setFee(String((initial.deliveryFee || major(35)) / 100_000));
     const d = initial.delivery ?? c?.addresses[0] ?? null;
+    const known = initial.deliveryFee || d?.fee || 0;
+    setFee(String((known || major(35)) / 100_000));
+    setKeepFee(!!known);
     setProviderId(initial.delivery?.providerId ?? providers.find((m) => m.isDefault)?.id ?? "");
     setZoneId(d?.zoneId ?? zoneByArea(zones, d?.area ?? "")?.id ?? "");
     setLoc(d && d.lat != null && d.lng != null ? `${d.lat}, ${d.lng}` : "");
@@ -92,6 +96,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
     setZoneId(a ? a.zoneId ?? zoneByArea(zones, a.area)?.id ?? "" : "");
     setLoc(a && a.lat != null && a.lng != null ? `${a.lat}, ${a.lng}` : "");
     if (a?.providerId) setProviderId(a.providerId);
+    if (a?.fee) setFee(String(a.fee / 100_000));
+    setKeepFee(!!a?.fee);
   };
   const choose = (c: Customer) => {
     setPicked(c);
@@ -100,7 +106,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
     if (c.addresses[0]) pickAddress(c, 0);
   };
 
-  const provider = providers.find((m) => m.id === providerId) ?? (providers.length === 1 ? providers[0] : null);
+  // the default provider even when the settings were still loading when the dialog opened
+  const provider = providers.find((m) => m.id === providerId) ?? providers.find((m) => m.isDefault) ?? (providers.length === 1 ? providers[0] : null);
   const zone = zones.find((z) => z.id === zoneId) ?? null;
   // drivers of the chosen service: a company's own drivers for an outside company, the restaurant's for its own delivery
   // and only those of the cashier's branch (a driver with no branch works in every branch)
@@ -111,16 +118,16 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const point = coordsOf(loc);
   const km = origin && point ? straightKm(origin, point) : null;
   const auto = provider ? feeFor(provider, { zone, km }) : null;
-  // the fee typed only when nothing gives it: no provider, a provider typed by the cashier, or the area or location still missing
-  useEffect(() => { if (auto != null) setFee(String(auto / 100_000)); }, [auto]);
+  // the cashier can always change the fee; until then a saved address shows its last fee, a new one the fee of its area or distance
+  const feeText = keepFee || auto == null ? fee : String(auto / 100_000);
   const basis = provider?.feeBasis ?? "area";
-  const needs = !provider || auto != null || basis === "manual" ? "" : basis === "area" ? L("اختار منطقة العنوان", "Pick the area") : !origin ? L("حط لوكيشن الفرع من المخازن والفروع", "Set the branch location") : !point ? L("حط لوكيشن الزبون", "Add the customer location") : L("المسافة أبعد من آخر رينج", "Beyond the last range");
-  const valid = kind !== "delivery" || (digits.length >= 10 && address.trim().length > 3 && (!providers.length || !!provider) && (!provider || auto != null || basis === "manual"));
+  const needs = !provider || auto != null || basis === "manual" || keepFee ? "" : basis === "area" ? L("اختار منطقة العنوان", "Pick the area") : !origin ? L("حط لوكيشن الفرع من المخازن والفروع", "Set the branch location") : !point ? L("حط لوكيشن الزبون", "Add the customer location") : L("المسافة أبعد من آخر رينج", "Beyond the last range");
+  const valid = kind !== "delivery" || (digits.length >= 10 && address.trim().length > 3 && (!providers.length || !!provider) && (!provider || auto != null || basis === "manual" || (keepFee && Number(fee) > 0)));
   const done = async () => {
     setBusy(true);
     try {
       let c = picked ?? exact;
-      const addr: DeliveryInfo | null = kind === "delivery" ? { address: address.trim(), area: (zone?.name.ar ?? area).trim(), notes: notes.trim(), lat: point?.lat ?? null, lng: point?.lng ?? null, providerId: provider?.id ?? null, zoneId: zone?.id ?? null } : null;
+      const addr: DeliveryInfo | null = kind === "delivery" ? { address: address.trim(), area: (zone?.name.ar ?? area).trim(), notes: notes.trim(), lat: point?.lat ?? null, lng: point?.lng ?? null, providerId: provider?.id ?? null, zoneId: zone?.id ?? null, fee: major(Number(feeText || 0)) } : null;
       if (!c && digits.length >= 10) {
         c = await db.insert("customers", { phone: digits, name: name.trim(), email: null, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0, tags: kind === "delivery" ? ["delivery"] : [], notes: "", birthday: null, addresses: addr ? [addr] : [] });
       } else if (c && addr) {
@@ -129,7 +136,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
         const list = i >= 0 ? c.addresses.map((a, k) => (k === i ? addr : a)) : [addr, ...c.addresses].slice(0, 8);
         if (JSON.stringify(list) !== JSON.stringify(c.addresses) || (name.trim() && !c.name)) c = await db.update("customers", c.id, { addresses: list, ...(name.trim() && !c.name ? { name: name.trim() } : {}) });
       }
-      onDone({ customer: c, delivery: addr, deliveryFee: kind === "delivery" ? major(Number(fee || 0)) : 0, pickupAt: kind === "pickup" ? new Date(Date.now() + pickupIn * 60_000).toISOString() : null, driverId: kind === "delivery" ? (drivers.some((d) => d.id === driverId) ? driverId : null) : null });
+      onDone({ customer: c, delivery: addr, deliveryFee: kind === "delivery" ? major(Number(feeText || 0)) : 0, pickupAt: kind === "pickup" ? new Date(Date.now() + pickupIn * 60_000).toISOString() : null, driverId: kind === "delivery" ? (drivers.some((d) => d.id === driverId) ? driverId : null) : null });
     } finally {
       setBusy(false);
     }
@@ -207,7 +214,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
             <Input label={L("العنوان", "Address")} icon={<MapPin />} value={address} onChange={(e) => setAddress(e.target.value)} />
             {providers.length ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Select label={L("مقدم خدمة التوصيل", "Delivery provider")} value={provider?.id ?? ""} onChange={(e) => setProviderId(e.target.value)} options={[...(providers.length > 1 ? [{ value: "", label: L("اختار", "Pick") }] : []), ...providers.map((m) => ({ value: m.id, label: `${m.name} · ${FEE_BASIS_LABEL[m.feeBasis ?? "area"]}` }))]} />
+                <Select label={L("مقدم خدمة التوصيل", "Delivery provider")} value={provider?.id ?? ""} onChange={(e) => { setProviderId(e.target.value); setKeepFee(false); }} options={[...(providers.length > 1 && !providers.some((m) => m.isDefault) ? [{ value: "", label: L("اختار", "Pick") }] : []), ...providers.map((m) => ({ value: m.id, label: `${m.name} · ${FEE_BASIS_LABEL[m.feeBasis ?? "area"]}` }))]} />
                 {basis === "distance" && provider ? (
                   <Input label={L("لوكيشن الزبون", "Customer location")} icon={<MapPin />} dir="ltr" placeholder="https://maps.google.com/?q=30.06,31.33" value={loc} onChange={(e) => setLoc(e.target.value)}
                     hint={km != null ? L(`المسافة المباشرة ${km.toFixed(1)} كم من ${branch?.name.ar ?? "الفرع"}`, `${km.toFixed(1)} km straight from the branch`) : loc && !point ? L("اللينك ده مفيهوش الإحداثيات: ابعت اللوكيشن من واتساب أو انسخ اللينك الكامل", "No coordinates in this link") : L("لينك اللوكيشن من واتساب أو جوجل ماب، أو الإحداثيات", "Location link or coordinates")} />
@@ -216,12 +223,13 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
             ) : null}
             <div className="grid gap-3 sm:grid-cols-3">
               {zones.length ? (
-                <Select label={L("المنطقة", "Area")} value={zoneId} onChange={(e) => { setZoneId(e.target.value); const z = zones.find((x) => x.id === e.target.value); if (z) setArea(z.name.ar); }} options={[{ value: "", label: L("اختار المنطقة", "Pick the area") }, ...zones.map((z) => ({ value: z.id, label: basis === "area" && provider ? `${z.name.ar} · ${formatMoney(z.fee, { lang })}` : z.name.ar }))]} />
+                <Select label={L("المنطقة", "Area")} value={zoneId} onChange={(e) => { setZoneId(e.target.value); setKeepFee(false); const z = zones.find((x) => x.id === e.target.value); if (z) setArea(z.name.ar); }} options={[{ value: "", label: L("اختار المنطقة", "Pick the area") }, ...zones.map((z) => ({ value: z.id, label: basis === "area" && provider ? `${z.name.ar} · ${formatMoney(z.fee, { lang })}` : z.name.ar }))]} />
               ) : (
                 <Input label={L("المنطقة", "Area")} value={area} onChange={(e) => setArea(e.target.value)} />
               )}
               <Input label={L("ملاحظات للطيار", "Driver notes")} value={notes} onChange={(e) => setNotes(e.target.value)} />
-              <Input label={L("رسوم التوصيل", "Delivery fee")} icon={<Bike />} value={fee} disabled={auto != null} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" hint={needs || (auto != null && provider ? L(`محسوبة ${FEE_BASIS_LABEL[basis]}`, "Worked out automatically") : formatMoney(major(Number(fee || 0)), { lang }))} />
+              <Input label={L("رسوم التوصيل", "Delivery fee")} icon={<Bike />} value={feeText} onChange={(e) => { setFee(e.target.value.replace(/[^\d.]/g, "")); setKeepFee(true); }} inputMode="decimal"
+                hint={needs || (keepFee && auto != null && auto !== major(Number(fee || 0)) ? L(`${addrIdx >= 0 ? "آخر رسوم للعنوان ده" : "متعدّلة"} · ${FEE_BASIS_LABEL[basis]} ${formatMoney(auto, { lang })}`, `Kept · worked out ${formatMoney(auto, { lang })}`) : keepFee && addrIdx >= 0 ? L("آخر رسوم اتدفعت للعنوان ده", "Last fee paid for this address") : auto != null && provider ? L(`محسوبة ${FEE_BASIS_LABEL[basis]} · تقدر تعدلها`, "Worked out · you can change it") : formatMoney(major(Number(fee || 0)), { lang }))} />
             </div>
             {drivers.length ? (
               <div className="grid gap-1.5" role="radiogroup" aria-label={L("مندوب التوصيل", "Driver")}>

@@ -8,8 +8,8 @@ describe("رسوم التوصيل لصالح المندوب (Saqr 2026-12-02)", 
   const rc = (checkId: string, cash: number) => ({ kind: "SC" as const, checkId, payments: [{ method: "cash" as const, amount: cash as never, tip: 0 as never }] });
   const od = (checkId: string, providerId: string, fee: number) => ({ checkId, mode: "delivery" as const, deliveryFee: fee as never, delivery: { address: "", area: "", notes: "", lat: null, lng: null, providerId } });
 
-  it("counts only the driver's share, capped by the cash paid", () => {
-    expect(driverFeesOf([rc("a", 10000), rc("b", 10000), rc("c", 1000)], [od("a", "rest", 2500), od("b", "drv", 2500), od("c", "drv", 2500)], methods)).toBe(2500 + 1000);
+  it("counts only the driver's share, paid from the drawer even when the bill was not paid in cash", () => {
+    expect(driverFeesOf([rc("a", 10000), rc("b", 10000), rc("c", 0)], [od("a", "rest", 2500), od("b", "drv", 2500), od("c", "drv", 2500)], methods)).toBe(2500 + 2500);
   });
   it("takes them out of sales and expected cash", () => {
     const z = { sales: { count: 1, net: 0, service: 0, vat: 0, delivery: 2500, discount: 0, total: 12500 }, cash: { opening: 0, sales: 12500, refunds: 0, moveIn: 0, moveOut: 0, expected: 12500, counted: 10000, difference: -2500 } } as unknown as ZReportU;

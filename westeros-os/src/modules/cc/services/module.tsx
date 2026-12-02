@@ -9,7 +9,7 @@ export default defineModule({
   icon: Sparkles,
   title: { ar: "شاشة الخدمات", en: "Services" },
   description: { ar: "نداءات الترابيزات والمرافق والمهام الدورية والتقرير اليومي", en: "Hall calls, periodic tasks and daily report" },
-  permission: "service_calls.handle",
+  // بتظهر حسب الشاشات المعلّمة على الدور (Saqr 2026-12-02)، مش حسب مستوى الصلاحيات
   hall: ["semi", "full"],
   nav: { path: "/services", group: "service", order: 12, mobile: true },
   routes: [{ path: "/services", element: lazy(() => import("./ServicesPage")) }],

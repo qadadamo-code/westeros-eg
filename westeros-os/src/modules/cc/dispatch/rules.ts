@@ -32,12 +32,14 @@ export function canAt(kind: "pickup" | "drop", rules: DriverRules, me: (LatLng &
   return { ok: false, reason: kind === "pickup" ? `لازم تكون في الفرع (على بعد ${limit} متر). إنت على بعد ${m} متر.` : `لازم تكون عند الزبون (على بعد ${limit} متر). إنت على بعد ${m} متر.`, m };
 }
 
-export type Stage = "kitchen" | "pass" | "road" | "delivered";
+export type Stage = "new" | "kitchen" | "pass" | "road" | "delivered";
 /** where a delivery order is now */
 export function stageOf(o: Pick<Order, "deliveryStatus">, items: Pick<OrderItem, "status">[]): Stage {
   if (o.deliveryStatus === "delivered") return "delivered";
   if (o.deliveryStatus === "picked_up") return "road";
   const live = items.filter((i) => i.status !== "void");
+  // لسه ما دخلش المطبخ: ما بيظهرش للمشرف ولا للمندوب (Saqr 2026-12-02)
+  if (!live.length || live.every((i) => i.status === "new")) return "new";
   return live.length && live.every((i) => i.status === "ready" || i.status === "served") ? "pass" : "kitchen";
 }
 /** when the order became ready at the pass (the last line made ready) */
@@ -51,7 +53,7 @@ export function lateOf(o: Pick<Order, "openedAt" | "driverId" | "dispatch">, sta
     const m = since(o.dispatch?.pickedUpAt ?? null);
     return { late: rules.lateRoadMin && m >= rules.lateRoadMin ? "road" : null, mins: m };
   }
-  if (stage === "delivered") return { late: null, mins: 0 };
+  if (stage === "delivered" || stage === "new") return { late: null, mins: 0 };
   if (!o.driverId) {
     const m = since(o.openedAt);
     return { late: rules.unassignedMin && m >= rules.unassignedMin ? "unassigned" : null, mins: m };
