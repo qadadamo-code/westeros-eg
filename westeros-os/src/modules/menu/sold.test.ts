@@ -15,6 +15,15 @@ describe("soldUnits", () => {
   });
 });
 
+describe("soldUnits with option parts", () => {
+  it("counts each menu item inside an option by its quantity", () => {
+    const l = { itemId: "box", qty: 2, status: "sent", modifiers: [{ groupId: "g", modifierId: "opt", name: { ar: "o", en: "o" }, price: 0, itemId: "burger" }] } as unknown as OrderItem;
+    const s = soldUnits([l], new Map([["opt", [{ itemId: "burger", qty: 2 }, { itemId: "fries", qty: 1 }]]]));
+    expect(s.get("burger")).toEqual({ direct: 0, inside: 4 });
+    expect(s.get("fries")).toEqual({ direct: 0, inside: 2 });
+  });
+});
+
 describe("comboMods", () => {
   it("puts each part of a box on the line, at price 0", () => {
     const m = comboMods({ comboOf: [{ itemId: "a", qty: 2 }, { itemId: "x", qty: 1 }] }, [{ id: "a", name: { ar: "أ", en: "A" } }]);

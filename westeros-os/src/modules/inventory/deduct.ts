@@ -30,6 +30,8 @@ import { applyMoves, homeLocation, valueByAccount, type MoveInput } from "./stoc
 
 export { homeLocation };
 
+import { modPartsMap } from "@/modules/cc/menu/sideOptions";
+
 export { explodeContext, explodeLine, recipeKey } from "./explode";
 
 type Line = Pick<OrderItem, "id" | "orderId" | "itemId" | "qty" | "modifiers" | "status" | "name">;
@@ -49,8 +51,8 @@ export async function deductForItems(db: Db, lines: Line[], opts: { trigger: "se
     const done = new Set((await db.list("stockMoves", { where: { refType: "order_item", refId: live.map((l) => l.id) } })).map((m) => m.refId));
     const todo = live.filter((l) => !done.has(l.id));
     if (!todo.length) return 0;
-    const [menuItems, stockItems, recipes, locations, modifiers] = await Promise.all([db.list("menuItems"), db.list("stockItems"), db.list("recipes"), db.list("storageLocations"), db.list("modifiers")]);
-    const ctx = explodeContext(menuItems, stockItems, recipes, modifiers);
+    const [menuItems, stockItems, recipes, locations, modifiers, mfg] = await Promise.all([db.list("menuItems"), db.list("stockItems"), db.list("recipes"), db.list("storageLocations"), db.list("modifiers"), db.list("mfgSettings").catch(() => [])]);
+    const ctx = explodeContext(menuItems, stockItems, recipes, modifiers, modPartsMap(mfg[0]?.lists, modifiers));
     const orders = new Map((await db.list("orders", { where: { id: [...new Set(todo.map((l) => l.orderId))] } })).map((o) => [o.id, o]));
     const groupId = uuid();
     const inputs: MoveInput[] = [];

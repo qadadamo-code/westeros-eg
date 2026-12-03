@@ -62,7 +62,8 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
     if (n !== r[k]) void save({ driverRules: { ...r, [k]: n } });
   };
   const field = (k: keyof DriverRules, label: string, unit: string, hint?: string) => (
-    <Input key={k} label={label} inputMode="numeric" dir="ltr" defaultValue={String(r[k])} disabled={readOnly} hint={hint} end={<span className="text-muted">{unit}</span>} onBlur={(e) => set(k, e.target.value)} />
+    // الوحدة في اسم الخانة مش جوه الإدخال (Saqr 2026-12-03)
+    <Input key={k} label={`${label} (${unit})`} inputMode="numeric" dir="ltr" defaultValue={String(r[k])} disabled={readOnly} hint={hint} onBlur={(e) => set(k, e.target.value)} />
   );
   return (
     <Card className="grid gap-3 p-4">

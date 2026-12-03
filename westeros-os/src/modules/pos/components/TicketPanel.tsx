@@ -107,6 +107,8 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                   {c.items.map((it) => {
                     const amount = lineUnitPrice(it) * it.qty;
                     const isNew = it.status === "new";
+                    // صنف اتضاف بعد ما الطلب دخل المطبخ: أزرق ومكتوب «جديد» (Saqr 2026-12-03)
+                    const added = isNew && anySent;
                     return (
                       <motion.li
                         key={it.id}
@@ -124,10 +126,10 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                           onDragEnd={(_, info) => {
                             if (Math.abs(info.offset.x) > 110) a.onSwipe?.(it);
                           }}
-                          className={cn("group flex touch-pan-y items-start gap-2.5 rounded-2xl border border-transparent px-2 py-2 hover:border-line hover:bg-surface-2", !isNew && "bg-surface-2/40")}
+                          className={cn("group flex touch-pan-y items-start gap-2.5 rounded-2xl border border-transparent px-2 py-2 hover:border-line hover:bg-surface-2", !isNew && "bg-surface-2/40", added && "border-info/50 bg-info-soft hover:bg-info-soft")}
                         >
                           <button type="button" onClick={() => a.onLine(it)} className="flex min-w-0 flex-1 items-start gap-2.5 text-start" aria-label={`${loc(it.name)} × ${it.qty}`}>
-                            <span className={cn("num grid h-8 min-w-8 shrink-0 place-items-center rounded-xl px-1.5 text-[15px] font-bold", isNew ? "bg-primary-soft text-primary" : "bg-surface-3 text-ink-2")}>{it.qty}</span>
+                            <span className={cn("num grid h-8 min-w-8 shrink-0 place-items-center rounded-xl px-1.5 text-[15px] font-bold", added ? "bg-info text-white" : isNew ? "bg-primary-soft text-primary" : "bg-surface-3 text-ink-2")}>{it.qty}</span>
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate text-[15px] font-semibold leading-tight">{loc(it.name)}</span>
@@ -141,6 +143,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                                   </span>
                                 ) : null}
                                 {it.toGo ? <Badge tone="info" size="sm" icon={<ShoppingBag className="size-3" />}>{L("سفري", "To go")}</Badge> : null}
+                                {added ? <Badge tone="info" size="sm">{L("جديد", "New")}</Badge> : null}
                                 {!isNew ? (
                                   <Badge tone={STATUS_TONE[it.status]} size="sm" dot pulse={it.status === "preparing"}>
                                     {STATUS_LABEL[it.status][lang]}

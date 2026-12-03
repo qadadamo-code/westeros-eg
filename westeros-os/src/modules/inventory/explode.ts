@@ -19,12 +19,15 @@ export interface ExplodeContext {
   recipes: Map<string, Recipe>;
   /** modifier id → its side option id: a side option's own recipe (أصناف البيع > الإضافات الجانبية) serves every item it is on */
   sideOf?: Map<string, string>;
+  /** مكونات الخيار (Saqr 2026-12-03): modifier id → the menu items inside its side option and how many of each */
+  partsOf?: Map<string, { itemId: string; qty: number }[]>;
 }
 
 export const recipeKey = (t: Recipe["ownerType"], id: string, scope?: string | null) => (scope ? `${t}:${id}@${scope}` : `${t}:${id}`);
 
-export function explodeContext(menuItems: MenuItem[], stockItems: StockItem[], recipes: Recipe[], modifiers: Pick<Modifier, "id" | "sideOptionId">[] = []): ExplodeContext {
+export function explodeContext(menuItems: MenuItem[], stockItems: StockItem[], recipes: Recipe[], modifiers: Pick<Modifier, "id" | "sideOptionId">[] = [], partsOf?: ExplodeContext["partsOf"]): ExplodeContext {
   return {
+    partsOf,
     sideOf: new Map(modifiers.filter((m) => m.sideOptionId).map((m) => [m.id, m.sideOptionId as string])),
     menuItems: new Map(menuItems.map((m) => [m.id, m])),
     stockItems: new Map(stockItems.map((s) => [s.id, s])),
@@ -57,6 +60,13 @@ export function explodeLine(line: Pick<OrderItem, "itemId" | "qty" | "modifiers"
   for (const m of line.modifiers) {
     if (m.groupId === COMBO_GROUP) continue; // a part of a box: the box's own recipe or comboOf above covers it
     const r = modifierRecipe(ctx, m.modifierId, line.itemId);
+    // an option made of menu items (two burgers, or a burger and fries) uses each item's recipe × its quantity, with the
+    // packaging of this order's kind (محلي / تيك أواي)
+    const parts = r ? undefined : ctx.partsOf?.get(m.modifierId);
+    if (parts?.length) {
+      for (const p of parts) addRecipe(out, ctx.recipes.get(recipeKey("menu_item", p.itemId)), line.qty * p.qty, ctx, mode);
+      continue;
+    }
     // an option that is a menu item (a burger chosen in a box) uses that item's recipe when it has no recipe of its own
     addRecipe(out, r ?? (m.itemId ? ctx.recipes.get(recipeKey("menu_item", m.itemId)) : undefined), line.qty, ctx, mode);
   }

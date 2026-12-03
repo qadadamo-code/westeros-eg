@@ -9,10 +9,11 @@ import { readImage } from "@/modules/inventory/bits";
 import { useDb, useLive } from "@/data/hooks";
 import type { MenuItem, Modifier } from "@/data/types";
 import { uuid } from "@/lib/id";
-import { Button, Card, EmptyState, IconButton, Input, Select, Switch, useToast } from "@/ui";
+import { Button, Card, EmptyState, IconButton, Input, Switch, useToast } from "@/ui";
 import { Confirm } from "../finance/ui";
 import { listsOf } from "../lib";
-import { inStep, modFieldsOf, sideOptionsOf, withSideOptionsFor, type SideOpt } from "./sideOptions";
+import { inStep, modFieldsOf, partsOf, sideOptionsOf, withSideOptionsFor, type OptPart, type SideOpt } from "./sideOptions";
+import { OptionPartsDialog } from "./OptionParts";
 
 /** الإضافات لكل فرع (Saqr 2026-11-28): `mods` are the branch's options only, so a change stays in that branch */
 export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnly: boolean; mods: Modifier[]; items: MenuItem[]; branchId: string | null; main: string | null }) {
@@ -21,7 +22,9 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
   const settings = useLive("mfgSettings").data[0];
   const lists = listsOf(settings);
   const list = sideOptionsOf(lists, branchId, main);
-  const [d, setD] = useState({ name: "", nameAr: "", price: "0", menuItemId: "" });
+  const [d, setD] = useState<{ name: string; nameAr: string; price: string; parts: OptPart[] }>({ name: "", nameAr: "", price: "0", parts: [] });
+  // مكونات الخيار (Saqr 2026-12-03): the option whose parts are open ("new" = the add row)
+  const [partsFor, setPartsFor] = useState<SideOpt | "new" | null>(null);
   const [q, setQ] = useState("");
   const [drop, setDrop] = useState<SideOpt | null>(null);
   // a side option with a price is also a row of أصناف البيع (its components and cost): deleting it here removes it there too
@@ -57,11 +60,18 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
     const name = d.name.trim();
     if (!name) return;
     if (list.some((o) => o.name.toLowerCase() === name.toLowerCase())) return toast({ tone: "error", title: "الاسم موجود" });
-    await save([...list, { id: uuid(), name, nameAr: d.nameAr.trim() || undefined, price: Number(d.price) || 0, available: true, menuItemId: d.menuItemId || null }]);
-    setD({ name: "", nameAr: "", price: "0", menuItemId: "" });
+    await save([...list, { id: uuid(), name, nameAr: d.nameAr.trim() || undefined, price: Number(d.price) || 0, available: true, menuItemId: d.parts[0]?.itemId ?? null, ...(d.parts.length ? { parts: d.parts } : {}) }]);
+    setD({ name: "", nameAr: "", price: "0", parts: [] });
   };
   const usedBy = (o: SideOpt) => mods.filter((m) => m.sideOptionId === o.id).length;
-  const itemOptions = [{ value: "", label: "— مش صنف —" }, ...items.map((i) => ({ value: i.id, label: i.name.ar || i.name.en }))];
+  const itemName = (id: string) => items.find((x) => x.id === id)?.name.ar ?? "—";
+  const partsLabel = (parts: OptPart[]) => (parts.length ? parts.map((p) => (p.qty === 1 ? itemName(p.itemId) : `${itemName(p.itemId)} × ${p.qty}`)).join(" + ") : "— مش صنف —");
+  const partsButton = (parts: OptPart[], onClick: () => void, label?: string) => (
+    <button type="button" aria-label={label ?? "صنف من المنيو"} onClick={onClick}
+      className="flex min-h-10 w-full items-center rounded-xl border border-line bg-surface px-3 text-start text-[13px] hover:border-line-strong">
+      <span className={parts.length ? "line-clamp-2" : "text-muted"}>{partsLabel(parts)}</span>
+    </button>
+  );
   const n = q.trim().toLowerCase();
   const rows = list.filter((o) => !n || o.name.toLowerCase().includes(n) || (o.nameAr ?? "").includes(q.trim()));
   return (
@@ -72,7 +82,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
           <Input label="الاسم بالإنجليزي" dir="ltr" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
           <Input label="الاسم بالعربي" value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} />
           <Input label="السعر" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
-          <Select label="صنف من المنيو" value={d.menuItemId} onChange={(e) => setD({ ...d, menuItemId: e.target.value })} options={itemOptions} />
+          <div className="grid gap-1.5"><span className="text-[13px] font-medium text-ink-2">صنف من المنيو</span>{partsButton(d.parts, () => setPartsFor("new"))}</div>
           <Button icon={<Plus />} disabled={!d.name.trim()} onClick={add}>إضافة خيار إضافي</Button>
         </div>
       ) : null}
@@ -89,7 +99,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2 font-semibold" dir="ltr">{o.name}</td>
                     <td className="p-2">{o.nameAr || "—"}</td>
                     <td className="num p-2">{o.price}</td>
-                    <td className="p-2 text-muted">{items.find((x) => x.id === o.menuItemId)?.name.ar ?? "—"}</td>
+                    <td className="p-2">{partsOf(o).length ? partsButton(partsOf(o), () => setPartsFor(o), "مكونات الخيار") : <span className="text-muted">—</span>}</td>
                     <td className="p-2"><OptImage o={o} items={items} /></td>
                     <td className="p-2">{o.available === false ? "لأ" : "أيوه"}</td>
                   </>
@@ -98,7 +108,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2"><Input aria-label="الاسم بالإنجليزي" dir="ltr" defaultValue={o.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== o.name) void edit(o, { name: v }); }} /></td>
                     <td className="p-2"><Input aria-label="الاسم بالعربي" defaultValue={o.nameAr ?? ""} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (o.nameAr ?? "")) void edit(o, { nameAr: v || undefined }); }} /></td>
                     <td className="p-2"><Input aria-label="السعر" wrapClassName="w-24" inputMode="decimal" className="num" dir="ltr" defaultValue={String(o.price)} onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== o.price) void edit(o, { price: v }); }} /></td>
-                    <td className="p-2"><Select aria-label="صنف من المنيو" value={o.menuItemId ?? ""} onChange={(e) => void edit(o, { menuItemId: e.target.value || null })} options={itemOptions} /></td>
+                    <td className="p-2 min-w-[180px]">{partsButton(partsOf(o), () => setPartsFor(o))}</td>
                     <td className="p-2"><OptImage o={o} items={items} onChange={(image) => void edit(o, { image })} /></td>
                     <td className="p-2"><Switch checked={o.available !== false} onChange={(v) => void edit(o, { available: v })} label="متاح" /></td>
                   </>
@@ -113,6 +123,15 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
         </table>
         {!rows.length ? <EmptyState compact title="مافيش خيارات إضافية" body="بتتملى لوحدها لما تستورد المنيو من Bonbell، أو ضيفها من هنا." /> : null}
       </div>
+      <OptionPartsDialog open={!!partsFor} readOnly={readOnly} items={items}
+        title={partsFor === "new" ? d.nameAr || d.name || "خيار جديد" : partsFor ? partsFor.nameAr || partsFor.name : ""}
+        parts={partsFor === "new" ? d.parts : partsFor ? partsOf(partsFor) : []}
+        onClose={() => setPartsFor(null)}
+        onSave={(parts) => {
+          if (partsFor === "new") setD({ ...d, parts });
+          else if (partsFor) void edit(partsFor, { parts: parts.length ? parts : null, menuItemId: parts[0]?.itemId ?? null });
+          setPartsFor(null);
+        }} />
       <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={() => drop && remove(drop)} danger title="حذف الخيار الإضافي؟" confirmLabel="حذف"
         description={drop ? `"${drop.nameAr || drop.name}" هيتحذف من المنيو${drop.price > 0 && !drop.menuItemId ? " ومن أصناف البيع في التصنيع، ومعاه مكوناته وتكلفته" : ""}.` : undefined} />
     </Card>

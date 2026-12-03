@@ -13,6 +13,8 @@ import { driverOf } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver } from "./ops";
+import { useMay } from "../useAccess";
+import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
 
 const DeliveryMap = lazy(() => import("@/modules/delivery/map/DeliveryMap"));
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -27,6 +29,9 @@ export default function SupervisorPage() {
   const live = rows.filter((r) => r.stage !== "new" && r.stage !== "delivered").sort((a, b) => Number(!!b.late) - Number(!!a.late) || a.o.openedAt.localeCompare(b.o.openedAt));
   const ago = (iso: string) => Math.floor((now - Date.parse(iso)) / 60_000);
   const [sel, setSel] = useState<string | null>(null);
+  const may = useMay();
+  const canEdit = may("dispatch", "edit");
+  const admin = useDriversAdmin();
 
   const pins = useMemo<MapPin[]>(() => {
     const p: MapPin[] = [];
@@ -84,6 +89,8 @@ export default function SupervisorPage() {
           </div>
         </div>
       ) : tab === "drivers" ? (
+        <div className="grid gap-3">
+        {canEdit ? <div><NewDriverButton admin={admin} /></div> : null}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {drivers.length ? drivers.map((x) => {
             const dd = driverOf(x);
@@ -94,13 +101,16 @@ export default function SupervisorPage() {
               <Card key={x.id} className="grid gap-2 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold">{x.name}</span>
+                  {canEdit ? <DriverActions d={x} admin={admin} /> : null}
                   <Badge tone={!dd.memberId ? "neutral" : m == null ? "danger" : m >= rules.staleGpsMin ? "warn" : "ok"} dot>{!dd.memberId ? "مش مربوط بحساب دخول" : m == null ? "الموقع ما اتبعتش" : m >= rules.staleGpsMin ? `آخر موقع من ${m} د` : "الموقع شغال"}</Badge>
                 </div>
                 <div className="text-[13px] text-ink-2">{theirs.length ? theirs.map((r) => `#${r.o.number} ${STAGE_LABEL[r.stage]}`).join(" · ") : "فاضي"}</div>
                 {dd.phone ? <a href={`tel:${dd.phone}`} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-primary"><Phone className="size-4" /><span dir="ltr">{dd.phone}</span></a> : null}
               </Card>
             );
-          }) : <Card className="sm:col-span-2 lg:col-span-3"><EmptyState compact icon={<Users />} title="مفيش مندوبين" body="ضيفهم من اعدادات التشغيل > التوصيل." /></Card>}
+          }) : <Card className="sm:col-span-2 lg:col-span-3"><EmptyState compact icon={<Users />} title="مفيش مندوبين" body={canEdit ? "ضيفهم من زرار «مندوب جديد»." : "ضيفهم من اعدادات التشغيل > التوصيل."} /></Card>}
+        </div>
+        {canEdit ? <DriversAdminLayer admin={admin} /> : null}
         </div>
       ) : (
         <Card>

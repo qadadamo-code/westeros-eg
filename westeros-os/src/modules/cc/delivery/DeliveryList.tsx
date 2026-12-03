@@ -211,7 +211,7 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
   );
 }
 
-function DriverDialog({ fin, row, methods, employees, onClose }: { fin: Fin; row: FinDoc | null; methods: DeliveryMethod[]; employees: FinDoc[]; onClose: () => void }) {
+export function DriverDialog({ fin, row, methods, employees, onClose }: { fin: Fin; row: FinDoc | null; methods: DeliveryMethod[]; employees: FinDoc[]; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const x = row ? driverOf(row) : null;

@@ -127,9 +127,10 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
             <div><Button size="sm" variant="soft" icon={<Trash2 />} onClick={() => set({ comboOf: [] })}>شيل الأصناف القديمة</Button></div>
           </div>
         ) : null}
+        {/* كل زرار في كارت لوحده علشان ما يدخلوش في بعض (Saqr 2026-12-03) */}
         <div className="grid gap-2 sm:grid-cols-2">
-          <Switch checked={d.active} onChange={(active) => set({ active })} label="ظاهر" description="الصنف المخفي ما بيظهرش للكاشير" />
-          <Switch checked={d.recommended} onChange={(recommended) => set({ recommended })} label="مميز" />
+          <div className="rounded-xl border border-line px-3"><Switch checked={d.active} onChange={(active) => set({ active })} label="ظاهر" description="الصنف المخفي ما بيظهرش للكاشير" /></div>
+          <div className="rounded-xl border border-line px-3"><Switch checked={d.recommended} onChange={(recommended) => set({ recommended })} label="مميز" description="بيظهر في المميزة عند الكاشير" /></div>
         </div>
       </div>
     </Dialog>

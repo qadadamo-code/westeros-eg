@@ -24,6 +24,18 @@ export const allSideOptions = (lists: Pick<MfgLists, "sideOptions" | "sideOption
   return [...seen.values()];
 };
 
+export type OptPart = { itemId: string; qty: number };
+/** مكونات الخيار (Saqr 2026-12-03): the menu items inside an option and how many of each; an option set before that is its one item */
+export const partsOf = (o: Pick<SideOpt, "parts" | "menuItemId">): OptPart[] =>
+  o.parts?.length ? o.parts.filter((p) => p.itemId && p.qty > 0) : o.menuItemId ? [{ itemId: o.menuItemId, qty: 1 }] : [];
+/** modifier id → the parts of its side option, for options whose parts were set (stock deduction and sales counts) */
+export function modPartsMap(lists: Pick<MfgLists, "sideOptions" | "sideOptionsByBranch"> | null | undefined, mods: Pick<Modifier, "id" | "sideOptionId">[]): Map<string, OptPart[]> {
+  const byId = new Map(allSideOptions(lists).filter((o) => o.parts?.length).map((o) => [o.id, partsOf(o)]));
+  const out = new Map<string, OptPart[]>();
+  for (const m of mods) { const p = m.sideOptionId ? byId.get(m.sideOptionId) : undefined; if (p?.length) out.set(m.id, p); }
+  return out;
+}
+
 /** the modifier columns that come from the side option */
 export const modFieldsOf = (o: SideOpt) => ({
   name: { ar: o.nameAr?.trim() || o.name, en: o.name },
