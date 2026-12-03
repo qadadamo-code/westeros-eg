@@ -207,7 +207,19 @@ export class SupabaseAdapter implements Repo {
     const t = this.table(op.c);
     const sel = op.c === "memberships" ? MEMBERSHIP_COLS : "*";
     if (op.op === "insert") {
+      // the cashier may write the audit log but not read it back (RLS), so it is sent without a select (Saqr 2026-12-03)
+      if (op.c === "auditLog") {
+        const { error } = await t.insert(rowToDb(op.data!));
+        if (error) throw error;
+        return op.data as AnyRow;
+      }
       const { data, error } = await t.insert(rowToDb(op.data!)).select(sel).single();
+      if (error && error.code === "42501" && /row-level security/i.test(error.message)) {
+        // a role allowed to write a row but not to read it (e.g. a cashier posting ledger entries): write it without reading it back
+        const again = await t.insert(rowToDb(op.data!));
+        if (again.error) throw again.error;
+        return op.data as AnyRow;
+      }
       if (error) throw error;
       return rowFromDb<AnyRow>(data as unknown as Record<string, unknown>);
     }
