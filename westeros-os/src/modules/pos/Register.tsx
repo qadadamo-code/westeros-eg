@@ -50,6 +50,7 @@ import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames 
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
 import { openCashDrawer } from "./drawer";
+import { useShiftOwner } from "./shiftOwner";
 import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
@@ -76,6 +77,7 @@ export default function Register() {
   const menu = useMenu();
   const settings = useSettings();
   const { device, shift } = useShift();
+  const owner = useShiftOwner(shift);
   const receiptSrc = useReceiptSourceBuilder();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -681,7 +683,11 @@ export default function Register() {
       afterPager.current = "pay";
       return setDlg("pager");
     }
-    requireShift(() => {
+    requireShift(() => void payGuard());
+  };
+  const payGuard = async () => {
+    if (!(await owner.guard("الدفع"))) return;
+    {
       setDlg("pay");
       // paid before it went to the kitchen: the kitchen ticket goes now (Mohammed 2026-11-23)
       if (items.some((i) => i.status === "new"))
@@ -689,7 +695,7 @@ export default function Register() {
           .then(() => ticket())
           .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
           .then((n) => n && toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" }));
-    });
+    }
   };
   const finish = async () => {
     if (!check) return;
@@ -870,6 +876,7 @@ export default function Register() {
       onFire={(c) => void fire(c)}
       onHold={() => void hold()}
       onPay={() => pay()}
+      payWith={owner.mine ? null : owner.ownerName}
       onDiscount={() => !blockedOut() && setDlg("discount")}
       onPromo={() => !blockedOut() && setDlg("promo")}
       onSplit={() => setDlg("split")}
@@ -1125,7 +1132,7 @@ export default function Register() {
         }}
         onShares={(amounts, labels) => {
           setShares({ amounts, labels });
-          requireShift(() => setDlg("pay"));
+          requireShift(() => void owner.guard("الدفع").then((ok) => ok && setDlg("pay")));
         }}
       />
       <PaymentDialog

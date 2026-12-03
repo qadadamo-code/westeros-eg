@@ -133,7 +133,9 @@ export type Action =
   | { kind: "comp" }
   | { kind: "drawer.open"; noSale: boolean }
   | { kind: "check.reopen" }
-  | { kind: "price.override" };
+  | { kind: "price.override" }
+  /** الدفع أو حركة درج أو قفل عهدة مش بتاعتك (Saqr 2026-12-03): بموافقة مدير */
+  | { kind: "shift.other" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -181,6 +183,8 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
       return can(role, "payments.take") ? need() : { ok: false, needs: "denied" };
     case "price.override":
       return isManager ? { ok: true } : can(role, "orders.edit") ? need() : { ok: false, needs: "denied" };
+    case "shift.other":
+      return isManager ? { ok: true } : need();
   }
 }
 

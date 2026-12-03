@@ -409,6 +409,8 @@ export interface PrintSetup {
   posCatOrder?: string[];
   /** قفل عهدة المندوبين عند تسليم الوردية (Saqr 2026-11-29): close_all = لازم كل الفواتير المفتوحة تتقفل الأول؛ carry = تترحل مفتوحة بإجماليها */
   deliveryClose?: "close_all" | "carry";
+  /** أسباب حركات الدرج (Saqr 2026-12-03): الإيداع والصرف وفتح الصندوق بدون بيع */
+  drawerReasons?: { in: string[]; out: string[]; no_sale: string[] };
   /** شاشة المندوب والمشرف (Saqr 2026-12-02): اعدادات التشغيل > التوصيل */
   driverRules?: Partial<DriverRules>;
   /** نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة */

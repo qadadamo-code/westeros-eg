@@ -41,6 +41,7 @@ export const HR_PERMS = [
 /** الكاشير (Saqr 2026-11-25) */
 export const POS_PERMS = [
   { id: "pos.sellOut", label: "البيع في الكاشير لمنتجات غير متوفرة في الفرع", help: "يقدر يضيف للطلب صنف عليه علامة تعجب (مكوناته مش كفاية في مخزون الفرع). من غيرها الكاشير بيرفض الصنف لحد ما المخزون يكفي." },
+  { id: "pos.expected", label: "رؤية المتوقع في الدرج", help: "يشوف في شاشة الوردية وتقارير X وZ المتوقع في الدرج والكاش وزيادة أو عجز العد. من غيرها الأرقام دي مش بتظهر (Saqr 2026-12-03)." },
   { id: "pos.print", label: "طباعة الشيك والفاتورة", help: "في نظام الخدمة الكاملة: يطبع الشيك المبدئي والفاتورة. الويتر اللي بيدخل الطلبات من غيرها ما يقدرش يطبع (Saqr 2026-11-29)." },
 ] as const;
 /** شاشة المطبخ (Saqr 2026-11-27) */
@@ -96,8 +97,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected"],
   chef: [],
   kitchen: [],
   cashier: ["pos.print"],

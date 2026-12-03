@@ -172,7 +172,7 @@ export function WasteChoice({ value, onChange }: { value: boolean | null; onChan
   );
 }
 
-export function ReasonPicker({ reasons, value, onChange }: { reasons: { ar: string; en: string }[]; value: string; onChange: (v: string) => void }) {
+export function ReasonPicker({ reasons, value, onChange, free = true }: { reasons: { ar: string; en: string }[]; value: string; onChange: (v: string) => void; /** typing a reason (false: only the listed reasons) */ free?: boolean }) {
   const { L, lang } = useT();
   return (
     <div>
@@ -184,7 +184,7 @@ export function ReasonPicker({ reasons, value, onChange }: { reasons: { ar: stri
           </button>
         ))}
       </div>
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={L("أو اكتب السبب…", "Or type a reason…")} aria-label={L("السبب", "Reason")} className="mt-2 h-11 w-full rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" />
+      {free ? <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={L("أو اكتب السبب…", "Or type a reason…")} aria-label={L("السبب", "Reason")} className="mt-2 h-11 w-full rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" /> : null}
     </div>
   );
 }

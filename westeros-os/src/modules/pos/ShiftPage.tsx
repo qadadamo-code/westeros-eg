@@ -1,5 +1,5 @@
 /** Shift & drawer: open with a float, paid in/out, no-sale, X report, blind close → Z report with over/short. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
@@ -25,6 +25,10 @@ import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
+import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
+import { memberCan } from "@/modules/cc/perms";
+import { payMethodsOf } from "@/modules/cc/finance/payMethods";
+import { useShiftOwner } from "./shiftOwner";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -68,19 +72,15 @@ function CountDialog({ open, onClose, onDone }: { open: boolean; onClose: () => 
   );
 }
 
-function MoveDialog({ kind, onClose, onDone }: { kind: CashMoveKind | null; onClose: () => void; onDone: (amount: Units, reason: string) => void }) {
+function MoveDialog({ kind, onClose, onDone, setReasons }: { kind: CashMoveKind | null; onClose: () => void; onDone: (amount: Units, reason: string) => void; setReasons: { in: string[]; out: string[]; no_sale: string[] } }) {
   const { L, lang } = useT();
   const [amount, setAmount] = useState<Units>(0);
   const [reason, setReason] = useState("");
   useEffect(() => {
     if (kind) (setAmount(0), setReason(""));
   }, [kind]);
-  const reasons =
-    kind === "out"
-      ? [{ ar: "تلج", en: "Ice" }, { ar: "مواصلات", en: "Transport" }, { ar: "خضار ناقص", en: "Produce top-up" }, { ar: "إيداع بنك", en: "Bank drop" }]
-      : kind === "in"
-        ? [{ ar: "فكة زيادة", en: "More change" }, { ar: "من المالك", en: "From owner" }]
-        : [{ ar: "فكة لعميل", en: "Change for a guest" }, { ar: "تصحيح", en: "Correction" }, { ar: "مراجعة", en: "Check" }];
+  // أسباب حركات الدرج من اعدادات التشغيل > الكاشير (Saqr 2026-12-03)
+  const reasons = (kind ? setReasons[kind] : []).map((r) => ({ ar: r, en: r }));
   return (
     <Dialog
       open={!!kind}
@@ -102,7 +102,7 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashMoveKind | null; onCl
             <MoneyKeypad value={amount} onChange={setAmount} />
           </>
         ) : null}
-        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} />
+        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} free={!reasons.length} />
       </div>
     </Dialog>
   );
@@ -128,7 +128,12 @@ export default function ShiftPage() {
   const [dev, setDev] = useState(device);
   // قفل العهدة (Saqr 2026-11-29): الفواتير المفتوحة في الفرع، تتقفل الأول أو تترحل بإجماليها حسب اعدادات التشغيل > التوصيل
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
-  const closeMode = printOf(listsOf(mfgSettings), shift?.branchId ?? null).deliveryClose ?? "carry";
+  const opsSetup = printOf(listsOf(mfgSettings), shift?.branchId ?? null);
+  const closeMode = opsSetup.deliveryClose ?? "carry";
+  const drawerReasons = opsSetup.drawerReasons ?? DEFAULT_DRAWER_REASONS;
+  // المتوقع في الدرج وأي رقم كاش بصلاحية (Saqr 2026-12-03)
+  const seeCash = memberCan(staff, listsOf(mfgSettings), "pos.expected");
+  const owner = useShiftOwner(shift);
   const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
   const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;
   // الفاتورة اللي مفيهاش أصناف لاغية، مش مفتوحة (Saqr 2026-12-03)
@@ -137,7 +142,8 @@ export default function ShiftPage() {
   const openChecks = allOpen.filter((c) => linesQ.loading || (c.paid ?? 0) > 0 || openLines.some((i) => i.status !== "void" && allOrders.some((o) => o.id === i.orderId && o.checkId === c.id)));
   const openOrders = allOrders.filter((o) => openChecks.some((c) => c.id === o.checkId));
   const carried = { count: openChecks.length, total: openChecks.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) as Units, numbers: openOrders.map((o) => o.number).sort((a, b) => a - b) };
-  const askClose = () => {
+  const askClose = async () => {
+    if (!(await owner.guard("قفل العهدة"))) return;
     if (closeMode === "close_all" && openChecks.length)
       return toast({ title: L(`لازم تقفل ${openChecks.length} فاتورة مفتوحة الأول (${formatMoney(carried.total, { lang })})`, `Close the ${openChecks.length} open checks first`), description: L("اعدادات التشغيل: تسليم العهدة بعد قفل كل الفواتير المفتوحة.", "Operations settings: the shift closes only when every open check is closed."), tone: "error" });
     setDlg("count");
@@ -156,12 +162,34 @@ export default function ShiftPage() {
     }
   }, [shift, receipts, moves, feeOrders, finSettings]);
   const xr = x && !("error" in x) ? x : null;
+  const shiftPays = useLive("payments", { where: { checkId: scIds.length ? scIds : ["-"] } }, { enabled: scIds.length > 0 }).data;
+  const byPayMethod = useMemo(() => {
+    const defs = payMethodsOf((finSettings?.data ?? {}) as never, "sales");
+    const label: Record<string, string> = { card: L("فيزا", "Card"), wallet: L("محفظة", "Wallet"), instapay: L("إنستاباي", "InstaPay"), aggregator: L("تطبيقات", "Apps"), house: L("آجل", "House"), gift_card: L("كارت هدية", "Gift card"), online: L("أونلاين", "Online") };
+    const m = new Map<string, { key: string; label: string; amount: number; n: number }>();
+    for (const p of shiftPays) {
+      if (p.status === "void" || p.method === "cash") continue;
+      const key = p.payMethodId ?? p.method;
+      const row = m.get(key) ?? { key, label: defs.find((d) => d.id === p.payMethodId)?.name ?? label[p.method] ?? p.method, amount: 0, n: 0 };
+      row.amount += p.amount;
+      row.n += 1;
+      m.set(key, row);
+    }
+    return [...m.values()].map((r) => ({ ...r, amount: r.amount as Units }));
+  }, [shiftPays, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
   const catName = (id: string) => (stations.find((s) => s.id === id) ? loc(stations.find((s) => s.id === id)!.name) : id === "food" ? L("أكل", "Food") : id);
 
+  const moveBy = useRef<string | null>(null);
+  const askMove = async (kind: CashMoveKind) => {
+    const who = await owner.guard(kind === "in" ? "إيداع في الدرج" : kind === "out" ? "صرف من الدرج" : "فتح الصندوق");
+    if (!who) return;
+    moveBy.current = owner.mine ? null : who.id;
+    setDlg(kind);
+  };
   const doMove = async (kind: CashMoveKind, amount: Units, reason: string) => {
     if (!shift) return;
-    let approver: string | null = null;
-    if (kind === "no_sale") {
+    let approver: string | null = moveBy.current;
+    if (kind === "no_sale" && owner.mine) {
       const who = await approve({ kind: "drawer.open", noSale: true }, L("فتح الدرج بدون بيع", "No-sale drawer open"));
       if (!who) return;
       approver = who.id;
@@ -180,7 +208,7 @@ export default function ShiftPage() {
       toast({ title: String((e as Error).message), tone: "error" });
     }
   };
-  const print = () => report && restaurant && printNode(<ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} />, "80");
+  const print = () => report && restaurant && printNode(<ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} />, "80");
 
   return (
     <div className="grid gap-6">
@@ -203,7 +231,7 @@ export default function ShiftPage() {
               <Button variant="secondary" icon={<FileBarChart2 className="size-4" />} disabled={!xr} onClick={() => xr && setReport({ z: xr, kind: "X", zNumber: null, cashier: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null })}>
                 {L("تقرير X", "X report")}
               </Button>
-              <Button variant="danger" icon={<Lock className="size-4" />} onClick={askClose}>
+              <Button variant="danger" icon={<Lock className="size-4" />} onClick={() => void askClose()}>
                 {L("اقفل الوردية (Z)", "Close shift (Z)")}
               </Button>
             </>
@@ -221,10 +249,13 @@ export default function ShiftPage() {
       {shift && xr ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile index={0} icon={<Banknote />} label={L("المتوقع في الدرج", "Expected in drawer")} value={<AnimatedMoney value={xr.cash.expected} />} sub={`${L("فكة", "float")} ${formatMoney(xr.cash.opening, { lang })}`} />
+            {seeCash ? <StatTile index={0} icon={<Banknote />} label={L("المتوقع في الدرج", "Expected in drawer")} value={<AnimatedMoney value={xr.cash.expected} />} sub={`${L("فكة", "float")} ${formatMoney(xr.cash.opening, { lang })}`} /> : null}
             <StatTile index={1} icon={<FileBarChart2 />} tone="brass" label={L("مبيعات الوردية", "Shift sales")} value={<AnimatedMoney value={xr.sales.total} />} sub={`${xr.sales.count} ${L("إيصال", "receipts")}`} />
-            <StatTile index={2} icon={<ArrowDownToLine />} tone="info" label={L("كارت ومحافظ", "Card & wallets")} value={<AnimatedMoney value={(xr.byMethod.card ?? 0) + (xr.byMethod.wallet ?? 0) + (xr.byMethod.instapay ?? 0)} />} sub={`${L("إكراميات", "tips")} ${formatMoney(xr.tips, { lang })}`} />
-            <StatTile index={3} icon={<ArrowUpFromLine />} tone="warn" label={L("مرتجعات وصرف", "Refunds & paid out")} value={<AnimatedMoney value={xr.cash.refunds + xr.cash.moveOut} />} sub={`${xr.returns.count} ${L("مرتجع", "returns")}`} />
+            {/* كل طريقة دفع غير الكاش لوحدها (Saqr 2026-12-03) */}
+            {byPayMethod.map((m, i) => (
+              <StatTile key={m.key} index={2 + i} icon={<ArrowDownToLine />} tone="info" label={m.label} value={<AnimatedMoney value={m.amount} />} sub={`${m.n} ${L("دفعة", "payments")}`} />
+            ))}
+            <StatTile index={2 + byPayMethod.length} icon={<ArrowUpFromLine />} tone="warn" label={L("مرتجعات وصرف", "Refunds & paid out")} value={<AnimatedMoney value={xr.cash.refunds + xr.cash.moveOut} />} sub={`${xr.returns.count} ${L("مرتجع", "returns")}`} />
           </div>
           <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
             <Card>
@@ -233,13 +264,13 @@ export default function ShiftPage() {
                 subtitle={`${L("من", "since")} ${clock(shift.openedAt, lang)} · ${shift.openedBy ? names.get(shift.openedBy)?.name : ""}`}
                 action={
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" icon={<ArrowDownToLine className="size-4" />} onClick={() => setDlg("in")}>
+                    <Button size="sm" variant="secondary" icon={<ArrowDownToLine className="size-4" />} onClick={() => void askMove("in")}>
                       {L("إيداع", "Paid in")}
                     </Button>
-                    <Button size="sm" variant="secondary" icon={<ArrowUpFromLine className="size-4" />} onClick={() => setDlg("out")}>
+                    <Button size="sm" variant="secondary" icon={<ArrowUpFromLine className="size-4" />} onClick={() => void askMove("out")}>
                       {L("صرف", "Paid out")}
                     </Button>
-                    <Button size="sm" variant="secondary" icon={<PackageOpen className="size-4" />} onClick={() => setDlg("no_sale")}>
+                    <Button size="sm" variant="secondary" icon={<PackageOpen className="size-4" />} onClick={() => void askMove("no_sale")}>
                       {L("بدون بيع", "No sale")}
                     </Button>
                   </div>
@@ -270,7 +301,7 @@ export default function ShiftPage() {
             <Card>
               <CardHeader title={L("بطريقة الدفع", "By tender")} />
               <dl className="grid gap-2 px-5 pb-5">
-                {Object.entries(xr.byMethod).map(([m, v]) => (
+                {Object.entries(xr.byMethod).filter(([m]) => seeCash || m !== "cash").map(([m, v]) => (
                   <div key={m} className="flex items-center justify-between">
                     <dt className="text-muted">{({ cash: L("كاش", "Cash"), card: L("فيزا", "Card"), wallet: L("محفظة", "Wallet"), instapay: L("إنستاباي", "InstaPay"), aggregator: L("تطبيقات", "Apps"), house: L("آجل", "House") } as Record<string, string>)[m] ?? m}</dt>
                     <dd className="num font-semibold">{formatMoney(v, { lang })}</dd>
@@ -315,7 +346,7 @@ export default function ShiftPage() {
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} />
-      <MoveDialog kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
+      <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
       <Dialog
         open={dlg === "device"}
         onClose={() => setDlg(null)}
@@ -342,7 +373,7 @@ export default function ShiftPage() {
         onClose={() => setReport(null)}
         size="md"
         title={report?.kind === "Z" ? L(`تقرير Z رقم ${report.zNumber}`, `Z report #${report.zNumber}`) : L("تقرير X", "X report")}
-        description={report?.kind === "Z" && report.z.cash.difference != null ? (report.z.cash.difference === 0 ? L("الدرج مظبوط", "Drawer balanced") : report.z.cash.difference > 0 ? L(`زيادة ${formatMoney(report.z.cash.difference, { lang })}`, `Over by ${formatMoney(report.z.cash.difference, { lang })}`) : L(`عجز ${formatMoney(-report.z.cash.difference, { lang })}`, `Short by ${formatMoney(-report.z.cash.difference, { lang })}`)) : undefined}
+        description={seeCash && report?.kind === "Z" && report.z.cash.difference != null ? (report.z.cash.difference === 0 ? L("الدرج مظبوط", "Drawer balanced") : report.z.cash.difference > 0 ? L(`زيادة ${formatMoney(report.z.cash.difference, { lang })}`, `Over by ${formatMoney(report.z.cash.difference, { lang })}`) : L(`عجز ${formatMoney(-report.z.cash.difference, { lang })}`, `Short by ${formatMoney(-report.z.cash.difference, { lang })}`)) : undefined}
         footer={
           <Button size="lg" icon={<Printer className="size-5" />} onClick={print}>
             {L("اطبع", "Print")}
@@ -350,7 +381,7 @@ export default function ShiftPage() {
         }
       >
         <div className="rounded-2xl bg-surface-3 p-4">
-          <div className="mx-auto w-fit shadow-sf-lg">{report && restaurant ? <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} /> : null}</div>
+          <div className="mx-auto w-fit shadow-sf-lg">{report && restaurant ? <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} /> : null}</div>
         </div>
       </Dialog>
     </div>

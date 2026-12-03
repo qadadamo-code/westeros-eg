@@ -93,6 +93,40 @@ function ShiftCloseCard({ setup, save, readOnly }: Props) {
   );
 }
 
+/** أسباب حركات الدرج (Saqr 2026-12-03): الكاشير بيختار السبب من القايمة دي في الإيداع والصرف وفتح الصندوق */
+export const DEFAULT_DRAWER_REASONS = { in: ["فكة زيادة", "من المالك"], out: ["تلج", "مواصلات", "خضار ناقص", "إيداع بنك"], no_sale: ["فكة لعميل", "تصحيح", "مراجعة"] };
+function DrawerReasonsCard({ setup, save, readOnly }: Props) {
+  const r = setup.drawerReasons ?? DEFAULT_DRAWER_REASONS;
+  const KINDS = [["in", "الإيداع"], ["out", "الصرف"], ["no_sale", "فتح الصندوق بدون بيع"]] as const;
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const put = (k: (typeof KINDS)[number][0], list: string[]) => void save({ drawerReasons: { ...r, [k]: list } });
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader title="أسباب حركات الدرج" subtitle="الكاشير بيختار السبب من القايمة دي لما يعمل إيداع أو صرف أو يفتح الصندوق من غير بيع" />
+      {KINDS.map(([k, label]) => (
+        <div key={k} className="grid gap-2">
+          <p className="text-[13.5px] font-semibold">{label}</p>
+          <div className="flex flex-wrap gap-2">
+            {r[k].map((x) => (
+              <span key={x} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[13.5px]">
+                {x}
+                {!readOnly ? <button type="button" aria-label={`شيل ${x}`} className="text-muted hover:text-danger" onClick={() => put(k, r[k].filter((y) => y !== x))}><Trash2 className="size-3.5" /></button> : null}
+              </span>
+            ))}
+            {!r[k].length ? <span className="text-[12.5px] text-muted">مفيش أسباب، الكاشير هيكتب السبب بنفسه</span> : null}
+          </div>
+          {!readOnly ? (
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = (draft[k] ?? "").trim(); if (v && !r[k].includes(v)) put(k, [...r[k], v]); setDraft({ ...draft, [k]: "" }); }}>
+              <Input aria-label={`سبب ${label} جديد`} placeholder="سبب جديد" value={draft[k] ?? ""} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} wrapClassName="flex-1" />
+              <Button type="submit" variant="outline" icon={<Plus />} disabled={!(draft[k] ?? "").trim()}>ضيف</Button>
+            </form>
+          ) : null}
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const { branches } = useSession();
   const posCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
@@ -134,6 +168,7 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
       ) : null}
 
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
+      <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
 
       <Card className="grid gap-3 p-4">
         <CardHeader title="ترتيب فئات الكاشير" subtitle="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />

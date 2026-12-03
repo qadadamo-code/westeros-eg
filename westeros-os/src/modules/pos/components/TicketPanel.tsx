@@ -38,6 +38,8 @@ export interface TicketActions {
   onFire: (course: number) => void;
   onHold: () => void;
   onPay: () => void;
+  /** العهدة مع مستخدم تاني (Saqr 2026-12-03): الدفع مع صاحبها، أو بموافقة مدير */
+  payWith?: string | null;
   /** الوقت المتوقع لتجهيز الأوردر قبل الإرسال (Saqr 2026-11-26) */
   eta?: number | null;
   onDiscount: () => void;
@@ -243,7 +245,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
             </div>
           )}
           <Button size="lg" variant="brass" icon={<Wallet className="size-5" />} onClick={a.onPay} disabled={busy || !check || !live.length} className="px-3">
-            {L("ادفع", "Pay")}
+            {a.payWith != null ? L(`الدفع مع ${a.payWith || "صاحب العهدة"}`, `Pay with ${a.payWith || "the shift owner"}`) : L("ادفع", "Pay")}
           </Button>
         </div>
       </div>
