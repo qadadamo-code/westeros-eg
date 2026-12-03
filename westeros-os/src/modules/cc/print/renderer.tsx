@@ -14,7 +14,9 @@ import type { KitchenTicketData } from "./KitchenTicket";
 import { clientOf, drawJob, drawsHere, probeDraw } from "./station";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
-const SETTLE_MS = 1200;
+const SETTLE_MS = 2000;
+/** tickets claimed once per send from here on (older sends were claimed under the old keys) */
+const CLAIM_V2 = "2026-12-03T15:59:00.000Z";
 
 export function usePrintRenderer() {
   const db = useDb();
@@ -40,6 +42,8 @@ export function usePrintRenderer() {
   const cats = useLive("menuCategories", undefined, { enabled: kitchenOn && (setup.kitchenSort === "category" || setup.kitchenSort === "custom") }).data;
   const chName = useChannelName();
   const seen = useRef(new Set<string>());
+  /** ticket (order|fired at|printer) → the lines this screen printed on it; null = another screen has that ticket */
+  const owned = useRef(new Map<string, Set<string> | null>());
   const [tick, bump] = useState(0);
 
   /* ── kitchen tickets ── */
@@ -53,6 +57,7 @@ export function usePrintRenderer() {
     const plan = new Map<string, OrderItem[]>();
     for (const i of items) {
       if (!i.firedAt || i.status === "void" || i.status === "new") continue;
+      if (i.firedAt < CLAIM_V2) continue; // printed under the old ticket keys already
       const o = orders.find((x) => x.id === i.orderId);
       if (!o || o.branchId !== branchId) continue;
       const age = now - Date.parse(i.firedAt);
@@ -69,9 +74,19 @@ export function usePrintRenderer() {
     for (const [k, unsorted] of plan) {
       const lines = rank ? [...unsorted].sort((a, b) => (rank.get(a.itemId) ?? 9999) - (rank.get(b.itemId) ?? 9999)) : unsorted;
       const [orderId, firedAt, pid] = k.split("|");
-      const dedupe = `k:${orderId}:${pid}:${firedAt}:${lines.map((l) => l.id.slice(0, 6)).sort().join(".")}`;
+      // نسختين من نفس الطلبية (Saqr 2026-12-03): the ticket is claimed once per order/send/printer, not per set of
+      // lines (two screens seeing the lines at different moments each printed a ticket). A line that shows up late
+      // prints alone, on the screen that printed the ticket.
+      const prev = owned.current.get(k);
+      if (prev === null) continue;
+      const fresh = prev ? lines.filter((l) => !prev.has(l.id)) : lines;
+      if (!fresh.length) continue;
+      const dedupe = prev ? `k:${orderId}:${pid}:${firedAt}:+${fresh.map((l) => l.id.slice(0, 8)).sort().join(".")}` : `k:${orderId}:${pid}:${firedAt}`;
       if (seen.current.has(dedupe)) continue;
       seen.current.add(dedupe);
+      const mineSet = prev ?? new Set<string>();
+      for (const l of fresh) mineSet.add(l.id);
+      owned.current.set(k, mineSet);
       const p = setup.printers.find((x) => x.id === pid);
       const o = orders.find((x) => x.id === orderId);
       if (!p?.ip || !o) continue;
@@ -82,11 +97,14 @@ export function usePrintRenderer() {
         printer: p.name,
         note: o.note || null,
         appCode: o.externalRef ?? null,
-        lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
+        lines: fresh.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
       };
       void (async () => {
         const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe });
-        if (!id) return; // another screen has it
+        if (!id) {
+          if (!prev) owned.current.set(k, null); // another screen has it
+          return;
+        }
         // looked up only for the ticket this screen got (so phones don't load every customer)
         const [tbls, customer, waiter] = await Promise.all([
           Promise.all(o.tableIds.map((t) => db.get("tables", t))),
@@ -102,7 +120,7 @@ export function usePrintRenderer() {
         };
         const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         // the ticket stays in the job so the cashier can print it again if the printer fails (Saqr 2026-11-26)
-        const payload = { ...data, orderId, itemIds: lines.map((l) => l.id) } as unknown as Record<string, unknown>;
+        const payload = { ...data, orderId, itemIds: fresh.map((l) => l.id) } as unknown as Record<string, unknown>;
         await db.update("printJobs", id as string, chunks ? { data: chunks, payload, status: "queued" } : { payload, status: "queued" });
       })().catch(() => undefined);
     }
