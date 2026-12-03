@@ -29,7 +29,9 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
   const { L, loc, lang } = useT();
   const reduced = useReduced();
   const [peek, setPeek] = useState<Peek | null>(null);
-  const [cat, setCat] = useState<string | "all" | "discounts">("all");
+  const [picked, setCat] = useState<string | "all" | "discounts">("all");
+  // من غير خانة «الكل» (Saqr 2026-12-03): الكاشير بيفتح على أول فئة
+  const cat = picked === "all" || (picked !== "discounts" && !cats.some((c) => c.id === picked)) ? (cats[0]?.id ?? "all") : picked;
   const discounted = useMemo(() => items.filter((i) => (i.discount ?? 0) > 0), [items]);
   const [q, setQ] = useState("");
   const catWheel = useWheelRow();
@@ -74,10 +76,8 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
           ) : null}
         </label>
       </div>
-      <div ref={catWheel} className="flex gap-2 overflow-x-auto px-3 pb-2 no-scrollbar @3xl:px-4" role="tablist" aria-label={L("الأقسام", "Categories")}>
-        <Chip active={cat === "all" && !q} onClick={() => (setCat("all"), setQ(""))}>
-          {L("الكل", "All")}
-        </Chip>
+      {/* الفئات كلها ظاهرة من غير سكرول (Saqr 2026-12-03) */}
+      <div ref={catWheel} className="flex flex-wrap gap-2 px-3 pb-2 @3xl:px-4" role="tablist" aria-label={L("الأقسام", "Categories")}>
         {discounted.length ? (
           <Chip active={cat === "discounts" && !q} color="var(--sf-danger)" onClick={() => (setCat("discounts"), setQ(""))} count={discounted.length}>
             <Percent aria-hidden />
