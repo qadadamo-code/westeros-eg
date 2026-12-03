@@ -263,12 +263,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // keep the acting staff row fresh (role or name edits by a manager on another device)
   useEffect(() => {
     if (!s.staff || !s.restaurant) return;
-    return repo.subscribe(["memberships"], s.restaurant.id, (e) => {
-      if (e.id !== s.staff?.id || !e.row) return;
-      const m = e.row as Membership;
+    const apply = (m: Membership) => {
       if (!m.active) lock();
-      else setS((p) => ({ ...p, staff: m }));
+      else setS((p) => (p.staff?.id === m.id && (p.staff.role !== m.role || p.staff.name !== m.name || p.staff.branchIds.join() !== m.branchIds.join()) ? { ...p, staff: m } : p));
+    };
+    // الصلاحيات بتتطبق في لحظتها (Saqr 2026-12-03): the membership table has no live feed, but a role edit always
+    // writes the system settings (live), so the device re-reads its own row then (and again once the role is saved)
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const reread = () => {
+      const id = s.staff?.id;
+      if (!id) return;
+      for (const ms of [0, 2500]) timers.push(setTimeout(() => void repo.get("memberships", id).then((m) => m && apply(m)).catch(() => undefined), ms));
+    };
+    const off = repo.subscribe(["memberships", "mfgSettings"], s.restaurant.id, (e) => {
+      if (e.collection === "mfgSettings") return void (e.origin === "server" && reread());
+      if (e.id !== s.staff?.id || !e.row) return;
+      apply(e.row as Membership);
     });
+    const onVisible = () => document.visibilityState === "visible" && reread();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      off();
+      timers.forEach(clearTimeout);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [repo, s.staff?.id, s.restaurant, lock]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const role = s.staff?.role ?? null;

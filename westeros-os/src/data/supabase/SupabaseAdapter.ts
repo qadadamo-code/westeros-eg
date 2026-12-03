@@ -371,6 +371,18 @@ export class SupabaseAdapter implements Repo {
       ch = ch.on("postgres_changes", { event: "*", schema: "public", table: TABLE_NAMES[c], filter: `restaurant_id=eq.${rid}` }, (payload) => {
         const type = payload.eventType === "INSERT" ? "insert" : payload.eventType === "UPDATE" ? "update" : "delete";
         const raw = (type === "delete" ? payload.old : payload.new) as Record<string, unknown>;
+        // a row too big for the live feed comes without its columns (Supabase sends `errors`): read it from the table
+        const errs = (payload as { errors?: unknown }).errors;
+        if (type !== "delete" && errs && (!Array.isArray(errs) || errs.length)) {
+          const id = typeof raw?.id === "string" ? raw.id : null;
+          void (id ? this.list(c, { where: { id } } as never) : c === "mfgSettings" ? this.list(c) : Promise.resolve([])).then((rows) => {
+            for (const r of rows as unknown as AnyRow[]) {
+              this.cacheOf(c).set(r.id, r);
+              this.emit({ collection: c, type: "update", id: r.id, row: r as never, origin: "server" });
+            }
+          }).catch(() => undefined);
+          return;
+        }
         const row = rowFromDb<AnyRow>(raw);
         if (type === "delete") this.cacheOf(c).delete(row.id);
         else this.cacheOf(c).set(row.id, row);
