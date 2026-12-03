@@ -14,6 +14,7 @@ import { DEFAULT_PTT, PTT_IDLE, pttReduce, type PttConfig, type PttEvent, type P
 import { ClipRecorder, MicError } from "./recorder";
 import { defaultMonitored, isForMe } from "./channels";
 import { transportFor, type OnAir, type RadioTransport } from "./transport";
+import { LiveEncoder, LivePlayer, type LivePacket } from "./live";
 
 export interface RadioSnapshot {
   attached: boolean;
@@ -56,6 +57,12 @@ export class RadioEngine {
   private queue: RadioClip[] = [];
   private audio: HTMLAudioElement | null = null;
   private pendingBlocked: RadioClip[] = [];
+  /** صوت مباشر (Saqr 2026-12-03) */
+  private live = new LivePlayer();
+  private liveHeard = new Set<string>();
+  private liveSid: string | null = null;
+  private enc: LiveEncoder | null = null;
+  private streaming = false;
   private incoming = new Set<IncomingHook>();
   private seen = new Set<string>();
 
@@ -112,7 +119,14 @@ export class RadioEngine {
         this.onClip(e.row as RadioClip);
       }),
       this.transport.onPresence((a) => this.onPresence(a)),
+      this.transport.onLive((p) => this.onLive(p)),
     );
+    // the phone may suspend the sound between taps: every tap wakes it again
+    const wake = () => this.live.unlock();
+    if (typeof window !== "undefined") {
+      window.addEventListener("pointerdown", wake, { capture: true });
+      this.offs.push(() => window.removeEventListener("pointerdown", wake, { capture: true }));
+    }
     const unlock = () => this.unlock();
     if (typeof window !== "undefined") {
       window.addEventListener("pointerdown", unlock, { once: true, capture: true });
@@ -175,8 +189,17 @@ export class RadioEngine {
       /* no vibration */
     }
     this.rec = new ClipRecorder();
+    const sid = crypto.randomUUID();
+    this.liveSid = sid;
+    this.enc = null;
+    this.streaming = false;
+    const me = this.snap.me;
     try {
-      await this.rec.start();
+      await this.rec.start((f, rate) => {
+        if (!this.streaming || this.liveSid !== sid) return;
+        this.enc ??= new LiveEncoder(rate, sid, me, channel, (p) => this.transport?.sendLive(p));
+        this.enc.push(f);
+      });
     } catch (err) {
       const code = err instanceof MicError ? err.code : "unknown";
       this.dispatch({ type: "fail", error: code === "mic_denied" ? "mic_denied" : code === "unsupported" ? "unsupported" : "unknown" });
@@ -191,6 +214,8 @@ export class RadioEngine {
       return;
     }
     this.dispatch({ type: "ready", t: Date.now() });
+    this.live.stop();
+    this.streaming = true;
     this.transport?.announce({ who: this.snap.me, name: this.name, channel, at: Date.now() });
     this.ticker = setInterval(() => {
       this.dispatch({ type: "tick", t: Date.now() });
@@ -213,11 +238,18 @@ export class RadioEngine {
 
   cancel() {
     this.dispatch({ type: "cancel" });
+    this.endLive();
     this.clearTicker();
     this.rec?.cancel();
     this.rec = null;
     this.offAir();
     this.set({ talkingOn: null });
+  }
+
+  private endLive() {
+    this.streaming = false;
+    this.enc?.end();
+    this.enc = null;
   }
 
   private clearTicker() {
@@ -229,6 +261,7 @@ export class RadioEngine {
   }
 
   private async finish(autoCut: boolean) {
+    this.endLive();
     this.clearTicker();
     const rec = this.rec;
     this.rec = null;
@@ -244,7 +277,7 @@ export class RadioEngine {
     if (st.phase !== "sending" || !rec || !channel || !this.db || !this.snap.me) return;
     try {
       const blob = await rec.stop();
-      await this.publish(channel, blob, rec.mime, st.durationMs);
+      await this.publish(channel, blob, rec.mime, st.durationMs, this.liveSid ?? undefined);
       this.dispatch({ type: "sent" });
       this.set({ notice: { kind: autoCut ? "auto_cut" : "sent", at: Date.now() }, talkingOn: null });
     } catch {
@@ -254,9 +287,9 @@ export class RadioEngine {
   }
 
   /** Stores the audio, then the row (so receivers always find the blob). Exposed for tests / uploads. */
-  async publish(channel: RadioChannelId, blob: Blob, mime: string, durationMs: number): Promise<RadioClip> {
+  async publish(channel: RadioChannelId, blob: Blob, mime: string, durationMs: number, clipId?: string): Promise<RadioClip> {
     if (!this.db || !this.transport || !this.snap.me) throw new Error("not_attached");
-    const id = crypto.randomUUID();
+    const id = clipId ?? crypto.randomUUID();
     const storagePath = await this.transport.putAudio({ id, restaurantId: this.db.restaurantId, mime }, blob);
     const row = await this.db.insert("radioClips", {
       id, branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime, durationMs: Math.round(durationMs), bytes: blob.size, storagePath, text: null, at: nowIso(),
@@ -299,9 +332,25 @@ export class RadioEngine {
     if (Date.now() - Date.parse(clip.at) > 120_000) return; // a late sync of old clips: don't blast them
     const forMe = isForMe(clip, me, this.snap.role, this.snap.monitored);
     if (!forMe) return;
+    const heard = this.liveHeard.has(clip.id);
     const auto = this.snap.config.autoplay;
-    if (auto) this.enqueue(clip);
-    this.incoming.forEach((h) => h(clip, auto));
+    if (auto && !heard) this.enqueue(clip);
+    this.incoming.forEach((h) => h(clip, auto || heard));
+  }
+
+  /** a piece of a voice being spoken now: play it at once (live members only) */
+  private onLive(p: LivePacket) {
+    const me = this.snap.me;
+    if (!me || p.who === me || !this.snap.config.autoplay) return;
+    if (!isForMe({ channel: p.channel as RadioChannelId, fromId: p.who }, me, this.snap.role, this.snap.monitored)) return;
+    const ph = this.snap.ptt.phase;
+    if (ph === "recording" || ph === "arming") return;
+    if (this.live.play(p) && !p.end) {
+      if (!this.liveHeard.has(p.sid)) {
+        this.liveHeard.add(p.sid);
+        if (this.liveHeard.size > 200) this.liveHeard.delete(this.liveHeard.values().next().value as string);
+      }
+    }
   }
 
   enqueue(clip: RadioClip) {
@@ -388,6 +437,7 @@ export class RadioEngine {
 
   /** First user gesture: resume an AudioContext and play silence so later auto-plays are allowed. */
   unlock() {
+    if (typeof window !== "undefined") this.live.unlock();
     if (this.snap.unlocked || typeof window === "undefined") return;
     try {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
