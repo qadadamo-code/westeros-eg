@@ -10,7 +10,7 @@ import { motion } from "motion/react";
 import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
-import { useDb, useLive, useRow } from "@/data/hooks";
+import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
 import { activeOrderFor, recomputeCheck } from "@/data/ops";
 import type { Check, DeliveryInfo, Discount, MenuItem, OrderItem, Payment } from "@/data/types";
@@ -97,6 +97,18 @@ export default function Register() {
   const openItemsQ = useLive("orderItems", { where: { orderId: openOrders.map((o) => o.id) } }, { enabled: openOrders.length > 0 });
   const openItems = openItemsQ.data;
   const openChecks = allOpenChecks;
+  // الطلب الفاضي = ملغي (Saqr 2026-12-03), the safe way: the database voids only checks that have no line at all,
+  // no payment and are older than 3 minutes, so lines still loading on this screen can't matter (order 12 lesson)
+  const voidRepo = useRepo();
+  const voidBranch = session.branchId;
+  useEffect(() => {
+    const c = (voidRepo as unknown as { client?: { rpc(fn: string, a: object): PromiseLike<unknown> } }).client;
+    if (voidRepo.kind === "local" || !c || !voidBranch) return;
+    const sweep = () => void Promise.resolve(c.rpc("void_empty_checks", { p_branch: voidBranch })).catch(() => undefined);
+    const t0 = setTimeout(sweep, 20_000);
+    const t = setInterval(sweep, 60_000);
+    return () => (clearTimeout(t0), clearInterval(t));
+  }, [voidRepo, voidBranch]);
   // فتح الطلب على طول (Saqr 2026-11-29): an open check shows from the open lists already loaded while its own rows load
   const checkQ = useRow("checks", activeId);
   const check = checkQ.data ?? (activeId && checkQ.loading ? openChecks.find((c) => c.id === activeId) ?? null : null);
