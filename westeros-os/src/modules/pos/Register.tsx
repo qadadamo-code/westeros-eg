@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRow } from "@/data/hooks";
@@ -788,10 +788,12 @@ export default function Register() {
             <span className="max-w-full truncate text-[11.5px] font-semibold">{driverName || L("المندوب", "Driver")}</span>
           </button>
         ) : null}
-        <div className="grid shrink-0 place-items-center rounded-xl bg-primary-soft px-3 py-1 text-center">
-          <span className="max-w-24 truncate text-[11px] font-semibold text-primary">{channel?.name ?? ""}</span>
-          <span className="num text-[22px] font-black leading-none text-ink" title={L("رقم الطلب", "Order number")}>{order ? `#${order.number}` : L("جديد", "New")}</span>
-        </div>
+        {/* القناة ورقم الطلب زر تحويل الطلب لقناة بيع تانية (Saqr 2026-12-03) */}
+        <button type="button" onClick={() => setDlg("channel")} title={L("تحويل الطلب لقناة تانية", "Move the order to another channel")}
+          className="grid shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary-soft px-3 py-1 text-center hover:border-primary">
+          <span className="flex max-w-28 items-center gap-1 text-[11px] font-semibold text-primary"><Shuffle className="size-3 shrink-0" /><span className="truncate">{channel?.name ?? ""}</span></span>
+          <span className="num text-[22px] font-black leading-none text-ink">{order ? `#${order.number}` : L("جديد", "New")}</span>
+        </button>
       </div>
       {chKind === "dine_in" && !cashierPicksTable(hall) ? (
         pagerOn ? (
