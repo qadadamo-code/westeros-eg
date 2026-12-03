@@ -50,7 +50,10 @@ export default function TalkPage() {
   const file = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [list[0]?.id, current?.id]);
+  // newer Chrome returns a Promise from scrollIntoView: an effect must return nothing (it crashed on switching people)
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [list[0]?.id, current?.id]);
   useEffect(() => {
     if (current && list[0]) radio.markRead(current.id);
   }, [list[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
