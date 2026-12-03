@@ -12,6 +12,8 @@ import { useSession } from "@/auth/session";
 import { useViewBranch } from "@/auth/viewBranch";
 import { ViewBranchPicker } from "@/shell/ViewBranchPicker";
 import { useDb, useLive } from "@/data/hooks";
+import { memberCan } from "@/modules/cc/perms";
+import { listsOf } from "@/modules/cc/lib";
 import type { Order, OrderStatus, Payment, PaymentMethod, Receipt } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { matches } from "@/lib/arabic";
@@ -62,6 +64,7 @@ const PERIODS: { value: Period; ar: string; en: string }[] = [
   { value: "day", ar: "يوم معين", en: "A specific day" },
   { value: "range", ar: "من تاريخ إلى تاريخ", en: "From date to date" },
 ];
+const ONE_DAY: Period[] = ["today", "yesterday", "day"];
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** the business day starts at midnight, but before 5 AM "today" is still yesterday's shift */
 function periodRange(p: Period, day: string, until = day): { from: string; to: string } {
@@ -92,12 +95,14 @@ const channelOf = (o: Order): Exclude<Channel, "all"> => (o.mode === "delivery" 
 export default function OrdersPage() {
   const { L, lang } = useT();
   const db = useDb();
-  const { can } = useSession();
+  const { can, staff } = useSession();
+  // الطلبات ليوم واحد بس، وأكتر من يوم بصلاحية من الأدوار (Saqr 2026-12-03)
+  const multiDay = memberCan(staff, listsOf(useLive("mfgSettings").data[0] ?? null), "pos.ordersRange");
   // فلتر التاريخ (Saqr 2026-11-24): اليوم، أمس، آخر 30 يوم، الشهر الحالي، الشهر السابق، آخر 3 شهور، أو يوم معين، أو من تاريخ إلى تاريخ
   const [period, setPeriod] = useState<Period>("today");
   const [day, setDay] = useState(() => isoDay(new Date()));
   const [until, setUntil] = useState(() => isoDay(new Date()));
-  const range = useMemo(() => periodRange(period, day, until), [period, day, until]);
+  const range = useMemo(() => periodRange(multiDay || ONE_DAY.includes(period) ? period : "today", day, until), [period, day, until, multiDay]);
   // التشغيل (Saqr 2026-11-24): the orders of the branch picked at the top; كل الفروع for a user of every branch
   const view = useViewBranch();
   const bq = view.ids ? { branchId: view.ids } : {};
@@ -155,7 +160,7 @@ export default function OrdersPage() {
   return (
     <div className="grid gap-6">
       <PageHeader icon={<ClipboardList />} title={L("الطلبات", "Orders")} subtitle={L("كل الطلبات من كل القنوات — اختار الفترة من فلتر التاريخ", "Every order from every channel — pick the period in the date filter")} actions={<ViewBranchPicker noCentral />} />
-      {hidden.length ? (
+      {hidden.length && multiDay ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 px-4 py-3 text-[14px]">
           <span className="flex-1 font-semibold">{L(`فيه ${hidden.length} طلبات شغالة مش ظاهرة في الفلتر الحالي (من أيام سابقة أو فلتر تاني)`, `${hidden.length} active orders are outside the current filter`)}</span>
           <Button size="sm" variant="brass" onClick={showActive}>{L("اعرضهم", "Show them")}</Button>
@@ -174,7 +179,7 @@ export default function OrdersPage() {
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("رقم، ترابيزة، عميل، إيصال…", "Number, table, customer, receipt…")} aria-label={L("بحث", "Search")} className="h-11 w-full rounded-xl border border-line bg-surface ps-9 pe-3 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" />
           </label>
-          <div className="w-full sm:w-44"><Select aria-label={L("التاريخ", "Date")} value={period} onChange={(e) => setPeriod(e.target.value as Period)} options={PERIODS.map((x) => ({ value: x.value, label: L(x.ar, x.en) }))} /></div>
+          <div className="w-full sm:w-44"><Select aria-label={L("التاريخ", "Date")} value={period} onChange={(e) => setPeriod(e.target.value as Period)} options={PERIODS.filter((x) => multiDay || ONE_DAY.includes(x.value)).map((x) => ({ value: x.value, label: L(x.ar, x.en) }))} /></div>
           {period === "day" ? <input type="date" value={day} max={isoDay(new Date())} onChange={(e) => setDay(e.target.value)} aria-label={L("اليوم", "Day")} className="num h-11 rounded-xl border border-line bg-surface px-3 outline-none focus:border-primary" dir="ltr" /> : null}
           {period === "range" ? (
             <div className="flex items-center gap-2">

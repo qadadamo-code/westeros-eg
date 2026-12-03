@@ -380,8 +380,14 @@ export default function Register() {
     const t = setInterval(look, 20_000);
     return () => ((off = true), clearInterval(t));
   }, [etaKey, check?.id, db]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (item: MenuItem, { forceSheet, sellOk }: { forceSheet: boolean; sellOk?: boolean }) => {
+  const pick = (item: MenuItem, { forceSheet, sellOk, shiftOk }: { forceSheet: boolean; sellOk?: boolean; shiftOk?: boolean }) => {
     if (blockedOut()) return;
+    // مفيش عهدة مفتوحة (Saqr 2026-12-03): شاشة افتح وردية قبل تسجيل الطلب، وبعدها الصنف بيكمل
+    if (!shift && !shiftOk && !(check && live)) {
+      afterShift.current = () => pick(item, { forceSheet, sellOk, shiftOk: true });
+      setDlg("shift");
+      return;
+    }
     if (!item.available) return toast({ title: L("الصنف ده خلصان النهارده", "This item is sold out today"), tone: "warn" });
     // Saqr 2026-11-25: an item short in the branch stock sells only with the permission
     if (!sellOk && stockOf(item)?.short && !memberCan(session.staff, listsOf(mfgSettings), "pos.sellOut")) {
@@ -395,9 +401,23 @@ export default function Register() {
     if (!onSchedule(item)) return toast({ title: L("الصنف ده مش متاح دلوقتي", "Not served at this hour"), description: scheduleLabel(item.schedule, lang), tone: "warn" });
     // an item with option groups (size, combo, extras, notes) opens them, so the cashier sees each option and its price
     const hasGroups = item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g && m.available));
+    // قناة البيع قبل الخيارات الإضافية (Saqr 2026-12-03): من غير فاتورة مفتوحة، أول صنف بيسأل عن القناة الأول
+    if ((forceSheet || hasGroups) && !(check && live) && !draft.channelId && !draft.tableIds.length && !draft.customerId && visibleChannels.length) {
+      pendingSheet.current = item;
+      askChannel();
+      return;
+    }
     if (forceSheet || hasGroups) setModItem(item);
     else void add(item, null);
   };
+  const pendingSheet = useRef<MenuItem | null>(null);
+  useEffect(() => {
+    if (!pendingSheet.current || chOpen || aggCh || dlg) return;
+    if (!draft.channelId && !check) return;
+    const it = pendingSheet.current;
+    pendingSheet.current = null;
+    setModItem(it);
+  }, [draft.channelId, chOpen, aggCh, dlg, check?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── order type / table / customer ── */
   /** تحويل الطلب لقناة بيع تانية: then asks for what the new channel needs (table, delivery details, app code) */
@@ -998,7 +1018,7 @@ export default function Register() {
           setModItem(mi);
         }}
         onClose={() => setLineItem(null)} onSave={onLineSave} onVoid={onLineVoid} onDiscount={onLineDiscount} />
-      <Dialog open={chOpen} onClose={() => ((pendingItem.current = null), setChOpen(false))} size="sm" title={L("طلب جديد: اختار قناة البيع", "New order: pick the channel")}>
+      <Dialog open={chOpen} onClose={() => ((pendingItem.current = null), (pendingSheet.current = null), setChOpen(false))} size="sm" title={L("طلب جديد: اختار قناة البيع", "New order: pick the channel")}>
         <div className="grid gap-2 sm:grid-cols-2">
           {visibleChannels.map((c) => (
             <button key={c.id} type="button" onClick={() => startChannel(c)} className="flex h-16 flex-col items-start justify-center rounded-2xl border border-line bg-surface px-4 text-start hover:border-primary hover:bg-primary-soft">
@@ -1008,7 +1028,7 @@ export default function Register() {
           ))}
         </div>
       </Dialog>
-      <Dialog open={!!aggCh} onClose={() => ((pendingItem.current = null), setAggCh(null))} size="sm" title={L(`طلب ${aggCh?.name ?? ""}: اكتب كود الطلب`, `${aggCh?.name ?? ""} order: enter its code`)}
+      <Dialog open={!!aggCh} onClose={() => ((pendingItem.current = null), (pendingSheet.current = null), setAggCh(null))} size="sm" title={L(`طلب ${aggCh?.name ?? ""}: اكتب كود الطلب`, `${aggCh?.name ?? ""} order: enter its code`)}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => ((pendingItem.current = null), setAggCh(null))}>{L("إلغاء", "Cancel")}</Button><Button disabled={!aggRef.trim()} onClick={() => aggCh && startChannel(aggCh, aggRef.trim())}>{L("ابدأ الطلب", "Start")}</Button></div>}>
         <form onSubmit={(e) => { e.preventDefault(); if (aggCh && aggRef.trim()) startChannel(aggCh, aggRef.trim()); }}>
           <Input label={L("كود الطلب في التطبيق", "The app's order code")} dir="ltr" className="num" autoFocus value={aggRef} onChange={(e) => setAggRef(e.target.value)} />
