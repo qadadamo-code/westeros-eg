@@ -67,7 +67,8 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     const m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
     if (!m || !approversFor(req.action).includes(m.role)) return false;
     const db = makeDb(repo, scope.restaurantId, scope.branchId, scope.actorId);
-    await db.audit(`approval.${req.action.kind}`, "approval", null, { action: req.action, label: req.label }, m.id);
+    // the approval never waits on the log: a failed log write must not refuse a correct PIN (Saqr 2026-12-03)
+    void db.audit(`approval.${req.action.kind}`, "approval", null, { action: req.action, label: req.label }, m.id).catch((e) => console.error("approval audit", e));
     setTimeout(() => finish(m), 350);
     return true;
   };

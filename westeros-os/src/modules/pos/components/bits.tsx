@@ -1,5 +1,5 @@
 /** Small POS building blocks: category icons, chips, steppers, the money keypad. */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CakeSlice, Coffee, CupSoda, Delete, Flame, Leaf, Minus, Plus, Salad, Soup, Utensils, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -51,12 +51,19 @@ export function Stepper({ value, onChange, min = 0, max = 99, size = "md", label
 export function MoneyKeypad({ value, onChange, className }: { value: Units; onChange: (u: Units) => void; className?: string }) {
   const { L } = useT();
   const reduced = useReduced();
-  const piastres = Math.round(value / 1000);
+  // a value filled in for the cashier (the amount due, a quick amount) is replaced by the first digit, not added to (Saqr 2026-12-03)
+  const last = useRef<Units | null>(null);
+  const typing = last.current === value;
+  const piastres = typing ? Math.round(value / 1000) : 0;
+  const out = (u: number) => {
+    last.current = u as Units;
+    onChange(u as Units);
+  };
   const press = (k: string) => {
-    if (k === "del") return onChange(Math.floor(piastres / 10) * 1000);
-    if (k === "00") return onChange(Math.min(piastres * 100, 99_999_999) * 1000);
-    if (k === "c") return onChange(0);
-    onChange(Math.min(piastres * 10 + Number(k), 99_999_999) * 1000);
+    if (k === "del") return out(typing ? Math.floor(piastres / 10) * 1000 : 0);
+    if (k === "00") return out(Math.min(piastres * 100, 99_999_999) * 1000);
+    if (k === "c") return out(0);
+    out(Math.min(piastres * 10 + Number(k), 99_999_999) * 1000);
   };
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"];
   return (
