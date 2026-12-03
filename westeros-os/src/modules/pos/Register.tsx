@@ -49,6 +49,7 @@ import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
+import { openCashDrawer } from "./drawer";
 import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
@@ -324,6 +325,7 @@ export default function Register() {
      delivery order with the same customer and address instead */
   const outWithDriver = !!check && (order?.deliveryStatus === "picked_up" || order?.deliveryStatus === "delivered");
   const [outAsk, setOutAsk] = useState(false);
+  const [driverPay, setDriverPay] = useState<{ amount: Units; who: string; number: number | null } | null>(null);
   const blockedOut = () => (outWithDriver ? (setOutAsk(true), true) : false);
   const startAddOn = () => {
     setOutAsk(false);
@@ -721,8 +723,17 @@ export default function Register() {
       if (!ok) return;
     } else await run(() => takePayment(db, check, t));
     const paid = paidAfterTake(check.id) ?? (await db.get("checks", check.id))?.paid ?? 0;
+    // دفع مش كاش لطلب توصيل (Saqr 2026-12-03): المندوب ما حصّلش كاش، فبياخد خدمته كاش من الصندوق. الخدمة دي
+    // متخصومة من كاش الوردية أصلاً (Z)، فهنا رسالة وفتح الدرج بس.
+    const fee = paid >= check.total && t.method !== "cash" && payDelivery && payDelivery.mode === "daily" && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
     if (paid >= check.total) await finish();
+    if (fee) {
+      setDriverPay({ amount: fee.party, who: fee.who, number: order?.number ?? null });
+      void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
+      void db.audit("drawer.driver_fee", "checks", check.id, { amount: fee.party, method: t.method }).catch(() => undefined);
+    }
   };
+  const reopenDrawer = () => void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
   const voidTender = async (p: Payment) => {
     const who = await approve({ kind: "refund" }, L("إلغاء دفعة", "Void a payment"));
     if (who) await run(async () => {
@@ -1015,6 +1026,16 @@ export default function Register() {
         <form onSubmit={(e) => { e.preventDefault(); void saveCode(); }}>
           <Input label={L("كود الطلب", "Order code")} dir="ltr" className="num" autoFocus value={codeVal} onChange={(e) => setCodeVal(e.target.value)} />
         </form>
+      </Dialog>
+      <Dialog open={!!driverPay} onClose={() => setDriverPay(null)} size="sm" title={L("ادفع خدمة التوصيل للمندوب", "Pay the driver's delivery fee")}
+        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={reopenDrawer}>{L("افتح الصندوق تاني", "Open the drawer again")}</Button><Button onClick={() => setDriverPay(null)}>{L("دفعت", "Paid")}</Button></div>}>
+        {driverPay ? (
+          <div className="grid gap-2 text-center">
+            <p className="text-[14px] text-ink-2">{L(`الطلب${driverPay.number != null ? ` #${driverPay.number}` : ""} اتدفع من غير كاش، فادفع للمندوب${driverPay.who ? ` ${driverPay.who}` : ""} خدمة التوصيل كاش من الصندوق`, "The order was paid without cash: pay the driver's fee in cash from the drawer")}</p>
+            <p className="num text-[30px] font-bold">{formatMoney(driverPay.amount, { lang })}</p>
+            <p className="text-[12.5px] text-muted">{L("المبلغ ده بيتخصم من عهدة الكاشير تلقائي.", "This amount comes off the cashier's float automatically.")}</p>
+          </div>
+        ) : null}
       </Dialog>
       <Dialog open={outAsk} onClose={() => setOutAsk(false)} size="sm" title={L("الطلب خرج مع المندوب", "The order is out for delivery")}
         footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOutAsk(false)}>{L("لا", "No")}</Button><Button onClick={startAddOn}>{L("نعم، طلب جديد ملحق", "Yes, a new add-on order")}</Button></div>}>
