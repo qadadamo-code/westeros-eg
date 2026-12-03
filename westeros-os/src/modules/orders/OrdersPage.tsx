@@ -64,7 +64,7 @@ const PERIODS: { value: Period; ar: string; en: string }[] = [
   { value: "day", ar: "يوم معين", en: "A specific day" },
   { value: "range", ar: "من تاريخ إلى تاريخ", en: "From date to date" },
 ];
-const ONE_DAY: Period[] = ["today", "yesterday", "day"];
+const ONE_DAY: Period[] = ["today", "yesterday"];
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** the business day starts at midnight, but before 5 AM "today" is still yesterday's shift */
 function periodRange(p: Period, day: string, until = day): { from: string; to: string } {
