@@ -16,7 +16,7 @@ import { clientOf, drawJob, drawsHere, probeDraw } from "./station";
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
 const SETTLE_MS = 2000;
 /** tickets claimed once per send from here on (older sends were claimed under the old keys) */
-const CLAIM_V2 = "2026-12-03T15:59:00.000Z";
+const CLAIM_V2 = "2026-12-03T15:55:00.000Z";
 
 export function usePrintRenderer() {
   const db = useDb();
