@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { useLive } from "@/data/hooks";
@@ -18,7 +19,12 @@ export function useScreenAccess(): string {
   const screens = type ? screensOfRole(type) : null;
   setAllowedScreens(screens);
   // prices: the owner always sees them; everyone else needs the permission on their user type
-  const hide = COST_CONTROL_ONLY && !!staff && staff.role !== "owner" && (!lists || !type || !seesPrices(type));
+  // شاشات البيع (Saqr 2026-12-03): أسعار البيع بتظهر دايمًا للكاشير والويتر والمطبخ والتوصيل؛ الصلاحية بتخفي التكاليف بس
+  const onTill = TILL_PATHS.test(useLocation().pathname);
+  const hide = COST_CONTROL_ONLY && !!staff && staff.role !== "owner" && !onTill && (!lists || !type || !seesPrices(type));
   setMoneyHidden(hide);
   return `${screens ? screens.join(",") : "*"}|${hide ? "no-prices" : "prices"}`;
 }
+
+/** the selling screens, where the prices are the menu's selling prices */
+const TILL_PATHS = /^\/(pos|orders|kitchen|kds|waiter|host|services|drivers?)(\/|$)/;
