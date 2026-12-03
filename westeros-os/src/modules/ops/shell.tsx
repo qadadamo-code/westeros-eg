@@ -23,6 +23,7 @@ import { useAlertToasts } from "./alerts/useAlerts";
 import { recorderSupported } from "./radio/recorder";
 import { CcRadio } from "@/modules/cc/talk/runtime";
 import { KitchenPrinter } from "@/modules/cc/print/KitchenPrinter";
+import { KioskGuard } from "@/modules/cc/kiosk/KioskGuard";
 
 installDiagnostics();
 
@@ -112,6 +113,7 @@ export function OpsShellExtras() {
       <PrintRenderer />
       <AutoReady />
       {COST_CONTROL_ONLY ? <PushRelay /> : null}
+      {COST_CONTROL_ONLY ? <KioskGuard /> : null}
       <AlertToasts />
       {COST_CONTROL_ONLY ? null : <PttFab />}
     </>

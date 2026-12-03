@@ -6,11 +6,13 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
 import { hallOf } from "../hall/setup";
 import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
+const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
+import { kioskOf } from "../kiosk/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
 import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
@@ -34,15 +36,15 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
   const [params] = useSearchParams();
   const p0 = params.get("part");
-  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery" | "hall" | "tasks">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" ? p0 : "cashier");
+  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" || p0 === "kiosk" ? p0 : "cashier");
   const db = useDb();
   const lists = listsOf(settings);
   const setup = printOf(lists, branchId);
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }]} />
-      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
+      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
+      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kiosk" ? <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
     </div>
   );
 }

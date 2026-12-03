@@ -415,6 +415,8 @@ export interface PrintSetup {
   driverRules?: Partial<DriverRules>;
   /** نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة */
   hall?: Partial<HallSetup>;
+  /** الكشك (Saqr 2026-12-03): اعدادات التشغيل > الكشك */
+  kiosk?: Partial<KioskSetup>;
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */
@@ -445,6 +447,32 @@ export interface KitchenTime {
 
 /** نظام الصالة (Saqr 2026-11-29): خدمة ذاتية، شبه ذاتية، أو خدمة كاملة */
 export type HallSystem = "self" | "semi" | "full";
+/** الكشك (Saqr 2026-12-03): the customer orders on a touch screen in the restaurant; an extra channel tied to the cashier */
+export interface KioskSetup {
+  on: boolean;
+  /** صالة / تيك أواي: which the customer may pick */
+  dineIn: boolean;
+  takeaway: boolean;
+  /** sales channel of each (empty = the channel of that order type) */
+  dineChannelId: string | null;
+  takeawayChannelId: string | null;
+  /** cashier = يدفع عند الكاشير; card = بالكارت على الكشك (needs a payment provider); both = the customer picks */
+  pay: "cashier" | "card" | "both";
+  /** after_pay = the kitchen gets it once paid; now = at once */
+  kitchen: "after_pay" | "now";
+  /** menu categories shown (empty = all of the cashier's) */
+  catIds: string[];
+  /** ask the customer's phone: off / optional */
+  phone: "off" | "optional";
+  /** back to the welcome screen after this many seconds without a touch */
+  idleSec: number;
+  welcome: string;
+  /** the code that takes the device out of kiosk mode */
+  exitPin: string;
+  /** prints the customer's order number slip on the receipt printer */
+  printSlip: boolean;
+}
+
 export interface HallSetup {
   system: HallSystem;
   /** أجهزة الاستدعاء (بيجر): أرقامها، والكاشير بيختار واحد لطلب الصالة */
