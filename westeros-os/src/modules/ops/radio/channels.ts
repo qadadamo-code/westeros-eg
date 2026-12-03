@@ -45,6 +45,8 @@ export function setRadioGroups(groups: { id: string; memberIds: string[] }[]) {
   const m = new Map<string, string[]>(groups.map((g) => [grpId(g.id), g.memberIds]));
   groupMembers = (ch) => m.get(ch) ?? null;
 }
+/** who receives a message on this channel (everyone but the sender) */
+export const recipientsOf = (channel: string, me: string): string[] => (isDm(channel) ? [dmPeer(channel, me)].filter((x): x is string => !!x) : (groupMembers(channel) ?? []).filter((m) => m !== me));
 export const inGroup = (channel: string, me: string | null | undefined) => !!me && !!groupMembers(channel)?.includes(me);
 
 /** Stable 1:1 channel id for two members (order-independent). */

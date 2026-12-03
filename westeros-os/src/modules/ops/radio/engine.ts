@@ -69,6 +69,24 @@ export class RadioEngine {
     this.listeners.forEach((l) => l());
   }
 
+  /** لاسلكي والموبايل مقفول (Saqr 2026-12-03): every message this device sends, so the runtime can push it */
+  private outgoing = new Set<(c: Pick<RadioClip, "channel" | "text" | "mime" | "durationMs">) => void>();
+  onOutgoing(h: (c: Pick<RadioClip, "channel" | "text" | "mime" | "durationMs">) => void) {
+    this.outgoing.add(h);
+    return () => {
+      this.outgoing.delete(h);
+    };
+  }
+  private sent(c: Pick<RadioClip, "channel" | "text" | "mime" | "durationMs">) {
+    this.outgoing.forEach((h) => {
+      try {
+        h(c);
+      } catch {
+        /* never blocks a send */
+      }
+    });
+  }
+
   onIncoming(h: IncomingHook) {
     this.incoming.add(h);
     return () => {
@@ -244,6 +262,7 @@ export class RadioEngine {
       id, branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime, durationMs: Math.round(durationMs), bytes: blob.size, storagePath, text: null, at: nowIso(),
     });
     this.markRead(channel);
+    this.sent({ channel, text: null, mime, durationMs });
     return row;
   }
 
@@ -252,6 +271,7 @@ export class RadioEngine {
     if (!this.db || !this.snap.me) return;
     await this.db.insert("radioClips", { branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime: chat ? "text/plain" : "", durationMs: 0, bytes: 0, storagePath: "", text: text.trim().slice(0, chat ? 1000 : 280), at: nowIso() });
     this.markRead(channel);
+    this.sent({ channel, text: text.trim().slice(0, 200), mime: chat ? "text/plain" : "", durationMs: 0 });
   }
 
   /** صورة في الشات (Saqr 2026-12-03): stored like a voice clip, the caption in `text` */
@@ -262,6 +282,7 @@ export class RadioEngine {
     const storagePath = await this.transport.putAudio({ id, restaurantId: this.db.restaurantId, mime }, blob);
     await this.db.insert("radioClips", { id, branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime, durationMs: 0, bytes: blob.size, storagePath, text: caption.trim().slice(0, 1000) || null, at: nowIso() });
     this.markRead(channel);
+    this.sent({ channel, text: caption.trim().slice(0, 200) || null, mime, durationMs: 0 });
   }
 
   /** the stored file of a clip (a voice note or a photo) */

@@ -8,12 +8,13 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Mic, RadioTower, X } from "lucide-react";
-import { useDb } from "@/data/hooks";
+import { useDb, useRepo } from "@/data/hooks";
+import { notifyMembers, pushSupported, subscribeStaff } from "../hall/staffPush";
 import { useSession } from "@/auth/session";
 import { useToast } from "@/ui";
 import type { RadioChannelId, RadioClip } from "@/modules/ops/types";
 import { radio, useRadioEngine } from "@/modules/ops/radio/engine";
-import { dmId, grpId, isDm, isGrp, setRadioGroups } from "@/modules/ops/radio/channels";
+import { dmId, grpId, isDm, isGrp, recipientsOf, setRadioGroups } from "@/modules/ops/radio/channels";
 import { PttButton, usePttNotices } from "@/modules/ops/radio/PttButton";
 import { recorderSupported } from "@/modules/ops/radio/recorder";
 import { useUnread } from "@/modules/ops/radio/useClips";
@@ -77,8 +78,10 @@ async function notify(title: string, body: string, url: string, tag: string) {
   }
 }
 
+let onGranted: (() => void) | null = null;
 export function askNotifications() {
-  if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().catch(() => undefined);
+  if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().then((p) => p === "granted" && onGranted?.()).catch(() => undefined);
+  else onGranted?.();
 }
 
 export function CcRadio() {
@@ -96,7 +99,8 @@ interface Banner {
 
 function On() {
   const db = useDb();
-  const { staff, role } = useSession();
+  const { staff, role, restaurant, branchId } = useSession();
+  const repo = useRepo();
   const { cfg } = useOpsSettings();
   const my = useMyRadio();
   const live = radioLive(my.setup, staff ? { id: staff.id, role: role ?? "" } : null);
@@ -117,6 +121,31 @@ function On() {
     window.addEventListener("pointerdown", askNotifications, { once: true });
     return () => window.removeEventListener("pointerdown", askNotifications);
   }, []);
+  // لاسلكي والموبايل مقفول (Saqr 2026-12-03): this phone gets a push for every message to it, even locked;
+  // and every message sent from here is pushed to the receivers' phones
+  const subbed = useRef(false);
+  useEffect(() => {
+    if (!staff || !restaurant || !pushSupported()) return;
+    const sub = () => {
+      if (subbed.current || Notification.permission !== "granted") return;
+      subbed.current = true;
+      void subscribeStaff(repo, restaurant.id, branchId, staff.id, "radio").then((ok) => void (subbed.current = ok));
+    };
+    onGranted = sub;
+    sub();
+    return () => void (onGranted = null);
+  }, [repo, restaurant, branchId, staff]);
+  useEffect(() => {
+    if (!staff || !restaurant) return;
+    return radio.onOutgoing((c) => {
+      const to = recipientsOf(c.channel, staff.id);
+      if (!to.length) return;
+      const group = isGrp(c.channel) ? groupsRef.current.find((g) => `grp:${g.id}` === c.channel)?.name ?? "" : null;
+      const body = c.mime.startsWith("image/") ? `📷 صورة${c.text ? `: ${c.text}` : ""}` : c.text ?? `🎙 رسالة صوتية ${Math.max(1, Math.round(c.durationMs / 1000))} ث، افتحها تسمعها`;
+      const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/radio?ch=${encodeURIComponent(c.channel)}`;
+      void notifyMembers(repo, restaurant.id, to, { title: `📻 ${staff.name}${group ? ` · ${group}` : ""}`, body, url, tag: `radio-${c.channel}` });
+    });
+  }, [repo, restaurant, staff]);
   const groupsRef = useRef(my.setup.groups);
   groupsRef.current = my.setup.groups;
   const liveRef = useRef(live);
@@ -129,7 +158,7 @@ function On() {
         const body = clip.mime.startsWith("image/") ? `📷 صورة${clip.text ? `: ${clip.text}` : ""}` : clip.text ?? (played ? "رسالة صوتية (بتشتغل دلوقتي)" : `رسالة صوتية ${(clip.durationMs / 1000).toFixed(0)} ث، افتحها تسمعها`);
         if (!played || clip.text) beep();
         const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/radio?ch=${encodeURIComponent(clip.channel)}`;
-        void notify(`📻 ${title}`, body, url, clip.id);
+        void notify(`📻 ${title}`, body, url, `radio-${clip.channel}`);
         if (location.pathname.endsWith("/radio")) return;
         setBanners((b) => [{ id: clip.id, title, body, channel: clip.channel }, ...b].slice(0, 3));
         setTimeout(() => setBanners((b) => b.filter((x) => x.id !== clip.id)), 7000);

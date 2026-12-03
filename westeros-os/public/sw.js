@@ -1,5 +1,5 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1"; // v2 2026-11-29: push
+const VERSION = "sufra-os-v1"; // v2 2026-11-29: push; v3 2026-12-03: radio push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -52,7 +52,11 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: e.data ? e.data.text() : "" }; }
   const title = d.title || "طلبك جاهز";
-  e.waitUntil(self.registration.showNotification(title, {
+  // اللاسلكي: the open screen already rang and showed it
+  const radio = String(d.tag || "").startsWith("radio-");
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    if (radio && list.some((c) => c.visibilityState === "visible")) return;
+    return self.registration.showNotification(title, {
     body: d.body || "",
     tag: d.tag || "pickup",
     renotify: true,
@@ -61,5 +65,6 @@ self.addEventListener("push", (e) => {
     icon: "/app/icons/icon-192.png",
     badge: "/app/icons/icon-192.png",
     data: { url: d.url || self.registration.scope },
+    });
   }));
 });

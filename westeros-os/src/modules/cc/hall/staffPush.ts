@@ -7,7 +7,7 @@ import type { Repo } from "@/data/repo";
 import { buildPush, unb64u } from "@/lib/webpush";
 import { vapidKeysOf } from "./PushRelay";
 
-export type StaffKind = "waiter" | "service" | "host";
+export type StaffKind = "waiter" | "service" | "host" | "radio";
 type Client = {
   from(t: string): any; // eslint-disable-line @typescript-eslint/no-explicit-any
   auth: { getSession(): Promise<{ data: { session: { access_token: string } | null } }> };
@@ -75,5 +75,25 @@ export async function notifyStaff(repo: Repo, restaurantId: string, branchId: st
     );
   } catch {
     /* the screens still ring on their own */
+  }
+}
+
+/** لاسلكي والموبايل مقفول (Saqr 2026-12-03): a push to the phones of these members (radio subscriptions only) */
+export async function notifyMembers(repo: Repo, restaurantId: string, memberIds: string[], msg: { title: string; body: string; url: string; tag: string }): Promise<void> {
+  const c = clientOf(repo);
+  if (!c || !memberIds.length) return;
+  try {
+    const [keys, session, subs] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession(), c.from("staff_push").select("id, sub").eq("kind", "radio").in("member_id", memberIds)]);
+    if (!keys || !session.data.session) return;
+    await Promise.all(
+      ((subs.data ?? []) as { id: string; sub: { endpoint: string; keys: { p256dh: string; auth: string } } }[]).map(async (r) => {
+        const req = await buildPush(r.sub, msg, keys, location.origin);
+        const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session!.access_token}` }, body: JSON.stringify(req) });
+        const out = (await res.json().catch(() => null)) as { gone?: boolean } | null;
+        if (out?.gone) await c.from("staff_push").delete().eq("id", r.id);
+      }),
+    );
+  } catch {
+    /* the open screens still ring on their own */
   }
 }
