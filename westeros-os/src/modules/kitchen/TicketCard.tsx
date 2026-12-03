@@ -132,7 +132,7 @@ export const TicketCard = memo(function TicketCard({ ticket, index, now, setting
               ) : null}
               <ul className="flex flex-col gap-1">
                 {g.items.map((i) => (
-                  <ItemRow key={i.id} item={i} lang={lang} onClick={() => !display && onItem(i)} />
+                  <ItemRow key={i.id} item={i} added={ticket.added?.has(i.id)} lang={lang} onClick={() => !display && onItem(i)} />
                 ))}
               </ul>
             </section>
@@ -222,7 +222,7 @@ function MenuBtn({ icon, label, onClick }: { icon: React.ReactNode; label: strin
   );
 }
 
-function ItemRow({ item: i, lang, onClick }: { item: OrderItem; lang: "ar" | "en"; onClick: () => void }) {
+function ItemRow({ item: i, added, lang, onClick }: { item: OrderItem; added?: boolean; lang: "ar" | "en"; onClick: () => void }) {
   const k = useDict(kdict);
   const name = i.name[lang] || i.name.ar;
   const allergy = isAllergy(i.notes);
@@ -237,14 +237,15 @@ function ItemRow({ item: i, lang, onClick }: { item: OrderItem; lang: "ar" | "en
         className={cn(
           "flex w-full items-start gap-2.5 rounded-xl px-2 py-1.5 text-start transition-colors hover:bg-surface-2 active:bg-surface-3",
           preparing && "bg-primary-soft/60",
+          added && "border border-info/50 bg-info-soft",
           ready && "opacity-55",
         )}
       >
-        <span className={cn("mt-0.5 grid h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1 font-mono text-[17px] font-bold", i.qty > 1 ? "bg-ink text-bg" : "bg-surface-3 text-ink")} dir="ltr">
+        <span className={cn("mt-0.5 grid h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1 font-mono text-[17px] font-bold", added ? "bg-info text-white" : i.qty > 1 ? "bg-ink text-bg" : "bg-surface-3 text-ink")} dir="ltr">
           {i.qty}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn("block text-[17px] font-bold leading-snug", ready && "line-through decoration-2")}>{name}</span>
+          <span className={cn("block text-[17px] font-bold leading-snug", ready && "line-through decoration-2")}>{name}{added ? <span className="ms-2 inline-flex rounded-md bg-info px-1.5 py-0.5 align-middle text-[12.5px] font-bold text-white no-underline">ملحق</span> : null}</span>
           {i.modifiers.length ? (
             <span className="mt-0.5 flex flex-wrap gap-1">
               {i.modifiers.map((m) => (

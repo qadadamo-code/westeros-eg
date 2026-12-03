@@ -141,6 +141,16 @@ export interface Ticket {
   pending: number;
   /** stations involved in the whole order (for "other stations" hints) */
   stations: (string | null)[];
+  /** ملحق (Saqr 2026-12-03): items sent after the order's first send (added while it was in the kitchen or ready) */
+  added: Set<string>;
+}
+
+/** items of an order fired later than its first send (a later send, not the same one) */
+export function addedItems(all: Pick<OrderItem, "id" | "status" | "firedAt">[]): Set<string> {
+  const fired = all.filter((i) => i.status !== "void" && i.status !== "new" && i.firedAt);
+  if (!fired.length) return new Set();
+  const first = Math.min(...fired.map((i) => Date.parse(i.firedAt as string)));
+  return new Set(fired.filter((i) => Date.parse(i.firedAt as string) - first > 5000).map((i) => i.id));
 }
 
 export const ticketKind = (o: Pick<Order, "mode" | "source">): TicketKind => (o.source === "qr" ? "qr" : o.mode);
@@ -201,6 +211,7 @@ export function buildTickets(orders: Order[], items: OrderItem[], opts: TicketOp
       state,
       pending,
       stations: [...new Set(all.filter((i) => i.status !== "void").map((i) => i.stationId))],
+      added: addedItems(all),
     });
   }
   return sortTickets(out);
