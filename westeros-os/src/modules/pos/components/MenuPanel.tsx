@@ -1,5 +1,5 @@
 /** Category rail + search + item grid. Tap = add (or open modifiers), long-press/right-click = always open the sheet. */
-import { forwardRef, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, Leaf, SlidersHorizontal, Percent, Search, Sparkles, Star, X, TrendingUp } from "lucide-react";
 import type { Fame } from "@/modules/menu/sold";
@@ -32,6 +32,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
   const [cat, setCat] = useState<string | "all" | "discounts">("all");
   const discounted = useMemo(() => items.filter((i) => (i.discount ?? 0) > 0), [items]);
   const [q, setQ] = useState("");
+  const catWheel = useWheelRow();
   const catById = useMemo(() => new Map(cats.map((c, i) => [c.id, { ...c, sort: i }])), [cats]);
   const shown = useMemo(() => {
     const list = q.trim() ? items.filter((i) => matches(`${i.name.ar} ${i.name.en} ${i.sku ?? ""} ${catById.get(i.categoryId)?.name.ar ?? ""}`, q)) : cat === "all" ? items : cat === "discounts" ? discounted : items.filter((i) => i.categoryId === cat);
@@ -73,7 +74,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
           ) : null}
         </label>
       </div>
-      <div className="flex gap-2 overflow-x-auto px-3 pb-2 no-scrollbar @3xl:px-4" role="tablist" aria-label={L("الأقسام", "Categories")}>
+      <div ref={catWheel} className="flex gap-2 overflow-x-auto px-3 pb-2 no-scrollbar @3xl:px-4" role="tablist" aria-label={L("الأقسام", "Categories")}>
         <Chip active={cat === "all" && !q} onClick={() => (setCat("all"), setQ(""))}>
           {L("الكل", "All")}
         </Chip>
@@ -261,4 +262,22 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek }: { item
       </motion.button>
     </motion.li>
   );
+}
+
+/** شريط الفئات بيتحرك بعجلة الماوس (Saqr 2026-12-03): the vertical wheel scrolls the row sideways */
+function useWheelRow() {
+  const off = useRef<(() => void) | null>(null);
+  return useCallback((el: HTMLDivElement | null) => {
+    off.current?.();
+    off.current = null;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      const rtl = getComputedStyle(el).direction === "rtl";
+      el.scrollBy({ left: rtl ? -e.deltaY : e.deltaY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    off.current = () => el.removeEventListener("wheel", onWheel);
+  }, []);
 }
