@@ -247,10 +247,26 @@ export class RadioEngine {
     return row;
   }
 
-  async sendText(channel: RadioChannelId, text: string) {
+  /** `chat` (Saqr 2026-12-03): a typed chat message, not read aloud (mime text/plain); canned ones are spoken */
+  async sendText(channel: RadioChannelId, text: string, chat = false) {
     if (!this.db || !this.snap.me) return;
-    await this.db.insert("radioClips", { branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime: "", durationMs: 0, bytes: 0, storagePath: "", text: text.trim().slice(0, 280), at: nowIso() });
+    await this.db.insert("radioClips", { branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime: chat ? "text/plain" : "", durationMs: 0, bytes: 0, storagePath: "", text: text.trim().slice(0, chat ? 1000 : 280), at: nowIso() });
     this.markRead(channel);
+  }
+
+  /** صورة في الشات (Saqr 2026-12-03): stored like a voice clip, the caption in `text` */
+  async sendImage(channel: RadioChannelId, blob: Blob, caption = "") {
+    if (!this.db || !this.transport || !this.snap.me) throw new Error("not_attached");
+    const id = crypto.randomUUID();
+    const mime = blob.type || "image/jpeg";
+    const storagePath = await this.transport.putAudio({ id, restaurantId: this.db.restaurantId, mime }, blob);
+    await this.db.insert("radioClips", { id, branchId: this.db.branchId, channel, fromId: this.snap.me, fromName: this.name, mime, durationMs: 0, bytes: blob.size, storagePath, text: caption.trim().slice(0, 1000) || null, at: nowIso() });
+    this.markRead(channel);
+  }
+
+  /** the stored file of a clip (a voice note or a photo) */
+  getBlob(clip: RadioClip) {
+    return this.transport?.getAudio(clip) ?? Promise.resolve(null);
   }
 
   /* ───────── listen ───────── */
@@ -268,6 +284,7 @@ export class RadioEngine {
   }
 
   enqueue(clip: RadioClip) {
+    if (isSilent(clip)) return;
     this.queue.push(clip);
     if (!this.snap.playing) void this.next();
   }
@@ -297,6 +314,7 @@ export class RadioEngine {
       this.queue.unshift(clip);
       return;
     }
+    if (isSilent(clip)) return void this.next();
     this.set({ playing: clip.id });
     try {
       if (clip.text) await this.speak(clip);
@@ -385,3 +403,6 @@ export const radio = new RadioEngine();
 export function useRadioEngine(): RadioSnapshot {
   return useSyncExternalStore(radio.subscribe, radio.get, radio.get);
 }
+
+/** photos and typed chat messages are shown, never played or read aloud */
+export const isSilent = (c: Pick<RadioClip, "mime">) => c.mime.startsWith("image/") || c.mime === "text/plain";

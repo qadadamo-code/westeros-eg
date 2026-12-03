@@ -365,7 +365,7 @@ export interface ChecklistRun extends Row {
 /** اللاسلكي: per employee (membership id) allowed or not and the people they may talk to; named groups. */
 export interface RadioSetup {
   access: Record<string, { on: boolean; peers: "all" | string[]; /** مباشر: hears messages at once and talks from the floating mic, like a walkie-talkie */ live?: boolean }>;
-  groups: { id: string; name: string; memberIds: string[] }[];
+  groups: { id: string; name: string; memberIds: string[]; /** مين يقدر يتكلم فيها (الباقي بيسمع بس); none = everyone */ sendIds?: string[] }[];
 }
 
 /** a printer of the system: a name and its paper; it prints from the device set as that printer (see cc/print) */

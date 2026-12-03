@@ -203,7 +203,8 @@ export default function Register() {
 
   // a check closed or voided elsewhere (another tablet, the waiter app) leaves the register
   useEffect(() => {
-    if (activeId && check && !live && !receipt && dlg !== "pay") setActiveId(null);
+    // the next order asks for its channel again (Saqr 2026-12-03): the old draft kept the closed order's channel
+    if (activeId && check && !live && !receipt && dlg !== "pay") (setActiveId(null), setDraft(NEW_DRAFT(kind)));
   }, [activeId, check, live, receipt, dlg, setActiveId]);
   useEffect(() => {
     if (activeId && !check) {

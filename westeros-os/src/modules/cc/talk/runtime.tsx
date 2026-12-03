@@ -18,7 +18,7 @@ import { PttButton, usePttNotices } from "@/modules/ops/radio/PttButton";
 import { recorderSupported } from "@/modules/ops/radio/recorder";
 import { useUnread } from "@/modules/ops/radio/useClips";
 import { useOpsSettings } from "@/modules/ops/settings";
-import { radioLive } from "../radio/access";
+import { maySend, radioLive } from "../radio/access";
 import { useMyRadio } from "./useRadio";
 
 const LAST_KEY = "westeros.radio.last";
@@ -126,7 +126,7 @@ function On() {
       radio.onIncoming((clip: RadioClip, played) => {
         const group = isGrp(clip.channel) ? groupsRef.current.find((g) => `grp:${g.id}` === clip.channel)?.name ?? "" : null;
         const title = group ? `${clip.fromName} · مجموعة ${group}` : `${clip.fromName} · ليك`;
-        const body = clip.text ?? (played ? "رسالة صوتية (بتشتغل دلوقتي)" : `رسالة صوتية ${(clip.durationMs / 1000).toFixed(0)} ث، افتحها تسمعها`);
+        const body = clip.mime.startsWith("image/") ? `📷 صورة${clip.text ? `: ${clip.text}` : ""}` : clip.text ?? (played ? "رسالة صوتية (بتشتغل دلوقتي)" : `رسالة صوتية ${(clip.durationMs / 1000).toFixed(0)} ث، افتحها تسمعها`);
         if (!played || clip.text) beep();
         const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/radio?ch=${encodeURIComponent(clip.channel)}`;
         void notify(`📻 ${title}`, body, url, clip.id);
@@ -149,7 +149,7 @@ function On() {
   const air = snap.onAir.find((a) => a.who !== staff?.id);
   // the channel the live mic talks on: the last one used, if still allowed, else the first allowed
   const me = staff?.id ?? "";
-  const allowed = [...my.groups.map((g) => grpId(g.id) as string), ...my.people.map((m) => dmId(me, m.id) as string)];
+  const allowed = [...my.groups.filter((g) => maySend(g, me)).map((g) => grpId(g.id) as string), ...my.people.map((m) => dmId(me, m.id) as string)];
   const last = lastChannel();
   const talkOn = (last && allowed.includes(last) ? last : allowed[0]) as RadioChannelId | undefined;
   const talkName = talkOn ? (isGrp(talkOn) ? my.groups.find((g) => grpId(g.id) === talkOn)?.name : my.people.find((m) => dmId(me, m.id) === talkOn)?.name) : null;

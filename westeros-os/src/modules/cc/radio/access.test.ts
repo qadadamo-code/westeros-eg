@@ -29,3 +29,17 @@ describe("radio access", () => {
     expect(radioLive({ ...r, access: { ...r.access, c: { on: true, peers: ["o"], live: true } } }, chef)).toBe(true);
   });
 });
+
+describe("withDriverTeam (لاسلكي المندوبين)", () => {
+  it("supervisors talk to every driver and the team group; drivers talk to supervisors only", async () => {
+    const { withDriverTeam, maySend, mayTalk, groupsOf, DRIVERS_GROUP } = await import("./access");
+    const r = withDriverTeam({ access: { d1: { on: true, peers: "all" } }, groups: [] }, ["d1", "d2"], ["s1", "d1"]);
+    const m = (id: string) => ({ id, role: "cashier" });
+    expect(mayTalk(r, m("s1"), m("d2"))).toBe(true);
+    expect(mayTalk(r, m("d1"), m("s1"))).toBe(true);
+    expect(mayTalk(r, m("d1"), m("d2"))).toBe(false);
+    const g = groupsOf(r, m("d2")).find((x) => x.id === DRIVERS_GROUP)!;
+    expect(maySend(g, "d2")).toBe(false);
+    expect(maySend(g, "s1")).toBe(true);
+  });
+});

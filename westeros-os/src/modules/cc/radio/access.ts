@@ -26,3 +26,27 @@ export const groupsOf = (r: RadioSetup, m: Member | null | undefined) => (radioO
 
 /** مباشر (Saqr 2026-11-25): voice plays at once and the floating mic talks directly; otherwise a notification to open */
 export const radioLive = (r: RadioSetup, m: Member | null | undefined): boolean => radioOn(r, m) && !!m && (r.access[m.id]?.live ?? m.role === "owner");
+
+/** the group every supervisor and driver is in (only supervisors talk in it) */
+export const DRIVERS_GROUP = "drivers-team";
+
+/**
+ * لاسلكي المندوبين (Saqr 2026-12-03): built in, on top of what management set. A supervisor (مشرف المندوبين) talks to
+ * each driver and to all of them in «كل المندوبين"; a driver talks to the supervisors only. Both hear at once (مباشر).
+ */
+export function withDriverTeam(r: RadioSetup, drivers: string[], supervisors: string[]): RadioSetup {
+  const sups = supervisors.filter((s) => !drivers.includes(s));
+  if (!drivers.length || !sups.length) return r;
+  const access = { ...r.access };
+  for (const s of sups) {
+    const cur = access[s];
+    const peers = cur?.on && cur.peers === "all" ? "all" : [...new Set([...(cur?.on && Array.isArray(cur.peers) ? cur.peers : []), ...drivers])];
+    access[s] = { on: true, peers, live: cur?.on ? cur.live ?? true : true };
+  }
+  for (const d of drivers) access[d] = { on: true, peers: sups, live: true };
+  const group = { id: DRIVERS_GROUP, name: "كل المندوبين", memberIds: [...sups, ...drivers], sendIds: sups };
+  return { access, groups: [...r.groups.filter((g) => g.id !== DRIVERS_GROUP).map((g) => ({ ...g, memberIds: g.memberIds.filter((m) => !drivers.includes(m)) })), group] };
+}
+
+/** may this member talk in the group? */
+export const maySend = (g: { sendIds?: string[] }, me: string | null | undefined) => !!me && (!g.sendIds || g.sendIds.includes(me));

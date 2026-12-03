@@ -1,14 +1,16 @@
 /** /radio (Cost Control version): hold to talk to one person or a group, only those management allowed (اللاسلكي settings). */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Lock, MessageSquareText, Play, RadioTower, Send, Square, UsersRound, Volume2, VolumeX } from "lucide-react";
+import { Camera, Ear, Lock, MessageSquareText, Play, RadioTower, Send, Square, UsersRound, Volume2, VolumeX } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { cn } from "@/lib/cn";
 import { PageHeader } from "@/shell/PageHeader";
-import { Avatar, Badge, Button, Card, EmptyState, Input } from "@/ui";
+import { Badge, Button, Card, EmptyState, Input, useToast } from "@/ui";
 import type { RadioChannelId, RadioClip } from "@/modules/ops/types";
 import { dmId, grpId } from "@/modules/ops/radio/channels";
 import { radio, useRadioEngine } from "@/modules/ops/radio/engine";
+import { readImage } from "@/modules/inventory/bits";
+import { maySend } from "../radio/access";
 import { PttButton, usePttNotices } from "@/modules/ops/radio/PttButton";
 import { useRecentClips, useUnread } from "@/modules/ops/radio/useClips";
 import { recorderSupported } from "@/modules/ops/radio/recorder";
@@ -24,8 +26,8 @@ export default function TalkPage() {
   const me = staff?.id ?? "";
   const targets = useMemo(
     () => [
-      ...my.groups.map((g) => ({ id: grpId(g.id) as RadioChannelId, name: g.name, group: true, color: "" })),
-      ...my.people.map((m) => ({ id: dmId(me, m.id) as RadioChannelId, name: m.name, group: false, color: m.color })),
+      ...my.groups.map((g) => ({ id: grpId(g.id) as RadioChannelId, name: g.name, group: true, color: "", send: maySend(g, me) })),
+      ...my.people.map((m) => ({ id: dmId(me, m.id) as RadioChannelId, name: m.name, group: false, color: m.color, send: true })),
     ],
     [my.groups, my.people, me],
   );
@@ -43,7 +45,12 @@ export default function TalkPage() {
     rememberChannel(current.id);
     if (params.get("ch") !== current.id) setParams({ ch: current.id }, { replace: true });
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useMemo(() => (current ? clips.data.filter((c) => c.channel === current.id).slice(0, 60) : []), [clips.data, current]);
+  const list = useMemo(() => (current ? clips.data.filter((c) => c.channel === current.id).slice(0, 80) : []), [clips.data, current]);
+  const { toast } = useToast();
+  const file = useRef<HTMLInputElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const [sending, setSending] = useState(false);
+  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [list[0]?.id, current?.id]);
   useEffect(() => {
     if (current && list[0]) radio.markRead(current.id);
   }, [list[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,8 +59,22 @@ export default function TalkPage() {
 
   const send = async () => {
     if (!current || !text.trim()) return;
-    await radio.sendText(current.id, text);
+    await radio.sendText(current.id, text, true);
     setText("");
+  };
+  // صورة في الشات (Saqr 2026-12-03): صغيرة علشان تتبعت بسرعة على نت الموبايل
+  const sendPhoto = async (f: File) => {
+    if (!current) return;
+    setSending(true);
+    try {
+      const blob = await (await fetch(await readImage(f, 1024, 0.72))).blob();
+      await radio.sendImage(current.id, blob, text);
+      setText("");
+    } catch (e) {
+      toast({ tone: "error", title: "الصورة ما اتبعتتش", description: String((e as Error)?.message ?? e) });
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -87,38 +108,70 @@ export default function TalkPage() {
           </div>
 
           {current ? (
-            <Card className="grid place-items-center gap-4 p-6">
-              <p className="flex items-center gap-2 text-[15px] font-bold">{current.group ? <UsersRound className="size-4 text-brass" /> : null}{current.group ? `مجموعة ${current.name}` : current.name}</p>
-              {recorderSupported() ? <PttButton channel={current.id} /> : <EmptyState compact icon={<RadioTower />} title="الجهاز ده مش بيدعم التسجيل" body="تقدر تبعت رسالة مكتوبة وتسمع." />}
-              <div className="flex w-full max-w-md gap-2">
-                <Input aria-label="رسالة مكتوبة" placeholder="أو اكتب رسالة قصيرة" value={text} maxLength={280} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} wrapClassName="flex-1" />
-                <Button icon={<Send className="size-4" />} disabled={!text.trim()} onClick={() => void send()}>ابعت</Button>
+            <Card className="grid gap-0 overflow-hidden p-0">
+              <p className="flex items-center gap-2 border-b border-line px-4 py-3 text-[15px] font-bold">{current.group ? <UsersRound className="size-4 text-brass" /> : null}{current.group ? `مجموعة ${current.name}` : current.name}</p>
+              {/* الشات زي الواتساب (Saqr 2026-12-03): الأقدم فوق والأحدث تحت */}
+              <div className="grid max-h-[55dvh] min-h-48 content-start gap-2 overflow-y-auto bg-surface-2 p-3" aria-label="الرسايل">
+                {!list.length ? <EmptyState compact icon={<MessageSquareText />} title="لسه مفيش رسايل هنا" /> : null}
+                {[...list].reverse().map((c) => <Bubble key={c.id} clip={c} mine={c.fromId === me} group={current.group} playing={snap.playing === c.id} />)}
+                <div ref={bottom} />
               </div>
+              {current.send ? (
+                <div className="grid gap-3 border-t border-line p-3">
+                  <div className="flex items-end gap-2">
+                    <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void sendPhoto(f); }} />
+                    <Button variant="secondary" aria-label="صورة" icon={<Camera className="size-4" />} loading={sending} onClick={() => file.current?.click()} />
+                    <Input aria-label="رسالة مكتوبة" placeholder="اكتب رسالة" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} wrapClassName="flex-1" />
+                    <Button aria-label="ابعت" icon={<Send className="size-4" />} disabled={!text.trim()} onClick={() => void send()} />
+                  </div>
+                  <div className="grid place-items-center">{recorderSupported() ? <PttButton channel={current.id} /> : <p className="text-[13px] text-muted">الجهاز ده مش بيدعم التسجيل، تقدر تكتب وتسمع.</p>}</div>
+                </div>
+              ) : (
+                <p className="flex items-center justify-center gap-2 border-t border-line p-3 text-[13.5px] font-semibold text-muted"><Ear className="size-4" />المجموعة دي للسماع بس، كلّم المشرف من اسمه</p>
+              )}
             </Card>
           ) : null}
-
-          <section className="grid gap-2" aria-label="آخر الرسايل">
-            <h2 className="px-1 text-[15px] font-bold">آخر الرسايل</h2>
-            {!list.length ? <EmptyState compact icon={<MessageSquareText />} title="لسه مفيش رسايل هنا" /> : null}
-            {list.map((c) => <Row key={c.id} clip={c} mine={c.fromId === me} playing={snap.playing === c.id} />)}
-          </section>
         </>
       )}
     </div>
   );
 }
 
-function Row({ clip, mine, playing }: { clip: RadioClip; mine: boolean; playing: boolean }) {
+function Bubble({ clip, mine, group, playing }: { clip: RadioClip; mine: boolean; group: boolean; playing: boolean }) {
+  const photo = clip.mime.startsWith("image/");
+  const voice = !clip.text && !photo;
   return (
-    <div className={cn("flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2.5", mine && "bg-primary-soft/40")}>
-      <Avatar name={clip.fromName} size="sm" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold">{mine ? "أنت" : clip.fromName}<span className="num ms-2 text-[12px] font-normal text-muted">{new Date(clip.at).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}</span></p>
-        {clip.text ? <p className="text-[14px] text-ink-2">{clip.text}</p> : <p className="num text-[12.5px] text-muted">🎙 {(clip.durationMs / 1000).toFixed(1)} ث</p>}
+    <div className={cn("flex", mine ? "justify-start" : "justify-end")}>
+      <div className={cn("grid max-w-[85%] gap-1 rounded-2xl px-3 py-2 shadow-sf-sm", mine ? "rounded-ss-sm bg-primary-soft" : "rounded-se-sm bg-surface")}>
+        {!mine && group ? <span className="text-[12px] font-bold text-brass-text">{clip.fromName}</span> : null}
+        {photo ? <ChatPhoto clip={clip} /> : null}
+        {voice ? (
+          <button type="button" onClick={() => (playing ? radio.stopPlayback() : radio.playNow(clip))} className="flex items-center gap-2 text-[14px] font-semibold">
+            <span className={cn("grid size-9 place-items-center rounded-full", playing ? "bg-danger text-white" : "bg-ink text-bg")}>{playing ? <Square className="size-4" /> : <Play className="size-4" />}</span>
+            <span className="num">🎙 {(clip.durationMs / 1000).toFixed(1)} ث</span>
+          </button>
+        ) : null}
+        {clip.text ? <p className="whitespace-pre-wrap break-words text-[14.5px]">{clip.text}</p> : null}
+        <span className="num justify-self-end text-[11px] text-muted">{new Date(clip.at).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}</span>
       </div>
-      {!clip.text ? (
-        <Button size="sm" variant={playing ? "danger" : "secondary"} icon={playing ? <Square className="size-4" /> : <Play className="size-4" />} onClick={() => (playing ? radio.stopPlayback() : radio.playNow(clip))}>{playing ? "وقّف" : "شغّل"}</Button>
-      ) : null}
     </div>
+  );
+}
+
+function ChatPhoto({ clip }: { clip: RadioClip }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let u: string | null = null;
+    let off = false;
+    void radio.getBlob(clip).then((b) => { if (b && !off) setUrl((u = URL.createObjectURL(b))); });
+    return () => { off = true; if (u) URL.revokeObjectURL(u); };
+  }, [clip.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!url) return <span className="grid h-40 w-56 place-items-center rounded-xl bg-surface-3 text-muted"><Camera className="size-5" /></span>;
+  return (
+    <>
+      <button type="button" onClick={() => setBig(true)}><img src={url} alt="" className="max-h-64 w-56 rounded-xl object-cover" /></button>
+      {big ? <button type="button" className="fixed inset-0 z-[120] grid place-items-center bg-black/85 p-4" onClick={() => setBig(false)} aria-label="قفل"><img src={url} alt="" className="max-h-full max-w-full rounded-xl" /></button> : null}
+    </>
   );
 }
