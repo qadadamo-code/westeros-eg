@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import type { MenuItem } from "@/data/types";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, moneyHidden } from "@/lib/money";
 import { Button, Dialog, IconButton, Input, Select } from "@/ui";
 import { useCc } from "../useCc";
 import type { OptPart } from "./sideOptions";
@@ -50,7 +50,8 @@ export function OptionPartsDialog({ open, title, parts, items, readOnly, onClose
           </div>
         ))}
         {!readOnly ? <Button variant="ghost" icon={<Plus />} className="justify-self-start" onClick={() => setRows([...rows, { itemId: "", qty: "1" }])}>صنف تاني</Button> : null}
-        {open && clean.length ? <PartsCost parts={clean} items={items} /> : null}
+        {/* بنفس صلاحية رؤية الأسعار والتكاليف في الأدوار (Saqr 2026-12-03) */}
+        {open && clean.length && !moneyHidden() ? <PartsCost parts={clean} items={items} /> : null}
       </div>
     </Dialog>
   );
