@@ -73,7 +73,7 @@ export default function DriverScreen() {
               <span className="font-semibold">{r.cust || "زبون"} {r.phone ? <span className="num text-muted" dir="ltr">{r.phone}</span> : null}</span>
               <span className="flex items-start gap-1.5"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" />{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</span>
               {r.o.delivery?.notes ? <span className="text-[13px] text-muted">{r.o.delivery.notes}</span> : null}
-              <span className="font-semibold text-brass-text">التحصيل: <span className="num">{formatMoney(r.due as Units, { lang: "ar" })}</span></span>
+              <span className="flex flex-wrap gap-x-4 font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{formatMoney(r.total as Units, { lang: "ar" })}</span></span><span>رسوم التوصيل: <span className="num">{formatMoney((r.o.deliveryFee ?? 0) as Units, { lang: "ar" })}</span></span></span>
               {away != null ? <span className="text-[12.5px] text-muted">{r.stage === "road" ? "بعيد عن الزبون" : "بعيد عن الفرع"} {away} متر</span> : null}
             </div>
             <div className="flex flex-wrap gap-2">

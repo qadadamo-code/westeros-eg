@@ -9,7 +9,7 @@ import { listsOf } from "../lib";
 import { printOf } from "../print/setup";
 import { branchPoint, driverRulesOf, lateOf, readyAtOf, stageOf, type Late, type Stage } from "./rules";
 
-export interface DRow { o: Order; c: Check | null; stage: Stage; readyAt: string | null; late: Late; mins: number; due: number; cust: string; phone: string }
+export interface DRow { o: Order; c: Check | null; stage: Stage; readyAt: string | null; late: Late; mins: number; due: number; /** الفاتورة بالكامل (Saqr 2026-12-03) */ total: number; cust: string; phone: string }
 
 export function useDispatch(days = 1) {
   const { branchId, branches } = useSession();
@@ -52,7 +52,7 @@ export function useDispatch(days = 1) {
       const c = (o.checkId ? byCheck.get(o.checkId) : null) ?? null;
       const cu = byCust.get(o.customerId ?? c?.customerId ?? "");
       const { late, mins } = lateOf(o, stage, readyAt, rules, now);
-      return { o, c, stage, readyAt, late, mins, due: c ? Math.max(0, c.total - (c.paid ?? 0)) : 0, cust: cu?.name ?? "", phone: cu?.phone ?? "" };
+      return { o, c, stage, readyAt, late, mins, due: c ? Math.max(0, c.total - (c.paid ?? 0)) : 0, total: c?.total ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "" };
     });
   }, [orders, checks, items, customers, rules.lateRoadMin, rules.latePickupMin, rules.unassignedMin, now]); // eslint-disable-line react-hooks/exhaustive-deps
   return { rows, drivers, locations, rules, shop, branch, now };

@@ -4,12 +4,12 @@
  */
 import { lazy, Suspense, useMemo, useState } from "react";
 import { AlertTriangle, BarChart3, Bike, Map as MapIcon, Phone, Users } from "lucide-react";
-import { useDb } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { Badge, Card, CardHeader, EmptyState, Segmented, Select, Skeleton, Tabs, useToast } from "@/ui";
 import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
-import { driverOf } from "../finance/delivery";
+import { driverOf, methodsOf, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver } from "./ops";
@@ -55,6 +55,17 @@ export default function SupervisorPage() {
     }
   };
   const lateCount = live.filter((r) => r.late).length;
+  // تقرير المندوبين (Saqr 2026-12-03): الفواتير اللي مع المندوب ومش مدفوعة، والخدمة اللي أخدها من خزنة المطعم
+  const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
+  const money2 = (x: typeof drivers[number]) => {
+    const mine = rows.filter((r) => r.o.driverId === x.id);
+    const unpaid = mine.filter((r) => r.c && r.due > 0);
+    const taken = mine.reduce((a, r) => {
+      const m = methods.find((y) => y.id === r.o.delivery?.providerId);
+      return r.c && r.due === 0 && r.total > 0 && m && r.o.deliveryFee ? a + takenAtTill(m, r.o.deliveryFee) : a;
+    }, 0);
+    return { unpaid: unpaid.reduce((a, r) => a + r.due, 0), unpaidN: unpaid.length, taken };
+  };
 
   return (
     <div className="grid gap-4 p-4">
@@ -82,7 +93,8 @@ export default function SupervisorPage() {
                     {r.late ? <Badge tone="danger">{LATE_LABEL[r.late]}</Badge> : null}
                   </span>
                 </div>
-                <div className="text-[13px] text-ink-2">{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"} · <span className="num">{money(r.due)}</span></div>
+                <div className="text-[13px] text-ink-2">{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</div>
+                <div className="flex flex-wrap gap-x-4 text-[13px] font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{money(r.total)}</span></span><span>رسوم التوصيل: <span className="num">{money(r.o.deliveryFee ?? 0)}</span></span></div>
                 <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => ({ value: x.id, label: x.name }))]} />
               </Card>
             )) : <Card><EmptyState compact icon={<Bike />} title="مفيش طلبات توصيل في المطبخ أو في الطريق" body="الطلب بيظهر هنا أول ما يدخل المطبخ." /></Card>}
@@ -117,12 +129,13 @@ export default function SupervisorPage() {
           <CardHeader icon={<BarChart3 />} title="تقرير المندوبين" subtitle={`متوسط وقت الطريق من الاستلام للتسليم، والمتأخر بعد ${rules.lateRoadMin} دقيقة`} />
           <div className="px-5 pb-2"><Segmented label="الفترة" value={days} onChange={setDays} options={[{ value: "1", label: "النهارده" }, { value: "7", label: "7 أيام" }, { value: "30", label: "30 يوم" }]} /></div>
           <div className="overflow-x-auto px-5 pb-5">
-            <table className="w-full text-[14px]">
-              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th></tr></thead>
+            <table className="w-full min-w-[760px] text-[14px]">
+              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th><th className="text-start">فواتير معه مش مدفوعة</th><th className="text-start">الخدمة المحصلة من المطعم</th></tr></thead>
               <tbody>
                 {drivers.map((x) => {
                   const r = driverReport(rows.map((y) => y.o), x.id, rules);
-                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td></tr>;
+                  const m = money2(x);
+                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td><td className={cn("num", m.unpaid > 0 && "font-bold text-brass-text")}>{m.unpaid ? `${money(m.unpaid)} (${m.unpaidN})` : "—"}</td><td className="num">{m.taken ? money(m.taken) : "—"}</td></tr>;
                 })}
               </tbody>
             </table>

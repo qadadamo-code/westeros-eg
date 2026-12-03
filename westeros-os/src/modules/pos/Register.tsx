@@ -316,7 +316,21 @@ export default function Register() {
     return { checkId: c.id, orderId: o.id };
   };
 
+  /* طلب خرج مع المندوب (Saqr 2026-12-03): the bill is locked once the driver picked it up; the cashier is offered a new
+     delivery order with the same customer and address instead */
+  const outWithDriver = !!check && (order?.deliveryStatus === "picked_up" || order?.deliveryStatus === "delivered");
+  const [outAsk, setOutAsk] = useState(false);
+  const blockedOut = () => (outWithDriver ? (setOutAsk(true), true) : false);
+  const startAddOn = () => {
+    setOutAsk(false);
+    if (!order || !check) return;
+    setActiveId(null);
+    setShares(null);
+    setDraft({ ...NEW_DRAFT("delivery"), channelId: order.channelId ?? null, customerId: check.customerId ?? null, delivery: order.delivery ?? null, deliveryFee: order.deliveryFee ?? 0, driverId: order.driverId ?? null });
+  };
+
   const add = async (item: MenuItem, choice: ModifierChoice | null) => {
+    if (blockedOut()) return;
     // kept before ensure: picking the only channel opens the order right away and takes this item
     pendingItem.current = { item, choice };
     const t = await run(ensure);
@@ -359,6 +373,7 @@ export default function Register() {
     return () => ((off = true), clearInterval(t));
   }, [etaKey, check?.id, db]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (item: MenuItem, { forceSheet, sellOk }: { forceSheet: boolean; sellOk?: boolean }) => {
+    if (blockedOut()) return;
     if (!item.available) return toast({ title: L("الصنف ده خلصان النهارده", "This item is sold out today"), tone: "warn" });
     // Saqr 2026-11-25: an item short in the branch stock sells only with the permission
     if (!sellOk && stockOf(item)?.short && !memberCan(session.staff, listsOf(mfgSettings), "pos.sellOut")) {
@@ -826,22 +841,22 @@ export default function Register() {
       className="@container h-full"
       printFailed={kitchenIssues.failedItems}
       eta={eta}
-      onLine={(it) => (setLineTab("edit"), setLineItem(it))}
-      onLineDiscount={(it) => (setLineTab("discount"), setLineItem(it))}
+      onLine={(it) => !blockedOut() && (setLineTab("edit"), setLineItem(it))}
+      onLineDiscount={(it) => !blockedOut() && (setLineTab("discount"), setLineItem(it))}
       onSwipe={(it) => {
-        if (!check || cancelByLast(it)) return;
+        if (!check || blockedOut() || cancelByLast(it)) return;
         if (it.status === "new") void run(() => setLineQty(db, check.id, it, 0));
         else (setLineTab("void"), setLineItem(it));
       }}
-      onToGo={(it) => check && void run(() => db.update("orderItems", it.id, { toGo: !it.toGo }))}
-      onQty={(it, q) => check && !(q <= 0 && cancelByLast(it)) && void run(() => setLineQty(db, check.id, it, q))}
+      onToGo={(it) => check && !blockedOut() && void run(() => db.update("orderItems", it.id, { toGo: !it.toGo }))}
+      onQty={(it, q) => check && !blockedOut() && !(q <= 0 && cancelByLast(it)) && void run(() => setLineQty(db, check.id, it, q))}
       onSend={() => void send()}
       onResend={may("pos.resend", "view") ? () => void resend() : undefined}
       onFire={(c) => void fire(c)}
       onHold={() => void hold()}
       onPay={() => pay()}
-      onDiscount={() => setDlg("discount")}
-      onPromo={() => setDlg("promo")}
+      onDiscount={() => !blockedOut() && setDlg("discount")}
+      onPromo={() => !blockedOut() && setDlg("promo")}
       onSplit={() => setDlg("split")}
       onTransfer={() => setDlg("transfer")}
       onMerge={() => setDlg("merge")}
@@ -996,6 +1011,10 @@ export default function Register() {
         <form onSubmit={(e) => { e.preventDefault(); void saveCode(); }}>
           <Input label={L("كود الطلب", "Order code")} dir="ltr" className="num" autoFocus value={codeVal} onChange={(e) => setCodeVal(e.target.value)} />
         </form>
+      </Dialog>
+      <Dialog open={outAsk} onClose={() => setOutAsk(false)} size="sm" title={L("الطلب خرج مع المندوب", "The order is out for delivery")}
+        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOutAsk(false)}>{L("لا", "No")}</Button><Button onClick={startAddOn}>{L("نعم، طلب جديد ملحق", "Yes, a new add-on order")}</Button></div>}>
+        <p className="text-[14px]">{L("الطلب خرج وفي الطريق للزبون، فما ينفعش تضيف أو تعدل عليه. هل ترغب في عمل طلب جديد ملحق بنفس بيانات العميل؟", "The order left and is on its way to the customer, so it can't be changed. Start a new add-on order with the same customer details?")}</p>
       </Dialog>
       <Dialog open={dlg === "channel"} onClose={() => setDlg(null)} size="sm" title={L("تحويل الطلب لقناة بيع تانية", "Move the order to another channel")}>
         <div className="grid gap-2 sm:grid-cols-2">
