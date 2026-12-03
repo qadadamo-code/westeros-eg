@@ -88,9 +88,43 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   /* ── live data ── */
-  const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"] }, orderBy: [{ field: "openedAt" }] }).data;
-  const openOrders = useLive("orders", { where: { checkId: openChecks.map((c) => c.id) } }, { enabled: openChecks.length > 0 }).data;
-  const openItems = useLive("orderItems", { where: { orderId: openOrders.map((o) => o.id) } }, { enabled: openOrders.length > 0 }).data;
+  const allOpenChecks = useLive("checks", { where: { status: ["open", "bill_requested"] }, orderBy: [{ field: "openedAt" }] }).data;
+  const openOrdersQ = useLive("orders", { where: { checkId: allOpenChecks.map((c) => c.id) } }, { enabled: allOpenChecks.length > 0 });
+  const openOrders = openOrdersQ.data;
+  const openItemsQ = useLive("orderItems", { where: { orderId: openOrders.map((o) => o.id) } }, { enabled: openOrders.length > 0 });
+  const openItems = openItemsQ.data;
+  // الطلب اللي مفيهوش أصناف مش طلب مفتوح، ده لاغي (Saqr 2026-12-03): بيختفي من الفواتير المفتوحة وبيتلغي
+  const emptyChecks = useMemo(() => {
+    if (openOrdersQ.loading || openItemsQ.loading) return [];
+    return allOpenChecks.filter((c) => {
+      if ((c.paid ?? 0) > 0) return false;
+      const ids = new Set(openOrders.filter((o) => o.checkId === c.id).map((o) => o.id));
+      return !openItems.some((i) => ids.has(i.orderId) && i.status !== "void");
+    });
+  }, [allOpenChecks, openOrders, openItems, openOrdersQ.loading, openItemsQ.loading]);
+  const hidden = new Set(emptyChecks.filter((c) => c.id !== activeId && Date.now() - Date.parse(c.openedAt) >= 60_000).map((c) => c.id));
+  const openChecks = hidden.size ? allOpenChecks.filter((c) => !hidden.has(c.id)) : allOpenChecks;
+  const leftRef = useRef<string | null>(null);
+  const prevActive = useRef<string | null>(activeId);
+  if (prevActive.current !== activeId) {
+    leftRef.current = prevActive.current;
+    prevActive.current = activeId;
+  }
+  const sweeping = useRef(new Set<string>());
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    for (const c of emptyChecks) {
+      if (c.id === activeId || sweeping.current.has(c.id)) continue;
+      if (c.id !== leftRef.current && Date.now() - Date.parse(c.openedAt) < 3 * 60_000) continue;
+      sweeping.current.add(c.id);
+      const t = { check: c, orders: openOrders.filter((o) => o.checkId === c.id), items: openItems.filter((i) => openOrders.some((o) => o.checkId === c.id && o.id === i.orderId)) };
+      void discardTicket(db, t).catch((e) => (console.error("void empty check", e), sweeping.current.delete(c.id)));
+    }
+  }, [emptyChecks, activeId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // فتح الطلب على طول (Saqr 2026-11-29): an open check shows from the open lists already loaded while its own rows load
   const checkQ = useRow("checks", activeId);
   const check = checkQ.data ?? (activeId && checkQ.loading ? openChecks.find((c) => c.id === activeId) ?? null : null);

@@ -129,8 +129,13 @@ export default function ShiftPage() {
   // قفل العهدة (Saqr 2026-11-29): الفواتير المفتوحة في الفرع، تتقفل الأول أو تترحل بإجماليها حسب اعدادات التشغيل > التوصيل
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   const closeMode = printOf(listsOf(mfgSettings), shift?.branchId ?? null).deliveryClose ?? "carry";
-  const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
-  const openOrders = useLive("orders", { where: { checkId: openChecks.length ? openChecks.map((c) => c.id) : ["-"] } }, { enabled: !!shift && openChecks.length > 0 }).data;
+  const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
+  const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;
+  // الفاتورة اللي مفيهاش أصناف لاغية، مش مفتوحة (Saqr 2026-12-03)
+  const linesQ = useLive("orderItems", { where: { orderId: allOrders.length ? allOrders.map((o) => o.id) : ["-"] } }, { enabled: allOrders.length > 0 });
+  const openLines = linesQ.data;
+  const openChecks = allOpen.filter((c) => linesQ.loading || (c.paid ?? 0) > 0 || openLines.some((i) => i.status !== "void" && allOrders.some((o) => o.id === i.orderId && o.checkId === c.id)));
+  const openOrders = allOrders.filter((o) => openChecks.some((c) => c.id === o.checkId));
   const carried = { count: openChecks.length, total: openChecks.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) as Units, numbers: openOrders.map((o) => o.number).sort((a, b) => a - b) };
   const askClose = () => {
     if (closeMode === "close_all" && openChecks.length)
