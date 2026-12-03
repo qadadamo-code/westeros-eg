@@ -766,7 +766,6 @@ export default function Register() {
   /* ── header (Saqr 2026-11-25): who the order is for, its number, and the one or two small buttons its channel needs.
      The type comes from "طلب جديد"; "تحويل الطلب" in (...) moves it to another channel. ── */
   const chKind = (check ? order?.source : draft.source) === "aggregator" ? "aggregator" : channel?.kind ?? (kind === "pickup" ? "takeaway" : kind);
-  const openerName = (order?.openedBy ? staffNames.get(order.openedBy)?.name : null) ?? session.staff?.name ?? "";
   const delivery = order?.delivery ?? draft.delivery;
   const driverId = check ? order?.driverId ?? null : draft.driverId ?? null;
   const driverName = driverId ? drivers.find((d) => d.id === driverId)?.name ?? "" : "";
@@ -777,17 +776,10 @@ export default function Register() {
         <button type="button" onClick={() => setDlg("customer")} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-start hover:bg-surface-2">
           <UserRound className="size-5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-bold">{customer?.name || openerName || L("الزبون", "Customer")}</span>
+            <span className="block truncate text-[15px] font-bold">{customer?.name || L("زبون جديد", "New customer")}</span>
             <span className="num block truncate text-[12.5px] text-muted" dir={customer?.phone ? "ltr" : undefined}>{customer?.phone || L("أضف اسم ورقم الزبون", "Add the customer's name and phone")}</span>
           </span>
         </button>
-        {chKind === "delivery" ? (
-          <button type="button" onClick={() => setDlg("customer")} title={L("تعديل المندوب وبيانات الزبون", "Edit the driver and customer details")}
-            className="grid w-20 shrink-0 place-items-center gap-0.5 rounded-xl border border-line bg-surface px-1.5 py-1 text-center hover:bg-surface-2">
-            <Bike className="size-5 text-primary" />
-            <span className="max-w-full truncate text-[11.5px] font-semibold">{driverName || L("المندوب", "Driver")}</span>
-          </button>
-        ) : null}
         {/* القناة ورقم الطلب زر تحويل الطلب لقناة بيع تانية (Saqr 2026-12-03) */}
         <button type="button" onClick={() => setDlg("channel")} title={L("تحويل الطلب لقناة تانية", "Move the order to another channel")}
           className="grid shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary-soft px-3 py-1 text-center hover:border-primary">
