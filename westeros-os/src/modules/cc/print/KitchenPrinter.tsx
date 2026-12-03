@@ -12,7 +12,7 @@ import { printNode } from "@/lib/receipt";
 import { useChannelName } from "@/modules/pos/channelName";
 import { listsOf } from "../lib";
 import { KitchenTicketView, type KitchenTicketData } from "./KitchenTicket";
-import { devicePrinter, printersFor, printOf } from "./setup";
+import { devicePrinter, kitchenRoutes, printOf } from "./setup";
 
 const DONE_KEY = "westeros.printer.done";
 const loadDone = (): Record<string, number> => {
@@ -59,7 +59,10 @@ function Run({ printerId }: { printerId: string }) {
   useEffect(() => {
     const done = loadDone();
     const catOf = new Map(menu.map((m) => [m.id, m.categoryId]));
-    const fresh = items.filter((i) => i.firedAt && i.status !== "void" && !done[`${i.id}@${i.firedAt}`] && Date.parse(i.firedAt) >= startedAt.current - 5_000 && printersFor(setup, catOf.get(i.itemId)).includes(printerId) && orders.find((o) => o.id === i.orderId)?.branchId === branchId);
+    const fresh = items
+      .filter((i) => i.firedAt && i.status !== "void" && Date.parse(i.firedAt) >= startedAt.current - 5_000 && orders.find((o) => o.id === i.orderId)?.branchId === branchId)
+      .flatMap((i) => kitchenRoutes(setup, catOf, i).filter((r) => r.pid === printerId).map((r) => r.line))
+      .filter((i) => !done[`${i.id}@${i.firedAt}`]);
     if (!fresh.length) return;
     const now = Date.now();
     for (const i of fresh) done[`${i.id}@${i.firedAt}`] = now;

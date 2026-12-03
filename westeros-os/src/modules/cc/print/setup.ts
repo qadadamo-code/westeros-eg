@@ -31,6 +31,29 @@ export function printersFor(p: PrintSetup, categoryId: string | null | undefined
   return p.kitchenDefaultPrinterId && p.printers.some((x) => x.id === p.kitchenDefaultPrinterId) ? [p.kitchenDefaultPrinterId] : [];
 }
 
+/**
+ * the kitchen printers of one line, and the extra option lines it sends elsewhere (Saqr 2026-12-03): an option linked
+ * to a menu item (extra fries on a burger) also prints on that item's category printers, as its own line «مع البرجر»;
+ * it stays under the burger on the burger's printer too.
+ */
+export function kitchenRoutes<T extends { id: string; itemId: string; name: { ar: string; en: string }; modifiers: { modifierId: string; name: { ar: string; en: string }; itemId?: string | null }[]; notes?: string | null }>(
+  p: PrintSetup,
+  catOf: Map<string, string | null | undefined>,
+  line: T,
+): { pid: string; line: T }[] {
+  const own = printersFor(p, catOf.get(line.itemId));
+  const out = own.map((pid) => ({ pid, line }));
+  line.modifiers.forEach((m, i) => {
+    if (!m.itemId) return;
+    const extra = printersFor(p, catOf.get(m.itemId)).filter((pid) => !own.includes(pid));
+    if (!extra.length) return;
+    const parent = line.name.ar || line.name.en;
+    const v = { ...line, id: `${line.id}~${i}`, itemId: m.itemId, name: m.name, modifiers: [], notes: `مع ${parent}` } as T;
+    for (const pid of extra) out.push({ pid, line: v });
+  });
+  return out;
+}
+
 /** rank of each menu item by its category's place in the menu (for ترتيب حسب الفئة); unknown items go last */
 export function categoryRank(items: { id: string; categoryId: string | null }[], cats: { id: string; sort: number }[], order?: string[] | null): Map<string, number> {
   const at = new Map((order ?? []).map((id, i) => [id, i]));

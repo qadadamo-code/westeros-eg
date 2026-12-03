@@ -9,7 +9,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { OrderItem, PrintJob } from "@/data/types";
 import { useChannelName } from "@/modules/pos/channelName";
 import { listsOf } from "../lib";
-import { categoryRank, printersFor, printOf } from "./setup";
+import { categoryRank, kitchenRoutes, printOf } from "./setup";
 import type { KitchenTicketData } from "./KitchenTicket";
 import { clientOf, drawJob, drawsHere, probeDraw } from "./station";
 
@@ -65,9 +65,9 @@ export function usePrintRenderer() {
         wait = Math.max(wait, SETTLE_MS - age);
         continue;
       }
-      for (const pid of printersFor(setup, catOf.get(i.itemId))) {
+      for (const { pid, line } of kitchenRoutes(setup, catOf, i)) {
         const k = `${i.orderId}|${i.firedAt}|${pid}`;
-        plan.set(k, [...(plan.get(k) ?? []), i]);
+        plan.set(k, [...(plan.get(k) ?? []), line]);
       }
     }
     const rank = setup.kitchenSort === "category" || setup.kitchenSort === "custom" ? categoryRank(menu, cats, setup.kitchenSort === "custom" ? setup.kitchenCatOrder : null) : null;
@@ -120,7 +120,7 @@ export function usePrintRenderer() {
         };
         const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         // the ticket stays in the job so the cashier can print it again if the printer fails (Saqr 2026-11-26)
-        const payload = { ...data, orderId, itemIds: fresh.map((l) => l.id) } as unknown as Record<string, unknown>;
+        const payload = { ...data, orderId, itemIds: [...new Set(fresh.map((l) => l.id.split("~")[0]))] } as unknown as Record<string, unknown>;
         await db.update("printJobs", id as string, chunks ? { data: chunks, payload, status: "queued" } : { payload, status: "queued" });
       })().catch(() => undefined);
     }
