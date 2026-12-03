@@ -94,6 +94,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const quick = useMemo(() => quickTenders(shareDue), [shareDue]);
   const canTake = !busy && due > 0 && amount > 0 && (isCash || amount <= due) && method !== "online" && (method !== "gift_card" || (gcUsable > 0 && amount <= gcUsable));
 
+  const driverNet = isCash && delivery && delivery.mode === "daily" && delivery.party > 0 && apply >= due ? (Math.max(0, apply - delivery.party) as Units) : null;
   const take = async () => {
     if (!canTake) return;
     await onTender({ method, amount: apply, tip: isCash ? 0 : tip, tendered: isCash ? toPiastre(amount) : null, reference: ref.trim() || null, splitLabel: shares ? shares.labels[shareIdx] : null, payMethodId: opt?.payMethodId ?? null });
@@ -256,9 +257,16 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
           <MoneyKeypad value={amount} onChange={setAmount} />
           <Button size="xl" variant="brass" block disabled={!canTake || isLink} loading={busy} onClick={take} className={isLink ? "hidden" : undefined}>
             {due ? (
-              <>
-                {L("خد", "Take")} {formatMoney(apply + (isCash ? 0 : tip), { lang })}
-              </>
+              driverNet != null ? (
+                <>
+                  {/* تحصيل يومي كاش (Saqr 2026-12-03): الصافي اللي بيتحصل من المندوب بعد خدمته؛ الفاتورة بتتسجل كاملة والخدمة بتتخصم من كاش الوردية */}
+                  {L("خد من المندوب", "Take from the driver")} {formatMoney(driverNet, { lang })}
+                </>
+              ) : (
+                <>
+                  {L("خد", "Take")} {formatMoney(apply + (isCash ? 0 : tip), { lang })}
+                </>
+              )
             ) : (
               L("اتدفع", "Paid")
             )}
