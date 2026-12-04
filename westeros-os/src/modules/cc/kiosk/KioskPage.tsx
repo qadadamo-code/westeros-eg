@@ -64,7 +64,7 @@ function KioskScreen() {
     const shown = new Set(cats.map((c) => c.id));
     return menu.items
       .filter((i) => shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))
-      .map((i) => (lv === 1 ? i : { ...i, price: Math.max(0, levelPrice(i, lv) - (i.discount ?? 0)) as Units }));
+      .map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
   }, [menu.items, cats, channel, branchId]);
   const mods = useMemo(() => modsAtLevel(lists, branchId, menu.mods, channel?.level ?? 1), [lists, branchId, menu.mods, channel?.level]);
   const curCat = cat && cats.some((c) => c.id === cat) ? cat : cats[0]?.id ?? null;

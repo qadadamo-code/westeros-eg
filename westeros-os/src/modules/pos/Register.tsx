@@ -336,7 +336,7 @@ export default function Register() {
     const lv = channel?.level ?? 1;
     // كل فرع له منيو خاص بيه: items switched off for this branch are gone too
     const br = session.branchId;
-    return menu.items.filter((i) => soldOn(i, channel) && !(br && (i.offBranches ?? []).includes(br))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv) }));
+    return menu.items.filter((i) => soldOn(i, channel) && !(br && (i.offBranches ?? []).includes(br))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
   }, [menu.items, channel, session.branchId]);
   const orderRef = check ? order?.externalRef : draft.externalRef;
 

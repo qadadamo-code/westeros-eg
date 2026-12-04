@@ -54,7 +54,7 @@ export default function CallCenterPage() {
   const chans = useMemo(() => channelsOf(settings).filter((c) => onInBranch(c, branchId) && (mode === "delivery" ? c.kind === "delivery" : c.kind === "takeaway")), [settings, branchId, mode]);
   const channel: SalesChannelDef | null = chans.find((c) => c.id === chId) ?? chans.find((c) => c.visible) ?? chans[0] ?? null;
   const lv = channel?.level ?? 1;
-  const items = useMemo(() => menu.items.filter((i) => soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv) })), [menu.items, channel, branchId, lv]);
+  const items = useMemo(() => menu.items.filter((i) => soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units })), [menu.items, channel, branchId, lv]);
   const mods = useMemo(() => modsAtLevel(listsOf(mfg), branchId, menu.mods, lv), [mfg, branchId, menu.mods, lv]);
   const pays = useMemo(() => activePayMethods(fin?.data, "sales").filter((m) => onChannel(m, channel?.id)), [fin, channel?.id]);
   const pay = pays.find((m) => m.id === payId) ?? pays[0] ?? null;

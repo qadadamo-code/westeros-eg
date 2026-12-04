@@ -104,7 +104,7 @@ export async function addLine(db: Db, t: { orderId: string; checkId: string; ite
   const order = same ? null : await db.get("orders", t.orderId);
   // قنوات البيع: the order's channel picks the item's first, second or third price
   const ch = order ? channelFor((await db.list("settings"))[0], order) : null;
-  const unitPrice = !order ? x.item.price : ch && ch.level !== 1 ? Math.max(0, levelPrice(x.item, ch.level) - (x.item.discount ?? 0)) : priceFor(x.item, channelOf(order.mode, order.source), order.branchId);
+  const unitPrice = !order ? x.item.price : ch && ch.level !== 1 ? levelPrice(x.item, ch.level) : priceFor(x.item, channelOf(order.mode, order.source), order.branchId);
   if (same) row = await db.update("orderItems", same.id, { qty: same.qty + x.qty });
   else
     row = await db.insert("orderItems", {
@@ -336,7 +336,7 @@ export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "
     for (const i of t.items.filter((x) => x.orderId === o.id && x.status !== "void")) {
       const item = menu.find((m) => m.id === i.itemId);
       if (!item) continue;
-      const unitPrice = ch.level !== 1 ? Math.max(0, levelPrice(item, ch.level) - (item.discount ?? 0)) : priceFor(item, channelOf(next.mode, next.source), next.branchId);
+      const unitPrice = ch.level !== 1 ? levelPrice(item, ch.level) : priceFor(item, channelOf(next.mode, next.source), next.branchId);
       if (unitPrice !== i.unitPrice) await db.update("orderItems", i.id, { unitPrice, discount: Math.min(i.discount, unitPrice * i.qty) });
     }
   }

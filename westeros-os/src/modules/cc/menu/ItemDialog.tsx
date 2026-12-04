@@ -6,7 +6,7 @@ import { channelsOf, soldOn, soldPatch } from "@/data/channels";
 import type { MenuCategory, MenuItem, SalesChannel } from "@/data/types";
 import { UNITS_PER_MAJOR } from "@/lib/money";
 import { Trash2 } from "lucide-react";
-import { Button, Dialog, Input, Select, Switch, Textarea, useToast } from "@/ui";
+import { Button, Dialog, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
 import { ImageField } from "../ui";
 
 /** the channels a till sells on, like Bonbell's scenarios */
@@ -31,6 +31,9 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
     en: item?.name.en ?? "",
     price: item ? String(item.price / UNITS_PER_MAJOR) : "",
     pct: item && item.price && item.discount ? String(Math.round((item.discount / item.price) * 1000) / 10) : "0",
+    // الخصم بالقيمة أو بالنسبة (Saqr 2026-12-04 19:57): على السعر 1 بس
+    discKind: "pct" as "pct" | "amount",
+    discAmt: item?.discount ? String(item.discount / UNITS_PER_MAJOR) : "",
     prep: String(item?.prepMinutes ?? 15),
     kcal: item?.calories ? String(item.calories) : "",
     descAr: item?.description.ar ?? "",
@@ -48,8 +51,8 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
   const price = Math.round(num(d.price) * UNITS_PER_MAJOR);
-  const pct = Math.min(100, num(d.pct));
-  const final = Math.round((num(d.price) * (1 - pct / 100)) * 100) / 100;
+  const pct = d.discKind === "pct" ? Math.min(100, num(d.pct)) : num(d.price) ? Math.min(100, (num(d.discAmt) / num(d.price)) * 100) : 0;
+  const final = d.discKind === "pct" ? Math.round((num(d.price) * (1 - pct / 100)) * 100) / 100 : Math.max(0, Math.round((num(d.price) - num(d.discAmt)) * 100) / 100);
   const save = async () => {
     setBusy(true);
     try {
@@ -94,9 +97,16 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
           <Input label="الاسم بالعربي" value={d.ar} onChange={(e) => set({ ar: e.target.value })} />
           <Input label="الاسم بالإنجليزي" dir="ltr" value={d.en} onChange={(e) => set({ en: e.target.value })} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-5">
-          <Input label="السعر (جنيه)" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => set({ price: e.target.value })} />
-          <Input label="الخصم %" inputMode="decimal" className="num" dir="ltr" value={d.pct} onChange={(e) => set({ pct: e.target.value })} hint={pct ? `السعر بعد الخصم ${final}` : undefined} />
+        <div className="grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-end">
+          <Input label="السعر 1 (جنيه)" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => set({ price: e.target.value })} />
+          <Segmented size="sm" label="الخصم" value={d.discKind} onChange={(v) => set(v === "amount" ? { discKind: v, discAmt: String(Math.max(0, Math.round((num(d.price) - final) * 100) / 100) || "") } : { discKind: v, pct: String(Math.round(pct * 10) / 10) })} options={[{ value: "pct", label: "نسبة %" }, { value: "amount", label: "قيمة" }]} />
+          {d.discKind === "pct"
+            ? <Input label="نسبة الخصم %" inputMode="decimal" className="num" dir="ltr" value={d.pct} onChange={(e) => set({ pct: e.target.value })} />
+            : <Input label="قيمة الخصم (جنيه)" inputMode="decimal" className="num" dir="ltr" value={d.discAmt} onChange={(e) => set({ discAmt: e.target.value })} />}
+          <div className="grid gap-1 pb-1 text-[13.5px]"><span className="text-muted">السعر بعد الخصم</span><b className="num text-[16px]">{final}</b></div>
+          <p className="text-[12.5px] text-muted sm:col-span-4">الخصم على السعر 1 بس، ومش بيتطبق على السعر 2 و3.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
           <Input label="وقت التحضير (دقيقة)" inputMode="numeric" className="num" dir="ltr" value={d.prep} onChange={(e) => set({ prep: e.target.value })} />
           <Input label="السعرات" inputMode="numeric" className="num" dir="ltr" value={d.kcal} onChange={(e) => set({ kcal: e.target.value })} />
           <Select label="الفئة" value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })} options={cats.map((c) => ({ value: c.id, label: c.name.ar }))} />

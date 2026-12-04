@@ -295,7 +295,7 @@ export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats:
               return (
                 <tr key={i.id} className={cn("border-b border-line/60", offHere && "opacity-50")}>
                   {cols.map((c) => <td key={c.key} className={cn("p-2 align-middle", c.center && "text-center")}>{cell(i, c)}</td>)}
-                  {channel ? <td className="num p-2 font-semibold">{offHere ? <span className="text-muted">مقفول</span> : pounds(Math.max(0, levelPrice(i, channel.level) - (i.discount ?? 0)))}</td> : null}
+                  {channel ? <td className="num p-2 font-semibold">{offHere ? <span className="text-muted">مقفول</span> : pounds(Math.max(0, levelPrice(i, channel.level) - (channel.level === 1 ? i.discount ?? 0 : 0)))}</td> : null}
                 </tr>
               );
             })}
