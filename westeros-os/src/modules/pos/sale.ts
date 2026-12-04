@@ -285,12 +285,12 @@ export function returnBill(sale: ReceiptBill, settings: Settings, picks: { lineI
   return priceBill({ mode: sale.mode, lines, ...(all && sale.deliveryFee ? { deliveryFee: toAmount(sale.deliveryFee) } : {}) }, toTaxProfile(settings.tax));
 }
 
-export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string; qty: number }[], method: PaymentMethod, opts: { shift: Shift | null; device: string; approvedBy: string | null; reason: string }) {
+export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string; qty: number }[], method: PaymentMethod, opts: { shift: Shift | null; device: string; approvedBy: string | null; reason: string; payMethodId?: string | null; label?: string | null }) {
   const [settings] = await db.list("settings");
   const bill = returnBill(sale.bill, settings, picks);
   const lineMeta = sale.bill.lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, modifiers: l.modifiers.map((n) => ({ groupId: "", modifierId: "", name: n, price: 0 })), notes: l.notes }));
   const frozen = freezeBill(bill, lineMeta);
-  const tenders = [{ method, amount: frozen.payable, tip: 0 }];
+  const tenders = [{ method, amount: frozen.payable, tip: 0, ...(opts.payMethodId ? { payMethodId: opts.payMethodId, label: opts.label ?? null } : {}) }];
   const { receipt, etaError, zatca } = await issueDocument(db, {
     kind: "RC", checkId: sale.checkId, branchId: sale.branchId, shiftId: opts.shift?.id ?? null, device: opts.device, bill, frozen, payments: tenders, refundOf: sale, orderRef: null,
     reason: opts.reason,
@@ -298,7 +298,7 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
   const [orig] = await db.list("payments", { where: { checkId: sale.checkId, status: "captured" }, limit: 1 });
   await db.insert("payments", {
     branchId: sale.branchId, checkId: sale.checkId, method, amount: -frozen.payable, tip: 0, tendered: null, change: null, reference: receipt.receiptNo, splitLabel: null,
-    status: "refunded", takenBy: db.actorId, refundOf: orig?.id ?? null,
+    status: "refunded", takenBy: db.actorId, refundOf: orig?.id ?? null, ...(opts.payMethodId ? { payMethodId: opts.payMethodId } : {}),
   });
   const ledgerError = await post(db, sale.branchId, (l) =>
     postReturn(l, bill, toFinancePayments(tenders), { date: businessDate(), receiptId: receipt.receiptNo, originalReceiptId: sale.receiptNo, branch: sale.branchId, drawer: opts.device }),

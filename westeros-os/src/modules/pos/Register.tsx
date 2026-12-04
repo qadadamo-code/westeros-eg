@@ -7,13 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
 import { activeOrderFor, recomputeCheck } from "@/data/ops";
-import type { Check, DeliveryInfo, Discount, MenuItem, OrderItem, Payment } from "@/data/types";
+import type { Check, DeliveryInfo, Discount, MenuItem, Order, OrderItem, Payment, Receipt } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
@@ -45,7 +45,8 @@ import { OpenShiftDialog } from "./components/OpenShiftDialog";
 import { Stepper } from "./components/bits";
 import { discountPct, lineDiscountUnits } from "./math";
 import { addLine, changeChannel, cancelSentTicket, discardTicket, kitchenEstimate, loadTicket, mergeChecks, moveCheckToTable, moveItems, openTicket, sendToKitchen, resendToKitchen, setBillDiscount, setLineDiscount, setLineQty, replaceLine, setTicketMeta, splitIntoChecks, updateLine, voidLine, type TicketDraft } from "./ops";
-import { closeCheck, paidAfterTake, refundOpenPayment, takePayment, voidPayment } from "./sale";
+import { closeCheck, paidAfterTake, refundOpenPayment, refundSale, takePayment, voidPayment } from "./sale";
+import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/ClosedBillActions";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
 import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useThisDevice } from "@/modules/cc/devices/model";
@@ -671,6 +672,31 @@ export default function Register() {
     const dOrder = os.find((o) => o.mode === "delivery") ?? null;
     setClosedDel(dOrder ? { customerId: c.customerId ?? dOrder.customerId ?? null, delivery: dOrder.delivery, deliveryFee: dOrder.deliveryFee, pickupAt: null, driverId: dOrder.driverId ?? null, channelName: channelFor(settings, dOrder)?.name ?? null } : null);
     setReceipt({ model: withPickup(receiptSrc.fromReceipt(r, c, os, ps, null, null), os), etaError: null, title: L(`إيصال ${r.receiptNo}`, `Receipt ${r.receiptNo}`) });
+    setClosed({ check: c, sale: r, orders: os, payments: ps, returns: rs.filter((x) => x.kind === "RC") });
+  };
+  // الفاتورة المقفولة (Saqr 2026-12-04): تعديل طريقة الدفع والإرجاع، بصلاحية الدور أو بموافقة مدير
+  const [closed, setClosed] = useState<{ check: Check; sale: Receipt; orders: Order[]; payments: Payment[]; returns: Receipt[] } | null>(null);
+  const [closedAct, setClosedAct] = useState<"pay" | "refund" | null>(null);
+  const [closedBy, setClosedBy] = useState<string | null>(null);
+  const openClosedAct = async (a: "pay" | "refund") => {
+    const perm = a === "pay" ? "pos.closedPay" : "pos.closedRefund";
+    const who = memberCan(session.staff, listsOf(mfgSettings), perm) ? session.staff : await approve({ kind: "refund" }, a === "pay" ? L("تعديل طريقة الدفع لفاتورة مقفولة", "Change a closed bill's payment method") : L("إرجاع فاتورة مقفولة", "Refund a closed bill"));
+    if (!who) return;
+    setClosedBy(who.id);
+    setClosedAct(a);
+  };
+  const doClosedRefund = async (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string) => {
+    if (!closed || !receiptSrc) return;
+    try {
+      const res = await refundSale(db, closed.sale, picks, opt.method, { shift: shift ?? null, device, approvedBy: closedBy, reason, payMethodId: opt.payMethodId, label: opt.label });
+      setClosedAct(null);
+      setClosed(null);
+      setClosedDel(null);
+      toast({ tone: "success", title: L(`اترجع ${res.receipt.receiptNo}`, `Refunded ${res.receipt.receiptNo}`), description: res.ledgerError ?? undefined });
+      setReceipt({ model: receiptSrc.fromReceipt(res.receipt, closed.check, closed.orders, closed.payments, null, res.zatca), etaError: res.etaError, title: L(`مرتجع ${res.receipt.receiptNo}`, `Refund ${res.receipt.receiptNo}`) });
+    } catch (e) {
+      toast({ tone: "error", title: L("تعذر الإرجاع", "Refund failed"), description: e instanceof Error ? e.message : String(e) });
+    }
   };
 
   const policy = { discountApprovalPct: settings?.discountApprovalPct ?? 10 };
@@ -1290,16 +1316,23 @@ export default function Register() {
         onClose={() => {
           setReceipt(null);
           setClosedDel(null);
+          setClosed(null);
           if (check && check.status === "paid") newTicket(kind);
         }}
         model={receipt?.model ?? null}
         title={receipt?.title}
         etaError={receipt?.etaError}
         actions={
-          closedDel && check?.status !== "paid" ? (
-            <Button size="lg" variant="secondary" icon={<Bike className="size-5" />} onClick={() => setClosedDelOpen(true)}>
-              {L("بيانات التوصيل", "Delivery details")}
-            </Button>
+          closed && check?.status !== "paid" ? (
+            <>
+              {closedDel ? (
+                <Button size="lg" variant="secondary" icon={<Bike className="size-5" />} onClick={() => setClosedDelOpen(true)}>
+                  {L("بيانات التوصيل", "Delivery details")}
+                </Button>
+              ) : null}
+              <Button size="lg" variant="secondary" icon={<Wallet className="size-5" />} onClick={() => void openClosedAct("pay")}>{L("تعديل طريقة الدفع", "Payment method")}</Button>
+              <Button size="lg" variant="danger" icon={<RotateCcw className="size-5" />} onClick={() => void openClosedAct("refund")}>{L("إرجاع", "Refund")}</Button>
+            </>
           ) : check?.status === "paid" ? (
             <Button size="lg" variant="secondary" icon={<Plus className="size-5" />} onClick={() => (setReceipt(null), newTicket(kind))}>
               {L("طلب جديد", "New order")}
@@ -1307,6 +1340,18 @@ export default function Register() {
           ) : null
         }
       />
+      {closed ? (
+        <>
+          <EditPayDialog open={closedAct === "pay"} onClose={() => setClosedAct(null)} sale={closed.sale} payments={closed.payments}
+            onDone={async (r) => {
+              setClosedAct(null);
+              const ps = await db.list("payments", { where: { checkId: closed.check.id } });
+              setClosed({ ...closed, sale: r, payments: ps });
+              if (receiptSrc) setReceipt((x) => (x ? { ...x, model: withPickup(receiptSrc.fromReceipt(r, closed.check, closed.orders, ps, null, null), closed.orders) } : x));
+            }} />
+          <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r) => void doClosedRefund(p, o, r)} />
+        </>
+      ) : null}
       <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setActiveId(c.id), setDlg(null), setChFilter(null))} />
       <OpenChecksDialog
         open={dlg === "merge"}
