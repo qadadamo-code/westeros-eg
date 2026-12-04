@@ -6,8 +6,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
-import { Mic, RadioTower, X } from "lucide-react";
+import { AnimatePresence, motion, useDragControls, useMotionValue } from "motion/react";
+import { GripHorizontal, Mic, RadioTower, X } from "lucide-react";
 import { useDb, useRepo } from "@/data/hooks";
 import { notifyMembers, pushSupported, subscribeStaff } from "../hall/staffPush";
 import { useSession } from "@/auth/session";
@@ -200,22 +200,85 @@ function On() {
           ))}
         </AnimatePresence>
       </div>
-      {onRadio ? null : live && talkOn && recorderSupported() ? (
-        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] end-4 z-40 flex flex-col items-center gap-1.5 md:bottom-6" data-cc-radio-fab data-live>
-          {air ? <span className="max-w-36 truncate rounded-full bg-danger px-2.5 py-1 text-[11.5px] font-bold text-white shadow-sf">{air.name}</span> : null}
-          <PttButton channel={talkOn} size="fab" label={`اضغط واتكلم: ${talkName ?? ""}`} />
-          <Link to="/radio" className="relative max-w-32 truncate rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-semibold text-muted shadow-sf-sm">
-            {talkName}
-            {n ? <span className="num ms-1 rounded-full bg-danger px-1.5 text-[10.5px] font-bold text-white">{n}</span> : null}
-          </Link>
-        </div>
-      ) : (
-        <Link to="/radio" aria-label="اللاسلكي" data-cc-radio-fab
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] end-4 z-40 grid size-14 place-items-center rounded-full bg-brass text-white shadow-sf md:bottom-6">
-          <Mic className={air ? "size-6 animate-pulse" : "size-6"} />
-          {n ? <span className="num absolute -top-1 -end-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11.5px] font-bold text-white">{n}</span> : null}
-        </Link>
+      {onRadio ? null : (
+        <FloatRadio>
+          {live && talkOn && recorderSupported() ? (
+            <div className="flex flex-col items-center gap-1.5" data-cc-radio-fab data-live>
+              {air ? <span className="max-w-36 truncate rounded-full bg-danger px-2.5 py-1 text-[11.5px] font-bold text-white shadow-sf">{air.name}</span> : null}
+              <PttButton channel={talkOn} size="fab" label={`اضغط واتكلم: ${talkName ?? ""}`} />
+              <Link to="/radio" className="relative max-w-32 truncate rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-semibold text-muted shadow-sf-sm">
+                {talkName}
+                {n ? <span className="num ms-1 rounded-full bg-danger px-1.5 text-[10.5px] font-bold text-white">{n}</span> : null}
+              </Link>
+            </div>
+          ) : (
+            <Link to="/radio" aria-label="اللاسلكي" data-cc-radio-fab draggable={false}
+              className="relative grid size-14 place-items-center rounded-full bg-brass text-white shadow-sf">
+              <Mic className={air ? "size-6 animate-pulse" : "size-6"} />
+              {n ? <span className="num absolute -top-1 -end-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11.5px] font-bold text-white">{n}</span> : null}
+            </Link>
+          )}
+        </FloatRadio>
       )}
     </>
+  );
+}
+
+/** أيقونة اللاسلكي حرة (Saqr 2026-12-04): dragged by its handle anywhere on the screen; the spot is kept on this device */
+const FLOAT_KEY = "westeros.radio-fab";
+function FloatRadio({ children }: { children: React.ReactNode }) {
+  const area = useRef<HTMLDivElement>(null);
+  const controls = useDragControls();
+  const saved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(FLOAT_KEY) ?? "null") as { x: number; y: number } | null;
+    } catch {
+      return null;
+    }
+  })();
+  const x = useMotionValue(saved?.x ?? 0);
+  const y = useMotionValue(saved?.y ?? 0);
+  // a smaller window (phone turned, browser resized) must not leave the icon off screen
+  useEffect(() => {
+    const fit = () => {
+      const r = area.current?.getBoundingClientRect();
+      if (!r) return;
+      x.set(Math.max(-r.width + 80, Math.min(0, x.get())));
+      y.set(Math.max(-r.height + 140, Math.min(0, y.get())));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={area} className="pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-3 z-40 md:bottom-6">
+      <motion.div
+        drag
+        dragListener={false}
+        dragControls={controls}
+        dragMomentum={false}
+        dragElastic={0}
+        dragConstraints={area}
+        style={{ x, y }}
+        onDragEnd={() => {
+          try {
+            localStorage.setItem(FLOAT_KEY, JSON.stringify({ x: Math.round(x.get()), y: Math.round(y.get()) }));
+          } catch {
+            /* private mode: the spot is not kept */
+          }
+        }}
+        className="pointer-events-auto absolute bottom-0 end-1 flex flex-col items-center gap-1"
+      >
+        <button
+          type="button"
+          aria-label="اسحب علشان تحرك أيقونة اللاسلكي"
+          onPointerDown={(e) => controls.start(e)}
+          className="grid h-6 w-10 cursor-grab touch-none place-items-center rounded-full bg-surface text-muted shadow-sf-sm active:cursor-grabbing"
+        >
+          <GripHorizontal className="size-4" />
+        </button>
+        {children}
+      </motion.div>
+    </div>
   );
 }
