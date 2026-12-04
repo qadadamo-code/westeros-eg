@@ -11,6 +11,7 @@ import { Button, Card, Dialog, Input, Segmented, Select, Skeleton, useToast } fr
 import { deviceCode, setDeviceCode } from "@/modules/pos/sale";
 import { listsOf } from "../lib";
 import { hallOf } from "../hall/setup";
+import { printOf } from "../print/setup";
 import { askRegister, DEVICE_KINDS, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
 
 type Where = "pos" | "callcenter" | "kitchen" | "kiosk";
@@ -24,9 +25,10 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   const me = useThisDevice();
   const settings = useLive("mfgSettings").data[0] ?? null;
   const lists = listsOf(settings);
-  // تسجيل جهاز الكاشير والكشك إجباري (Saqr 2026-12-04 19:27, 19:31)؛ الكول سنتر والمطبخ بقفلهم
-  const only = where === "kitchen" ? !!lists.kitchenDevicesOnly : where === "callcenter" ? !!lists.ccDevicesOnly : true;
+  // تسجيل جهاز الكاشير والكشك والكول سنتر إجباري (Saqr 2026-12-04 19:27-19:35)
   const { branchId, switchBranch, branches } = useSession();
+  // المطبخ: إجباري في نظام شاشة KDS بس؛ في نظام الطابعات الشاشة للعرض وتفتح على أي جهاز (Saqr 2026-12-04 19:34-19:35)
+  const only = where === "kitchen" ? !printOf(lists, branchId).kitchenPrint : true;
   const d = me.active ? me.data : null;
   // the device works at its own branch
   const devBranch = me.active ? me.row?.branchId ?? null : null;
@@ -53,7 +55,7 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   // تسجيل الجهاز من شاشته (Saqr 2026-12-04 19:14): من غير قفل، الجهاز اللي مش متسجل بيشوف زرار «سجّل الجهاز ده» فوق
   // جهاز طلب التسجيل أو اتوقف: ما يفتحش لحد ما الإدارة توافق، حتى لو القفل مش شغال (Saqr 2026-12-04 19:23)
   if (!d && (me.row?.status === "pending" || me.row?.status === "off")) return <Register where={where} />;
-  if (!only) return <>{!d && !me.loading ? <RegisterBar where={where} status={me.row?.status ?? null} name={me.data?.name ?? ""} /> : null}{children}</>;
+  if (!only) return <>{!d && !me.loading && where !== "kitchen" ? <RegisterBar where={where} status={me.row?.status ?? null} name={me.data?.name ?? ""} /> : null}{children}</>;
   if (where === "kiosk") {
     if (d?.deviceKind === "kiosk") return <>{children}</>;
     if (d) return <Navigate to={HOME[d.deviceKind] ?? "/pos"} replace />;
