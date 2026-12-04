@@ -295,13 +295,27 @@ function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: 
   );
 }
 
-/** تفاصيل الصنف: بياناته ومجموعات الخيارات بأسعارها، مع إضافة وتعديل وحذف المجموعات */
+/** تفاصيل الصنف: بياناته ومجموعات الخيارات بأسعارها للعرض بس (التعريف من «مجموعة خيارات»، Saqr 2026-12-04 23:05)، ومنه يتخفى خيار عن الصنف ده */
 function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClose }: { item: MenuItem; cats: MenuCategory[]; groups: ModifierGroup[]; mods: Modifier[]; manage: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const channels = channelsOf(useLive("settings").data[0]);
   const gs = groupsOf(item, groups);
-  const offGroups = listsOf(useLive("mfgSettings").data[0]).offGroups ?? [];
+  const mfgRow = useLive("mfgSettings").data[0];
+  const mfgLists = listsOf(mfgRow);
+  const offGroups = mfgLists.offGroups ?? [];
+  // الخيارات اللي مش لازمة للصنف ده متخفية عنه بس (Saqr 2026-12-04 23:05)
+  const offMods = new Set(mfgLists.itemOffMods?.[item.id] ?? []);
+  const flipMod = async (m: Modifier) => {
+    if (!mfgRow) return;
+    const next = new Set(offMods);
+    if (next.has(m.id)) next.delete(m.id);
+    else next.add(m.id);
+    const all = { ...(mfgLists.itemOffMods ?? {}) };
+    if (next.size) all[item.id] = [...next];
+    else delete all[item.id];
+    await db.update("mfgSettings", mfgRow.id, { lists: { ...mfgLists, itemOffMods: all } });
+  };
   const [group, setGroup] = useState<ModifierGroup | "new" | null>(null);
   const [drop, setDrop] = useState<ModifierGroup | null>(null);
   const [dropItem, setDropItem] = useState(false);
@@ -319,14 +333,6 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
     } finally {
       setBusy(false);
     }
-  };
-  const move = async (g: ModifierGroup, d: -1 | 1) => {
-    const ids = [...item.modifierGroupIds];
-    const i = ids.indexOf(g.id);
-    const j = i + d;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    await db.update("menuItems", item.id, { modifierGroupIds: ids });
   };
   const removeItem = async () => {
     setBusy(true);
@@ -376,7 +382,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-[15px] font-semibold">مجموعات الخيارات <span className="num text-muted">({gs.length})</span></span>
-          {manage ? <Button size="sm" variant="brass" icon={<Plus />} onClick={() => setGroup("new")}>إضافة مجموعة</Button> : null}
+          <span className="text-[12.5px] text-muted">التعريف والربط من خيارات إضافية ← مجموعة خيارات{manage ? "، ومن هنا تخفي الخيار اللي مش لازم للصنف ده" : ""}</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {gs.map((g, gi) => {
@@ -393,30 +399,26 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
                       {offGroups.includes(g.id) ? <Badge size="sm" tone="danger">مخفية</Badge> : null}
                     </div>
                   </div>
-                  {manage ? (
-                    <div className="flex">
-                      <IconButton size="sm" label="لفوق" disabled={gi === 0} onClick={() => move(g, -1)}>↑</IconButton>
-                      <IconButton size="sm" label="لتحت" disabled={gi === gs.length - 1} onClick={() => move(g, 1)}>↓</IconButton>
-                      <IconButton size="sm" label="تعديل المجموعة" onClick={() => setGroup(g)}><Pencil /></IconButton>
-                      <IconButton size="sm" label="حذف المجموعة" onClick={() => setDrop(g)}><Trash2 /></IconButton>
-                    </div>
-                  ) : null}
                 </div>
                 <table className="w-full text-[13px]">
                   <tbody>
-                    {opts.map((m) => (
-                      <tr key={m.id} className={cn("border-t border-line/60", !m.available && "text-faint line-through")}>
-                        <td className="py-1.5">{m.name.ar}{m.name.en && m.name.en !== m.name.ar ? <span className="block text-[11.5px] text-muted" dir="ltr">{m.name.en}</span> : null}</td>
-                        <td className="num py-1.5 text-end font-semibold">{m.price ? `+${egp(m.price)}` : "0"}</td>
-                      </tr>
-                    ))}
+                    {opts.map((m) => {
+                      const hidden = offMods.has(m.id);
+                      return (
+                        <tr key={m.id} className={cn("border-t border-line/60", (!m.available || hidden) && "text-faint", !m.available && "line-through")}>
+                          <td className="py-1.5">{m.name.ar}{m.name.en && m.name.en !== m.name.ar ? <span className="block text-[11.5px] text-muted" dir="ltr">{m.name.en}</span> : null}{hidden ? <span className="block text-[11.5px] text-danger">مخفي عن الصنف ده</span> : null}</td>
+                          <td className="num py-1.5 text-end font-semibold">{m.price ? `+${egp(m.price)}` : "0"}</td>
+                          {manage ? <td className="w-9 py-1.5 text-end"><IconButton size="sm" label={hidden ? "اظهر للصنف ده" : "اخفي عن الصنف ده"} onClick={() => void flipMod(m)}>{hidden ? <EyeOff /> : <Eye />}</IconButton></td> : null}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </Card>
             );
           })}
         </div>
-        {!gs.length ? <EmptyState compact icon={<BookOpen />} title="الصنف مالوش خيارات" body={manage ? "ضيف مجموعة زي الحجم أو الإضافات أو الملاحظات، وكل خيار بسعره." : undefined} /> : null}
+        {!gs.length ? <EmptyState compact icon={<BookOpen />} title="الصنف مالوش خيارات" body={manage ? "اربط مجموعة بالصنف من خيارات إضافية ← مجموعة خيارات." : undefined} /> : null}
       </div>
       {group ? <GroupDialog key={group === "new" ? "new" : group.id} item={item} group={group === "new" ? null : group} mods={mods} onClose={() => setGroup(null)} /> : null}
       <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={() => drop && removeGroup(drop)} loading={busy} danger title="حذف المجموعة؟" confirmLabel="حذف"
