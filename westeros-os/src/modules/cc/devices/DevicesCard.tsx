@@ -82,7 +82,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
   return (
     <Card className="grid gap-3 p-4">
       <CardHeader title={title} subtitle={subtitle} />
-      {lock ? <Switch checked={!!(lock.key === "ccDevicesOnly" ? lists.ccDevicesOnly ?? lists.posDevicesOnly : lists[lock.key])} disabled={readOnly} onChange={setLock} label={lock.label} description={lock.description} /> : null}
+      {lock ? <Switch checked={!!lists[lock.key]} disabled={readOnly} onChange={setLock} label={lock.label} description={lock.description} /> : null}
 
       {!mine && !readOnly ? (
         <div className="grid gap-2 rounded-2xl border border-dashed border-line p-3">

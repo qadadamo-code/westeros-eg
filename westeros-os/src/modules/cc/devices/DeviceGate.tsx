@@ -24,7 +24,8 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   const me = useThisDevice();
   const settings = useLive("mfgSettings").data[0] ?? null;
   const lists = listsOf(settings);
-  const only = where === "kitchen" ? !!lists.kitchenDevicesOnly : where === "callcenter" ? !!(lists.ccDevicesOnly ?? lists.posDevicesOnly) : !!lists.posDevicesOnly;
+  // تسجيل جهاز الكاشير إجباري (Saqr 2026-12-04 19:27)؛ الكول سنتر والمطبخ بقفلهم
+  const only = where === "kitchen" ? !!lists.kitchenDevicesOnly : where === "callcenter" ? !!lists.ccDevicesOnly : true;
   const { branchId, switchBranch, branches } = useSession();
   const d = me.active ? me.data : null;
   // the device works at its own branch
