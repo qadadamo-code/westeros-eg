@@ -225,6 +225,7 @@ const FIELDS: [keyof KitchenTicketDesign, string][] = [
 function Kitchen({ setup, save, readOnly, branchId, devices }: Props & { branchId: string; devices: React.ReactNode }) {
   const k = setup.kitchen;
   const [catOpen, setCatOpen] = useState(false);
+  const [switchTo, setSwitchTo] = useState<"kds" | "print" | null>(null);
   // the branch's own menu categories (منيو منفصل لكل فرع)
   const { branches } = useSession();
   const main = mainBranchOf(branches);
@@ -244,8 +245,11 @@ function Kitchen({ setup, save, readOnly, branchId, devices }: Props & { branchI
       {/* نظام العمل في المطبخ أولاً، والإعدادات تحته حسبه (Saqr 2026-12-04 19:34) */}
       <Card className="grid gap-3 p-4">
         <CardHeader title="نظام العمل في المطبخ" subtitle={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
-        <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && void save({ kitchenPrint: v === "print" })} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
+        <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && (v === "print") !== setup.kitchenPrint && setSwitchTo(v)} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
       </Card>
+      <Confirm open={!!switchTo} onClose={() => setSwitchTo(null)} confirmLabel="غيّر النظام" title={`تغيير نظام العمل في المطبخ لـ «${switchTo === "print" ? "طابعات" : "شاشة KDS"}»؟`}
+        description={switchTo === "print" ? "الطلبيات هتتطبع على طابعات الفئات، وشاشة المطبخ هتبقى للعرض بس، وكل أوردر هيبقى جاهز لوحده لما وقته يخلص." : "الشيفات هيضغطوا «بدأ» و«جاهز» على شاشة المطبخ، وأجهزة شاشة المطبخ لازم تتسجل وتتوافق عليها، وطابعات المطبخ هتقف."}
+        onConfirm={() => { if (switchTo) void save({ kitchenPrint: switchTo === "print" }); setSwitchTo(null); }} />
       {!setup.kitchenPrint ? devices : null}
       <Card className="grid gap-3 p-4">
         <CardHeader title="ترتيب الأصناف" subtitle="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
