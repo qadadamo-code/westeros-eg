@@ -3,9 +3,10 @@ import { Factory } from "lucide-react";
 import { EmptyState } from "@/ui";
 import { useCentralBranch } from "@/shell/nav";
 import { useSession } from "@/auth/session";
+import { DeviceGate } from "../devices/DeviceGate";
 
 /** الكاشير والطلبات don't open on a central-kitchen branch: it only manufactures (Saqr 2026-11-24) */
-export function tillOnly(load: () => Promise<{ default: ComponentType }>) {
+export function tillOnly(load: () => Promise<{ default: ComponentType }>, gate?: "pos" | "callcenter") {
   const Page: LazyExoticComponent<ComponentType> = lazy(load);
   return function TillOnly() {
     const central = useCentralBranch();
@@ -15,6 +16,8 @@ export function tillOnly(load: () => Promise<{ default: ComponentType }>) {
     const till = branches.find((b) => !b.isCentral);
     useEffect(() => { if (!central && onCentral && till) switchBranch(till.id); }, [central, onCentral, till, switchBranch]);
     if (central) return <EmptyState className="mt-16" icon={<Factory />} title="الفرع ده مطبخ مركزي" body="المطبخ المركزي للتصنيع بس، ملوش كاشير ولا طلبات. اختار فرع تاني من فوق." />;
-    return <Suspense fallback={null}><Page /></Suspense>;
+    const page = <Suspense fallback={null}><Page /></Suspense>;
+    // أجهزة الكاشير والكول سنتر (Saqr 2026-12-04)
+    return gate ? <DeviceGate where={gate}>{page}</DeviceGate> : page;
   };
 }

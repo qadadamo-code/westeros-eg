@@ -379,6 +379,8 @@ export interface Order extends TenantRow {
   dispatch?: DispatchInfo | null;
   /** رقم جهاز الاستدعاء (بيجر) في الخدمة الذاتية (Saqr 2026-11-29). 0071 */
   pager?: string | null;
+  /** اسم جهاز الكاشير أو الكول سنتر اللي الطلب اتسجل عليه (Saqr 2026-12-04). 0084 */
+  device?: string | null;
   /** مكافأة استطلاع الرأي من شاشة الزبون: كود خصم للطلب الجاي، مرة واحدة. 0071 */
   rewardCode?: string | null;
   reward?: { code: string; kind: "pct" | "amount"; value: number; expiresAt: string; usedAt?: string | null; usedCheckId?: string | null } | null;
@@ -1393,7 +1395,7 @@ export interface StaffPush extends TenantRow {
  */
 export interface StaffRequest extends TenantRow {
   branchId: string | null;
-  kind: "profile" | "request" | "approval";
+  kind: "profile" | "request" | "approval" | "device";
   memberId: string | null;
   checkId: string | null;
   status: "active" | "off" | "pending" | "approved" | "declined" | "cancelled" | "used";

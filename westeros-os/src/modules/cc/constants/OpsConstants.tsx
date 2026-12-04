@@ -23,6 +23,7 @@ import { printNode } from "@/lib/receipt";
 import { Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
 import { listsOf } from "../lib";
 import { Confirm } from "../finance/ui";
+import { DevicesCard } from "../devices/DevicesCard";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
 import { devicePrinter, isReceipt, printOf, setDevicePrinter, withPrintFor } from "../print/setup";
 import { queuePrint } from "../print/station";
@@ -44,7 +45,7 @@ export default function OpsConstants({ settings, branchId, readOnly }: { setting
   return (
     <div className="grid gap-5">
       <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
-      {part === "cashier" ? <Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kiosk" ? <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
+      {part === "cashier" ? <><DevicesCard settings={settings} readOnly={readOnly} /><Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kiosk" ? <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
     </div>
   );
 }

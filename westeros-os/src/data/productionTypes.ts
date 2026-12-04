@@ -260,6 +260,8 @@ export interface StoreTypeDef {
   temp: number | null;
 }
 export interface MfgLists {
+  /** الكاشير والكول سنتر بيفتحوا على الأجهزة المسجلة بس (Saqr 2026-12-04, اعدادات التشغيل > الكاشير) */
+  posDevicesOnly?: boolean;
   /** أنواع مخازن مضافة (Saqr 2026-11-28), after the four fixed ones; each with its temperature */
   storeTypes?: StoreTypeDef[];
   /** المنيو: الخيارات الجانبية (زي Side Options في Bonbell), the names a group's options are picked from; price in pounds */

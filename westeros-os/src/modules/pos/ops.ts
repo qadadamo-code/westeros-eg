@@ -13,6 +13,7 @@ import { deductForItems, onLineVoided } from "@/modules/inventory/deduct";
 import { channelOf, priceFor } from "@/modules/menu/rules";
 import { comboMods } from "@/modules/menu/sold";
 import { listsOf } from "@/modules/cc/lib";
+import { thisDeviceName } from "@/modules/cc/devices/model";
 import { printOf } from "@/modules/cc/print/setup";
 import { kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
 
@@ -64,6 +65,8 @@ export async function openTicket(db: Db, d: TicketDraft): Promise<{ check: Check
     deliveryStatus: d.mode === "delivery" ? "pending" : null, driverId: d.mode === "delivery" ? d.driverId ?? null : null, deliveryFee: d.mode === "delivery" ? d.deliveryFee : 0, openedAt: now, closedAt: null,
     pickupAt: d.pickup ? d.pickupAt : null, ...(d.channelId ? { channelId: d.channelId } : {}), ...(d.externalRef ? { externalRef: d.externalRef } : {}),
     ...(d.mode === "dine_in" && d.pager ? { pager: d.pager } : {}),
+    // اسم الجهاز المسجل اللي الطلب اتفتح عليه (Saqr 2026-12-04)
+    ...(thisDeviceName() ? { device: thisDeviceName() } : {}),
   });
   if (d.mode === "dine_in") for (const t of d.tableIds) await setTableStatus(db, t, "seated");
   await db.audit("check.open", "checks", check.id, { mode: d.mode, tables: d.tableIds });

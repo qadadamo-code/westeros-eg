@@ -48,6 +48,7 @@ import { addLine, changeChannel, cancelSentTicket, discardTicket, kitchenEstimat
 import { closeCheck, paidAfterTake, refundOpenPayment, takePayment, voidPayment } from "./sale";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
 import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
+import { useThisDevice } from "@/modules/cc/devices/model";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
@@ -82,6 +83,9 @@ export default function Register() {
   const menu = useMenu();
   const settings = useSettings();
   const { device, shift } = useShift();
+  // مساعد إدخال طلبات (Saqr 2026-12-04): بيدخل الطلبات ويبعتها للمطبخ بس، من غير دفع ولا وردية ولا فواتير
+  const thisDev = useThisDevice();
+  const entryOnly = thisDev.active && thisDev.data?.deviceKind === "entry";
   const owner = useShiftOwner(shift);
   const receiptSrc = useReceiptSourceBuilder();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -415,7 +419,7 @@ export default function Register() {
   const pick = (item: MenuItem, { forceSheet, sellOk, shiftOk }: { forceSheet: boolean; sellOk?: boolean; shiftOk?: boolean }) => {
     if (blockedOut()) return;
     // مفيش عهدة مفتوحة (Saqr 2026-12-03): شاشة افتح وردية قبل تسجيل الطلب، وبعدها الصنف بيكمل
-    if (!shift && !shiftOk && !(check && live)) {
+    if (!shift && !shiftOk && !entryOnly && !(check && live)) {
       afterShift.current = () => pick(item, { forceSheet, sellOk, shiftOk: true });
       setDlg("shift");
       return;
@@ -744,7 +748,9 @@ export default function Register() {
   const price = (list: OrderItem[]) => (settings && order ? priceItems(list, { mode: order.mode, tax: taxFor(settings, order), discount: check?.discount ?? null, deliveryFee: order.deliveryFee }).totals.total : 0);
 
   /* ── payment ── */
+  const entryNo = () => toast({ tone: "warn", title: L("الجهاز ده مساعد إدخال طلبات", "Order-entry device"), description: L("الدفع والفواتير والوردية من الكاشير الرئيسي.", "Payment, bills and shifts are on the main cashier.") });
   const requireShift = (then: () => void) => {
+    if (entryOnly) return entryNo();
     if (shift) return then();
     afterShift.current = then;
     setDlg("shift");
@@ -827,6 +833,7 @@ export default function Register() {
     });
   };
   const prebill = async () => {
+    if (entryOnly) return entryNo();
     if (!check || !receiptSrc) return;
     const m = receiptSrc.fromCheck(check, orders, items, payments, session.staff?.id ?? null);
     if (!m) return;
@@ -1004,6 +1011,8 @@ export default function Register() {
           <Link to="/pos/shift" className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 sm:flex">
             <span className="size-2 rounded-full bg-ok" /> {L("وردية", "Shift")} · <span className="num">{device}</span>
           </Link>
+        ) : entryOnly ? (
+          <span className="hidden rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-muted sm:inline">{L("مساعد إدخال طلبات", "Order entry")} · {thisDev.data?.name}</span>
         ) : (
           <Button size="sm" variant="brass" icon={<Wallet className="size-4" />} onClick={() => setDlg("shift")}>
             {L("افتح وردية", "Open shift")}

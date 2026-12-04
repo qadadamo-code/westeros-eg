@@ -150,6 +150,7 @@ export const SCREENS: { id: string; label: string }[] = [
   ...(FINANCE_ON ? [{ id: "cc-finance", label: "الحسابات" }, { id: "cc-delivery", label: "خدمة التوصيل" }] : []),
   { id: "cc-menu", label: "المنيو" },
   { id: "cc-pos", label: "الكاشير" },
+  { id: "cc-callcenter", label: "الكول سنتر" },
   { id: "cc-orders", label: "الطلبات" },
   { id: "cc-kitchen", label: "شاشة المطبخ" },
   { id: "cc-opsset", label: "اعدادات التشغيل" },

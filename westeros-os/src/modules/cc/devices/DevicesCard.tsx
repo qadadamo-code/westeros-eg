@@ -1,0 +1,157 @@
+/**
+ * اعدادات التشغيل > الكاشير > أجهزة الكاشير والكول سنتر (Saqr 2026-12-04): القفل على الأجهزة المسجلة، طلبات التسجيل
+ * وموافقتها، فرع ونوع وكود كل جهاز، الإيقاف والحذف، وتقرير الطلبات على كل جهاز.
+ */
+import { useMemo, useState } from "react";
+import { Check, MonitorSmartphone, Trash2, X } from "lucide-react";
+import { useSession } from "@/auth/session";
+import { useDb, useLive } from "@/data/hooks";
+import type { MfgSettings, StaffRequest } from "@/data/types";
+import { formatMoney, type Units } from "@/lib/money";
+import { nowIso } from "@/lib/time";
+import { Badge, Button, Card, CardHeader, IconButton, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { deviceCode } from "@/modules/pos/sale";
+import { Confirm } from "../finance/ui";
+import { listsOf } from "../lib";
+import { askRegister, DEVICE_KINDS, deviceOf, kindLabel, nextCode, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
+
+const dayStart = (daysBack: number) => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - daysBack);
+  return d.toISOString();
+};
+
+export function DevicesCard({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const { staff, branches, branchId } = useSession();
+  const lists = listsOf(settings);
+  const rows = useDevices();
+  const me = thisDeviceId();
+  const mine = rows.find((r) => r.id === me);
+  const tills = branches.filter((b) => !b.isCentral);
+  const bOpts = tills.map((b) => ({ value: b.id, label: b.name.ar || b.name.en }));
+  const bName = (id: string | null) => tills.find((b) => b.id === id)?.name.ar ?? "—";
+  const [del, setDel] = useState<StaffRequest | null>(null);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<DeviceKind>("main");
+  const [busy, setBusy] = useState(false);
+  const pending = rows.filter((r) => r.status === "pending");
+  const listed = rows.filter((r) => r.status === "active" || r.status === "off");
+
+  const lock = (on: boolean) => {
+    if (on && !rows.some((r) => r.status === "active")) toast({ tone: "warn", title: "سجّل الأجهزة الأول", description: "أي جهاز مش متسجل هيطلب التسجيل وهيستنى موافقتك." });
+    void db.update("mfgSettings", settings.id, { lists: { ...lists, posDevicesOnly: on } });
+  };
+  const approve = (r: StaffRequest) => {
+    const d = deviceOf(r);
+    void setDevice(db, r, { approvedBy: staff?.name ?? "", approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(rows, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
+  };
+  const changeKind = (r: StaffRequest, k: DeviceKind) => void setDevice(db, r, { deviceKind: k, code: k === "main" ? nextCode(rows, deviceOf(r).code ?? deviceOf(r).currentCode, r.id) : null });
+  const registerMe = async () => {
+    if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
+    setBusy(true);
+    try {
+      await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows, currentCode: deviceCode() });
+      setName("");
+      toast({ tone: "success", title: "الجهاز ده اتسجل" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader title="أجهزة الكاشير والكول سنتر" subtitle="كل جهاز له اسم وفرع ونوع: كاشير رئيسي، مساعد إدخال طلبات، أو كول سنتر. اسم الجهاز بيتسجل على كل طلب." />
+      <Switch checked={!!lists.posDevicesOnly} disabled={readOnly} onChange={lock} label="الكاشير والكول سنتر يفتحوا على الأجهزة المسجلة بس" description="أي جهاز تاني بيطلب التسجيل ويستنى موافقة المدير" />
+
+      {!mine && !readOnly ? (
+        <div className="grid gap-2 rounded-2xl border border-dashed border-line p-3">
+          <div className="flex items-center gap-2 text-[14px] font-semibold"><MonitorSmartphone className="size-4 text-primary" /> الجهاز ده مش متسجل</div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+            <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1" value={name} onChange={(e) => setName(e.target.value)} />
+            <Select label="النوع" value={kind} onChange={(e) => setKind(e.target.value as DeviceKind)} options={DEVICE_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+            <Button loading={busy} onClick={() => void registerMe()}>سجّل الجهاز ده</Button>
+          </div>
+        </div>
+      ) : null}
+
+      {pending.length ? (
+        <div className="grid gap-2 rounded-2xl bg-warn-soft p-3">
+          <div className="text-[14px] font-bold text-warn">طلبات تسجيل مستنية موافقتك ({pending.length})</div>
+          {pending.map((r) => {
+            const d = deviceOf(r);
+            return (
+              <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface px-3 py-2 text-[14px]">
+                <b>{d.name}</b><Badge>{kindLabel(d.deviceKind)}</Badge><span className="text-muted">{bName(r.branchId)}{d.askedBy ? ` · طلبه ${d.askedBy}` : ""}</span>
+                <span className="flex-1" />
+                {!readOnly ? <><Button size="sm" icon={<Check />} onClick={() => approve(r)}>موافقة</Button><Button size="sm" variant="ghost" icon={<X />} onClick={() => setDel(r)}>رفض</Button></> : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {listed.length ? (
+        <div className="grid gap-2">
+          {listed.map((r) => {
+            const d = deviceOf(r);
+            return (
+              <div key={r.id} className={`grid items-end gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[1.3fr_1fr_1fr_0.7fr_auto_auto] ${r.status === "off" ? "opacity-60" : ""}`}>
+                <Input label={r.id === me ? "الاسم (الجهاز ده)" : "الاسم"} defaultValue={d.name} disabled={readOnly} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.name) void setDevice(db, r, { name: v }); }} />
+                <Select label="النوع" value={d.deviceKind} disabled={readOnly} onChange={(e) => changeKind(r, e.target.value as DeviceKind)} options={DEVICE_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+                <Select label="الفرع" value={r.branchId ?? ""} disabled={readOnly} onChange={(e) => void db.update("staffRequests", r.id, { branchId: e.target.value || null })} options={bOpts} />
+                {d.deviceKind === "main" ? (
+                  <Input label="الكود" dir="ltr" defaultValue={d.code ?? ""} disabled={readOnly} hint="بادئة الفواتير والوردية" onBlur={(e) => { const v = e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8); if (v && v !== d.code) { if (nextCode(rows, v, r.id) !== v) toast({ tone: "warn", title: "الكود ده على جهاز تاني" }); else void setDevice(db, r, { code: v }); } }} />
+                ) : <span />}
+                <Switch checked={r.status === "active"} disabled={readOnly} onChange={(on) => void db.update("staffRequests", r.id, { status: on ? "active" : "off" })} label="شغال" />
+                {!readOnly ? <IconButton label={`حذف ${d.name}`} onClick={() => setDel(r)}><Trash2 /></IconButton> : <span />}
+              </div>
+            );
+          })}
+        </div>
+      ) : !pending.length ? <p className="text-[13px] text-muted">مفيش أجهزة متسجلة لسه.</p> : null}
+
+      {listed.length ? <DeviceReport names={listed.map((r) => deviceOf(r).name)} /> : null}
+
+      <Confirm open={!!del} onClose={() => setDel(null)} danger confirmLabel="حذف" title={`حذف ${del ? deviceOf(del).name : ""}؟`}
+        description="الجهاز هيتشال من القائمة؛ لو القفل شغال هيطلب التسجيل تاني. الطلبات القديمة بتفضل باسمه."
+        onConfirm={() => { if (del) void db.update("staffRequests", del.id, { status: "cancelled" }); setDel(null); }} />
+    </Card>
+  );
+}
+
+/** تقرير الطلبات على كل جهاز: عددها ومبيعاتها */
+function DeviceReport({ names }: { names: string[] }) {
+  const [range, setRange] = useState<"0" | "6" | "29">("0");
+  const since = useMemo(() => dayStart(Number(range)), [range]);
+  const orders = useLive("orders", { gte: { openedAt: since } }).data.filter((o) => o.device && o.status !== "void");
+  const checks = useLive("checks", { where: { id: orders.length ? [...new Set(orders.map((o) => o.checkId).filter(Boolean) as string[])] : ["-"] } }, { enabled: orders.length > 0 }).data;
+  const rows = useMemo(() => {
+    const total = new Map(checks.map((c) => [c.id, c.total]));
+    const by = new Map<string, { n: number; sum: number }>();
+    const seen = new Set<string>();
+    for (const o of orders) {
+      const k = o.device as string;
+      const r = by.get(k) ?? { n: 0, sum: 0 };
+      r.n++;
+      if (o.checkId && !seen.has(o.checkId)) (seen.add(o.checkId), (r.sum += total.get(o.checkId) ?? 0));
+      by.set(k, r);
+    }
+    const all = [...new Set([...names, ...by.keys()])];
+    return all.map((k) => ({ k, ...(by.get(k) ?? { n: 0, sum: 0 }) })).sort((a, b) => b.n - a.n);
+  }, [orders, checks, names]);
+  return (
+    <div className="grid gap-2 rounded-2xl bg-surface-2 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[14px] font-bold">الطلبات على كل جهاز</span>
+        <Segmented size="sm" label="الفترة" value={range} onChange={setRange} options={[{ value: "0", label: "النهارده" }, { value: "6", label: "آخر 7 أيام" }, { value: "29", label: "آخر 30 يوم" }]} />
+      </div>
+      <table className="w-full text-[14px]">
+        <thead><tr className="text-muted"><th className="py-1 text-start font-medium">الجهاز</th><th className="text-start font-medium">الطلبات</th><th className="text-start font-medium">المبيعات</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.k} className="border-t border-line"><td className="py-1.5">{r.k}</td><td className="num">{r.n}</td><td className="num">{formatMoney(r.sum as Units, { lang: "ar" })}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
