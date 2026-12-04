@@ -605,10 +605,12 @@ export default function Register() {
     if (n) toast({ title: L(`الكورس ${course} اتبعت`, `Course ${course} fired`), tone: "success" });
   };
   const hold = async () => {
-    if (check && !items.length) {
-      const t = await ticket();
-      if (t) await run(() => discardTicket(db, t));
-    } else if (check) toast({ title: L("الشيك اتعلّق — تلاقيه في الشيكات المفتوحة", "Check held — find it under Open checks") });
+    // a check is thrown away only when the database says it has no line at all: the lines on screen may still be
+    // loading right after an item was tapped, and «ابعت» shows «علّق» until they arrive (Saqr 2026-12-04, orders 8/10/23/32)
+    const t = check ? await ticket() : null;
+    if (check && t && !t.items.length) await run(() => discardTicket(db, t));
+    else if (check && t && t.items.some((i) => i.status === "new")) return void send();
+    else if (check) toast({ title: L("الشيك اتعلّق — تلاقيه في الشيكات المفتوحة", "Check held — find it under Open checks") });
     newTicket(kind === "dine_in" ? "dine_in" : kind);
   };
   const [cancelReason, setCancelReason] = useState("");

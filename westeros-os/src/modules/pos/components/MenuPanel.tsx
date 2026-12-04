@@ -158,6 +158,8 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek }: { item
     long.current = false;
     const el = e.currentTarget;
     const touch = e.pointerType !== "mouse";
+    // a mouse opens the options with a right click: holding the button a little on a slow screen is still a tap (Saqr 2026-12-04)
+    if (!touch) return;
     press.current = setTimeout(() => {
       long.current = true;
       // Saqr 2026-11-25: a long press shows the ingredients and what the branch has (the card has the options button)
