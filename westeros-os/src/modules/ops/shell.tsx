@@ -25,6 +25,7 @@ import { CcRadio } from "@/modules/cc/talk/runtime";
 import { KitchenPrinter } from "@/modules/cc/print/KitchenPrinter";
 import { KioskGuard } from "@/modules/cc/kiosk/KioskGuard";
 import { StaffBuyPrompt } from "@/modules/cc/staffbuy/StaffBuyPrompt";
+import { ApprovalInbox } from "@/modules/cc/approvals/ApprovalInbox";
 
 installDiagnostics();
 
@@ -116,6 +117,7 @@ export function OpsShellExtras() {
       {COST_CONTROL_ONLY ? <PushRelay /> : null}
       {COST_CONTROL_ONLY ? <KioskGuard /> : null}
       {COST_CONTROL_ONLY ? <StaffBuyPrompt /> : null}
+      {COST_CONTROL_ONLY ? <ApprovalInbox /> : null}
       <AlertToasts />
       {COST_CONTROL_ONLY ? null : <PttFab />}
     </>

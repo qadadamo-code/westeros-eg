@@ -8,7 +8,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { Membership, MfgUserType } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Table, useToast, type Column } from "@/ui";
 import { FINANCE_ON } from "../finance/flag";
 import { overlapping, rangeOf, roleForScreens, userTypeOf, userTypesOf } from "../lib";
 import { permGroups, permsOfRole, rolePatch, SCREEN_HELP } from "../perms";
@@ -90,6 +90,9 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
   const [count, setCount] = useState(String(role?.count ?? 100));
   const [ids, setIds] = useState<Set<string>>(() => (role ? permsOfRole(role) : new Set(["acc:summary:view", "acc:mfg.make:view", "acc:mfg.make:add"])));
   const [busy, setBusy] = useState(false);
+  // طلب موافقة المدير من موبايله لمستخدمين الدور ده (Saqr 2026-12-04)
+  const [ringSec, setRingSec] = useState(String(role?.approval?.ringSec ?? 120));
+  const [onTimeout, setOnTimeout] = useState<"owner" | "cancel">(role?.approval?.onTimeout ?? "owner");
   const groups = permGroups(FINANCE_ON);
   const has = (id: string) => ids.has(id);
   const set = (list: string[], on: boolean) => setIds((s) => { const n = new Set(s); for (const id of list) (on ? n.add(id) : n.delete(id)); return n; });
@@ -115,7 +118,7 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
       const patch = rolePatch(picked);
       // the catalog tabs (now on المخازن and التصنيع) still need the level قائمة المنتجات والخامات needed
       const level = roleForScreens([...(patch.screens ?? []), ...((patch.access ?? []).some((k) => k.startsWith("catalog.")) ? ["cc-catalog"] : [])], role?.role ?? "kitchen");
-      const next: MfgUserType = { ...(role ?? { id: uuid() }), ...patch, name: name.trim(), from: f, count: c, role: level } as MfgUserType;
+      const next: MfgUserType = { ...(role ?? { id: uuid() }), ...patch, name: name.trim(), from: f, count: c, role: level, approval: { ringSec: Math.max(15, Math.min(900, Number(ringSec) || 120)), onTimeout } } as MfgUserType;
       const list = role ? types.map((t) => (t.id === role.id ? next : t)) : [...types, next];
       // keep each user on this role even after its level changes
       await db.update("mfgSettings", s.id, { lists: { ...cc.lists, userTypes: list, userTypeOf: { ...(cc.lists.userTypeOf ?? {}), ...Object.fromEntries(members.map((m) => [m.id, next.id])) } } });
@@ -139,6 +142,16 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
           {okNums ? <p className="text-[13px] text-muted sm:col-span-3">أكواد الموظفين في الدور ده من <b className="num text-ink">{f}</b> إلى <b className="num text-ink">{f + c - 1}</b></p> : null}
         </div>
         <AccessMatrix has={has} set={set} />
+        <section className="grid gap-3 rounded-2xl border border-line p-3">
+          <div>
+            <h3 className="text-[15px] font-bold">طلب موافقة المدير من موبايله</h3>
+            <p className="text-[12.5px] text-muted">لما مستخدم من الدور ده يطلب موافقة (خصم، إلغاء، تعديل، مرتجع) ويدوس «اطلب من المدير على موبايله»: موبايلات المديرين اللي معاهم «يستقبل طلبات الموافقة على موبايله» بترن كل 3 ثواني.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="يرن عند المدير لمدة (ثانية)" inputMode="numeric" dir="ltr" value={ringSec} onChange={(e) => setRingSec(e.target.value.replace(/\D/g, ""))} hint="من 15 لـ 900 ثانية" />
+            <Segmented label="لو محدش رد في المدة دي" value={onTimeout} onChange={setOnTimeout} options={[{ value: "owner", label: "يتبعت للمالك" }, { value: "cancel", label: "يتلغي الطلب" }]} />
+          </div>
+        </section>
         {groups.map((g) => {
           const off = (g.id === "finance" && !financeOpen) || (g.id === "admin" && !usersOpen);
           const all = g.items.every((i) => has(i.id));

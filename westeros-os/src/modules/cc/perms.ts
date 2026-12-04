@@ -50,7 +50,11 @@ export const POS_PERMS = [
 export const KITCHEN_PERMS = [
   { id: "kitchen.review", label: "مراجعة طلبات المطبخ المتأخرة", help: "يشوف الطلبات اللي اتحولت لـ «مراجعة» في شاشة المطبخ (ما اتعملتش جاهز في الوقت المحدد) ويحدد على كل طلب: جاهز أو هدر أو خرج، والهدر بيتسجل في المخازن. ويوصله تقرير بالطلبات دي مع إنهاء اليوم." },
 ] as const;
-export type SupplyPerm = (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"];
+/** موافقة المدير من موبايله (Saqr 2026-12-04) */
+export const APPROVAL_PERMS = [
+  { id: "approve.remote", label: "يستقبل طلبات الموافقة على موبايله", help: "لما حد يطلب موافقة (خصم، إلغاء صنف أو طلب، تعديل، مرتجع) ويدوس «اطلب من المدير على موبايله»، موبايله يرن ويطلع إشعار كل 3 ثواني، ويشوف مين طلب والسبب، ويوافق بالرقم السري أو يرفض. لازم الدور يكون مستوى مدير أو أعلى. لو مفيش ولا دور متعلم عليها، الطلب بيروح لكل المديرين." },
+] as const;
+export type SupplyPerm = (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"];
 
 /** what each screen lets its users do: the line under the screen's tick */
 export const SCREEN_HELP: Record<string, string> = {
@@ -91,6 +95,7 @@ export function permGroups(financeOn: boolean): PermGroup[] {
     { id: "purchase", title: "المخازن والفروع: طلبات الشراء", items: PURCHASE_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "hr", title: "الموارد البشرية", note: "تشتغل لما شاشة الموارد البشرية تكون متعلم عليها.", items: HR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "pos", title: "الكاشير", items: POS_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
+    { id: "approval", title: "موافقة المدير من موبايله", note: "مدة الرنين واللي بيحصل لو محدش رد بيتحددوا تحت لكل دور (للطلبات اللي بيعملها مستخدمين الدور).", items: APPROVAL_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "kitchen", title: "شاشة المطبخ", items: KITCHEN_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "money", title: "الأسعار والتكاليف", items: [{ id: "prices", label: "رؤية الأسعار والتكاليف", help: "يشوف أسعار الشراء وتكلفة الوصفات والتشغيلات. من غيرها الأرقام دي بتظهر مخفية." }] },
     ...(financeOn ? [{ id: "finance", title: "الحسابات", note: "تشتغل لما شاشة الحسابات تكون متعلم عليها.", items: FIN_PERMS.map((p) => ({ id: `fin:${p.id}`, label: p.label, help: FIN_HELP[p.id] ?? "" })) }] : []),
@@ -99,8 +104,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote"],
   chef: [],
   kitchen: [],
   cashier: ["pos.print"],
@@ -128,7 +133,7 @@ export function rolePatch(ids: Set<string>): Pick<MfgUserType, "access" | "acces
     access: areas().flatMap((a) => a.acts.map((x) => accessKey(a.id, x))).filter((k) => ids.has(`acc:${k}`)),
     accessVer: 2,
     screens: screensFromAccess([...ids].filter((k) => k.startsWith("acc:")).map((k) => k.slice(4))),
-    perms: [...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS].map((p) => p.id).filter((p) => ids.has(p)),
+    perms: [...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS].map((p) => p.id).filter((p) => ids.has(p)),
     seePrices: ids.has("prices"),
     finance: FIN_PERMS.map((p) => p.id).filter((p) => ids.has(`fin:${p}`)),
     restore: ids.has("restore"),
