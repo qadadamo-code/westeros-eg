@@ -14,6 +14,7 @@ import { ViewBranchPicker } from "@/shell/ViewBranchPicker";
 import { useDb, useLive } from "@/data/hooks";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
+import { printOf } from "@/modules/cc/print/setup";
 import type { Order, OrderStatus, Payment, PaymentMethod, Receipt } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { matches } from "@/lib/arabic";
@@ -95,7 +96,7 @@ const channelOf = (o: Order): Exclude<Channel, "all"> => (o.mode === "delivery" 
 export default function OrdersPage() {
   const { L, lang } = useT();
   const db = useDb();
-  const { can, staff } = useSession();
+  const { can, staff, branchId } = useSession();
   // الطلبات ليوم واحد بس، وأكتر من يوم بصلاحية من الأدوار (Saqr 2026-12-03)
   const multiDay = memberCan(staff, listsOf(useLive("mfgSettings").data[0] ?? null), "pos.ordersRange");
   // فلتر التاريخ (Saqr 2026-11-24): اليوم، أمس، آخر 30 يوم، الشهر الحالي، الشهر السابق، آخر 3 شهور، أو يوم معين، أو من تاريخ إلى تاريخ
@@ -148,7 +149,8 @@ export default function OrdersPage() {
   const allActive = useLive("orders", { where: { status: ["open", "sent", "ready", "served"], ...bq } }).data;
   // paid orders left active close themselves (Saqr 2026-11-24)
   const activeKey = allActive.map((o) => `${o.id}:${o.status}:${o.checkId}`).join(",");
-  useEffect(() => { if (allActive.length && can("pos.use")) void closePaidOrders(db, allActive).catch(() => undefined); }, [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const printMode = printOf(listsOf(useLive("mfgSettings").data[0]), branchId).kitchenPrint;
+  useEffect(() => { if (allActive.length && can("pos.use")) void closePaidOrders(db, allActive, { printMode }).catch(() => undefined); }, [activeKey, printMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownIds = new Set(rows.map((o) => o.id));
   const hidden = allActive.filter((o) => !shownIds.has(o.id));
   const showActive = () => {
