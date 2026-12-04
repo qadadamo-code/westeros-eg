@@ -464,7 +464,8 @@ export interface Check extends TenantRow {
   closedAt: string | null;
 }
 
-export type PaymentMethod = "cash" | "card" | "wallet" | "instapay" | "online" | "gift_card";
+/** employee: على حساب موظف، بيتخصم من مرتبه (Saqr 2026-12-04, 0083) */
+export type PaymentMethod = "cash" | "card" | "wallet" | "instapay" | "online" | "gift_card" | "employee";
 export type PaymentStatus = "captured" | "refunded" | "void";
 
 export interface Payment extends TenantRow {
@@ -1184,6 +1185,7 @@ export interface Collections {
   hallCalls: HallCall;
   staffTaskLog: StaffTaskLog;
   staffPush: StaffPush;
+  staffRequests: StaffRequest;
   supportTickets: SupportTicket;
   opsSettings: OpsSettings;
   opsAcks: OpsAck;
@@ -1309,6 +1311,7 @@ export const TABLE_NAMES: { [C in CollectionName]: string } = {
   hallCalls: "hall_calls",
   staffTaskLog: "staff_task_log",
   staffPush: "staff_push",
+  staffRequests: "staff_requests",
   supportTickets: "support_tickets",
   opsSettings: "ops_settings",
   opsAcks: "ops_acks",
@@ -1381,6 +1384,21 @@ export interface StaffPush extends TenantRow {
   kind: "waiter" | "service" | "host";
   endpoint: string;
   sub: { endpoint: string; keys: { p256dh: string; auth: string } };
+}
+
+/**
+ * 0083 (Saqr 2026-12-04). profile: شروط شراء الموظف من المطعم، منسوخة من ملفه علشان الكاشير يقراها.
+ * request: فاتورة على حساب موظف مستنية موافقته بالرقم السري من جهازه. approval: موافقة مدير من جهازه.
+ */
+export interface StaffRequest extends TenantRow {
+  branchId: string | null;
+  kind: "profile" | "request" | "approval";
+  memberId: string | null;
+  checkId: string | null;
+  status: "active" | "off" | "pending" | "approved" | "declined" | "cancelled" | "used";
+  amount: Units;
+  data: Record<string, unknown>;
+  createdBy: string | null;
 }
 
 export interface PrintJob extends TenantRow {

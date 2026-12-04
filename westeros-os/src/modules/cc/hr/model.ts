@@ -147,6 +147,8 @@ export interface FileData {
   employeeNo: string; probationEnd: string | null; empStatus: EmpStatus;
   phone: string; email: string; address: string; maritalStatus: string; children: number; education: string;
   bank: string; iban: string; skills: string; custom: Record<string, string>;
+  /** الشراء من المطعم على حسابه (Saqr 2026-12-04): modules/cc/staffbuy/model.ts BuyRules */
+  buy?: Partial<import("../staffbuy/model").BuyRules>;
 }
 export const fileOf = (d: HrDoc | null | undefined): FileData => ({
   departmentId: null, jobId: null, managerId: null, gradeId: null, finEmployeeId: null, employeeNo: "", probationEnd: null, empStatus: "active",

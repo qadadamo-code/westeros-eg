@@ -10,6 +10,7 @@ import { latinDigits } from "@/lib/arabic";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
 import { Badge, Button, Dialog, Input, Select } from "@/ui";
+import { hasPhone, phoneKey, profileOf, staffQuery } from "@/modules/cc/staffbuy/model";
 
 export interface CustomerResult {
   customer: Customer | null;
@@ -86,6 +87,23 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const nameQ = name.trim();
   const matches = useMemo(() => (picked ? [] : digits.length >= 3 || nameQ.length >= 2 ? customers.filter((c) => (digits.length >= 3 && c.phone.includes(digits)) || (nameQ.length >= 2 && c.name.includes(nameQ))).slice(0, 6) : []), [customers, digits, nameQ, picked]);
   const exact = customers.find((c) => c.phone === digits) ?? null;
+  // الموظف بيتختار زي الزبون: برقم موبايله، أو «موظف» واسمه (Saqr 2026-12-04)
+  const staffRows = useLive("staffRequests", { where: { kind: "profile", status: "active" } }).data;
+  const staffQ = staffQuery(name);
+  const staffMatches = useMemo(() => {
+    const all = staffRows.map((r) => ({ id: r.memberId ?? r.id, p: profileOf(r) }));
+    if (staffQ != null) return all.filter((x) => !staffQ || x.p.name.includes(staffQ)).slice(0, 8);
+    if (picked || digits.length < 3) return [];
+    return all.filter((x) => x.p.phones.some((ph) => phoneKey(ph).includes(digits.replace(/^0/, "")))).slice(0, 4);
+  }, [staffRows, staffQ, digits, picked]);
+  const staffNow = digits.length >= 10 ? staffRows.map(profileOf).find((p) => hasPhone(p, digits)) ?? null : null;
+  const chooseStaff = (p: (typeof staffMatches)[number]["p"]) => {
+    const ph = latinDigits(p.phones[0] ?? "").replace(/\D/g, "");
+    const c = customers.find((x) => phoneKey(x.phone) === phoneKey(ph) && phoneKey(ph).length >= 10) ?? null;
+    setPicked(c);
+    setPhone(c?.phone ?? ph);
+    setName(c?.name || p.name);
+  };
 
   const pickAddress = (c: Customer | null, i: number) => {
     setAddrIdx(i);
@@ -131,7 +149,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       let c = picked ?? exact;
       const addr: DeliveryInfo | null = kind === "delivery" ? { address: address.trim(), area: (zone?.name.ar ?? area).trim(), notes: notes.trim(), lat: point?.lat ?? null, lng: point?.lng ?? null, providerId: provider?.id ?? null, zoneId: zone?.id ?? null, fee: major(Number(feeText || 0)) } : null;
       if (!c && digits.length >= 10) {
-        c = await db.insert("customers", { phone: digits, name: name.trim(), email: null, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0, tags: kind === "delivery" ? ["delivery"] : [], notes: "", birthday: null, addresses: addr ? [addr] : [] });
+        c = await db.insert("customers", { phone: digits, name: staffNow?.name || name.trim(), email: null, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0, tags: [...(kind === "delivery" ? ["delivery"] : []), ...(staffNow ? ["employee"] : [])], notes: "", birthday: null, addresses: addr ? [addr] : [] });
       } else if (c && addr) {
         // a saved address picked and changed is saved in its place (with its delivery service); a new one goes first
         const i = addrIdx >= 0 && addrIdx < c.addresses.length ? addrIdx : c.addresses.findIndex((a) => a.address === addr.address);
@@ -166,9 +184,30 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={L("الموبايل", "Mobile")} icon={<Phone />} value={phone} onChange={(e) => (setPhone(e.target.value), setPicked(null))} inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoFocus />
-          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون", "Type the mobile or the name to search")} />
+          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون، أو «موظف» واسمه", "Type the mobile or the name to search, or «موظف» and a name")} />
         </div>
-        {matches.length ? (
+        {staffNow ? (
+          <p className="flex items-center gap-2 rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">
+            <UserRound className="size-4" /> {L(`موظف: ${staffNow.name}`, `Staff: ${staffNow.name}`)}{staffNow.pct ? ` · ${L("خصم", "discount")} ${staffNow.pct}%` : ""}{staffNow.meal ? ` · ${L("وجبة الوردية", "shift meal")}` : ""}
+          </p>
+        ) : null}
+        {staffMatches.length && !staffNow ? (
+          <ul className="grid gap-1.5" aria-label={L("موظفين", "Staff")}>
+            {staffMatches.map((x) => (
+              <li key={x.id}>
+                <button type="button" onClick={() => chooseStaff(x.p)} className="flex w-full items-center gap-3 rounded-xl border border-line px-3 py-2 text-start hover:bg-surface-2">
+                  <UserRound className="size-4 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{x.p.name}</span>
+                    <span className="num block text-[12.5px] text-muted" dir="ltr">{x.p.phones[0] ?? "—"}</span>
+                  </span>
+                  <Badge tone="brass" size="sm">{L("موظف", "Staff")}</Badge>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : staffQ != null && !staffNow ? <p className="text-[13px] text-muted">{L("مفيش موظف بالاسم ده مسموح له يشتري على حسابه", "No staff member by that name can buy on account")}</p> : null}
+        {matches.length && staffQ == null ? (
           <ul className="grid gap-1.5" aria-label={L("عملاء", "Customers")}>
             {matches.map((c) => (
               <li key={c.id}>

@@ -12,14 +12,16 @@ import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, type Actor } from "./journalOps";
 import { DRIVER, methodsOf, onInvoice } from "./delivery";
+import { partyAccount } from "./parties";
+import { EMPLOYEE_LINK } from "./payroll";
 import { linkedAccount, postSalesDay, SALES_DAY, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
 
 /** shifts closed before the till joined الحسابات stay out (the backup system booked those in its own ledger) */
 export const POS_FROM = "2026-11-23";
 
-export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "كاش", card: "فيزا", wallet: "محفظة", instapay: "انستاباي", online: "دفع أونلاين", gift_card: "كارت هدية" };
+export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "كاش", card: "فيزا", wallet: "محفظة", instapay: "انستاباي", online: "دفع أونلاين", gift_card: "كارت هدية", employee: "على حساب موظف" };
 /** the account each payment method lands on (ربط الحسابات); cash goes to the branch's till */
-const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: null };
+const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: null, employee: null };
 const CHANNEL_OF: Record<string, string> = { "dine-in": "sales.dinein", takeaway: "sales.takeaway", delivery: "sales.delivery" };
 
 type Ctx = Awaited<ReturnType<typeof journalContext>>;
@@ -34,13 +36,13 @@ export function tillAccount(j: Ctx, branchId: string | null): FinAccount {
 }
 
 /** The summary of one shift, from its receipts (sales and returns) and its drawer count. */
-export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null } | null = () => null): SalesInput {
+export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod, r?: Receipt) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null } | null = () => null): SalesInput {
   const channels: Record<string, Units> = {};
   // رسوم التوصيل لكل مقدم خدمة (ومندوب): each is split between its beneficiary and the revenue (خدمة التوصيل)
   const delivery = new Map<string, SalesDeliveryFee>();
   const pay = new Map<string, Units>();
   let fees = 0, discounts = 0, returns = 0, tips = 0, vat = 0, orders = 0;
-  const add = (m: PaymentMethod, v: Units) => { const id = accountOf(m); pay.set(id, (pay.get(id) ?? 0) + v); };
+  const add = (m: PaymentMethod, v: Units, r?: Receipt) => { const id = accountOf(m, r); pay.set(id, (pay.get(id) ?? 0) + v); };
   for (const r of receipts) {
     const b = r.bill;
     const tip = r.payments.reduce((s, p) => s + (p.tip || 0), 0);
@@ -54,13 +56,13 @@ export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "dif
       else fees += b.deliveryFee;
       vat += b.vat + b.deliveryVat;
       tips += b.service + tip;
-      for (const p of r.payments) add(p.method, p.amount + (p.tip || 0));
+      for (const p of r.payments) add(p.method, p.amount + (p.tip || 0), r);
     } else {
       // a return: its value net of tax, its tax and service come off; the money went back by its method
       returns += b.net + b.deliveryFee;
       vat -= b.vat + b.deliveryVat;
       tips -= b.service + tip;
-      for (const p of r.payments) add(p.method, -(p.amount + (p.tip || 0)));
+      for (const p of r.payments) add(p.method, -(p.amount + (p.tip || 0)), r);
     }
   }
   // the drawer count: over (+) or short (−) against what the till expected sits with the cash
@@ -100,7 +102,16 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       const receipts = await db.list("receipts", { where: { shiftId: s.id } });
       if (!receipts.some((r) => r.kind === "SC")) continue;
       const till = tillAccount(j, s.branchId).id;
-      const accountOf = (m: PaymentMethod) => (METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
+      // على حساب موظف (Saqr 2026-12-04): على حساب الموظف (سلف الموظفين) زي فاتورة مبيعات الموظفين، فبيتخصم من مرتبه
+      const staffAcc = new Map<string, string>();
+      for (const r of receipts) if (r.payments.some((p) => p.method === "employee") && !staffAcc.has(r.checkId)) {
+        const [q] = await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "used" }, limit: 1 });
+        if (!q) throw new JournalError(`فاتورة ${r.receiptNo} على حساب موظف من غير موافقته`);
+        const d = q.data as { name?: string; finEmployeeId?: string | null };
+        const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: d.finEmployeeId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
+        staffAcc.set(r.checkId, acc.id);
+      }
+      const accountOf = (m: PaymentMethod, r?: Receipt) => (m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
       const who = new Map<string, { methodId: string; driverId: string | null } | null>();
       for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
         const o = await orderOfCheck(r.checkId);

@@ -24,6 +24,7 @@ import { recorderSupported } from "./radio/recorder";
 import { CcRadio } from "@/modules/cc/talk/runtime";
 import { KitchenPrinter } from "@/modules/cc/print/KitchenPrinter";
 import { KioskGuard } from "@/modules/cc/kiosk/KioskGuard";
+import { StaffBuyPrompt } from "@/modules/cc/staffbuy/StaffBuyPrompt";
 
 installDiagnostics();
 
@@ -114,6 +115,7 @@ export function OpsShellExtras() {
       <AutoReady />
       {COST_CONTROL_ONLY ? <PushRelay /> : null}
       {COST_CONTROL_ONLY ? <KioskGuard /> : null}
+      {COST_CONTROL_ONLY ? <StaffBuyPrompt /> : null}
       <AlertToasts />
       {COST_CONTROL_ONLY ? null : <PttFab />}
     </>

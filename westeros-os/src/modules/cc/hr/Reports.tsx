@@ -7,6 +7,7 @@ import { ExportButton } from "../ui";
 import { PAYROLL, payrollOf, payrollTotals } from "../finance/payroll";
 import { K, dataOf, leaveUsed, turnover, type EvaluationData, type ExitData, type ProgressData, type WarningData } from "./model";
 import { useHrx } from "./useHrx";
+import { StaffBuyReport } from "../staffbuy/StaffBuyReport";
 import { Kpi, money } from "./ui";
 
 export default function Reports() {
@@ -67,6 +68,7 @@ export default function Reports() {
         <Table rows={labour} rowKey={(r) => r.mo} empty="مفيش كشوف رواتب أو مبيعات في السنة دي."
           columns={[{ key: "m", header: "الشهر", cell: (r) => r.mo }, { key: "c", header: "تكلفة العمالة", align: "end", cell: (r) => money(hrx, r.cost) }, { key: "s", header: "المبيعات", align: "end", cell: (r) => money(hrx, r.sales) }, { key: "p", header: "النسبة", align: "end", cell: (r) => (r.pct == null ? "—" : <b className={r.pct > 30 ? "text-danger" : ""}>{r.pct}%</b>) }]} />
       </Card>
+      <StaffBuyReport />
     </div>
   );
 }

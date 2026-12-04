@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
 import { saveRaw } from "@/lib/storage";
 import type { ReceiptModel } from "@/lib/receipt";
-import { AnimatedMoney, Button, Dialog, Input, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
+import { AnimatedMoney, Badge, Button, Dialog, Input, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
 import { MenuPanel } from "./components/MenuPanel";
 import { ModifierSheet, type ModifierChoice } from "./components/ModifierSheet";
 import { TicketPanel } from "./components/TicketPanel";
@@ -29,6 +29,8 @@ import { DiscountDialog } from "./components/DiscountDialog";
 import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
+import { StaffPayDialog } from "./components/StaffPayDialog";
+import { hasPhone, profileOf } from "@/modules/cc/staffbuy/model";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
@@ -153,6 +155,13 @@ export default function Register() {
   const tableIds = check ? check.tableIds : draft.tableIds;
   const tableLabel = tableIds.map((id) => tables.find((t) => t.id === id)?.label ?? "?").join(" + ");
   const customer = customers.find((c) => c.id === (check?.customerId ?? draft.customerId)) ?? null;
+  // الزبون موظف (رقمه في ملف موظف مسموح له يشتري على حسابه): Saqr 2026-12-04
+  const staffProfiles = useLive("staffRequests", { where: { kind: "profile", status: "active" } }).data;
+  const buyer = useMemo(() => {
+    if (!customer?.phone) return null;
+    const r = staffProfiles.find((x) => x.memberId && hasPhone(profileOf(x), customer.phone));
+    return r ? { memberId: r.memberId!, profile: profileOf(r) } : null;
+  }, [customer?.phone, staffProfiles]);
   const guests = check?.guests ?? draft.guests;
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -167,7 +176,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries" | "pager">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries" | "pager" | "staffPay">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -515,6 +524,15 @@ export default function Register() {
 
   /* ── ticket actions ── */
   const ticket = async () => (check ? loadTicket(db, check.id) : null);
+  // «موظف: الاسم» على طلب الموظف، فبيظهر على تيكت المطبخ (Saqr 2026-12-04)
+  const staffNoted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!check || !live || !buyer || !order || staffNoted.current === check.id) return;
+    staffNoted.current = check.id;
+    const tag = `موظف: ${buyer.profile.name}`;
+    if ((order.note ?? "").includes(tag)) return;
+    void ticket().then((t) => t && setTicketMeta(db, t, { note: [tag, order.note ?? ""].filter(Boolean).join(" · ") })).catch(() => undefined);
+  }, [check?.id, buyer?.memberId, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
@@ -866,7 +884,7 @@ export default function Register() {
         <button type="button" onClick={() => setDlg("customer")} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-start hover:bg-surface-2">
           <UserRound className="size-5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-bold">{customer?.name || L("زبون جديد", "New customer")}</span>
+            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-[15px] font-bold">{customer?.name || L("زبون جديد", "New customer")}</span>{buyer ? <Badge tone="brass" size="sm">{L("موظف", "Staff")}{buyer.profile.pct ? ` · ${buyer.profile.pct}%` : ""}</Badge> : null}</span>
             <span className="num block truncate text-[12.5px] text-muted" dir={customer?.phone ? "ltr" : undefined}>{customer?.phone || L("أضف اسم ورقم الزبون", "Add the customer's name and phone")}</span>
           </span>
         </button>
@@ -1224,6 +1242,7 @@ export default function Register() {
         delivery={payDelivery}
         busy={busy}
         onTender={tender}
+        staff={buyer && !payments.some((p) => p.status === "captured") ? { name: buyer.profile.name, onAsk: () => setDlg("staffPay") } : null}
         onVoid={(p) => void voidTender(p)}
         onComplete={() => void finish()}
         onLinkPaid={async () => {
@@ -1233,6 +1252,7 @@ export default function Register() {
           if (fresh && fresh.status !== "paid" && fresh.paid >= fresh.total) await finish();
         }}
       />
+      <StaffPayDialog open={dlg === "staffPay"} onClose={() => setDlg("pay")} check={check} items={items} menu={menu.items} buyer={buyer} onPaid={finish} />
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}

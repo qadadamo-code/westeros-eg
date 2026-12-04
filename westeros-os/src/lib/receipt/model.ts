@@ -21,6 +21,7 @@ export const METHOD_LABEL: Record<PaymentMethod, Localized> = {
   instapay: L("إنستاباي", "InstaPay"),
   online: L("لينك دفع", "Pay link"),
   gift_card: L("كارت هدية", "Gift card"),
+  employee: L("على حساب موظف", "Staff account"),
 };
 
 export interface ReceiptSource {

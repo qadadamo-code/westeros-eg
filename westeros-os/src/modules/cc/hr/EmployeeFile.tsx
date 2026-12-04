@@ -13,6 +13,9 @@ import { linkFinEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
 import { CustomInputs, dmy, err, money, Sel, useRemove } from "./ui";
+import { StaffBuyCard } from "../staffbuy/StaffBuyCard";
+import { saveProfile } from "../staffbuy/ops";
+import { rulesOf } from "../staffbuy/model";
 
 type Tab = "info" | "pay" | "docs" | "record";
 
@@ -20,6 +23,7 @@ export default function EmployeeFile() {
   const { memberId = "" } = useParams();
   const hrx = useHrx();
   const [tab, setTab] = useState<Tab>("info");
+  const areaEdit = useArea().edit;
   const m = hrx.memberById.get(memberId);
   if (!m || !hrx.visible.some((x) => x.id === memberId)) return <Card><EmptyState title="الموظف مش موجود" action={<Link to="/hr/employees" className="underline">رجوع للموظفين</Link>} /></Card>;
   const f = hrx.fileOfMember(m.id);
@@ -39,7 +43,7 @@ export default function EmployeeFile() {
         {miss.length && m.active ? <Badge tone="warn">ناقص: {miss.join("، ")}</Badge> : null}
       </Card>
       <Segmented label="ملف الموظف" value={tab} onChange={setTab} options={[{ value: "info", label: "البيانات" }, { value: "pay", label: "الراتب" }, { value: "docs", label: "المستندات" }, { value: "record", label: "السجل" }]} />
-      {tab === "info" ? <Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /> : tab === "pay" ? <Pay hrx={hrx} memberId={m.id} /> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
+      {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "pay" ? <Pay hrx={hrx} memberId={m.id} /> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
     </div>
   );
 }
@@ -59,6 +63,9 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
     setBusy(true);
     try {
       const r = await saveFile(db, hrx, memberId, f);
+      // the cashier knows the employee by his phones: keep the purchase profile in step
+      const mem = hrx.memberById.get(memberId);
+      if (mem && f.buy?.on) await saveProfile(db, memberId, { name: mem.name, phones: [mem.phone ?? "", f.phone].filter((x) => x.trim()), finEmployeeId: f.finEmployeeId, branchId: mem.branchIds[0] ?? null }, rulesOf(f.buy));
       const c = { nationalId: card.nationalId.trim() || null, birthDate: card.birthDate || null, address: card.address.trim() || null, deviceUserId: card.deviceUserId.trim() || null, photoUrl: card.photoUrl, emergencyContact: card.emName.trim() || card.emPhone.trim() ? { name: card.emName.trim(), phone: card.emPhone.trim(), relation: card.emRelation.trim() } : null, ...(job ? { position: { ar: job.name, en: p?.position.en ?? "" } } : {}) };
       if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}) });
       else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);

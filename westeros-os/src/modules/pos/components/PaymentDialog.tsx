@@ -1,7 +1,7 @@
 /** Tenders: cash (quick notes, change), card, wallet, InstaPay, pay link; split tender and shares; tips on non-cash. */
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Banknote, Check as CheckIcon, CreditCard, Gift, Link2, QrCode, Smartphone, X } from "lucide-react";
+import { Banknote, Check as CheckIcon, CreditCard, Gift, Link2, QrCode, Smartphone, UserRound, X } from "lucide-react";
 import type { Check, Payment, PaymentMethod } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -17,7 +17,7 @@ import { useSession } from "@/auth/session";
 import { onInBranch } from "@/data/channels";
 import { normalizeGiftCode, usable } from "@/lib/promo/giftcards";
 
-const ICON: Record<PaymentMethod, typeof Banknote> = { cash: Banknote, card: CreditCard, wallet: Smartphone, instapay: QrCode, online: Link2, gift_card: Gift };
+const ICON: Record<PaymentMethod, typeof Banknote> = { cash: Banknote, card: CreditCard, wallet: Smartphone, instapay: QrCode, online: Link2, gift_card: Gift, employee: UserRound };
 
 export interface TenderInput {
   method: PaymentMethod;
@@ -46,8 +46,10 @@ function useTenderOpts(plain: PaymentMethod[]): TenderOpt[] {
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
 export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid }: {
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff }: {
   delivery?: PayDelivery | null;
+  /** الزبون موظف: «على حساب موظف» بيبعت للموظف يوافق من جهازه (Saqr 2026-12-04) */
+  staff?: { name: string; onAsk: () => void } | null;
   open: boolean;
   onClose: () => void;
   check: Check | null;
@@ -68,7 +70,8 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const due = remaining(total, captured);
   const shareIdx = shares ? Math.min(captured.filter((p) => p.splitLabel).length, shares.amounts.length - 1) : -1;
   const shareDue = shares && shareIdx >= 0 ? Math.min(due, shares.amounts[shareIdx]) : due;
-  const opts = useTenderOpts(TENDERS);
+  const tenderOpts = useTenderOpts(TENDERS);
+  const opts = useMemo(() => (staff ? [...tenderOpts, { key: "employee", label: `على حساب ${staff.name}`, method: "employee" as PaymentMethod, payMethodId: null }] : tenderOpts), [tenderOpts, staff]);
   const [sel, setSel] = useState<string>("cash");
   const opt = opts.find((o) => o.key === sel) ?? opts[0];
   const method: PaymentMethod = opt?.method ?? "cash";
@@ -193,7 +196,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             })}
           </div>
 
-          <div className="flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3">
+          <div className={cn("flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3", method === "employee" && "hidden")}>
             <div>
               <div className="text-[12.5px] font-semibold text-muted">{isCash ? L("العميل دفع", "Tendered") : L("المبلغ", "Amount")}</div>
               <div className="num text-[30px] font-semibold leading-tight" dir="ltr">
@@ -218,7 +221,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
                 </button>
               ))}
             </div>
-          ) : (
+          ) : method === "employee" ? null : (
             <>
               {tipsEnabled && !isLink && method !== "gift_card" ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -254,6 +257,13 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             </>
           )}
 
+          {method === "employee" && staff ? (
+            <div className="grid gap-3">
+              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">الفاتورة بخصم الموظف ووجبة الوردية بتروح على حساب {staff.name} وتتخصم من مرتبه، بعد ما يوافق ويكتب الرقم السري من جهازه.</p>
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy} onClick={staff.onAsk}>اطلب موافقة {staff.name}</Button>
+            </div>
+          ) : (
+          <>
           <MoneyKeypad value={amount} onChange={setAmount} />
           <Button size="xl" variant="brass" block disabled={!canTake || isLink} loading={busy} onClick={take} className={isLink ? "hidden" : undefined}>
             {due ? (
@@ -271,6 +281,8 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
               L("اتدفع", "Paid")
             )}
           </Button>
+          </>
+          )}
           {!due && check && check.status !== "paid" ? (
             <Button size="lg" variant="primary" block onClick={onComplete} loading={busy}>
               {L("اقفل الشيك واطبع", "Close & print")}
