@@ -18,6 +18,7 @@ import { Button, Card, Input, Select, useToast } from "@/ui";
 import { ExcelImport, type ImportField, type ImportPlan } from "../catalog/Import";
 import { ExportButton } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
+import { importTick } from "../importProgress";
 
 const pounds = (u: number | null | undefined) => (u == null ? "" : String(u / major(1)));
 const FIELD: Record<PriceLevel, "price" | "price2" | "price3"> = { 1: "price", 2: "price2", 3: "price3" };
@@ -223,7 +224,8 @@ export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats:
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const bySku = new Map(items.filter((i) => i.sku).map((i) => [i.sku!, i]));
     const writes: { i: MenuItem; p: Partial<MenuItem> }[] = [];
-    for (const r of sheet) {
+    for (const [ri, r] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const i = bySku.get(sheetCode(r["الكود"]));
       if (!i) {
         plan.skipped++;

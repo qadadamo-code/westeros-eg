@@ -10,6 +10,7 @@ import type { ContractType, StaffProfile } from "@/data/hrTypes";
 import { listsOf, rangeOf, userTypeOf, userTypesOf } from "../lib";
 import { sheetCode, type Cell } from "../xlsx";
 import type { ImportField, ImportPlan } from "../catalog/Import";
+import { importTick } from "../importProgress";
 
 export const CONTRACTS: { value: ContractType; label: string }[] = [
   { value: "permanent", label: "دائم" },
@@ -84,7 +85,8 @@ export async function importUsers(db: Db, ctx: Ctx, rows: Record<string, string>
   const seen = new Set<number>();
   const skip = (why: string) => { plan.skipped++; if (plan.reasons.length < 8) plan.reasons.push(why); };
   const has = (r: Record<string, string>, k: string) => k in r;
-  for (const r of rows) {
+  for (const [ri, r] of rows.entries()) {
+    await importTick(ri, rows.length);
     const code = Number(sheetCode(r["الكود"]));
     if (!Number.isInteger(code) || code <= 0) { skip("صف من غير كود"); continue; }
     if (seen.has(code)) { skip(`الكود ${code} متكرر في الملف`); continue; }

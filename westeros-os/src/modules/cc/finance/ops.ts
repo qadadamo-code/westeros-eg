@@ -5,6 +5,7 @@ import type { ImportPlan } from "../catalog/Import";
 import { sheetCode } from "../xlsx";
 import { DEFAULT_LINKS } from "./chart";
 import { accountProblem, ChartError, deleteProblem, indexChart, moveProblem, nextCode, seedRows, typeOfCode, usageOf } from "./tree";
+import { importTick } from "../importProgress";
 
 export const DEFAULT_SETTINGS: FinSettingsData = {
   yearStartMonth: 1, startDate: null, periods: {}, links: DEFAULT_LINKS, costing: "last", approvalLimit: null, kitchenAllocation: "none", kitchenShares: {}, rules: [], stockByWarehouse: true, standardCosts: {}, transitDays: 3, currency: "EGP", currencies: [],
@@ -145,7 +146,8 @@ export async function importAccounts(db: Db, sheet: Record<string, string>[], dr
     .sort((p, q) => p.code.length - q.code.length || p.code.localeCompare(q.code));
   const known = new Set([...byCode.keys(), ...rows.map((r) => r.code)]);
   const seen = new Set<string>();
-  for (const r of rows) {
+  for (const [ri, r] of rows.entries()) {
+    await importTick(ri, rows.length);
     const cur = byCode.get(r.code);
     if (!/^\d+$/.test(r.code) || !typeOfCode(r.code) || seen.has(r.code) || (!cur && !r.name)) { plan.skipped++; continue; }
     seen.add(r.code);

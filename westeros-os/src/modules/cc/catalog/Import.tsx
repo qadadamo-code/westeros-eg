@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 import { Button, Dialog, Select, useToast } from "@/ui";
+import { onImportProgress } from "../importProgress";
 import { readTable } from "../xlsx";
 import { useAreaOrNull } from "../useAccess";
 
@@ -36,6 +37,8 @@ export function ExcelImport({ fields, run, skipNote = "من غير كود، أو
   const [sheet, setSheet] = useState<{ name: string; head: string[]; body: string[][] } | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
   const [plan, setPlan] = useState<ImportPlan | null>(null);
+  // نسبة الإنجاز وقت الحفظ (Saqr 2026-12-04)
+  const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
   const code = fields[0].key;
   const close = () => {
     setSheet(null);
@@ -58,12 +61,17 @@ export function ExcelImport({ fields, run, skipNote = "من غير كود، أو
   const approve = async () => {
     setBusy(true);
     try {
-      const r = await run(rows(), false);
+      const list = rows();
+      setProg({ done: 0, total: list.length });
+      onImportProgress((done, total) => setProg({ done, total }));
+      const r = await run(list, false);
       toast({ tone: "success", title: "تم الاستيراد", description: `أضيف ${r.added.length} جديد، وتعدل ${r.updated.length} موجود` });
       close();
     } catch (err) {
       fail(err);
     } finally {
+      onImportProgress(null);
+      setProg(null);
       setBusy(false);
     }
   };
@@ -115,6 +123,13 @@ export function ExcelImport({ fields, run, skipNote = "من غير كود، أو
         <Dialog open onClose={close} size="lg" title="مراجعة قبل الاعتماد" description="لسه مفيش حاجة اتحفظت. راجع الأعداد والأسماء، وبعدها اعتمد أو الغي."
           footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" onClick={close}>إلغاء الاستيراد</Button><Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>رجوع لربط الأعمدة</Button><Button loading={busy} disabled={!plan.added.length && !plan.updated.length} onClick={approve}>اعتماد الاستيراد</Button></div>}>
           <div className="grid gap-4">
+            {prog ? (
+              <div className="grid gap-1.5 rounded-xl border border-primary/40 bg-primary-soft/40 p-3">
+                <div className="flex justify-between text-[13.5px] font-semibold"><span>جاري الاستيراد… {prog.done} من {prog.total}</span><span className="num" dir="ltr">{prog.total ? Math.min(100, Math.round((prog.done / prog.total) * 100)) : 0}%</span></div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${prog.total ? Math.min(100, Math.round((prog.done / prog.total) * 100)) : 0}%` }} /></div>
+                <p className="text-[12px] text-muted">سيب الشاشة مفتوحة لحد ما يخلص.</p>
+              </div>
+            ) : null}
             <div className="grid grid-cols-3 gap-2">
               {([[`${noun} جدد`.replace("أصناف جدد", "أصناف جديدة"), plan.added.length], [`${noun} معدلين`.replace("أصناف معدلين", "أصناف معدلة"), plan.updated.length], ["صفوف متروكة", plan.skipped]] as const).map(([k, n]) => (
                 <div key={k} className="rounded-xl bg-surface-2 px-3 py-2.5">

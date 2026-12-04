@@ -17,6 +17,7 @@ import { useCc, type Cc } from "../useCc";
 import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
 import { ExcelImport, type ImportField, type ImportPlan } from "./Import";
 import { stockItemUse } from "./usage";
+import { importTick } from "../importProgress";
 
 const FIELDS: ImportField[] = [
   { key: "كود الخام", aliases: ["الكود", "كود", "رقم الصنف", "كود الصنف", "code", "sku"] },
@@ -117,7 +118,8 @@ export default function RawMaterials() {
     const newUnits = col("وحدة التخزين").filter((u) => !cc.lists.storageUnits.includes(u));
     if (!dry && (newCats.length || newUnits.length) && cc.prod.settings) await db.update("mfgSettings", cc.prod.settings.id, { lists: { ...cc.lists, rawCategories: [...cc.lists.rawCategories, ...newCats], storageUnits: [...cc.lists.storageUnits, ...newUnits] } });
     const bySku = new Map(cc.raws.map((i) => [i.sku, i]));
-    for (const r of sheet) {
+    for (const [ri, r] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const sku = sheetCode(r["كود الخام"]);
       if (!sku) {
         plan.skipped++;

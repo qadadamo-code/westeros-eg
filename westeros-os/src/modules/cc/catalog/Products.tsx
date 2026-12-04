@@ -19,6 +19,7 @@ import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
 import { ExcelImport, type ImportField, type ImportPlan } from "./Import";
 import { HAS_MOVES, IN_REQUEST, stockItemUse } from "./usage";
 import { deleteVoidBatch } from "@/modules/production/ops";
+import { importTick } from "../importProgress";
 
 const FIELDS: ImportField[] = [
   { key: "كود المنتج", aliases: ["الكود", "كود", "رقم الصنف", "كود الصنف", "code", "sku"] },
@@ -87,7 +88,8 @@ export default function Products() {
     const catByName = new Map(prod.categories.map((c) => [c.name.ar.trim(), c]));
     const store = cc.warehouses.find((l) => l.type === "products")?.id ?? prod.settings?.productLocationId ?? null;
     let sort = prod.products.length;
-    for (const r of sheet) {
+    for (const [ri, r] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const code = productCode(r["كود المنتج"]);
       if (!code) {
         plan.skipped++;

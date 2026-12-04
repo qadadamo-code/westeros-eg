@@ -23,6 +23,7 @@ import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt,
 import { useFinance, type Fin } from "./useFinance";
 import { useAmountCurrency } from "./AmountCurrency";
 import { baseOf, denomsOf, currencyName, currencyOf, currencySymbol, foreignBalance, isForeign, parseRate, rateOf, rateText } from "./currency";
+import { importTick } from "../importProgress";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "accounts" | "vouchers" | "prepaid" | "bank";
@@ -479,7 +480,8 @@ function BankRecon({ fin, can }: { fin: Fin; can: boolean }) {
   const fromSheet = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const lines: StatementLine[] = [];
-    for (const row of sheet) {
+    for (const [ri, row] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const day = sheetDay(row["التاريخ"]);
       const amount = major(sheetNumber(row["دائن"]) - sheetNumber(row["مدين"]));
       if (!day || !amount) { plan.skipped++; continue; }

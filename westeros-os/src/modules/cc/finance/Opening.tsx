@@ -15,6 +15,7 @@ import { useActor, useFinPerms } from "./perms";
 import { TYPES, typeInfo } from "./tree";
 import { fmt, fromText, toText, today, Toolbar } from "./ui";
 import { useFinance } from "./useFinance";
+import { importTick } from "../importProgress";
 
 export default function Opening() {
   const fin = useFinance();
@@ -51,7 +52,8 @@ export default function Opening() {
   const fromSheet = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const next = { ...vals };
-    for (const r of sheet) {
+    for (const [ri, r] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const a = fin.ix.byCode.get(sheetCode(r["كود الحساب"]));
       const d = sheetNumber(r["مدين"]), c = sheetNumber(r["دائن"]);
       if (!a || !leaves.includes(a) || (!d && !c)) { plan.skipped++; continue; }

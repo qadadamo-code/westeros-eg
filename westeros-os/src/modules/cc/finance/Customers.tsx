@@ -9,6 +9,7 @@ import { ExcelImport, type ImportPlan } from "../catalog/Import";
 import { ExportButton } from "../ui";
 import { useFinPerms } from "./perms";
 import { Confirm, fmt, Toolbar } from "./ui";
+import { importTick } from "../importProgress";
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^\d+]/g, "");
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
@@ -52,7 +53,8 @@ export default function Customers() {
   const importRows = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const byPhone = new Map(rows.map((c) => [digits(c.phone), c]));
-    for (const r of sheet) {
+    for (const [ri, r] of sheet.entries()) {
+      await importTick(ri, sheet.length);
       const phone = digits(r["التليفون"] ?? "");
       const name = (r["الاسم"] ?? "").trim();
       if (!phone) { plan.skipped++; continue; }
