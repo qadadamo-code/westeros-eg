@@ -45,6 +45,10 @@ export function usePrintRenderer() {
   const seen = useRef(new Set<string>());
   /** ticket (order|fired at|printer) → the lines this screen printed on it; null = another screen has that ticket */
   const owned = useRef(new Map<string, Set<string> | null>());
+  /** tickets whose claim is still on its way (طلبية مكررة ومقسومة, Saqr 2026-12-04): nothing more prints for them until it answers */
+  const claiming = useRef(new Set<string>());
+  /** when this screen first saw each fired line (a line can reach a screen long after it was fired) */
+  const firstSeen = useRef(new Map<string, number>());
   const [tick, bump] = useState(0);
 
   /* ── kitchen tickets ── */
@@ -56,12 +60,15 @@ export function usePrintRenderer() {
     let wait = 0;
     // order → fired at → printer → lines
     const plan = new Map<string, OrderItem[]>();
+    for (const [sk, t] of firstSeen.current) if (now - t > 15 * 60_000) firstSeen.current.delete(sk);
     for (const i of items) {
       if (!i.firedAt || i.status === "void" || i.status === "new") continue;
       if (i.firedAt < CLAIM_V2) continue; // printed under the old ticket keys already
       const o = orders.find((x) => x.id === i.orderId);
       if (!o || o.branchId !== branchId) continue;
-      const age = now - Date.parse(i.firedAt);
+      const sk = `${i.id}@${i.firedAt}`;
+      if (!firstSeen.current.has(sk)) firstSeen.current.set(sk, now);
+      const age = now - Math.max(Date.parse(i.firedAt), firstSeen.current.get(sk)!);
       if (age < SETTLE_MS) {
         wait = Math.max(wait, SETTLE_MS - age);
         continue;
@@ -79,7 +86,7 @@ export function usePrintRenderer() {
       // lines (two screens seeing the lines at different moments each printed a ticket). A line that shows up late
       // prints alone, on the screen that printed the ticket.
       const prev = owned.current.get(k);
-      if (prev === null) continue;
+      if (prev === null || claiming.current.has(k)) continue;
       const fresh = prev ? lines.filter((l) => !prev.has(l.id)) : lines;
       if (!fresh.length) continue;
       const dedupe = prev ? `k:${orderId}:${pid}:${firedAt}:+${fresh.map((l) => l.id.slice(0, 8)).sort().join(".")}` : `k:${orderId}:${pid}:${firedAt}`;
@@ -88,6 +95,7 @@ export function usePrintRenderer() {
       const mineSet = prev ?? new Set<string>();
       for (const l of fresh) mineSet.add(l.id);
       owned.current.set(k, mineSet);
+      claiming.current.add(k);
       const p = setup.printers.find((x) => x.id === pid);
       const o = orders.find((x) => x.id === orderId);
       if (!p?.ip || !o) continue;
@@ -101,8 +109,9 @@ export function usePrintRenderer() {
         lines: fresh.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
       };
       void (async () => {
-        const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe });
+        const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe }).then((x) => x, () => ({ data: null }));
         if (!id) {
+          claiming.current.delete(k);
           if (!prev) owned.current.set(k, null); // another screen has it
           return;
         }
@@ -113,10 +122,21 @@ export function usePrintRenderer() {
           o.waiterId ? db.get("memberships", o.waiterId) : null,
           db.list("orderItems", { where: { orderId } }),
         ]);
+        // the whole send goes on the first ticket, from the saved lines, even those this screen hasn't received yet
+        let lines = fresh;
+        if (!prev) {
+          const at = Date.parse(firedAt);
+          const sent = all.filter((i) => i.firedAt && Date.parse(i.firedAt) === at && i.status !== "void" && i.status !== "new");
+          const full = sent.flatMap((i) => kitchenRoutes(setup, catOf, i).filter((x) => x.pid === pid).map((x) => x.line));
+          if (full.length >= fresh.length) lines = rank ? [...full].sort((a, b) => (rank.get(a.itemId) ?? 9999) - (rank.get(b.itemId) ?? 9999)) : full;
+        }
+        for (const l of lines) mineSet.add(l.id);
+        claiming.current.delete(k);
         // «إضافة» / «تعديل» when the order was already in the kitchen (Saqr 2026-12-04)
-        const alert = sendAlert(all, fresh, firedAt, (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === pid));
+        const alert = sendAlert(all, lines, firedAt, (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === pid));
         const data: KitchenTicketData = {
           ...base,
+          lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
           alert,
           pager: o.pager ?? null,
           table: o.tableIds.length ? tbls.map((t) => t?.label ?? "?").join("+") : null,
@@ -125,9 +145,9 @@ export function usePrintRenderer() {
         };
         const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         // the ticket stays in the job so the cashier can print it again if the printer fails (Saqr 2026-11-26)
-        const payload = { ...data, orderId, itemIds: [...new Set(fresh.map((l) => l.id.split("~")[0]))] } as unknown as Record<string, unknown>;
+        const payload = { ...data, orderId, itemIds: [...new Set(lines.map((l) => l.id.split("~")[0]))] } as unknown as Record<string, unknown>;
         await db.update("printJobs", id as string, chunks ? { data: chunks, payload, status: "queued" } : { payload, status: "queued" });
-      })().catch(() => undefined);
+      })().catch(() => void claiming.current.delete(k)).finally(() => bump((x) => x + 1));
     }
     if (wait) {
       const t = setTimeout(() => bump((x) => x + 1), wait + 50);
