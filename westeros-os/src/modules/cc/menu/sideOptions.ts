@@ -45,6 +45,20 @@ export const modFieldsOf = (o: SideOpt) => ({
   menuItemId: o.menuItemId ?? null,
 });
 
+/**
+ * سعر الإضافة حسب قناة البيع (Saqr 2026-12-04): the modifiers with the price of the channel's level (2 or 3) from their side
+ * option in this branch's list; a level with no price keeps price 1.
+ */
+export function modsAtLevel<M extends Pick<Modifier, "price" | "sideOptionId">>(lists: Pick<MfgLists, "sideOptions" | "sideOptionsByBranch"> | null | undefined, branchId: string | null, mods: M[], level: number): M[] {
+  if (level !== 2 && level !== 3) return mods;
+  const k = level === 2 ? "price2" : "price3";
+  const byId = new Map(sideOptionsOf(lists, branchId, null).map((o) => [o.id, o]));
+  return mods.map((m) => {
+    const p = m.sideOptionId ? byId.get(m.sideOptionId)?.[k] : undefined;
+    return p && p > 0 ? { ...m, price: Math.round(p * U) } : m;
+  });
+}
+
 /** does a modifier already match its side option? */
 export const inStep = (m: Modifier, o: SideOpt) => {
   const f = modFieldsOf(o);

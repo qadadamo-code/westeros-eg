@@ -56,6 +56,7 @@ import { useShiftOwner } from "./shiftOwner";
 import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
+import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
 import { PagerDialog } from "./components/PagerDialog";
 import { EDIT_REASON } from "@/modules/cc/print/alerts";
@@ -306,7 +307,7 @@ export default function Register() {
     const t = await run(() => openTicket(db, d));
     if (!t) return;
     setActiveId(t.check.id);
-    const mods = p.choice?.modifiers ?? menu.mods.filter((m) => p.item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
+    const mods = p.choice?.modifiers ?? channelMods.filter((m) => p.item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
     await run(() => addLine(db, { orderId: t.order.id, checkId: t.check.id, items: [], tableId: d.tableIds[0] ?? null }, { item: p.item, modifiers: mods, qty: p.choice?.qty ?? 1, notes: p.choice?.notes ?? "", seat: p.choice?.seat ?? null, course: p.choice?.course ?? 1 }, menu.cats, menu.items));
   };
   const openByChannel = useMemo(() => {
@@ -372,7 +373,7 @@ export default function Register() {
     const t = await run(ensure);
     if (!t) return;
     pendingItem.current = null;
-    const mods = choice?.modifiers ?? menu.mods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
+    const mods = choice?.modifiers ?? channelMods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
     const current = activeId === t.checkId ? items : [];
     await run(() =>
       addLine(db, { orderId: t.orderId, checkId: t.checkId, items: current, tableId: (activeId === t.checkId ? check?.tableIds[0] : undefined) ?? draft.tableIds[0] ?? null }, { item, modifiers: mods, qty: choice?.qty ?? 1, notes: choice?.notes ?? "", seat: choice?.seat ?? null, course: choice?.course ?? 1, separate: !choice }, menu.cats, menu.items),
@@ -380,6 +381,8 @@ export default function Register() {
   };
 
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
+  /** سعر الإضافة حسب قناة البيع (Saqr 2026-12-04): options take the channel's price 2 or 3 from the side options list */
+  const channelMods = useMemo(() => modsAtLevel(listsOf(mfgSettings), session.branchId, menu.mods, channel?.level ?? 1), [mfgSettings, session.branchId, menu.mods, channel?.level]);
   // نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة
   const hall = hallOf(listsOf(mfgSettings), session.branchId);
   const pagerOn = needsPager(hall);
@@ -1052,7 +1055,7 @@ export default function Register() {
       <ModifierSheet
         item={modItem}
         groups={menu.groups}
-        mods={menu.mods}
+        mods={channelMods}
         quickNotes={quickNotes}
         guests={guests}
         seat={null}

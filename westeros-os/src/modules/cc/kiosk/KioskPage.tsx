@@ -19,6 +19,7 @@ import { addLine, loadTicket, openTicket, sendToKitchen } from "@/modules/pos/op
 import { useMenu } from "@/modules/pos/usePos";
 import { ModifierSheet, type ModifierChoice } from "@/modules/pos/components/ModifierSheet";
 import { listsOf } from "../lib";
+import { modsAtLevel } from "../menu/sideOptions";
 import { printOf } from "../print/setup";
 import { queuePrint, viaStation } from "../print/station";
 import { kioskMode, kioskOf, payChoices, setKioskMode } from "./setup";
@@ -59,6 +60,7 @@ export default function KioskPage() {
       .filter((i) => shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))
       .map((i) => (lv === 1 ? i : { ...i, price: Math.max(0, levelPrice(i, lv) - (i.discount ?? 0)) as Units }));
   }, [menu.items, cats, channel, branchId]);
+  const mods = useMemo(() => modsAtLevel(lists, branchId, menu.mods, channel?.level ?? 1), [lists, branchId, menu.mods, channel?.level]);
   const curCat = cat && cats.some((c) => c.id === cat) ? cat : cats[0]?.id ?? null;
   const shownItems = items.filter((i) => i.categoryId === curCat);
   const total = cart.reduce((a, l) => a + l.unit * l.qty, 0);
@@ -267,7 +269,7 @@ export default function KioskPage() {
         </main>
       )}
 
-      <ModifierSheet item={sheet} groups={menu.groups} mods={menu.mods} guests={1} seat={null} course={1} onClose={() => setSheet(null)}
+      <ModifierSheet item={sheet} groups={menu.groups} mods={mods} guests={1} seat={null} course={1} onClose={() => setSheet(null)}
         onAdd={(c) => { const it = sheet; setSheet(null); if (it) add(it, c); }} />
       <ExitDialog open={exit} length={k.exitPin.length || 6} onClose={() => setExit(false)} onPin={tryExit} />
     </div>

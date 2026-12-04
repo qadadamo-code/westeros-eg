@@ -22,7 +22,7 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
   const settings = useLive("mfgSettings").data[0];
   const lists = listsOf(settings);
   const list = sideOptionsOf(lists, branchId, main);
-  const [d, setD] = useState<{ name: string; nameAr: string; price: string; parts: OptPart[] }>({ name: "", nameAr: "", price: "0", parts: [] });
+  const [d, setD] = useState<{ name: string; nameAr: string; price: string; price2: string; price3: string; parts: OptPart[] }>({ name: "", nameAr: "", price: "0", price2: "", price3: "", parts: [] });
   // مكونات الخيار (Saqr 2026-12-03): the option whose parts are open ("new" = the add row)
   const [partsFor, setPartsFor] = useState<SideOpt | "new" | null>(null);
   const [q, setQ] = useState("");
@@ -60,8 +60,8 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
     const name = d.name.trim();
     if (!name) return;
     if (list.some((o) => o.name.toLowerCase() === name.toLowerCase())) return toast({ tone: "error", title: "الاسم موجود" });
-    await save([...list, { id: uuid(), name, nameAr: d.nameAr.trim() || undefined, price: Number(d.price) || 0, available: true, menuItemId: d.parts[0]?.itemId ?? null, ...(d.parts.length ? { parts: d.parts } : {}) }]);
-    setD({ name: "", nameAr: "", price: "0", parts: [] });
+    await save([...list, { id: uuid(), name, nameAr: d.nameAr.trim() || undefined, price: Number(d.price) || 0, ...(Number(d.price2) > 0 ? { price2: Number(d.price2) } : {}), ...(Number(d.price3) > 0 ? { price3: Number(d.price3) } : {}), available: true, menuItemId: d.parts[0]?.itemId ?? null, ...(d.parts.length ? { parts: d.parts } : {}) }]);
+    setD({ name: "", nameAr: "", price: "0", price2: "", price3: "", parts: [] });
   };
   const usedBy = (o: SideOpt) => mods.filter((m) => m.sideOptionId === o.id).length;
   const itemName = (id: string) => items.find((x) => x.id === id)?.name.ar ?? "—";
@@ -76,20 +76,22 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
   const rows = list.filter((o) => !n || o.name.toLowerCase().includes(n) || (o.nameAr ?? "").includes(q.trim()));
   return (
     <Card className="grid gap-3 p-3">
-      <p className="text-[13px] text-muted">اسم الخيار وسعره وإتاحته بيتعدلوا من هنا بس، والتعديل بيتطبق على كل أصناف الفرع ده اللي فيها الخيار ده (كل فرع إضافاته لوحده). ولو الخيار صنف من المنيو (زي برجر جوه بوكس)، اختار الصنف عشان يظهر تحته في الفاتورة ويتحسب في مبيعاته.</p>
+      <p className="text-[13px] text-muted">اسم الخيار وأسعاره وإتاحته بيتعدلوا من هنا بس (سعر 1 و2 و3 زي الأصناف الرئيسية، والكاشير بياخد السعر حسب قناة البيع، وسعر 2 أو 3 الفاضي = سعر 1)، والتعديل بيتطبق على كل أصناف الفرع ده اللي فيها الخيار ده (كل فرع إضافاته لوحده). ولو الخيار صنف من المنيو (زي برجر جوه بوكس)، اختار الصنف عشان يظهر تحته في الفاتورة ويتحسب في مبيعاته.</p>
       {!readOnly ? (
-        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_100px_minmax(0,1fr)_auto]">
+        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_80px_80px_80px_minmax(0,1fr)_auto]">
           <Input label="الاسم بالإنجليزي" dir="ltr" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
           <Input label="الاسم بالعربي" value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} />
-          <Input label="السعر" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
+          <Input label="سعر 1" inputMode="decimal" className="num" dir="ltr" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
+          <Input label="سعر 2" inputMode="decimal" className="num" dir="ltr" placeholder="زي 1" value={d.price2} onChange={(e) => setD({ ...d, price2: e.target.value })} />
+          <Input label="سعر 3" inputMode="decimal" className="num" dir="ltr" placeholder="زي 1" value={d.price3} onChange={(e) => setD({ ...d, price3: e.target.value })} />
           <div className="grid gap-1.5"><span className="text-[13px] font-medium text-ink-2">صنف من المنيو</span>{partsButton(d.parts, () => setPartsFor("new"))}</div>
           <Button icon={<Plus />} disabled={!d.name.trim()} onClick={add}>إضافة خيار إضافي</Button>
         </div>
       ) : null}
       <Input wrapClassName="max-w-xs" placeholder="ابحث" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-[13.5px]">
-          <thead><tr className="border-b border-line text-[12.5px] text-muted"><th className="p-2 text-start">#</th><th className="p-2 text-start">بالإنجليزي</th><th className="p-2 text-start">بالعربي</th><th className="p-2 text-start">السعر</th><th className="p-2 text-start">صنف من المنيو</th><th className="p-2 text-start">الصورة</th><th className="p-2 text-start">متاح</th><th className="p-2 text-start">مستخدم في</th><th /></tr></thead>
+        <table className="w-full min-w-[980px] text-[13.5px]">
+          <thead><tr className="border-b border-line text-[12.5px] text-muted"><th className="p-2 text-start">#</th><th className="p-2 text-start">بالإنجليزي</th><th className="p-2 text-start">بالعربي</th><th className="p-2 text-start">سعر 1</th><th className="p-2 text-start">سعر 2</th><th className="p-2 text-start">سعر 3</th><th className="p-2 text-start">صنف من المنيو</th><th className="p-2 text-start">الصورة</th><th className="p-2 text-start">متاح</th><th className="p-2 text-start">مستخدم في</th><th /></tr></thead>
           <tbody>
             {rows.map((o, i) => (
               <tr key={o.id} className="border-b border-line/60">
@@ -99,6 +101,8 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2 font-semibold" dir="ltr">{o.name}</td>
                     <td className="p-2">{o.nameAr || "—"}</td>
                     <td className="num p-2">{o.price}</td>
+                    <td className="num p-2">{o.price2 || "—"}</td>
+                    <td className="num p-2">{o.price3 || "—"}</td>
                     <td className="p-2">{partsOf(o).length ? partsButton(partsOf(o), () => setPartsFor(o), "مكونات الخيار") : <span className="text-muted">—</span>}</td>
                     <td className="p-2"><OptImage o={o} items={items} /></td>
                     <td className="p-2">{o.available === false ? "لأ" : "أيوه"}</td>
@@ -108,6 +112,9 @@ export function SideOptions({ readOnly, mods, items, branchId, main }: { readOnl
                     <td className="p-2"><Input aria-label="الاسم بالإنجليزي" dir="ltr" defaultValue={o.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== o.name) void edit(o, { name: v }); }} /></td>
                     <td className="p-2"><Input aria-label="الاسم بالعربي" defaultValue={o.nameAr ?? ""} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (o.nameAr ?? "")) void edit(o, { nameAr: v || undefined }); }} /></td>
                     <td className="p-2"><Input aria-label="السعر" wrapClassName="w-24" inputMode="decimal" className="num" dir="ltr" defaultValue={String(o.price)} onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== o.price) void edit(o, { price: v }); }} /></td>
+                    {(["price2", "price3"] as const).map((k) => (
+                      <td key={k} className="p-2"><Input aria-label={k === "price2" ? "سعر 2" : "سعر 3"} wrapClassName="w-24" inputMode="decimal" className="num" dir="ltr" placeholder="زي 1" defaultValue={o[k] ? String(o[k]) : ""} onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== (o[k] ?? 0)) void edit(o, { [k]: v > 0 ? v : undefined }); }} /></td>
+                    ))}
                     <td className="p-2 min-w-[180px]">{partsButton(partsOf(o), () => setPartsFor(o))}</td>
                     <td className="p-2"><OptImage o={o} items={items} onChange={(image) => void edit(o, { image })} /></td>
                     <td className="p-2"><Switch checked={o.available !== false} onChange={(v) => void edit(o, { available: v })} label="متاح" /></td>

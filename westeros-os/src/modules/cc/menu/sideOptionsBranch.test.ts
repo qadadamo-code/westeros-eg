@@ -21,3 +21,14 @@ describe("side options per branch", () => {
     expect(next.sideOptionsByBranch).toBeUndefined();
   });
 });
+
+import { modsAtLevel } from "./sideOptions";
+describe("modsAtLevel", () => {
+  const lists = { sideOptions: [{ id: "a", name: "Cheese", price: 10, price2: 15 }, { id: "b", name: "Sauce", price: 5 }] };
+  const mods = [{ id: "m1", price: 1_000_000, sideOptionId: "a" }, { id: "m2", price: 500_000, sideOptionId: "b" }, { id: "m3", price: 300_000, sideOptionId: null }];
+  it("prices options by the channel level, empty level = price 1", () => {
+    expect(modsAtLevel(lists, null, mods, 1)).toBe(mods);
+    expect(modsAtLevel(lists, null, mods, 2).map((m) => m.price)).toEqual([1_500_000, 500_000, 300_000]);
+    expect(modsAtLevel(lists, null, mods, 3).map((m) => m.price)).toEqual([1_000_000, 500_000, 300_000]);
+  });
+});
