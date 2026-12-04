@@ -43,9 +43,11 @@ export function useNav() {
   const access = useScreenAccess();
   const central = useCentralBranch();
   const { branchId } = useSession();
-  const system = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId).system;
+  const navLists = listsOf(useLive("mfgSettings").data[0]);
+  const system = hallOf(navLists, branchId).system;
+  const ccOff = navLists.callCenterOn === false;
   return useMemo(() => {
-    const all = visibleModules(role).filter((m) => (!central || !TILL_MODULES.has(m.id)) && (!m.hall || m.hall.includes(system)));
+    const all = visibleModules(role).filter((m) => (!central || !TILL_MODULES.has(m.id)) && (!m.hall || m.hall.includes(system)) && !(ccOff && m.id === "cc-callcenter"));
     const ops = OPS_MODULES.map((id) => all.find((m) => m.id === id)).filter((m): m is ModuleDef => !!m);
     const items = ops.length > 1 ? [...all.filter((m) => !OPS_MODULES.includes(m.id)), opsMenu(ops)] : all;
     const home = homeFor(role);
@@ -54,5 +56,5 @@ export function useNav() {
     const isHome = (m: ModuleDef) => m.nav!.path === home || !!m.nav!.activePaths?.includes(home);
     const mobile: ModuleDef[] = [...mobilePool.filter(isHome), ...mobilePool.filter((m) => !isHome(m))].slice(0, 4);
     return { items, grouped, mobile, home };
-  }, [role, access, central, system]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [role, access, central, system, ccOff]); // eslint-disable-line react-hooks/exhaustive-deps
 }

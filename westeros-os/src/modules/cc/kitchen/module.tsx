@@ -8,7 +8,7 @@ export default defineModule({
   id: "cc-kitchen",
   status: "ready",
   icon: ChefHat,
-  title: { ar: "شاشة المطبخ", en: "Kitchen display" },
+  title: { ar: "المطبخ", en: "Kitchen" },
   description: { ar: "طلبات الكاشير في المطبخ: بيتعمل ثم جاهز", en: "Orders from the till in the kitchen: preparing, then ready" },
   permission: "kitchen.view",
   nav: { path: "/kitchen", group: "service", order: 9, mobile: true, useBadge: useKitchenQueue },

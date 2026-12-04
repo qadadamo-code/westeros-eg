@@ -86,7 +86,9 @@ export default function Register() {
   const { device, shift } = useShift();
   // مساعد إدخال طلبات (Saqr 2026-12-04): بيدخل الطلبات ويبعتها للمطبخ بس، من غير دفع ولا وردية ولا فواتير
   const thisDev = useThisDevice();
-  const entryOnly = thisDev.active && thisDev.data?.deviceKind === "entry";
+  // كابتن الأوردر (Saqr 2026-12-04 19:03): زي مساعد الإدخال، بس طلبات الصالة بس ومن غير فواتير مغلقة ولا توصيل
+  const captain = thisDev.active && thisDev.data?.deviceKind === "captain";
+  const entryOnly = thisDev.active && (thisDev.data?.deviceKind === "entry" || captain);
   const owner = useShiftOwner(shift);
   const receiptSrc = useReceiptSourceBuilder();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -152,7 +154,8 @@ export default function Register() {
     }
     return Math.max(0, sum);
   }, [openDeliveryOrders, openChecks, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useCheckRows(openChecks, openOrders, openItems, tables, customers, (id) => (id ? staffNames.get(id)?.name ?? "" : ""));
+  const allRows = useCheckRows(openChecks, openOrders, openItems, tables, customers, (id) => (id ? staffNames.get(id)?.name ?? "" : ""));
+  const rows = useMemo(() => (captain ? allRows.filter((x) => x.order?.mode === "dine_in") : allRows), [allRows, captain]);
   // a sales-channel button opens only that channel's open invoices (Saqr 2026-11-24)
   const [chFilter, setChFilter] = useState<string | null>(null);
 
@@ -279,7 +282,7 @@ export default function Register() {
   };
 
   /** "طلب جديد": the cashier picks the sales channel first; the previous order's table, customer and lines are cleared. */
-  const visibleChannels = channelsOf(settings).filter((c) => c.visible && onInBranch(c, session.branchId));
+  const visibleChannels = channelsOf(settings).filter((c) => c.visible && onInBranch(c, session.branchId) && (!captain || c.kind === "dine_in"));
   const startChannel = (c: SalesChannelDef, ref?: string) => {
     setChOpen(false);
     // an aggregator order needs the app's order code first (Mohammed 2026-11-24)
@@ -1024,14 +1027,14 @@ export default function Register() {
         <Button size="sm" variant="secondary" icon={<ClipboardList className="size-4" />} onClick={() => (setChFilter(null), setDlg("checks"))}>
           {L("فواتير مفتوحة", "Open bills")} <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{rows.length}</span>
         </Button>
-        <Button size="sm" variant="secondary" icon={<ReceiptText className="size-4" />} onClick={() => setDlg("closed")}>
+        {captain ? null : <Button size="sm" variant="secondary" icon={<ReceiptText className="size-4" />} onClick={() => setDlg("closed")}>
           {L("فواتير مغلقة", "Closed bills")}
-        </Button>
+        </Button>}
         {/* طلبات التوصيل: زر ثابت فوق (Saqr 2026-11-29) */}
-        <Button size="sm" variant="secondary" icon={<Bike className="size-4" />} onClick={() => setDlg("deliveries")}>
+        {captain ? null : <Button size="sm" variant="secondary" icon={<Bike className="size-4" />} onClick={() => setDlg("deliveries")}>
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
           {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
-        </Button>
+        </Button>}
         <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
         <div className="flex-1" />
         <ShiftBranch />
@@ -1040,7 +1043,7 @@ export default function Register() {
             <span className="size-2 rounded-full bg-ok" /> {L("وردية", "Shift")} · <span className="num">{device}</span>
           </Link>
         ) : entryOnly ? (
-          <span className="hidden rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-muted sm:inline">{L("مساعد إدخال طلبات", "Order entry")} · {thisDev.data?.name}</span>
+          <span className="hidden rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-muted sm:inline">{captain ? L("كابتن أوردر", "Captain") : L("مساعد إدخال طلبات", "Order entry")} · {thisDev.data?.name}</span>
         ) : (
           <Button size="sm" variant="brass" icon={<Wallet className="size-4" />} onClick={() => setDlg("shift")}>
             {L("افتح وردية", "Open shift")}

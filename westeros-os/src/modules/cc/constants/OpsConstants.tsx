@@ -6,7 +6,7 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
 import { hallOf } from "../hall/setup";
 import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
@@ -32,20 +32,39 @@ import { useMay } from "../useAccess";
 import { useSession } from "@/auth/session";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 
+/** اعدادات الكول سنتر (Saqr 2026-12-04 19:03): تفعيله، وأجهزته */
+function CallCenterSettings({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
+  const db = useDb();
+  const lists = listsOf(settings);
+  const on = lists.callCenterOn !== false;
+  return (
+    <div className="grid gap-5">
+      <Card className="grid gap-3 p-4">
+        <CardHeader title="الكول سنتر" subtitle="شاشة بياخد منها موظف الكول سنتر طلبات التليفون ويبعتها لكاشير ومطبخ فرع العميل." />
+        <Switch checked={on} disabled={readOnly} onChange={(v) => void db.update("mfgSettings", settings.id, { lists: { ...lists, callCenterOn: v } })} label="تفعيل الكول سنتر" description="لما يتقفل، شاشة الكول سنتر بتختفي من القائمة" />
+      </Card>
+      {on ? <DevicesCard settings={settings} readOnly={readOnly} kinds={["callcenter"]} title="أجهزة الكول سنتر" subtitle="الأجهزة اللي بتشتغل كول سنتر: بتفتح شاشة الكول سنتر بس، واسم الجهاز بيتسجل على كل طلب." lock={{ key: "ccDevicesOnly", label: "الكول سنتر يفتح على الأجهزة المسجلة بس", description: "أي جهاز تاني بيطلب التسجيل ويستنى موافقة المدير" }} /> : null}
+    </div>
+  );
+}
+
 const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
 
 export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
   const [params] = useSearchParams();
   const p0 = params.get("part");
-  const [part, setPart] = useState<"cashier" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" || p0 === "kiosk" ? p0 : "cashier");
+  const [part, setPart] = useState<"cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" || p0 === "kiosk" || p0 === "callcenter" ? p0 : "cashier");
   const db = useDb();
   const lists = listsOf(settings);
   const setup = printOf(lists, branchId);
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "kitchen", label: "شاشة المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
-      {part === "cashier" ? <><DevicesCard settings={settings} readOnly={readOnly} /><Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></> : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /> : part === "kiosk" ? <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
+      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
+      {part === "cashier" ? <><DevicesCard settings={settings} readOnly={readOnly} lock={{ key: "posDevicesOnly", label: "الكاشير يفتح على الأجهزة المسجلة بس", description: "أي جهاز تاني بيطلب التسجيل ويستنى موافقة المدير" }} /><Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></>
+        : part === "callcenter" ? <CallCenterSettings settings={settings} readOnly={readOnly} />
+        : part === "kitchen" ? <><DevicesCard settings={settings} readOnly={readOnly} kinds={["kitchen"]} report={false} title="أجهزة المطبخ" subtitle="الأجهزة اللي بتعرض شاشة المطبخ. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ» في الأدوار، وباقي الأجهزة للعرض بس." lock={{ key: "kitchenDevicesOnly", label: "شاشة المطبخ تفتح على أجهزة المطبخ المسجلة بس", description: "أي جهاز تاني بيطلب التسجيل كجهاز مطبخ ويستنى موافقة المدير" }} /><Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></>
+        : part === "kiosk" ? <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <><Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense>{hallOf(lists, branchId).system === "full" ? <DevicesCard settings={settings} readOnly={readOnly} kinds={["captain"]} title="أجهزة كابتن الأوردر" subtitle="الجهاز اللي الكابتن بيدخل منه طلبات الصالة: بتروح للمطبخ وتتسجل عند الكاشير. بيشوف طلبات الصالة بس، من غير دفع ولا فواتير مغلقة. الجهاز بيطلب التسجيل من الكاشير وتختار له النوع ده." /> : null}</> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
     </div>
   );
 }

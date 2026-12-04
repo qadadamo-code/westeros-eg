@@ -26,6 +26,9 @@ import { inReview, reviewMinOf, stampChef } from "./review";
 import { ReviewView } from "./ReviewView";
 import { hallOf } from "@/modules/cc/hall/setup";
 import { useCallWaiter } from "@/modules/cc/hall/staffUi";
+import { memberCan } from "@/modules/cc/perms";
+import { deviceOf, useDevices, useThisDevice } from "@/modules/cc/devices/model";
+import { DeviceGate } from "@/modules/cc/devices/DeviceGate";
 
 type View = "line" | "allday" | "expo" | "review" | "86";
 const VIEWS: View[] = ["line", "allday", "expo", "review", "86"];
@@ -67,7 +70,16 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
   const hallStaff = hallOf(kLists, kBranch).system !== "self";
   const byCat = kSetup.kitchenSort === "category" || kSetup.kitchenSort === "custom";
   // نظام الطابعات: the kitchen screen is for viewing only, orders become ready by themselves (Saqr 2026-11-26)
-  const displayOnly = !!kSetup.kitchenPrint;
+  // أجهزة المطبخ (Saqr 2026-12-04 19:03): لما فيه جهاز مطبخ تفاعلي في الفرع، التعامل من عليه بس ولمستخدم عنده صلاحية
+  // «التعامل مع شاشة المطبخ»؛ باقي الأجهزة اللي بتفتح المطبخ للعرض بس
+  const thisDev = useThisDevice();
+  const kDevices = useDevices();
+  const hasInteractive = kDevices.some((r) => r.status === "active" && (!r.branchId || r.branchId === kBranch) && deviceOf(r).deviceKind === "kitchen" && !!deviceOf(r).interactive);
+  const deviceView = hasInteractive && !(thisDev.active && thisDev.data?.deviceKind === "kitchen" && !!thisDev.data.interactive && memberCan(staff, kLists, "kitchen.interact"));
+  const displayOnly = !!kSetup.kitchenPrint || deviceView;
+  useEffect(() => {
+    if (deviceView && (view === "review" || view === "86")) setViewState("line");
+  }, [deviceView, view]);
   const printIssues = useKitchenPrintIssues();
   const kMenu = useLive("menuItems", undefined, { enabled: byCat }).data;
   const kCats = useLive("menuCategories", undefined, { enabled: byCat }).data;
@@ -212,15 +224,17 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
     { value: "line" as const, label: k("k.line"), icon: <LayoutGrid />, badge: tickets.length || undefined },
     { value: "allday" as const, label: k("k.allDay"), icon: <ClipboardList /> },
     { value: "expo" as const, label: k("k.expo"), icon: <CircleCheck />, badge: readyCount || undefined },
-    { value: "review" as const, label: "مراجعة", icon: <ClipboardCheck />, badge: reviewCount || undefined },
-    { value: "86" as const, label: k("k.86"), icon: <Ban />, badge: outCount || undefined },
+    ...(deviceView ? [] : [
+      { value: "review" as const, label: "مراجعة", icon: <ClipboardCheck />, badge: reviewCount || undefined },
+      { value: "86" as const, label: k("k.86"), icon: <Ban />, badge: outCount || undefined },
+    ]),
   ];
 
   return (
     <div className={cn("flex flex-col gap-4", kiosk && "min-h-dvh p-4 lg:p-5")} onPointerDown={unlockAudio}>
       <style>{KDS_CSS}</style>
       <KitchenPrintAlerts {...printIssues} />
-      {displayOnly ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">نظام الطابعات: الشاشة للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص.</p> : null}
+      {kSetup.kitchenPrint ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">نظام الطابعات: الشاشة للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص.</p> : deviceView ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">{thisDev.data?.deviceKind === "kitchen" && thisDev.data.interactive ? "الشاشة للعرض بس: التعامل مع المطبخ محتاج صلاحية «التعامل مع شاشة المطبخ» في دورك." : "الشاشة دي للعرض بس: التعامل مع الطلبات من جهاز المطبخ التفاعلي."}</p> : null}
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         {kiosk ? (
@@ -313,7 +327,7 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
       ) : view === "allday" ? (
         <AllDayView items={kItems} stationId={stationValid} stationById={data.stationById} prep={data.prep} now={now} settings={data.settings} />
       ) : view === "expo" ? (
-        <ExpoView tickets={expo} stationById={data.stationById} tableLabel={data.tableLabel} now={now} settings={data.settings} onServe={serve} onPing={ping} pingAll={hallStaff} />
+        <ExpoView tickets={expo} stationById={data.stationById} tableLabel={data.tableLabel} now={now} settings={data.settings} onServe={deviceView ? () => undefined : serve} onPing={deviceView ? () => undefined : ping} pingAll={hallStaff} />
       ) : view === "review" ? (
         <ReviewView off={!reviewOn ? (kSetup.kitchenPrint ? "print" : "zero") : null} orders={data.orders} items={data.items} staffName={data.staffName} tableLabel={data.tableLabel} now={now} />
       ) : (
@@ -370,5 +384,5 @@ function StationChip({ on, onClick, label, color, count }: { on: boolean; onClic
 }
 
 export default function KitchenPage() {
-  return <KitchenScreen />;
+  return <DeviceGate where="kitchen"><KitchenScreen /></DeviceGate>;
 }

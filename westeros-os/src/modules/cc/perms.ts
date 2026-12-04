@@ -50,6 +50,7 @@ export const POS_PERMS = [
 ] as const;
 /** شاشة المطبخ (Saqr 2026-11-27) */
 export const KITCHEN_PERMS = [
+  { id: "kitchen.interact", label: "التعامل مع شاشة المطبخ", help: "على جهاز المطبخ التفاعلي (اعدادات التشغيل ← المطبخ): يعمل بيتعمل وجاهز وخلصان ويرجع الطلبات. من غيرها الشاشة للعرض بس. لو مفيش جهاز مطبخ تفاعلي متحدد، المطبخ بيشتغل زي الأول (Saqr 2026-12-04)." },
   { id: "kitchen.review", label: "مراجعة طلبات المطبخ المتأخرة", help: "يشوف الطلبات اللي اتحولت لـ «مراجعة» في شاشة المطبخ (ما اتعملتش جاهز في الوقت المحدد) ويحدد على كل طلب: جاهز أو هدر أو خرج، والهدر بيتسجل في المخازن. ويوصله تقرير بالطلبات دي مع إنهاء اليوم." },
 ] as const;
 /** موافقة المدير من موبايله (Saqr 2026-12-04) */
@@ -98,7 +99,7 @@ export function permGroups(financeOn: boolean): PermGroup[] {
     { id: "hr", title: "الموارد البشرية", note: "تشتغل لما شاشة الموارد البشرية تكون متعلم عليها.", items: HR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "pos", title: "الكاشير", items: POS_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "approval", title: "موافقة المدير من موبايله", note: "مدة الرنين واللي بيحصل لو محدش رد بيتحددوا تحت لكل دور (للطلبات اللي بيعملها مستخدمين الدور).", items: APPROVAL_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
-    { id: "kitchen", title: "شاشة المطبخ", items: KITCHEN_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
+    { id: "kitchen", title: "المطبخ", items: KITCHEN_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "money", title: "الأسعار والتكاليف", items: [{ id: "prices", label: "رؤية الأسعار والتكاليف", help: "يشوف أسعار الشراء وتكلفة الوصفات والتشغيلات. من غيرها الأرقام دي بتظهر مخفية." }] },
     ...(financeOn ? [{ id: "finance", title: "الحسابات", note: "تشتغل لما شاشة الحسابات تكون متعلم عليها.", items: FIN_PERMS.map((p) => ({ id: `fin:${p.id}`, label: p.label, help: FIN_HELP[p.id] ?? "" })) }] : []),
     { id: "admin", title: "الإدارة", items: [{ id: "restore", label: "الاسترجاع من السجل", help: "يرجع عن إضافة أو تعديل أو حذف من السجل والاسترجاع. تحتاج شاشة المستخدمين." }] },
@@ -106,10 +107,10 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund"],
-  chef: [],
-  kitchen: [],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact"],
+  chef: ["kitchen.interact"],
+  kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],
 };
 /** the permissions in `perms` a role has: its ticked list, else what its level allowed */

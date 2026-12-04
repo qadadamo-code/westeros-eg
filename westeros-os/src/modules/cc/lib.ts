@@ -152,7 +152,7 @@ export const SCREENS: { id: string; label: string }[] = [
   { id: "cc-pos", label: "الكاشير" },
   { id: "cc-callcenter", label: "الكول سنتر" },
   { id: "cc-orders", label: "الطلبات" },
-  { id: "cc-kitchen", label: "شاشة المطبخ" },
+  { id: "cc-kitchen", label: "المطبخ" },
   { id: "cc-opsset", label: "اعدادات التشغيل" },
   { id: "cc-waiter", label: "شاشة الويتر" },
   { id: "cc-host", label: "شاشة الهوست" },

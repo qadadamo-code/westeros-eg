@@ -11,12 +11,17 @@ import { uuid } from "@/lib/id";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
 
-export type DeviceKind = "main" | "entry" | "callcenter";
+export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain";
 export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] = [
   { value: "main", label: "كاشير رئيسي", note: "بيدفع ويفتح ويقفل الوردية والدرج ويطبع الفواتير" },
   { value: "entry", label: "مساعد إدخال طلبات", note: "بيدخل الطلبات ويبعتها للمطبخ بس: من غير دفع ولا وردية ولا فواتير" },
   { value: "callcenter", label: "كول سنتر", note: "بيفتح شاشة الكول سنتر بس، والطلب بيروح لكاشير ومطبخ الفرع" },
+  { value: "kitchen", label: "شاشة المطبخ", note: "بيعرض المطبخ. الجهاز التفاعلي بس الشيف يقدر يتعامل منه، والباقي للعرض" },
+  { value: "captain", label: "كابتن أوردر", note: "بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير: من غير دفع ولا طلبات تانية ولا فواتير مغلقة" },
 ];
+/** the kinds each settings section manages (Saqr 2026-12-04 19:03) */
+export const CASHIER_KINDS: DeviceKind[] = ["main", "entry"];
+const KINDS = DEVICE_KINDS.map((k) => k.value);
 export const kindLabel = (k: DeviceKind) => DEVICE_KINDS.find((x) => x.value === k)?.label ?? k;
 
 export interface DeviceData {
@@ -29,10 +34,12 @@ export interface DeviceData {
   currentCode?: string;
   approvedBy?: string;
   approvedAt?: string;
+  /** جهاز المطبخ التفاعلي: الشيف بيتعامل منه (جاهز، خلصان…)؛ أجهزة المطبخ التانية للعرض بس */
+  interactive?: boolean;
 }
 export const deviceOf = (r: StaffRequest): DeviceData => {
   const d = r.data as Partial<DeviceData>;
-  return { ...d, name: d.name || "جهاز", deviceKind: d.deviceKind === "entry" || d.deviceKind === "callcenter" ? d.deviceKind : "main" };
+  return { ...d, name: d.name || "جهاز", deviceKind: d.deviceKind && KINDS.includes(d.deviceKind) ? d.deviceKind : "main" };
 };
 
 /* ── this device ── */

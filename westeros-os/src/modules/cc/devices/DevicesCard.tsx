@@ -13,7 +13,7 @@ import { Badge, Button, Card, CardHeader, IconButton, Input, Segmented, Select, 
 import { deviceCode } from "@/modules/pos/sale";
 import { Confirm } from "../finance/ui";
 import { listsOf } from "../lib";
-import { askRegister, DEVICE_KINDS, deviceOf, kindLabel, nextCode, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
+import { askRegister, CASHIER_KINDS, DEVICE_KINDS, deviceOf, kindLabel, nextCode, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
 
 const dayStart = (daysBack: number) => {
   const d = new Date();
@@ -22,38 +22,56 @@ const dayStart = (daysBack: number) => {
   return d.toISOString();
 };
 
-export function DevicesCard({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
+const SECTION_OF: Record<DeviceKind, string> = { main: "الكاشير", entry: "الكاشير", callcenter: "الكول سنتر", kitchen: "المطبخ", captain: "الصالة" };
+type LockKey = "posDevicesOnly" | "kitchenDevicesOnly" | "ccDevicesOnly";
+/** one section's devices (Saqr 2026-12-04 19:03): الكاشير (رئيسي ومساعد)، الكول سنتر، المطبخ، كابتن الأوردر في الصالة */
+export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title = "أجهزة الكاشير", subtitle = "كل جهاز له اسم وفرع ونوع: كاشير رئيسي أو مساعد إدخال طلبات. اسم الجهاز بيتسجل على كل طلب.", lock, report = true }: {
+  settings: MfgSettings;
+  readOnly: boolean;
+  kinds?: DeviceKind[];
+  title?: string;
+  subtitle?: string;
+  lock?: { key: LockKey; label: string; description: string } | null;
+  report?: boolean;
+}) {
   const db = useDb();
   const { toast } = useToast();
   const { staff, branches, branchId } = useSession();
   const lists = listsOf(settings);
-  const rows = useDevices();
+  const all = useDevices();
+  const rows = all.filter((r) => kinds.includes(deviceOf(r).deviceKind));
+  const kOpts = DEVICE_KINDS.filter((k) => kinds.includes(k.value)).map((k) => ({ value: k.value, label: k.label }));
   const me = thisDeviceId();
-  const mine = rows.find((r) => r.id === me);
+  const mine = all.find((r) => r.id === me);
   const tills = branches.filter((b) => !b.isCentral);
   const bOpts = tills.map((b) => ({ value: b.id, label: b.name.ar || b.name.en }));
   const bName = (id: string | null) => tills.find((b) => b.id === id)?.name.ar ?? "—";
   const [del, setDel] = useState<StaffRequest | null>(null);
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<DeviceKind>("main");
+  const [kind, setKind] = useState<DeviceKind>(kinds[0]);
   const [busy, setBusy] = useState(false);
   const pending = rows.filter((r) => r.status === "pending");
   const listed = rows.filter((r) => r.status === "active" || r.status === "off");
 
-  const lock = (on: boolean) => {
+  const setLock = (on: boolean) => {
+    if (!lock) return;
     if (on && !rows.some((r) => r.status === "active")) toast({ tone: "warn", title: "سجّل الأجهزة الأول", description: "أي جهاز مش متسجل هيطلب التسجيل وهيستنى موافقتك." });
-    void db.update("mfgSettings", settings.id, { lists: { ...lists, posDevicesOnly: on } });
+    void db.update("mfgSettings", settings.id, { lists: { ...lists, [lock.key]: on } });
   };
   const approve = (r: StaffRequest) => {
     const d = deviceOf(r);
-    void setDevice(db, r, { approvedBy: staff?.name ?? "", approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(rows, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
+    void setDevice(db, r, { approvedBy: staff?.name ?? "", approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(all, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
   };
-  const changeKind = (r: StaffRequest, k: DeviceKind) => void setDevice(db, r, { deviceKind: k, code: k === "main" ? nextCode(rows, deviceOf(r).code ?? deviceOf(r).currentCode, r.id) : null });
+  const changeKind = (r: StaffRequest, k: DeviceKind) => {
+    if (!kinds.includes(k)) toast({ tone: "success", title: `الجهاز بقى ${kindLabel(k)}`, description: `اتنقل لقسم ${SECTION_OF[k]} في اعدادات التشغيل.` });
+    changeKindNow(r, k);
+  };
+  const changeKindNow = (r: StaffRequest, k: DeviceKind) => void setDevice(db, r, { deviceKind: k, code: k === "main" ? nextCode(all, deviceOf(r).code ?? deviceOf(r).currentCode, r.id) : null });
   const registerMe = async () => {
     if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
     setBusy(true);
     try {
-      await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows, currentCode: deviceCode() });
+      await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows: all, currentCode: deviceCode() });
       setName("");
       toast({ tone: "success", title: "الجهاز ده اتسجل" });
     } finally {
@@ -63,15 +81,15 @@ export function DevicesCard({ settings, readOnly }: { settings: MfgSettings; rea
 
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader title="أجهزة الكاشير والكول سنتر" subtitle="كل جهاز له اسم وفرع ونوع: كاشير رئيسي، مساعد إدخال طلبات، أو كول سنتر. اسم الجهاز بيتسجل على كل طلب." />
-      <Switch checked={!!lists.posDevicesOnly} disabled={readOnly} onChange={lock} label="الكاشير والكول سنتر يفتحوا على الأجهزة المسجلة بس" description="أي جهاز تاني بيطلب التسجيل ويستنى موافقة المدير" />
+      <CardHeader title={title} subtitle={subtitle} />
+      {lock ? <Switch checked={!!(lock.key === "ccDevicesOnly" ? lists.ccDevicesOnly ?? lists.posDevicesOnly : lists[lock.key])} disabled={readOnly} onChange={setLock} label={lock.label} description={lock.description} /> : null}
 
       {!mine && !readOnly ? (
         <div className="grid gap-2 rounded-2xl border border-dashed border-line p-3">
           <div className="flex items-center gap-2 text-[14px] font-semibold"><MonitorSmartphone className="size-4 text-primary" /> الجهاز ده مش متسجل</div>
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
             <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1" value={name} onChange={(e) => setName(e.target.value)} />
-            <Select label="النوع" value={kind} onChange={(e) => setKind(e.target.value as DeviceKind)} options={DEVICE_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+            {kOpts.length > 1 ? <Select label="النوع" value={kind} onChange={(e) => setKind(e.target.value as DeviceKind)} options={kOpts} /> : <span />}
             <Button loading={busy} onClick={() => void registerMe()}>سجّل الجهاز ده</Button>
           </div>
         </div>
@@ -103,7 +121,9 @@ export function DevicesCard({ settings, readOnly }: { settings: MfgSettings; rea
                 <Select label="النوع" value={d.deviceKind} disabled={readOnly} onChange={(e) => changeKind(r, e.target.value as DeviceKind)} options={DEVICE_KINDS.map((k) => ({ value: k.value, label: k.label }))} />
                 <Select label="الفرع" value={r.branchId ?? ""} disabled={readOnly} onChange={(e) => void db.update("staffRequests", r.id, { branchId: e.target.value || null })} options={bOpts} />
                 {d.deviceKind === "main" ? (
-                  <Input label="الكود" dir="ltr" defaultValue={d.code ?? ""} disabled={readOnly} hint="بادئة الفواتير والوردية" onBlur={(e) => { const v = e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8); if (v && v !== d.code) { if (nextCode(rows, v, r.id) !== v) toast({ tone: "warn", title: "الكود ده على جهاز تاني" }); else void setDevice(db, r, { code: v }); } }} />
+                  <Input label="الكود" dir="ltr" defaultValue={d.code ?? ""} disabled={readOnly} hint="بادئة الفواتير والوردية" onBlur={(e) => { const v = e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8); if (v && v !== d.code) { if (nextCode(all, v, r.id) !== v) toast({ tone: "warn", title: "الكود ده على جهاز تاني" }); else void setDevice(db, r, { code: v }); } }} />
+                ) : d.deviceKind === "kitchen" ? (
+                  <Switch checked={!!d.interactive} disabled={readOnly} onChange={(on) => void setDevice(db, r, { interactive: on })} label="تفاعلي" />
                 ) : <span />}
                 <Switch checked={r.status === "active"} disabled={readOnly} onChange={(on) => void db.update("staffRequests", r.id, { status: on ? "active" : "off" })} label="شغال" />
                 {!readOnly ? <IconButton label={`حذف ${d.name}`} onClick={() => setDel(r)}><Trash2 /></IconButton> : <span />}
@@ -113,7 +133,7 @@ export function DevicesCard({ settings, readOnly }: { settings: MfgSettings; rea
         </div>
       ) : !pending.length ? <p className="text-[13px] text-muted">مفيش أجهزة متسجلة لسه.</p> : null}
 
-      {listed.length ? <DeviceReport names={listed.map((r) => deviceOf(r).name)} /> : null}
+      {listed.length && report ? <DeviceReport names={listed.map((r) => deviceOf(r).name)} /> : null}
 
       <Confirm open={!!del} onClose={() => setDel(null)} danger confirmLabel="حذف" title={`حذف ${del ? deviceOf(del).name : ""}؟`}
         description="الجهاز هيتشال من القائمة؛ لو القفل شغال هيطلب التسجيل تاني. الطلبات القديمة بتفضل باسمه."
