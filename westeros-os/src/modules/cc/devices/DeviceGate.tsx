@@ -16,7 +16,8 @@ import { askRegister, DEVICE_KINDS, kindLabel, useDevices, useThisDevice, type D
 type Where = "pos" | "callcenter" | "kitchen";
 const HOME: Partial<Record<DeviceKind, string>> = { callcenter: "/callcenter", kitchen: "/kitchen" };
 
-const isManager = (role: string | null | undefined) => role === "owner" || role === "admin" || role === "manager";
+// الإدارة بس (المالك والأدمن) تسجيلها بيتوافق عليه على طول؛ أي حد تاني طلبه بيستنى الموافقة (Saqr 2026-12-04 19:23)
+const isManager = (role: string | null | undefined) => role === "owner" || role === "admin";
 
 /** where: the screen being opened (the cashier, or the call center) */
 export function DeviceGate({ where, children }: { where: Where; children: ReactNode }) {
@@ -49,6 +50,8 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   if (where === "pos" && d && HOME[d.deviceKind]) return <Navigate to={HOME[d.deviceKind]!} replace />;
   if (where === "callcenter" && d && d.deviceKind !== "callcenter") return <Navigate to={HOME[d.deviceKind] ?? "/pos"} replace />;
   // تسجيل الجهاز من شاشته (Saqr 2026-12-04 19:14): من غير قفل، الجهاز اللي مش متسجل بيشوف زرار «سجّل الجهاز ده» فوق
+  // جهاز طلب التسجيل أو اتوقف: ما يفتحش لحد ما الإدارة توافق، حتى لو القفل مش شغال (Saqr 2026-12-04 19:23)
+  if (!d && (me.row?.status === "pending" || me.row?.status === "off")) return <Register where={where} />;
   if (!only) return <>{!d && !me.loading ? <RegisterBar where={where} status={me.row?.status ?? null} name={me.data?.name ?? ""} /> : null}{children}</>;
   if (where === "kitchen") {
     if (d?.deviceKind === "kitchen") return <>{children}</>;
