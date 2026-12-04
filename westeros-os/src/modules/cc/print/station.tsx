@@ -5,6 +5,7 @@
  * The device asking for a print draws it (receipts, stickers); an open cashier screen draws kitchen tickets and the jobs a
  * phone could not draw (see renderer.tsx). The program also listens on localhost:17777 for linking and test prints.
  */
+import type { ReactNode } from "react";
 import type { Db } from "@/data/hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MfgBatchOutput, PrintChunk, PrintJob, PrintSetup, PrinterDef } from "@/data/types";
@@ -135,6 +136,14 @@ export async function queuePrint(db: Db, job: { printer: PrinterDef; kind: Print
     printerId: job.printer.id, kind: job.kind, payload: data ? {} : job.payload, copies: job.copies ?? 1, status: "queued", error: null, createdBy: by,
     branchId: db.branchId, data,
   });
+}
+
+/** any printable page (تقرير X/Z, Saqr 2026-12-04 23:45) straight to the station's printer; throws when this browser cannot draw it */
+export async function queueNodePrint(db: Db, printer: PrinterDef, node: ReactNode, by: string | null) {
+  if (!canDraw) throw new Error("cannot draw here");
+  const bytes = escpos(mono(await nodeToCanvas(node, dotsFor(printer.paper))));
+  const data = [await chunkOf(printer, bytes)];
+  return db.insert("printJobs", { printerId: printer.id, kind: "receipt", payload: {}, copies: 1, status: "queued", error: null, createdBy: by, branchId: db.branchId, data });
 }
 
 /** may this setup send a print to the station for this printer? */

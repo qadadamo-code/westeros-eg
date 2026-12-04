@@ -26,6 +26,7 @@ import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
+import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "./drawer";
 import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
 import { memberCan } from "@/modules/cc/perms";
@@ -115,7 +116,7 @@ export default function ShiftPage() {
   const db = useDb();
   const approve = useApproval();
   const { toast } = useToast();
-  const { restaurant, staff } = useSession();
+  const { restaurant, staff, branchId: sessionBranch } = useSession();
   const reduced = useReduced();
   const { device, shift } = useShift();
   const names = useStaffNames();
@@ -214,7 +215,18 @@ export default function ShiftPage() {
       toast({ title: String((e as Error).message), tone: "error" });
     }
   };
-  const print = () => report && restaurant && printNode(<ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} />, "80");
+  // تقرير X/Z بيطبع على طابعة فواتير الكاشير على طول من محطة الطباعة، زي الفاتورة (Saqr 2026-12-04 23:45); without a station, the browser print
+  const zSetup = printOf(listsOf(mfgSettings), sessionBranch ?? shift?.branchId ?? null);
+  const zPrinter = viaStation(zSetup, zSetup.receiptPrinterId);
+  const print = () => {
+    if (!report || !restaurant) return;
+    const node = <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} />;
+    if (!zPrinter) return void printNode(node, "80");
+    void queueNodePrint(db, zPrinter, node, staff?.id ?? null).then(
+      () => toast({ title: L(`التقرير اتبعت للطباعة على ${zPrinter.name}`, `Report sent to ${zPrinter.name}`), tone: "success", duration: 1800 }),
+      () => printNode(node, zPrinter.paper ?? "80"),
+    );
+  };
 
   return (
     <div className="grid gap-6">
