@@ -110,14 +110,25 @@ export default function SupervisorPage() {
             const m = l ? ago(l.at) : null;
             const theirs = live.filter((r) => r.o.driverId === x.id);
             return (
-              <Card key={x.id} className="grid gap-2 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold">{x.name}</span>
+              <Card key={x.id} className="grid gap-3 p-4">
+                {/* بطاقة المندوب (Saqr 2026-12-04): الاسم واللقب والرقم واضحين */}
+                <div className="flex items-start gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary"><Bike className="size-6" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[18px] font-black leading-tight">{x.name}</div>
+                    {dd.title ? <div className="mt-0.5 truncate text-[14.5px] font-semibold text-ink-2">{dd.title}</div> : null}
+                  </div>
                   {canEdit ? <DriverActions d={x} admin={admin} /> : null}
+                </div>
+                {dd.phone ? (
+                  <a href={`tel:${dd.phone}`} className="flex h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 text-[19px] font-bold text-primary">
+                    <Phone className="size-5" /><span className="num tracking-wide" dir="ltr">{dd.phone}</span>
+                  </a>
+                ) : <div className="flex h-12 items-center justify-center rounded-xl border border-dashed border-line text-[13.5px] text-muted">مفيش رقم متسجل</div>}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13px] text-ink-2">{theirs.length ? theirs.map((r) => `#${r.o.number} ${STAGE_LABEL[r.stage]}`).join(" · ") : "فاضي"}</span>
                   <Badge tone={!dd.memberId ? "neutral" : m == null ? "danger" : m >= rules.staleGpsMin ? "warn" : "ok"} dot>{!dd.memberId ? "مش مربوط بحساب دخول" : m == null ? "الموقع ما اتبعتش" : m >= rules.staleGpsMin ? `آخر موقع من ${m} د` : "الموقع شغال"}</Badge>
                 </div>
-                <div className="text-[13px] text-ink-2">{theirs.length ? theirs.map((r) => `#${r.o.number} ${STAGE_LABEL[r.stage]}`).join(" · ") : "فاضي"}</div>
-                {dd.phone ? <a href={`tel:${dd.phone}`} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-primary"><Phone className="size-4" /><span dir="ltr">{dd.phone}</span></a> : null}
               </Card>
             );
           }) : <Card className="sm:col-span-2 lg:col-span-3"><EmptyState compact icon={<Users />} title="مفيش مندوبين" body={canEdit ? "ضيفهم من زرار «مندوب جديد»." : "ضيفهم من اعدادات التشغيل > التوصيل."} /></Card>}
