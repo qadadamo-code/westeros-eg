@@ -153,7 +153,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       } else if (c && addr) {
         // a saved address picked and changed is saved in its place (with its delivery service); a new one goes first
         const i = addrIdx >= 0 && addrIdx < c.addresses.length ? addrIdx : c.addresses.findIndex((a) => a.address === addr.address);
-        const list = i >= 0 ? c.addresses.map((a, k) => (k === i ? addr : a)) : [addr, ...c.addresses].slice(0, 8);
+        const list = i >= 0 ? c.addresses.map((a, k) => (k === i ? addr : a)) : [addr, ...c.addresses].slice(0, 30);
         if (JSON.stringify(list) !== JSON.stringify(c.addresses) || (name.trim() && !c.name)) c = await db.update("customers", c.id, { addresses: list, ...(name.trim() && !c.name ? { name: name.trim() } : {}) });
       }
       onDone({ customer: c, delivery: addr, deliveryFee: kind === "delivery" ? major(Number(feeText || 0)) : 0, pickupAt: kind === "pickup" ? new Date(Date.now() + pickupIn * 60_000).toISOString() : null, driverId: kind === "delivery" ? (drivers.some((d) => d.id === driverId) ? driverId : null) : null });

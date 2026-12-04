@@ -14,6 +14,17 @@ const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥�
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 interface Form { name: string; phone: string; email: string; address: string; area: string; birthday: string; gender: "" | "m" | "f"; tags: string; notes: string }
 const formOf = (c: Customer | null): Form => ({ name: c?.name ?? "", phone: c?.phone ?? "", email: c?.email ?? "", address: c?.addresses?.[0]?.address ?? "", area: c?.addresses?.[0]?.area ?? "", birthday: c?.birthday ?? "", gender: c?.gender ?? "", tags: (c?.tags ?? []).join("، "), notes: c?.notes ?? "" });
+/** استيراد وتصدير لحد 3 عناوين لكل زبون (Saqr 2026-12-04); the cashier can add more */
+const ADDR_N = [1, 2, 3] as const;
+const ADDR_HEAD = ADDR_N.flatMap((n) => [`العنوان ${n}`, `المنطقة ${n}`, `ملاحظات العنوان ${n}`]);
+const ADDR_FIELDS = ADDR_N.flatMap((n) => [
+  { key: `العنوان ${n}`, aliases: n === 1 ? ["العنوان", "address", "address 1"] : [`address ${n}`, `عنوان ${n}`] },
+  { key: `المنطقة ${n}`, aliases: n === 1 ? ["المنطقة", "area", "zone", "area 1"] : [`area ${n}`, `منطقة ${n}`] },
+  { key: `ملاحظات العنوان ${n}`, aliases: n === 1 ? ["علامة مميزة", "ملاحظات العنوان"] : [] },
+]);
+const addrCells = (c: Customer) => ADDR_N.flatMap((n) => { const a = c.addresses?.[n - 1]; return [a?.address ?? "", a?.area ?? "", a?.notes ?? ""]; });
+const sheetAddrs = (r: Record<string, string>) =>
+  ADDR_N.map((n) => ({ address: (r[`العنوان ${n}`] ?? "").trim(), area: (r[`المنطقة ${n}`] ?? "").trim(), notes: (r[`ملاحظات العنوان ${n}`] ?? "").trim(), lat: null, lng: null })).filter((a) => a.address || a.area);
 const tagsOf = (t: string) => t.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
 
 export default function Customers() {
@@ -46,7 +57,7 @@ export default function Customers() {
       const name = (r["الاسم"] ?? "").trim();
       if (!phone) { plan.skipped++; continue; }
       const hit = byPhone.get(phone);
-      const addr = (r["العنوان"] ?? "").trim(), zone = (r["المنطقة"] ?? "").trim();
+      const addrs = sheetAddrs(r);
       const fields: Partial<Customer> = {
         ...(name ? { name } : {}), ...(r["البريد"]?.trim() ? { email: r["البريد"].trim() } : {}), ...(r["تاريخ الميلاد"]?.trim() ? { birthday: r["تاريخ الميلاد"].trim().slice(0, 10) } : {}),
         ...(r["ملاحظات"]?.trim() ? { notes: r["ملاحظات"].trim() } : {}), ...(r["التصنيفات"]?.trim() ? { tags: tagsOf(r["التصنيفات"]) } : {}),
@@ -54,14 +65,20 @@ export default function Customers() {
       if (hit) {
         plan.updated.push({ code: phone, name: name || hit.name });
         if (!dry) {
-          const addresses = addr && !hit.addresses.some((a) => a.address === addr) ? [{ address: addr, area: zone, notes: "", lat: null, lng: null }, ...hit.addresses].slice(0, 5) : hit.addresses;
+          // an address already saved keeps its place (the sheet fills its area and notes); a new one is added
+          let addresses = [...(hit.addresses ?? [])];
+          for (const a of addrs) {
+            const k = addresses.findIndex((x) => x.address.trim() === a.address && (a.address || x.area === a.area));
+            if (k >= 0) addresses[k] = { ...addresses[k], area: a.area || addresses[k].area, notes: a.notes || addresses[k].notes };
+            else addresses = [...addresses, a];
+          }
           await db.update("customers", hit.id, { ...fields, addresses });
         }
       } else {
         if (!name) { plan.skipped++; continue; }
         plan.added.push({ code: phone, name });
         if (!dry) {
-          const c = await db.insert("customers", { phone, name, email: null, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0, tags: [], notes: "", birthday: null, addresses: addr ? [{ address: addr, area: zone, notes: "", lat: null, lng: null }] : [], ...fields });
+          const c = await db.insert("customers", { phone, name, email: null, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0, tags: [], notes: "", birthday: null, addresses: addrs, ...fields });
           byPhone.set(phone, c);
         }
       }
@@ -75,10 +92,10 @@ export default function Customers() {
         lead={<Input aria-label="بحث" placeholder="اسم أو تليفون أو عنوان" className="w-full sm:w-72" value={q} onChange={(e) => setQ(e.target.value)} />}
         actions={can ? <Button icon={<Plus />} onClick={() => setEdit("new")}>زبون جديد</Button> : null}
         more={<>
-          <ExportButton file="الزبائن" head={["الاسم", "التليفون", "البريد", "العنوان", "المنطقة", "تاريخ الميلاد", "التصنيفات", "عدد الزيارات", "إجمالي المشتريات", "آخر زيارة", "ملاحظات"]}
-            rows={() => list.map((c) => [c.name, c.phone, c.email ?? "", c.addresses?.[0]?.address ?? "", c.addresses?.[0]?.area ?? "", c.birthday ?? "", (c.tags ?? []).join("، "), c.visits, c.totalSpent / 100000, day(c.lastVisitAt), c.notes])} />
+          <ExportButton file="الزبائن" head={["الاسم", "التليفون", "البريد", ...ADDR_HEAD, "تاريخ الميلاد", "التصنيفات", "عدد الزيارات", "إجمالي المشتريات", "آخر زيارة", "ملاحظات"]}
+            rows={() => list.map((c) => [c.name, c.phone, c.email ?? "", ...addrCells(c), c.birthday ?? "", (c.tags ?? []).join("، "), c.visits, c.totalSpent / 100000, day(c.lastVisitAt), c.notes])} />
           {can ? <ExcelImport noun="زبائن" run={importRows} skipNote="سطر بدون تليفون، أو تليفون جديد بدون اسم. الزبون الموجود بيتعرف برقم التليفون."
-            fields={[{ key: "التليفون", aliases: ["phone", "موبايل", "الموبايل", "رقم التليفون", "رقم الموبايل", "تليفون"] }, { key: "الاسم", aliases: ["name", "اسم الزبون", "العميل", "اسم العميل"] }, { key: "العنوان", aliases: ["address"] }, { key: "المنطقة", aliases: ["area", "zone"] }, { key: "البريد", aliases: ["email", "الايميل"] }, { key: "تاريخ الميلاد", aliases: ["birthday", "الميلاد"] }, { key: "التصنيفات", aliases: ["tags"] }, { key: "ملاحظات", aliases: ["notes"] }]} /> : null}
+            fields={[{ key: "التليفون", aliases: ["phone", "موبايل", "الموبايل", "رقم التليفون", "رقم الموبايل", "تليفون"] }, { key: "الاسم", aliases: ["name", "اسم الزبون", "العميل", "اسم العميل"] }, ...ADDR_FIELDS, { key: "البريد", aliases: ["email", "الايميل"] }, { key: "تاريخ الميلاد", aliases: ["birthday", "الميلاد"] }, { key: "التصنيفات", aliases: ["tags"] }, { key: "ملاحظات", aliases: ["notes"] }]} /> : null}
         </>}>
         <Select aria-label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} options={[{ value: "spent", label: "الأكثر شراء" }, { value: "visits", label: "الأكثر زيارة" }, { value: "recent", label: "آخر زيارة" }, { value: "name", label: "الاسم" }]} />
       </Toolbar>
