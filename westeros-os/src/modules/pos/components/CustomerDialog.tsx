@@ -1,6 +1,7 @@
 /** Customer by phone (find or create), delivery address + fee, pickup time. The fee follows مقدم خدمة التوصيل: by the area, by the straight distance from the branch, fixed or typed (خدمة التوصيل, 2026-11-23). */
 import { useEffect, useMemo, useState } from "react";
-import { Bike, Clock, MapPin, Phone, Plus, UserPlus, UserRound } from "lucide-react";
+import { Bike, Clock, MapPin, Phone, Plus, Trash2, UserPlus, UserRound } from "lucide-react";
+import { Confirm } from "@/modules/cc/finance/ui";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { coordsOf, DRIVER, driverOf, feeFor, FEE_BASIS_LABEL, methodsOf, onInvoice, providersFor, straightKm, zoneByArea } from "@/modules/cc/finance/delivery";
@@ -131,6 +132,21 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   // and only those of the cashier's branch (a driver with no branch works in every branch)
   const drivers = (provider ? allDrivers.filter((d) => { const x = driverOf(d); return provider.type === "external" ? x.affiliation === "company" && x.companyMethodId === provider.id : x.affiliation !== "company"; }) : allDrivers).filter((d) => !branchId || !d.branchId || d.branchId === branchId);
   const saved = picked ?? exact;
+  const [dropAddr, setDropAddr] = useState<number | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const removeAddress = async () => {
+    if (!saved || dropAddr == null) return;
+    setDropping(true);
+    try {
+      const c = await db.update("customers", saved.id, { addresses: saved.addresses.filter((_, k) => k !== dropAddr) });
+      setPicked(c);
+      if (addrIdx === dropAddr) pickAddress(c, c.addresses.length ? 0 : -1);
+      else if (addrIdx > dropAddr) setAddrIdx(addrIdx - 1);
+      setDropAddr(null);
+    } finally {
+      setDropping(false);
+    }
+  };
   const branch = branches.find((b) => b.id === branchId) ?? branches[0];
   const origin = coordsOf(branch?.mapUrl) ?? settingsRow?.delivery?.origin ?? null;
   const point = coordsOf(loc);
@@ -239,11 +255,16 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
                 <span className="text-[13px] font-semibold text-ink-2">{L("عناوين الزبون", "Saved addresses")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {saved.addresses.map((a, i) => (
-                    <button key={`${a.address}-${i}`} type="button" onClick={() => pickAddress(saved, i)} aria-pressed={addrIdx === i}
-                      className={cn("max-w-full rounded-xl border px-3 py-2 text-start text-[13px]", addrIdx === i ? "border-primary bg-primary-soft" : "border-line hover:bg-surface-2")}>
-                      <span className="block truncate font-semibold">{a.address}</span>
-                      <span className="block truncate text-[12px] text-muted">{[a.area, providers.find((m) => m.id === a.providerId)?.name].filter(Boolean).join(" · ") || "—"}</span>
-                    </button>
+                    <div key={`${a.address}-${i}`} className="relative max-w-full">
+                      <button type="button" onClick={() => pickAddress(saved, i)} aria-pressed={addrIdx === i}
+                        className={cn("max-w-full rounded-xl border py-2 pe-9 ps-3 text-start text-[13px]", addrIdx === i ? "border-primary bg-primary-soft" : "border-line hover:bg-surface-2")}>
+                        <span className="block truncate font-semibold">{a.address || "—"}</span>
+                        <span className="block truncate text-[12px] text-muted">{[a.area, providers.find((m) => m.id === a.providerId)?.name].filter(Boolean).join(" · ") || "—"}</span>
+                      </button>
+                      {/* حذف عنوان الزبون من هنا مع تأكيد (Saqr 2026-12-04) */}
+                      <button type="button" aria-label={L("حذف العنوان", "Delete address")} onClick={() => setDropAddr(i)}
+                        className="absolute end-1 top-1 grid size-7 place-items-center rounded-lg text-muted hover:bg-danger-soft hover:text-danger"><Trash2 className="size-3.5" /></button>
+                    </div>
                   ))}
                   <button type="button" onClick={() => pickAddress(null, -1)} aria-pressed={addrIdx === -1}
                     className={cn("inline-flex items-center gap-1.5 rounded-xl border border-dashed px-3 py-2 text-[13px] font-semibold", addrIdx === -1 ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-ink-2 hover:bg-surface-2")}>
@@ -310,6 +331,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
         ) : null}
       </div>
       </fieldset>
+      <Confirm open={dropAddr != null} onClose={() => setDropAddr(null)} onConfirm={() => void removeAddress()} loading={dropping} danger confirmLabel="حذف"
+        title="حذف عنوان الزبون؟" description={saved && dropAddr != null ? `«${[saved.addresses[dropAddr]?.address, saved.addresses[dropAddr]?.area].filter(Boolean).join(" · ")}» هيتشال من عناوين ${saved.name || saved.phone}.` : undefined} />
     </Dialog>
   );
 }
