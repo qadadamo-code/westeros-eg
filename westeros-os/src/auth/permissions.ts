@@ -127,7 +127,8 @@ export function can(role: Role | null | undefined, p: Permission): boolean {
 
 /** Sensitive actions: some roles may do them outright, others only with an approver's PIN. */
 export type Action =
-  | { kind: "discount"; pct: number }
+  /** force: the role has no discount permission (Saqr 2026-12-04), so another person approves with their PIN */
+  | { kind: "discount"; pct: number; force?: boolean }
   | { kind: "void"; afterSend: boolean }
   | { kind: "refund" }
   | { kind: "comp" }
@@ -160,6 +161,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
   switch (a.kind) {
     case "discount":
       if (!can(role, "orders.discount") && !can(role, "orders.create")) return { ok: false, needs: "denied" };
+      if (a.force) return need();
       if (isManager) return { ok: true };
       if (can(role, "orders.discount") && a.pct <= policy.discountApprovalPct) return { ok: true };
       return need();

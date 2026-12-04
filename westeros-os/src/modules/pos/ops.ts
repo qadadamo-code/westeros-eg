@@ -83,6 +83,8 @@ export interface LineInput {
   notes: string;
   seat: number | null;
   course: number;
+  /** a new line of its own even when an identical unsent one is there (cashier tap, Saqr 2026-12-04) */
+  separate?: boolean;
 }
 
 /** Adds a line (or bumps the qty of an identical unsent one). */
@@ -90,7 +92,7 @@ export async function addLine(db: Db, t: { orderId: string; checkId: string; ite
   // the parts of a box first, then the chosen options; a part or an option that is a menu item carries its id (printed under the item, counted in its sales)
   const mods: OrderItemModifier[] = [...comboMods(x.item, menu), ...x.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) }))];
   const probe = { itemId: x.item.id, modifiers: mods, notes: x.notes.trim(), seat: x.seat, course: x.course, status: "new" as const, discount: 0 };
-  const same = t.items.find((i) => sameLine(i, probe));
+  const same = x.separate ? undefined : t.items.find((i) => sameLine(i, probe));
   let row: OrderItem;
   // menu manager: price per channel (dine-in / takeaway / delivery / apps) and per branch
   const order = same ? null : await db.get("orders", t.orderId);

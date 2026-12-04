@@ -359,7 +359,7 @@ export default function Register() {
     const mods = choice?.modifiers ?? menu.mods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
     const current = activeId === t.checkId ? items : [];
     await run(() =>
-      addLine(db, { orderId: t.orderId, checkId: t.checkId, items: current, tableId: (activeId === t.checkId ? check?.tableIds[0] : undefined) ?? draft.tableIds[0] ?? null }, { item, modifiers: mods, qty: choice?.qty ?? 1, notes: choice?.notes ?? "", seat: choice?.seat ?? null, course: choice?.course ?? 1 }, menu.cats, menu.items),
+      addLine(db, { orderId: t.orderId, checkId: t.checkId, items: current, tableId: (activeId === t.checkId ? check?.tableIds[0] : undefined) ?? draft.tableIds[0] ?? null }, { item, modifiers: mods, qty: choice?.qty ?? 1, notes: choice?.notes ?? "", seat: choice?.seat ?? null, course: choice?.course ?? 1, separate: !choice }, menu.cats, menu.items),
     );
   };
 
@@ -411,15 +411,15 @@ export default function Register() {
       return;
     }
     if (!onSchedule(item)) return toast({ title: L("الصنف ده مش متاح دلوقتي", "Not served at this hour"), description: scheduleLabel(item.schedule, lang), tone: "warn" });
-    // an item with option groups (size, combo, extras, notes) opens them, so the cashier sees each option and its price
-    const hasGroups = item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g && m.available));
+    // a tap adds the item at once, as a line of its own with no extras (Saqr 2026-12-04); its options and notes open by
+    // tapping the line in the bill, or by a long press on the item (forceSheet)
     // قناة البيع قبل الخيارات الإضافية (Saqr 2026-12-03): من غير فاتورة مفتوحة، أول صنف بيسأل عن القناة الأول
-    if ((forceSheet || hasGroups) && !(check && live) && !draft.channelId && !draft.tableIds.length && !draft.customerId && visibleChannels.length) {
+    if (forceSheet && !(check && live) && !draft.channelId && !draft.tableIds.length && !draft.customerId && visibleChannels.length) {
       pendingSheet.current = item;
       askChannel();
       return;
     }
-    if (forceSheet || hasGroups) setModItem(item);
+    if (forceSheet) setModItem(item);
     else void add(item, null);
   };
   const pendingSheet = useRef<MenuItem | null>(null);
@@ -628,12 +628,16 @@ export default function Register() {
   };
 
   const policy = { discountApprovalPct: settings?.discountApprovalPct ?? 10 };
+  // الخصم للمدير وضمن صلاحيات الدور (Saqr 2026-12-04): with «الخصم على الصنف أو الفاتورة» it applies at once,
+  // without it a manager approves with their PIN, whatever the percentage
+  const canDiscount = memberCan(session.staff, listsOf(mfgSettings), "pos.discount");
+  const approveDiscount = (pct: number, label: string) => (canDiscount ? Promise.resolve(session.staff) : approve({ kind: "discount", pct, force: true }, label, policy));
   const preview = (d: Discount | null) => (settings && order ? priceItems(items, { mode: order.mode, tax: taxFor(settings, order), discount: d, deliveryFee: order.deliveryFee }).totals.total : 0);
   const applyDiscount = async (d: Discount | null, reason: string) => {
     if (!check) return;
     if (d) {
       const pct = discountPct(d, check.subtotal - items.reduce((a, i) => a + i.discount, 0));
-      const who = await approve({ kind: "discount", pct }, L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`), policy);
+      const who = await approveDiscount(pct, L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`));
       if (!who) return;
       await run(() => setBillDiscount(db, check.id, d, reason, who.id));
     } else await run(() => setBillDiscount(db, check.id, null, null, null));
@@ -687,7 +691,7 @@ export default function Register() {
       const units = lineDiscountUnits(it, d);
       const base = (it.unitPrice + it.modifiers.reduce((a, m) => a + m.price, 0)) * it.qty;
       const pct = base ? (units / base) * 100 : 0;
-      const who = await approve({ kind: "discount", pct }, L(`خصم على ${loc(it.name)}`, `Discount on ${loc(it.name)}`), policy);
+      const who = await approveDiscount(pct, L(`خصم على ${loc(it.name)}`, `Discount on ${loc(it.name)}`));
       if (!who) return;
       setLineItem(null);
       await run(() => setLineDiscount(db, check.id, it, units, reason, who.id));
@@ -894,7 +898,14 @@ export default function Register() {
       className="@container h-full"
       printFailed={kitchenIssues.failedItems}
       eta={eta}
-      onLine={(it) => !blockedOut() && (setLineTab("edit"), setLineItem(it))}
+      onLine={(it) => {
+        if (blockedOut()) return;
+        // a line not sent yet opens the extras, edits and notes straight away (Saqr 2026-12-04); a sent one opens void/discount
+        const mi = it.status === "new" ? menu.items.find((x) => x.id === it.itemId) : undefined;
+        if (mi) return (setEditLine(it), setModItem(mi));
+        setLineTab("edit");
+        setLineItem(it);
+      }}
       onLineDiscount={(it) => !blockedOut() && (setLineTab("discount"), setLineItem(it))}
       onSwipe={(it) => {
         if (!check || blockedOut() || cancelByLast(it)) return;
