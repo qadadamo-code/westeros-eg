@@ -114,8 +114,10 @@ export function LineSheet({ item, guests, startTab = "edit", last = false, onOpt
       <div className="mt-4 grid gap-4">
         {tab === "edit" ? (
           <>
-            {isNew && onOptions ? (
-              <Button variant="soft" icon={<SlidersHorizontal />} onClick={() => onOptions(item)}>{L("تعديل الاختيارات (الحجم، الإضافات، الملاحظات)", "Change options")}</Button>
+            {onOptions && (isNew || item.status !== "void") ? (
+              <Button variant="soft" icon={<SlidersHorizontal />} onClick={() => onOptions(item)}>
+                {isNew ? L("تعديل الاختيارات (الحجم، الإضافات، الملاحظات)", "Change options") : L("تعديل الصنف (بيتطبع تعديل في المطبخ)", "Edit the item (prints an edit in the kitchen)")}
+              </Button>
             ) : null}
             {isNew ? (
               <div className="flex items-center justify-between gap-3">

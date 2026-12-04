@@ -6,13 +6,14 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/auth/session";
-import { useLive } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
 import type { OrderItem } from "@/data/types";
 import { printNode } from "@/lib/receipt";
 import { useChannelName } from "@/modules/pos/channelName";
 import { listsOf } from "../lib";
 import { KitchenTicketView, type KitchenTicketData } from "./KitchenTicket";
 import { devicePrinter, kitchenRoutes, printOf } from "./setup";
+import { lineOf, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
 
 const DONE_KEY = "westeros.printer.done";
 const loadDone = (): Record<string, number> => {
@@ -55,6 +56,8 @@ function Run({ printerId }: { printerId: string }) {
   const members = useLive("memberships").data;
   const chName = useChannelName();
   const queue = useRef(Promise.resolve());
+  const db = useDb();
+  const voided = useLive("orderItems", { where: { status: "void" }, gte: { updatedAt: since } }).data;
 
   useEffect(() => {
     const done = loadDone();
@@ -77,7 +80,7 @@ function Run({ printerId }: { printerId: string }) {
     for (const i of fresh) byOrder.set(i.orderId, [...(byOrder.get(i.orderId) ?? []), i]);
     for (const [orderId, lines] of byOrder) {
       const o = orders.find((x) => x.id === orderId);
-      const data: KitchenTicketData = {
+      const base: KitchenTicketData = {
         number: o?.number ?? "—",
         channel: chName(o),
         pager: o?.pager ?? null,
@@ -90,8 +93,60 @@ function Run({ printerId }: { printerId: string }) {
           appCode: o?.externalRef ?? null,
         lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
       };
-      queue.current = queue.current.then(() => printNode(<KitchenTicketView data={data} design={setup.kitchen} paper={printer.paper} />, printer.paper)).catch(() => undefined);
+      queue.current = queue.current
+        .then(async () => {
+          // «إضافة» / «تعديل» when the order was already in the kitchen (Saqr 2026-12-04)
+          const all = await db.list("orderItems", { where: { orderId } }).catch(() => []);
+          const alert = sendAlert(all, lines, lines[0].firedAt ?? new Date().toISOString(), (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === printerId));
+          await printNode(<KitchenTicketView data={{ ...base, alert }} design={setup.kitchen} paper={printer.paper} />, printer.paper);
+        })
+        .catch(() => undefined);
     }
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // إلغاء after the kitchen got it (Saqr 2026-12-04): one slip per order on this printer
+  useEffect(() => {
+    const done = loadDone();
+    const catOf = new Map(menu.map((m) => [m.id, m.categoryId]));
+    const fresh = voided
+      .filter((i) => needsVoidSlip(i) && Date.parse(i.updatedAt) >= startedAt.current - 5_000 && orders.find((o) => o.id === i.orderId)?.branchId === branchId)
+      .flatMap((i) => kitchenRoutes(setup, catOf, i).filter((r) => r.pid === printerId).map((r) => r.line))
+      .filter((i) => !done[`v:${i.id}`]);
+    if (!fresh.length) return;
+    const now = Date.now();
+    for (const i of fresh) done[`v:${i.id}`] = now;
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify(done));
+    } catch {
+      /* private mode */
+    }
+    const byOrder = new Map<string, OrderItem[]>();
+    for (const i of fresh) byOrder.set(i.orderId, [...(byOrder.get(i.orderId) ?? []), i]);
+    for (const [orderId, lines] of byOrder) {
+      const o = orders.find((x) => x.id === orderId);
+      queue.current = queue.current
+        .then(async () => {
+          await new Promise((r) => setTimeout(r, 2000)); // the rest of a cancelled order arrives line by line
+          const all = await db.list("orderItems", { where: { orderId } }).catch(() => []);
+          const by = lines.find((l) => l.voidedBy)?.voidedBy;
+          const data: KitchenTicketData = {
+            number: o?.number ?? "—",
+            channel: chName(o),
+            pager: o?.pager ?? null,
+            table: o?.tableIds.length ? o.tableIds.map((t) => tables.find((x) => x.id === t)?.label ?? "?").join("+") : null,
+            customer: o?.customerId ? customers.find((c) => c.id === o.customerId)?.name ?? null : null,
+            cashier: null,
+            at: new Date().toISOString(),
+            printer: printer.name,
+            note: null,
+            appCode: o?.externalRef ?? null,
+            lines: lines.map(lineOf),
+            alert: voidAlert(all, lines, o?.status === "void", by ? members.find((m) => m.id === by)?.name ?? null : null),
+          };
+          await printNode(<KitchenTicketView data={data} design={setup.kitchen} paper={printer.paper} />, printer.paper);
+        })
+        .catch(() => undefined);
+    }
+  }, [voided]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

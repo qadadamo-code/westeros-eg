@@ -56,6 +56,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
 import { PagerDialog } from "./components/PagerDialog";
+import { EDIT_REASON } from "@/modules/cc/print/alerts";
 import { startOfDay } from "@/lib/time";
 
 const ACTIVE_KEY = "sufra-os.pos.active";
@@ -519,6 +520,8 @@ export default function Register() {
   const afterCustomer = useRef<"send" | "pay" | null>(null);
   const afterPager = useRef<"send" | "pay" | "draft" | null>(null);
   const pagerDraft = useRef<TicketDraft | null>(null);
+  /** who approved editing a line already in the kitchen */
+  const editBy = useRef<string | null>(null);
   /** الخدمة الذاتية: رقم البيجر بيتطلب قبل دخول الطلب للمطبخ */
   const needsPagerNow = () => !!check && order?.mode === "dine_in" && pagerOn && !order.pager && items.some((i) => i.status === "new");
   const onPager = async (n: string) => {
@@ -1043,14 +1046,32 @@ export default function Register() {
           const line = editLine;
           setModItem(null);
           setEditLine(null);
-          if (line && check) void run(() => replaceLine(db, check.id, line, { ...c, item: it }, menu.items));
+          if (line && check && line.status !== "new") {
+            const by = editBy.current;
+            editBy.current = null;
+            void run(async () => {
+              await voidLine(db, check.id, line, EDIT_REASON, by, false);
+              const o = orders.find((x) => x.id === line.orderId) ?? order;
+              if (!o) return;
+              await addLine(db, { orderId: o.id, checkId: check.id, items: [], tableId: check.tableIds[0] ?? null }, { item: it, modifiers: c.modifiers, qty: c.qty, notes: c.notes, seat: c.seat, course: c.course, separate: true }, menu.cats, menu.items);
+              await sendNow(await ticket());
+              toast({ title: L("اتعدل الصنف واتبعت للمطبخ", "Edited and sent to the kitchen"), tone: "success" });
+            });
+          } else if (line && check) void run(() => replaceLine(db, check.id, line, { ...c, item: it }, menu.items));
           else void add(it, c);
         }}
       />
       <LineSheet item={lineItem} guests={guests} startTab={lineTab} last={!!lineItem && isLastLine(lineItem)}
-        onOptions={(it) => {
+        onOptions={async (it) => {
           const mi = menu.items.find((x) => x.id === it.itemId);
-          if (!mi?.modifierGroupIds.length) return toast({ title: L("الصنف ده مالوش اختيارات", "No options on this item"), tone: "warn" });
+          if (!mi) return;
+          if (it.status === "new" && !mi.modifierGroupIds.length) return toast({ title: L("الصنف ده مالوش اختيارات", "No options on this item"), tone: "warn" });
+          // a line already in the kitchen (Saqr 2026-12-04): approved like a void, then it comes back edited and the kitchen gets «تعديل»
+          if (it.status !== "new") {
+            const who = await approve({ kind: "void", afterSend: true }, L(`تعديل ${loc(it.name)} بعد ما دخل المطبخ`, `Edit ${loc(it.name)} after it was sent`));
+            if (!who) return;
+            editBy.current = who.id;
+          }
           setLineItem(null);
           setEditLine(it);
           setModItem(mi);

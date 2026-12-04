@@ -12,6 +12,7 @@ import { listsOf } from "../lib";
 import { categoryRank, kitchenRoutes, printOf } from "./setup";
 import type { KitchenTicketData } from "./KitchenTicket";
 import { clientOf, drawJob, drawsHere, probeDraw } from "./station";
+import { lineOf, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
 const SETTLE_MS = 2000;
@@ -106,13 +107,17 @@ export function usePrintRenderer() {
           return;
         }
         // looked up only for the ticket this screen got (so phones don't load every customer)
-        const [tbls, customer, waiter] = await Promise.all([
+        const [tbls, customer, waiter, all] = await Promise.all([
           Promise.all(o.tableIds.map((t) => db.get("tables", t))),
           o.customerId ? db.get("customers", o.customerId) : null,
           o.waiterId ? db.get("memberships", o.waiterId) : null,
+          db.list("orderItems", { where: { orderId } }),
         ]);
+        // «إضافة» / «تعديل» when the order was already in the kitchen (Saqr 2026-12-04)
+        const alert = sendAlert(all, fresh, firedAt, (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === pid));
         const data: KitchenTicketData = {
           ...base,
+          alert,
           pager: o.pager ?? null,
           table: o.tableIds.length ? tbls.map((t) => t?.label ?? "?").join("+") : null,
           customer: customer?.name ?? null,
@@ -129,6 +134,73 @@ export function usePrintRenderer() {
       return () => clearTimeout(t);
     }
   }, [items, orders, kitchenOn, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── إلغاء after the kitchen got it (Saqr 2026-12-04): one slip per order and printer ── */
+  const voided = useLive("orderItems", { where: { status: "void" }, gte: { updatedAt: since } }, { enabled: kitchenOn }).data;
+  const [vtick, vbump] = useState(0);
+  useEffect(() => {
+    if (!kitchenOn) return;
+    const client = clientOf(db)!;
+    const catOf = new Map(menu.map((m) => [m.id, m.categoryId]));
+    const now = Date.now();
+    let wait = 0;
+    const plan = new Map<string, OrderItem[]>();
+    for (const i of voided) {
+      if (!needsVoidSlip(i) || i.firedAt! < CLAIM_V2) continue;
+      const o = orders.find((x) => x.id === i.orderId);
+      if (!o || o.branchId !== branchId) continue;
+      const age = now - Date.parse(i.updatedAt);
+      if (age < SETTLE_MS) {
+        wait = Math.max(wait, SETTLE_MS - age);
+        continue;
+      }
+      for (const { pid, line } of kitchenRoutes(setup, catOf, i)) {
+        const k = `${i.orderId}|${pid}`;
+        plan.set(k, [...(plan.get(k) ?? []), line]);
+      }
+    }
+    for (const [k, lines] of plan) {
+      const [orderId, pid] = k.split("|");
+      const dedupe = `v:${orderId}:${pid}:${lines.map((l) => l.id.slice(0, 8)).sort().join(".")}`;
+      if (seen.current.has(dedupe)) continue;
+      seen.current.add(dedupe);
+      const p = setup.printers.find((x) => x.id === pid);
+      const o = orders.find((x) => x.id === orderId);
+      if (!p?.ip || !o) continue;
+      void (async () => {
+        const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe });
+        if (!id) return;
+        const [tbls, customer, all, fresh] = await Promise.all([
+          Promise.all(o.tableIds.map((t) => db.get("tables", t))),
+          o.customerId ? db.get("customers", o.customerId) : null,
+          db.list("orderItems", { where: { orderId } }),
+          db.get("orders", orderId),
+        ]);
+        const by = lines.find((l) => l.voidedBy)?.voidedBy;
+        const approver = by ? await db.get("memberships", by) : null;
+        const data: KitchenTicketData = {
+          number: o.number ?? "—",
+          channel: chName(o),
+          at: new Date().toISOString(),
+          printer: p.name,
+          note: null,
+          appCode: o.externalRef ?? null,
+          pager: o.pager ?? null,
+          table: o.tableIds.length ? tbls.map((t) => t?.label ?? "?").join("+") : null,
+          customer: customer?.name ?? null,
+          cashier: null,
+          lines: lines.map(lineOf),
+          alert: voidAlert(all, lines, (fresh ?? o).status === "void", approver?.name ?? null),
+        };
+        const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
+        await db.update("printJobs", id as string, chunks ? { data: chunks, payload: { ...data, orderId }, status: "queued" } : { payload: { ...data, orderId }, status: "queued" });
+      })().catch(() => undefined);
+    }
+    if (wait) {
+      const t = setTimeout(() => vbump((x) => x + 1), wait + 50);
+      return () => clearTimeout(t);
+    }
+  }, [voided, orders, kitchenOn, vtick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── jobs a phone could not draw ── */
   useEffect(() => {
