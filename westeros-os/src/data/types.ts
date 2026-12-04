@@ -786,7 +786,8 @@ export interface Receipt extends TenantRow {
   issuedAt: string;
   issuedBy: string | null;
   bill: ReceiptBill;
-  payments: { method: PaymentMethod; amount: Units; tip: Units }[];
+  /** payMethodId + label: the sales pay method of الحسابات (Saqr 2026-12-04): the posting goes to its account, the bill shows its name */
+  payments: { method: PaymentMethod; amount: Units; tip: Units; payMethodId?: string | null; label?: string | null }[];
   /** RC: the original sale */
   refundOf: string | null;
   etaUuid: string | null;

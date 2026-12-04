@@ -177,18 +177,28 @@ export async function cancelDoc(db: Db, id: string, actor: Actor, today: string)
 }
 
 /* ───────── التسويات: ما حصلناه فعلا من طلبات أو الفيزا أو المحافظ ───────── */
-export interface SettlementInput { fromId: string; toId: string; date: string; received: Units; commission: Units; commissionVat: Units; feeId: string; ref: string; note: string; branchId: string | null; periodFrom?: string; periodTo?: string }
+export interface SettlementInput {
+  fromId: string; toId: string; date: string; received: Units; commission: Units; commissionVat: Units; feeId: string; ref: string; note: string; branchId: string | null; periodFrom?: string; periodTo?: string;
+  /** طلبات (Saqr 2026-12-04): «payment» = دفعة تحت الحساب خلال الشهر، «close» = إقفال الشهر من الملخص الشهري */
+  mode?: "payment" | "close";
+  /** إقفال الشهر: خصومات تانية في الملخص (مرتجعات، تعويضات، تسويق) وحسابها */
+  other?: Units; otherId?: string;
+  /** إقفال الشهر: إجمالي مبيعات الشهر في ملخص الشركة (للمقارنة بمبيعاتنا) */
+  statementSales?: Units;
+}
 export interface SettlementData extends SettlementInput { total: Units; entryId: string | null; cancelEntryId?: string | null; by: string }
 export const settlementOf = (d: FinDoc) => d.data as unknown as SettlementData;
-export const settlementTotal = (v: Pick<SettlementInput, "received" | "commission" | "commissionVat">) => v.received + v.commission + v.commissionVat;
+export const settlementTotal = (v: Pick<SettlementInput, "received" | "commission" | "commissionVat" | "other">) => v.received + v.commission + v.commissionVat + (v.other ?? 0);
 export function settlementProblem(v: SettlementInput): string {
   if (!v.fromId) return "اختر الحساب تحت التسوية";
   if (!v.toId) return "اختر البنك أو الخزينة التي استلمت";
   if (v.fromId === v.toId) return "الحسابان متطابقان";
   if (!v.date) return "اختر التاريخ";
-  if (v.received < 0 || v.commission < 0 || v.commissionVat < 0) return "المبالغ لا تكون بالسالب";
+  if (v.received < 0 || v.commission < 0 || v.commissionVat < 0 || (v.other ?? 0) < 0) return "المبالغ لا تكون بالسالب";
   if (!settlementTotal(v)) return "اكتب المبلغ المستلم";
   if ((v.commission || v.commissionVat) && !v.feeId) return "اختر حساب العمولة";
+  if (v.other && !v.otherId) return "اختر حساب الخصومات التانية";
+  if (v.mode === "close" && !v.periodFrom) return "اختر الشهر";
   return "";
 }
 export function settlementLines(v: SettlementInput, vatInputId: string): FinLine[] {
@@ -197,6 +207,7 @@ export function settlementLines(v: SettlementInput, vatInputId: string): FinLine
   if (v.received) lines.push({ account: v.toId, debit: v.received, credit: 0, ...b });
   if (v.commission) lines.push({ account: v.feeId, debit: v.commission, credit: 0, memo: "عمولة", ...b });
   if (v.commissionVat) lines.push({ account: vatInputId, debit: v.commissionVat, credit: 0, memo: "ضريبة على العمولة", ...b });
+  if (v.other && v.otherId) lines.push({ account: v.otherId, debit: v.other, credit: 0, memo: "خصومات تانية في الملخص", ...b });
   lines.push({ account: v.fromId, debit: 0, credit: settlementTotal(v), ...b });
   return lines;
 }

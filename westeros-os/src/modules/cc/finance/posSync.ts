@@ -13,6 +13,7 @@ import { cairoDay, JournalError } from "./journal";
 import { journalContext, type Actor } from "./journalOps";
 import { DRIVER, methodsOf, onInvoice } from "./delivery";
 import { partyAccount } from "./parties";
+import { payMethodsOf } from "./payMethods";
 import { EMPLOYEE_LINK } from "./payroll";
 import { linkedAccount, postSalesDay, SALES_DAY, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
 
@@ -36,13 +37,13 @@ export function tillAccount(j: Ctx, branchId: string | null): FinAccount {
 }
 
 /** The summary of one shift, from its receipts (sales and returns) and its drawer count. */
-export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod, r?: Receipt) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null } | null = () => null): SalesInput {
+export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod, r?: Receipt, payMethodId?: string | null) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null } | null = () => null): SalesInput {
   const channels: Record<string, Units> = {};
   // رسوم التوصيل لكل مقدم خدمة (ومندوب): each is split between its beneficiary and the revenue (خدمة التوصيل)
   const delivery = new Map<string, SalesDeliveryFee>();
   const pay = new Map<string, Units>();
   let fees = 0, discounts = 0, returns = 0, tips = 0, vat = 0, orders = 0;
-  const add = (m: PaymentMethod, v: Units, r?: Receipt) => { const id = accountOf(m, r); pay.set(id, (pay.get(id) ?? 0) + v); };
+  const add = (m: PaymentMethod, v: Units, r?: Receipt, pm?: string | null) => { const id = accountOf(m, r, pm); pay.set(id, (pay.get(id) ?? 0) + v); };
   for (const r of receipts) {
     const b = r.bill;
     const tip = r.payments.reduce((s, p) => s + (p.tip || 0), 0);
@@ -56,13 +57,13 @@ export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "dif
       else fees += b.deliveryFee;
       vat += b.vat + b.deliveryVat;
       tips += b.service + tip;
-      for (const p of r.payments) add(p.method, p.amount + (p.tip || 0), r);
+      for (const p of r.payments) add(p.method, p.amount + (p.tip || 0), r, p.payMethodId);
     } else {
       // a return: its value net of tax, its tax and service come off; the money went back by its method
       returns += b.net + b.deliveryFee;
       vat -= b.vat + b.deliveryVat;
       tips -= b.service + tip;
-      for (const p of r.payments) add(p.method, -(p.amount + (p.tip || 0)), r);
+      for (const p of r.payments) add(p.method, -(p.amount + (p.tip || 0)), r, p.payMethodId);
     }
   }
   // the drawer count: over (+) or short (−) against what the till expected sits with the cash
@@ -92,7 +93,10 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const from = start > POS_FROM ? start : POS_FROM;
   const done = new Set((await db.list("finDocs", { where: { kind: SALES_DAY } })).filter((d) => d.status === "posted").map((d) => salesOf(d).shiftId).filter(Boolean));
   const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from && !done.has(s.id)).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
-  const methods = methodsOf((await db.list("finSettings"))[0]?.data ?? {});
+  const finData = (await db.list("finSettings"))[0]?.data ?? {};
+  const methods = methodsOf(finData);
+  /** طرق الدفع للبيع (Saqr 2026-12-04): a non-cash method posts to its own account (طلبات تحت التسوية، بنك…) */
+  const pmAccount = new Map(payMethodsOf(finData as never, "sales").map((m) => [m.id, m.accountId]));
   const drivers = await db.list("finDocs", { where: { kind: DRIVER } });
   const members = new Map((await db.list("memberships")).map((m) => [m.id, m.name]));
   /** the provider chosen at the till for the order of a receipt, and its driver when he is one of خدمة التوصيل's drivers */
@@ -111,7 +115,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
         const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: d.finEmployeeId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
         staffAcc.set(r.checkId, acc.id);
       }
-      const accountOf = (m: PaymentMethod, r?: Receipt) => (m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
+      const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
       const who = new Map<string, { methodId: string; driverId: string | null } | null>();
       for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
         const o = await orderOfCheck(r.checkId);

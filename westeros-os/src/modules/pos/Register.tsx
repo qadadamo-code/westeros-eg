@@ -1240,6 +1240,7 @@ export default function Register() {
         }}
       />
       <PaymentDialog
+        channelId={channel?.id ?? null}
         open={dlg === "pay"}
         onClose={() => setDlg(null)}
         check={check}

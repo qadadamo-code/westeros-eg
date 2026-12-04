@@ -12,7 +12,7 @@ import { changeDue, quickTenders, remaining, toPiastre, TENDERS } from "../math"
 import { MoneyKeypad } from "./bits";
 import { PayLinkPanel } from "@/modules/payments/PayLinkPanel";
 import { useLive } from "@/data/hooks";
-import { activePayMethods, tenderOf } from "@/modules/cc/finance/payMethods";
+import { activePayMethods, onChannel, tenderOf } from "@/modules/cc/finance/payMethods";
 import { useSession } from "@/auth/session";
 import { onInBranch } from "@/data/channels";
 import { normalizeGiftCode, usable } from "@/lib/promo/giftcards";
@@ -31,22 +31,25 @@ export interface TenderInput {
 }
 
 /** a tender on the dialog: a payment method defined in الحسابات (each with its till / bank), else the plain ones */
-interface TenderOpt { key: string; label: string; method: PaymentMethod; payMethodId: string | null }
-function useTenderOpts(plain: PaymentMethod[]): TenderOpt[] {
+interface TenderOpt { key: string; label: string; method: PaymentMethod; payMethodId: string | null; isDefault?: boolean }
+function useTenderOpts(plain: PaymentMethod[], channelId: string | null): TenderOpt[] {
   const { lang } = useT();
   const fs = useLive("finSettings").data[0];
   const { branchId } = useSession();
   return useMemo(() => {
     // كل فرع له طرق دفع خاصة بيه (Saqr 2026-11-24)
-    const defined = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId));
-    return defined.length ? defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id })) : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
-  }, [fs, lang, plain, branchId]);
+    // وكل قناة بيع ليها طرق الدفع بتاعتها والطريقة الافتراضية (Saqr 2026-12-04, طلبات)
+    const defined = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId) && onChannel(m, channelId));
+    return defined.length ? defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: !!channelId && !!m.defaultFor?.includes(channelId) })) : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
+  }, [fs, lang, plain, branchId, channelId]);
 }
 
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
 export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff }: {
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, channelId = null }: {
+  /** قناة البيع: طرق الدفع بتاعتها بس، والافتراضية متحددة */
+  channelId?: string | null;
   delivery?: PayDelivery | null;
   /** الزبون موظف: «على حساب موظف» بيبعت للموظف يوافق من جهازه (Saqr 2026-12-04) */
   staff?: { name: string; onAsk: () => void } | null;
@@ -70,7 +73,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const due = remaining(total, captured);
   const shareIdx = shares ? Math.min(captured.filter((p) => p.splitLabel).length, shares.amounts.length - 1) : -1;
   const shareDue = shares && shareIdx >= 0 ? Math.min(due, shares.amounts[shareIdx]) : due;
-  const tenderOpts = useTenderOpts(TENDERS);
+  const tenderOpts = useTenderOpts(TENDERS, channelId);
   const opts = useMemo(() => (staff ? [...tenderOpts, { key: "employee", label: `على حساب ${staff.name}`, method: "employee" as PaymentMethod, payMethodId: null }] : tenderOpts), [tenderOpts, staff]);
   const [sel, setSel] = useState<string>("cash");
   const opt = opts.find((o) => o.key === sel) ?? opts[0];
@@ -79,6 +82,9 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const [tip, setTip] = useState<Units>(0);
   const [ref, setRef] = useState("");
 
+  useEffect(() => {
+    if (open) setSel(tenderOpts.find((o) => o.isDefault)?.key ?? tenderOpts[0]?.key ?? "cash");
+  }, [open, tenderOpts]);
   useEffect(() => {
     if (!open) return;
     setAmount(shareDue);
@@ -131,7 +137,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
-          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} /> : null}
+          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} /> : null}
 
           {shares ? (
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -299,9 +305,9 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
  * Each part is taken as its own payment, so the receipt lists every method and its amount.
  */
 const SPLIT_METHODS: PaymentMethod[] = ["cash", "card", "wallet", "instapay"];
-function SplitTender({ due, busy, onTender }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void> }) {
+function SplitTender({ due, busy, onTender, channelId }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null }) {
   const { L, lang } = useT();
-  const opts = useTenderOpts(SPLIT_METHODS);
+  const opts = useTenderOpts(SPLIT_METHODS, channelId);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Record<string, string>>({});
   const amt = (x: Record<string, string>, k: string) => toPiastre(major(Number(x[k] || 0)));

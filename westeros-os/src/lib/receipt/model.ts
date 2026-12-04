@@ -48,7 +48,7 @@ export interface ReceiptSource {
   /** اسم قناة البيع (Saqr 2026-11-25): printed instead of the order type when known */
   channelName?: string | null;
   customer: { name: string; phone: string; address?: string | null } | null;
-  payments: { method: PaymentMethod; amount: Units; tip: Units }[];
+  payments: { method: PaymentMethod; amount: Units; tip: Units; label?: string | null }[];
   tendered: Units | null;
   change: Units | null;
   eta: { uuid: string; qr: string } | null;
@@ -232,7 +232,7 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     discounts: discountsBlock(),
     lines,
     totals,
-    payments: f.payments ? src.payments.map((p) => ({ label: METHOD_LABEL[p.method], amount: p.amount, tip: p.tip })) : [],
+    payments: f.payments ? src.payments.map((p) => ({ label: p.label ? { ar: p.label, en: p.label } : METHOD_LABEL[p.method], amount: p.amount, tip: p.tip })) : [],
     tendered: f.payments ? src.tendered : null,
     change: f.payments ? src.change : null,
     footer: src.invoice.footer,

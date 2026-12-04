@@ -81,6 +81,14 @@ export interface ReconMonth {
   open: Units;
   /** نسبة العمولة النهائية = (العمولة + ضريبتها) ÷ المبيعات المسواة */
   rateBp: number | null;
+  /** خصومات تانية في الملخص الشهري (Saqr 2026-12-04) */
+  other?: Units;
+  /** دفعات تحت الحساب اللي اتسجلت للشهر */
+  payments?: number;
+  /** الشهر اتقفل بالملخص الشهري (إقفال شهر) */
+  closedByStatement?: boolean;
+  /** مبيعات الشهر في ملخص الشركة (null = ما اتكتبتش) */
+  statementSales?: Units | null;
 }
 
 /** the month a settlement belongs to: the sales period it covers when given, else its date */
@@ -89,7 +97,7 @@ const settlementMonth = (d: FinDoc) => { const x = settlementOf(d); return (x.pe
 /** One row per month for one waiting account (طلبات، فيزا …): what came in, what was settled, and the final commission. */
 export function deliveryRecon(accountId: string, entries: Pick<FinEntry, "date" | "status" | "lines" | "sourceType" | "reverses" | "reversedBy">[], docs: FinDoc[]): ReconMonth[] {
   const months = new Map<string, ReconMonth>();
-  const row = (m: string) => { let r = months.get(m); if (!r) { r = { month: m, sales: 0, settled: 0, received: 0, commission: 0, commissionVat: 0, open: 0, rateBp: null }; months.set(m, r); } return r; };
+  const row = (m: string) => { let r = months.get(m); if (!r) { r = { month: m, sales: 0, settled: 0, received: 0, commission: 0, commissionVat: 0, open: 0, rateBp: null, other: 0, payments: 0, closedByStatement: false, statementSales: null }; months.set(m, r); } return r; };
   const settlements = docs.filter((d) => d.kind === SETTLEMENT && d.status === "posted" && settlementOf(d).fromId === accountId);
   for (const e of entries) {
     // settlements are counted from their documents; a cancelled entry and its reversal cancel out, so both stay out
@@ -100,7 +108,9 @@ export function deliveryRecon(accountId: string, entries: Pick<FinEntry, "date" 
   for (const d of settlements) {
     const x = settlementOf(d);
     const r = row(settlementMonth(d));
-    r.received += x.received; r.commission += x.commission; r.commissionVat += x.commissionVat; r.settled += x.received + x.commission + x.commissionVat;
+    r.received += x.received; r.commission += x.commission; r.commissionVat += x.commissionVat; r.other = (r.other ?? 0) + (x.other ?? 0); r.settled += x.received + x.commission + x.commissionVat + (x.other ?? 0);
+    if (x.mode === "close") { r.closedByStatement = true; if (x.statementSales != null) r.statementSales = x.statementSales; }
+    else if (x.mode === "payment" || (!x.commission && !x.commissionVat)) r.payments = (r.payments ?? 0) + 1;
   }
   return [...months.values()].map((r) => ({ ...r, open: r.sales - r.settled, rateBp: r.settled > 0 ? Math.round(((r.commission + r.commissionVat) / r.settled) * 10_000) : null })).sort((a, b) => b.month.localeCompare(a.month));
 }

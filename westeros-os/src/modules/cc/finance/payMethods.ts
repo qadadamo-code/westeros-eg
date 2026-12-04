@@ -15,6 +15,9 @@ export const tenderOf = (m: Pick<PayMethodDef, "base">): PaymentMethod => m.base
 export const opensDrawer = (m: Pick<PayMethodDef, "base" | "openDrawer"> | null | undefined, tender: PaymentMethod): boolean =>
   m ? m.openDrawer ?? (m.base ?? "card") === "cash" : tender === "cash";
 
+/** is the sales method shown on this channel at the till? (Saqr 2026-12-04) */
+export const onChannel = (m: Pick<PayMethodDef, "channelIds">, channelId: string | null | undefined): boolean => !m.channelIds?.length || (!!channelId && m.channelIds.includes(channelId));
+
 /** what is wrong with a method before it is saved, or "" */
 export function payMethodProblem(m: Pick<PayMethodDef, "name" | "accountId">, list: PayMethodDef[], id?: string): string {
   const n = m.name.trim();

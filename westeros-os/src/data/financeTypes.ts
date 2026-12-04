@@ -173,6 +173,10 @@ export interface PayMethodDef {
   offBranches?: string[];
   /** البيع: يفتح الدرج عند الدفع بيها (Saqr 2026-12-04); unset = only cash opens it */
   openDrawer?: boolean;
+  /** البيع: قنوات البيع اللي الطريقة بتظهر فيها في الكاشير (Saqr 2026-12-04, طلبات); empty = every channel */
+  channelIds?: string[];
+  /** البيع: القنوات اللي الطريقة بتبقى متحددة فيها أول ما شاشة الدفع تفتح */
+  defaultFor?: string[];
 }
 
 /** طريقة توصيل: who delivers, how the fee is collected, and whose share of the fee is it. */

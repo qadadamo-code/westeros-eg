@@ -205,7 +205,7 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
     const [r] = await db.list("receipts", { where: { checkId, kind: "SC" } });
     if (r) return { receipt: r, etaError: null, ledgerError: null, zatca: (await db.list("zatcaInvoices", { where: { receiptId: r.id } }))[0] ?? null };
   }
-  const [[settings], exemptItems, pays] = await Promise.all([db.list("settings"), db.list("menuItems", { where: { vatExempt: true } }), db.list("payments", { where: { checkId, status: "captured" } })]);
+  const [[settings], exemptItems, pays, [fin]] = await Promise.all([db.list("settings"), db.list("menuItems", { where: { vatExempt: true } }), db.list("payments", { where: { checkId, status: "captured" } }), db.list("finSettings").catch(() => [])]);
   const order = t.orders[0];
   const vatExempt = new Set(exemptItems.map((m) => m.id));
   const { bill } = priceItems(t.items, { mode: order?.mode ?? "dine_in", tax: taxFor(settings, order), discount: t.check.discount, deliveryFee: order?.deliveryFee, vatExemptItemIds: vatExempt });
@@ -214,7 +214,8 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
   if (due > 0) throw new Error("check is not fully paid");
   const live = t.items.filter((i) => i.status !== "void");
   const frozen = freezeBill(bill, live);
-  const tenders = pays.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip }));
+  const pmName = new Map(((fin?.data as { payMethods?: { sales?: { id: string; name: string }[] } } | undefined)?.payMethods?.sales ?? []).map((m) => [m.id, m.name]));
+  const tenders = pays.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, ...(p.payMethodId ? { payMethodId: p.payMethodId, label: pmName.get(p.payMethodId) ?? null } : {}) }));
   // overpayment by card/wallet (cash change is handled at the till) is not allowed to slip into revenue
   const over = tenders.reduce((a, p) => a + p.amount, 0) - frozen.payable;
   if (over > 0) {

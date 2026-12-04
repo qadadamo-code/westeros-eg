@@ -11,7 +11,8 @@ import { fmtDay } from "../lib";
 import { ExportButton } from "../ui";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
-import { cancelDoc, CHANNELS, PAY_KEYS, postSalesDay, postSettlement, SALES_DAY, salesOf, salesProblem, salesTotals, SETTLEMENT, settlementOf, settlementProblem, settlementTotal, waitingAccounts, type SalesDeliveryFee, type SalesInput } from "./sales";
+import { cancelDoc, CHANNELS, PAY_KEYS, postSalesDay, postSettlement, SALES_DAY, salesOf, salesProblem, salesTotals, SETTLEMENT, settlementOf, settlementProblem, settlementTotal, waitingAccounts, type SalesDeliveryFee, type SalesInput, type SettlementInput } from "./sales";
+import { deliveryRecon } from "./analysis";
 import { DRIVER, feeSplit, methodsOf, onInvoice, shareOf } from "./delivery";
 import { netByCode } from "./statements";
 import { MONEY_LABEL, monthEnd, moneyAccounts } from "./treasury";
@@ -20,6 +21,7 @@ import { useFinance, type Fin } from "./useFinance";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "days" | "settlements";
+export type SettleMode = "payment" | "close" | "any";
 
 export default function Sales() {
   const fin = useFinance();
@@ -207,7 +209,7 @@ function DayDialog({ fin, last, onClose, onSaved }: { fin: Fin; last?: FinDoc; o
   );
 }
 
-function SettleDialog({ fin, fromId, onClose, onSaved }: { fin: Fin; fromId?: string; onClose: () => void; onSaved: (d: FinDoc) => void }) {
+export function SettleDialog({ fin, fromId, mode: mode0, month: month0, onClose, onSaved }: { fin: Fin; fromId?: string; mode?: SettleMode; month?: string; onClose: () => void; onSaved: (d: FinDoc) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
@@ -215,10 +217,21 @@ function SettleDialog({ fin, fromId, onClose, onSaved }: { fin: Fin; fromId?: st
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()).filter((a) => a.kind !== "wallet"), [fin.ix]);
   const net = useMemo(() => netByCode(fin.accounts, fin.entries, {}), [fin.accounts, fin.entries]);
   const feeOf = (id: string) => { const a = fin.byId.get(id); const key = a && a.code.startsWith((fin.settings.links["aggregator.talabat"] ?? "x").slice(0, 4)) ? "exp.talabat" : "exp.bankfees"; return fin.accounts.find((x) => x.code === fin.settings.links[key])?.id ?? ""; };
-  const [d, setD] = useState({ fromId: fromId ?? "", toId: money.find((a) => a.kind === "bank")?.id ?? money[0]?.id ?? "", date: today(), received: "", commission: "", vat: "14", feeId: fromId ? feeOf(fromId) : "", ref: "", note: "", branchId: fin.branchId ?? "", month: today().slice(0, 7) });
+  const [d, setD] = useState({ fromId: fromId ?? "", toId: money.find((a) => a.kind === "bank")?.id ?? money[0]?.id ?? "", date: today(), received: "", commission: "", vat: "14", feeId: fromId ? feeOf(fromId) : "", ref: "", note: "", branchId: fin.branchId ?? "", month: month0 ?? today().slice(0, 7), other: "", otherId: "", statement: "" });
+  // طلبات (Saqr 2026-12-04): دفعة تحت الحساب خلال الشهر، وإقفال الشهر من الملخص الشهري
+  const [mode, setMode] = useState<SettleMode>(mode0 ?? "any");
+  const docs = useLive("finDocs", { where: { kind: SETTLEMENT } }).data;
+  const monthRow = useMemo(() => (d.fromId && d.month ? deliveryRecon(d.fromId, fin.entries, docs).find((r) => r.month === d.month) ?? null : null), [d.fromId, d.month, fin.entries, docs]);
   const [busy, setBusy] = useState(false);
   const commission = fromText(d.commission);
-  const input = { fromId: d.fromId, toId: d.toId, date: d.date, received: fromText(d.received), commission, commissionVat: Math.round((commission * (Number(d.vat) || 0)) / 100), feeId: d.feeId, ref: d.ref, note: d.note, branchId: d.branchId || null, ...(d.month ? { periodFrom: `${d.month}-01`, periodTo: monthEnd(d.month) } : {}) };
+  const isPay = mode === "payment", isClose = mode === "close";
+  const other = isClose ? fromText(d.other) : 0;
+  const input: SettlementInput = {
+    fromId: d.fromId, toId: d.toId, date: d.date, received: fromText(d.received), commission: isPay ? 0 : commission, commissionVat: isPay ? 0 : Math.round((commission * (Number(d.vat) || 0)) / 100), feeId: d.feeId, ref: d.ref, note: d.note, branchId: d.branchId || null,
+    ...(d.month ? { periodFrom: `${d.month}-01`, periodTo: monthEnd(d.month) } : {}),
+    ...(mode !== "any" ? { mode } : {}), ...(isClose ? { other, otherId: other ? d.otherId : undefined, ...(d.statement.trim() ? { statementSales: fromText(d.statement) } : {}) } : {}),
+  };
+  const monthOpen = monthRow ? monthRow.open : 0;
   const from = fin.byId.get(d.fromId);
   const balance = from ? net.get(from.code) ?? 0 : 0;
   const total = settlementTotal(input);
@@ -229,17 +242,29 @@ function SettleDialog({ fin, fromId, onClose, onSaved }: { fin: Fin; fromId?: st
     catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} size="lg" title="تسوية مبالغ تحت التحصيل"
-      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className={cn("me-auto text-[13px]", total > balance ? "font-semibold text-danger" : "text-muted")}>{total > balance ? `التسوية ${fmt(total)} أكبر من الرصيد ${fmt(balance)}` : `يتسوى ${fmt(total)}، والباقي تحت التحصيل ${fmt(balance - total)}`}</span>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title={isPay ? "دفعة تحت الحساب" : isClose ? "إقفال الشهر من الملخص الشهري" : "تسوية مبالغ تحت التحصيل"}
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className={cn("me-auto text-[13px]", total > balance ? "font-semibold text-danger" : "text-muted")}>{isClose && monthRow ? `يتسوى ${fmt(total)}، والباقي على الشهر ${fmt(monthOpen - total)}` : total > balance ? `التسوية ${fmt(total)} أكبر من الرصيد ${fmt(balance)}` : `يتسوى ${fmt(total)}، والباقي تحت التحصيل ${fmt(balance - total)}`}</span>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل</Button></div>}>
+      <Segmented size="sm" className="mb-3" label="نوع التسوية" value={mode} onChange={setMode} options={[{ value: "payment", label: "دفعة تحت الحساب" }, { value: "close", label: "إقفال شهر" }, { value: "any", label: "تسوية عادية" }]} />
+      {isPay ? <p className="mb-3 text-[13px] text-muted">مبلغ حولته الشركة خلال الشهر: الرصيد عليها بيقل، والعمولة بتتسجل لما الملخص الشهري يوصل (إقفال شهر).</p> : null}
+      {isClose ? <p className="mb-3 text-[13px] text-muted">اكتب أرقام الملخص الشهري: العمولة وضريبتها والخصومات التانية وآخر دفعة. القيد بيقفل الباقي على الشهر.</p> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="الحساب تحت التسوية" value={d.fromId} onChange={(e) => setD({ ...d, fromId: e.target.value, feeId: feeOf(e.target.value) })} options={[{ value: "", label: "اختر" }, ...waiting.map((a) => ({ value: a.id, label: `${a.name.ar} · ${fmt(net.get(a.code) ?? 0)}` }))]} />
         <Select label="استلمه بنك أو خزينة" value={d.toId} onChange={(e) => setD({ ...d, toId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
         <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
-        <Input label="المبلغ المستلم فعلا (ج.م)" dir="ltr" inputMode="decimal" autoFocus value={d.received} onChange={(e) => setD({ ...d, received: e.target.value })} hint={balance > 0 && commission >= 0 ? <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setD({ ...d, received: toText(Math.max(balance - input.commission - input.commissionVat, 0)) })}>الباقي كله بعد العمولة</button> : undefined} />
-        <Input label="العمولة والرسوم المخصومة (ج.م)" dir="ltr" inputMode="decimal" placeholder="0" value={d.commission} onChange={(e) => setD({ ...d, commission: e.target.value })} />
-        <Input label="ضريبة على العمولة %" dir="ltr" inputMode="decimal" value={d.vat} onChange={(e) => setD({ ...d, vat: e.target.value })} hint={input.commissionVat ? `${fmt(input.commissionVat)} تتسجل ضريبة مدخلات` : "اكتب صفر لو كشف التسوية بدون ضريبة"} />
-        <AccountSelect fin={fin} label="حساب العمولة" value={d.feeId} onChange={(v) => setD({ ...d, feeId: v })} filter={(a) => a.type === "expense"} />
-        <Input label="الكشف عن مبيعات شهر" type="month" dir="ltr" value={d.month} onChange={(e) => setD({ ...d, month: e.target.value })} hint="بيحسب نسبة العمولة النهائية لهالشهر بمطابقة التوصيل" />
+        <Input label={isPay ? "مبيعات شهر" : isClose ? "الشهر" : "الكشف عن مبيعات شهر"} type="month" dir="ltr" value={d.month} onChange={(e) => setD({ ...d, month: e.target.value })} hint={monthRow ? `مبيعاتنا ${fmt(monthRow.sales)} · اتسوى ${fmt(monthRow.settled)} · الباقي ${fmt(monthRow.open)}` : "بيحسب نسبة العمولة النهائية لهالشهر بمطابقة التوصيل"} />
+        {isClose ? <Input label="إجمالي المبيعات في الملخص (ج.م)" dir="ltr" inputMode="decimal" value={d.statement} onChange={(e) => setD({ ...d, statement: e.target.value })}
+          hint={d.statement.trim() && monthRow ? (fromText(d.statement) === monthRow.sales ? "مطابق لمبيعاتنا" : <span className="font-semibold text-warn">الفرق عن مبيعاتنا {fmt(fromText(d.statement) - monthRow.sales)}</span>) : "للمقارنة بمبيعاتنا المسجلة للشهر"} /> : null}
+        {!isPay ? <>
+          <Input label="العمولة والرسوم المخصومة (ج.م)" dir="ltr" inputMode="decimal" placeholder="0" value={d.commission} onChange={(e) => setD({ ...d, commission: e.target.value })} />
+          <Input label="ضريبة على العمولة %" dir="ltr" inputMode="decimal" value={d.vat} onChange={(e) => setD({ ...d, vat: e.target.value })} hint={input.commissionVat ? `${fmt(input.commissionVat)} تتسجل ضريبة مدخلات` : "اكتب صفر لو كشف التسوية بدون ضريبة"} />
+          <AccountSelect fin={fin} label="حساب العمولة" value={d.feeId} onChange={(v) => setD({ ...d, feeId: v })} filter={(a) => a.type === "expense"} />
+        </> : null}
+        {isClose ? <>
+          <Input label="خصومات تانية في الملخص (ج.م)" dir="ltr" inputMode="decimal" placeholder="0" value={d.other} onChange={(e) => setD({ ...d, other: e.target.value })} hint="مرتجعات، تعويضات، تسويق" />
+          <AccountSelect fin={fin} label="حساب الخصومات التانية" value={d.otherId} onChange={(v) => setD({ ...d, otherId: v })} filter={(a) => a.type === "expense"} />
+        </> : null}
+        <Input label={isPay ? "مبلغ الدفعة (ج.م)" : isClose ? "آخر دفعة للشهر (ج.م)" : "المبلغ المستلم فعلا (ج.م)"} dir="ltr" inputMode="decimal" autoFocus value={d.received} onChange={(e) => setD({ ...d, received: e.target.value })}
+          hint={isClose && monthRow ? <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setD({ ...d, received: toText(Math.max(monthOpen - input.commission - input.commissionVat - other, 0)) })}>الباقي على الشهر بعد العمولة والخصومات</button> : !isPay && balance > 0 && commission >= 0 ? <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setD({ ...d, received: toText(Math.max(balance - input.commission - input.commissionVat, 0)) })}>الباقي كله بعد العمولة</button> : undefined} />
         <Input label="رقم كشف التسوية أو التحويل" dir="ltr" value={d.ref} onChange={(e) => setD({ ...d, ref: e.target.value })} />
         <BranchSelect fin={fin} label="الفرع" className="w-full" all="كل الفروع" value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
         <div className="sm:col-span-2"><Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} /></div>
