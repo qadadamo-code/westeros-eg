@@ -22,6 +22,7 @@ import { GroupDialog } from "./GroupDialog";
 import { ItemDialog } from "./ItemDialog";
 import { channelsOf, soldOn } from "@/data/channels";
 import { SideOptions } from "./SideOptions";
+import { OptionGroups } from "./OptionGroups";
 import { groupsOf } from "./bonbell";
 import { linkPlan, sideOptionsOf, withSideOptionsFor } from "./sideOptions";
 import { rangeClash, rangeOf, suggestRange } from "./codes";
@@ -79,6 +80,7 @@ function Body() {
     }
   };
   const [view, setView] = useState<View>("menu");
+  const [sideTab, setSideTab] = useState<"options" | "groups">("options");
   const [catId, setCatId] = useState<string>("");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<MenuCategory | "new" | null>(null);
@@ -180,7 +182,12 @@ function Body() {
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "خيارات إضافية" },
       ]} />
-      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} /> : (
+      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? (
+        <div className="grid gap-3">
+          <Segmented size="sm" label="الخيارات الإضافية" value={sideTab} onChange={setSideTab} options={[{ value: "options", label: "الخيارات" }, { value: "groups", label: "مجموعة خيارات" }]} />
+          {sideTab === "groups" ? <OptionGroups readOnly={!manage} groups={groups} mods={mods} items={items} cats={cats} /> : <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} />}
+        </div>
+      ) : (
         <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           {view === "menu" ? (
             <Card className="grid content-start gap-2 p-3">
@@ -294,6 +301,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
   const { toast } = useToast();
   const channels = channelsOf(useLive("settings").data[0]);
   const gs = groupsOf(item, groups);
+  const offGroups = listsOf(useLive("mfgSettings").data[0]).offGroups ?? [];
   const [group, setGroup] = useState<ModifierGroup | "new" | null>(null);
   const [drop, setDrop] = useState<ModifierGroup | null>(null);
   const [dropItem, setDropItem] = useState(false);
@@ -382,6 +390,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Badge size="sm" tone={g.required ?? g.min > 0 ? "brass" : undefined}>{g.required ?? g.min > 0 ? "مطلوب" : "اختياري"}</Badge>
                       <Badge size="sm">{g.multi ?? g.max > 1 ? `أكتر من خيار (لحد ${g.max})` : "خيار واحد"}</Badge>
+                      {offGroups.includes(g.id) ? <Badge size="sm" tone="danger">مخفية</Badge> : null}
                     </div>
                   </div>
                   {manage ? (

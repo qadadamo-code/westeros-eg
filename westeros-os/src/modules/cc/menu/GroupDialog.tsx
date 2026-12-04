@@ -25,7 +25,7 @@ export function groupLimits(f: { required: boolean; multi: boolean; min: number;
   return { min, max };
 }
 
-export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; group: ModifierGroup | null; mods: Modifier[]; onClose: () => void }) {
+export function GroupDialog({ item, group, mods, onClose, onCreated }: { item: MenuItem | null; group: ModifierGroup | null; mods: Modifier[]; onClose: () => void; onCreated?: (g: ModifierGroup) => void }) {
   const db = useDb();
   const menuBranch = useMenuBranch();
   const { toast } = useToast();
@@ -68,7 +68,8 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
       }
       // an option taken off the group: orders keep its name and price on the line, so the row can go
       for (const m of own) if (!keep.has(m.id)) await db.remove("modifiers", m.id);
-      if (!group) await db.update("menuItems", item.id, { modifierGroupIds: [...item.modifierGroupIds, g.id] });
+      if (!group && item) await db.update("menuItems", item.id, { modifierGroupIds: [...item.modifierGroupIds, g.id] });
+      if (!group) onCreated?.(g);
       toast({ tone: "success", title: "اتحفظت المجموعة" });
       onClose();
     } catch (e) {
@@ -78,7 +79,7 @@ export function GroupDialog({ item, group, mods, onClose }: { item: MenuItem; gr
     }
   };
   return (
-    <Dialog open onClose={onClose} size="xl" title={group ? "تعديل المجموعة" : "إضافة مجموعة"} description={item.name.ar}
+    <Dialog open onClose={onClose} size="xl" title={group ? "تعديل المجموعة" : "إضافة مجموعة"} description={item?.name.ar}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!(f.ar.trim() || f.en.trim()) || !valid.length} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">

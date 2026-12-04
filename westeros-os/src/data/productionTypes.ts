@@ -279,6 +279,8 @@ export interface MfgLists {
   printing?: PrintSetup;
   /** اعدادات التشغيل لكل فرع (Saqr 2026-11-25); a branch without its own uses `printing` */
   printingByBranch?: Record<string, PrintSetup>;
+  /** مجموعات خيارات مخفية عن كل الأصناف المربوطة بيها (Saqr 2026-12-04 21:01) */
+  offGroups?: string[];
   sideOptions?: { id: string; name: string; nameAr?: string; price: number; /** سعر 2 و3 (Saqr 2026-12-04): حسب مستوى سعر قناة البيع، فاضي = سعر 1 */ price2?: number; price3?: number; available?: boolean; menuItemId?: string | null; /** صورة الخيار الإضافي اللي مش صنف رئيسي (Saqr 2026-12-02) */ image?: string | null; /** مكونات الخيار (Saqr 2026-12-03): أصناف المنيو اللي جوه الخيار وكمية كل صنف، لتكلفته وخصم مخزونه */ parts?: { itemId: string; qty: number }[] | null }[];
   /** الإضافات لكل فرع (Saqr 2026-11-28): another branch's own side options (same ids, its own names, prices and on/off); the main branch keeps `sideOptions`. A branch with none yet starts from the main branch's list */
   sideOptionsByBranch?: Record<string, NonNullable<MfgLists["sideOptions"]>>;

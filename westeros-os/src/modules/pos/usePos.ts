@@ -1,4 +1,5 @@
 /** Data every POS screen needs, live. */
+import { listsOf } from "@/modules/cc/lib";
 import { channelFor, taxFor } from "@/data/channels";
 import { useMemo } from "react";
 import { useLive } from "@/data/hooks";
@@ -29,7 +30,9 @@ export function useMenu() {
   }, [all, cats]);
   const groupsAll = useLive("modifierGroups", { orderBy: [{ field: "sort" }] }).data;
   const modsAll = useLive("modifiers", { orderBy: [{ field: "sort" }] }).data;
-  const groups = useMemo(() => groupsAll.filter(on), [groupsAll, branchId, main]); // eslint-disable-line react-hooks/exhaustive-deps
+  // مجموعة خيارات مخفية (Saqr 2026-12-04 21:01): بتختفي من كل الأصناف المربوطة بيها في الكاشير
+  const offGroups = listsOf(useLive("mfgSettings").data[0]).offGroups;
+  const groups = useMemo(() => { const off = new Set(offGroups ?? []); return groupsAll.filter((g) => on(g) && !off.has(g.id)); }, [groupsAll, branchId, main, offGroups]); // eslint-disable-line react-hooks/exhaustive-deps
   const mods = useMemo(() => { const ids = new Set(groups.map((g) => g.id)); return modsAll.filter((m) => ids.has(m.groupId)); }, [modsAll, groups]);
   return { cats, items, groups, mods };
 }
