@@ -22,7 +22,7 @@ const dayStart = (daysBack: number) => {
   return d.toISOString();
 };
 
-const SECTION_OF: Record<DeviceKind, string> = { main: "الكاشير", entry: "الكاشير", callcenter: "الكول سنتر", kitchen: "المطبخ", captain: "الصالة" };
+const SECTION_OF: Record<DeviceKind, string> = { main: "الكاشير", entry: "الكاشير", callcenter: "الكول سنتر", kitchen: "المطبخ", captain: "الصالة", kiosk: "الكشك" };
 type LockKey = "posDevicesOnly" | "kitchenDevicesOnly" | "ccDevicesOnly";
 /** one section's devices (Saqr 2026-12-04 19:03): الكاشير (رئيسي ومساعد)، الكول سنتر، المطبخ، كابتن الأوردر في الصالة */
 export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title = "أجهزة الكاشير", subtitle = "كل جهاز له اسم وفرع ونوع: كاشير رئيسي أو مساعد إدخال طلبات. اسم الجهاز بيتسجل على كل طلب.", lock, report = true }: {

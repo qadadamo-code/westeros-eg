@@ -13,8 +13,8 @@ import { listsOf } from "../lib";
 import { hallOf } from "../hall/setup";
 import { askRegister, DEVICE_KINDS, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
 
-type Where = "pos" | "callcenter" | "kitchen";
-const HOME: Partial<Record<DeviceKind, string>> = { callcenter: "/callcenter", kitchen: "/kitchen" };
+type Where = "pos" | "callcenter" | "kitchen" | "kiosk";
+const HOME: Partial<Record<DeviceKind, string>> = { callcenter: "/callcenter", kitchen: "/kitchen", kiosk: "/kiosk" };
 
 // الإدارة بس (المالك والأدمن) تسجيلها بيتوافق عليه على طول؛ أي حد تاني طلبه بيستنى الموافقة (Saqr 2026-12-04 19:23)
 const isManager = (role: string | null | undefined) => role === "owner" || role === "admin";
@@ -24,7 +24,7 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   const me = useThisDevice();
   const settings = useLive("mfgSettings").data[0] ?? null;
   const lists = listsOf(settings);
-  // تسجيل جهاز الكاشير إجباري (Saqr 2026-12-04 19:27)؛ الكول سنتر والمطبخ بقفلهم
+  // تسجيل جهاز الكاشير والكشك إجباري (Saqr 2026-12-04 19:27, 19:31)؛ الكول سنتر والمطبخ بقفلهم
   const only = where === "kitchen" ? !!lists.kitchenDevicesOnly : where === "callcenter" ? !!lists.ccDevicesOnly : true;
   const { branchId, switchBranch, branches } = useSession();
   const d = me.active ? me.data : null;
@@ -54,7 +54,10 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   // جهاز طلب التسجيل أو اتوقف: ما يفتحش لحد ما الإدارة توافق، حتى لو القفل مش شغال (Saqr 2026-12-04 19:23)
   if (!d && (me.row?.status === "pending" || me.row?.status === "off")) return <Register where={where} />;
   if (!only) return <>{!d && !me.loading ? <RegisterBar where={where} status={me.row?.status ?? null} name={me.data?.name ?? ""} /> : null}{children}</>;
-  if (where === "kitchen") {
+  if (where === "kiosk") {
+    if (d?.deviceKind === "kiosk") return <>{children}</>;
+    if (d) return <Navigate to={HOME[d.deviceKind] ?? "/pos"} replace />;
+  } else if (where === "kitchen") {
     if (d?.deviceKind === "kitchen") return <>{children}</>;
     if (d)
       return (
@@ -101,7 +104,7 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
   const rows = useDevices();
   const [name, setName] = useState("");
   const full = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId).system === "full";
-  const kinds: DeviceKind[] = where === "callcenter" ? ["callcenter"] : where === "kitchen" ? ["kitchen"] : full ? ["main", "entry", "captain"] : ["main", "entry"];
+  const kinds: DeviceKind[] = where === "callcenter" ? ["callcenter"] : where === "kitchen" ? ["kitchen"] : where === "kiosk" ? ["kiosk"] : full ? ["main", "entry", "captain"] : ["main", "entry"];
   const [kind, setKind] = useState<DeviceKind>(kinds[0]);
   const tills = branches.filter((b) => !b.isCentral);
   const [branch, setBranch] = useState(branchId && tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? "");
@@ -144,7 +147,7 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
         <MonitorSmartphone className="size-9 text-primary" />
         <div>
           <h2 className="text-[18px] font-bold">الجهاز ده مش متسجل</h2>
-          <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز{boss ? "" : " والمدير يوافق"}.</p>
+          <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : where === "kiosk" ? "الكشك" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز{boss ? "" : " والمدير يوافق"}.</p>
         </div>
       </div>}
       <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1، تابلت الصالة، كول سنتر 1" value={name} onChange={(e) => setName(e.target.value)} />

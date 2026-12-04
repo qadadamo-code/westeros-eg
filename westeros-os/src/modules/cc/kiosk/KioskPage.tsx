@@ -5,6 +5,7 @@
  * cashier, which collects and (with «بعد الدفع») sends it to the kitchen; with «على طول» the kitchen gets it at once.
  * The device stays on this screen (kiosk mode) until the exit code is typed (long press on the logo).
  */
+import { DeviceGate } from "../devices/DeviceGate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, Utensils, X } from "lucide-react";
@@ -28,7 +29,12 @@ const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
 type Line = { key: string; item: MenuItem; mods: Modifier[]; qty: number; notes: string; unit: number };
 type Step = "welcome" | "menu" | "review" | "done";
 
+/** جهاز الكشك بيتسجل زي الكاشير (Saqr 2026-12-04 19:31): إجباري، ويستنى موافقة الإدارة */
 export default function KioskPage() {
+  return <DeviceGate where="kiosk"><KioskScreen /></DeviceGate>;
+}
+
+function KioskScreen() {
   const { branchId, restaurant, staff } = useSession();
   const db = useDb();
   const nav = useNavigate();

@@ -11,12 +11,13 @@ import { uuid } from "@/lib/id";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
 
-export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain";
+export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain" | "kiosk";
 export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] = [
   { value: "main", label: "كاشير رئيسي", note: "بيدفع ويفتح ويقفل الوردية والدرج ويطبع الفواتير" },
   { value: "entry", label: "مساعد إدخال طلبات", note: "بيدخل الطلبات ويبعتها للمطبخ بس: من غير دفع ولا وردية ولا فواتير" },
   { value: "callcenter", label: "كول سنتر", note: "بيفتح شاشة الكول سنتر بس، والطلب بيروح لكاشير ومطبخ الفرع" },
   { value: "kitchen", label: "شاشة المطبخ", note: "بيعرض المطبخ. الجهاز التفاعلي بس الشيف يقدر يتعامل منه، والباقي للعرض" },
+  { value: "kiosk", label: "كشك", note: "شاشة الكشك اللي الزبون بيطلب منها بنفسه" },
   { value: "captain", label: "كابتن أوردر", note: "بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير: من غير دفع ولا طلبات تانية ولا فواتير مغلقة" },
 ];
 /** the kinds each settings section manages (Saqr 2026-12-04 19:03) */
