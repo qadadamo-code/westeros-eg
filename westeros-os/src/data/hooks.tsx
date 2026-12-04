@@ -113,12 +113,21 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
     return { data: [], loading: enabled, error: null, key };
   });
   const seq = useRef(0);
+  // a save made on this screen while a read was on its way: that read was taken before the save, so it would put the
+  // list back as it was (a new open bill vanished from «فواتير مفتوحة», Saqr 2026-12-04 22:17). Such a read is
+  // dropped and asked again; the save itself is already on screen through the instant patch.
+  const localRev = useRef(0);
 
-  const fetchNow = useCallback(() => {
+  const fetchNow = useCallback((tries = 0) => {
     if (!enabled) return;
     const my = ++seq.current;
+    const rev = localRev.current;
     repo.list(c, query).then(
-      (rows) => my === seq.current && setState({ data: rows, loading: false, error: null, key }),
+      (rows) => {
+        if (my !== seq.current) return;
+        if (rev !== localRev.current && tries < 3) return void fetchNow(tries + 1);
+        setState({ data: rows, loading: false, error: null, key });
+      },
       (err: Error) => my === seq.current && setState((s) => ({ ...s, loading: false, error: err })),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,6 +154,7 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
     };
     const cols = [c, ...(opts.also ?? [])];
     const off = repo.subscribe(cols, opts.unscoped ? null : restaurantId, (e: ChangeEvent) => {
+      if (e.collection === c && e.origin === "local") localRev.current++;
       if (e.collection === c && e.row && e.id !== "*" && !e.rollback) {
         // instant (optimistic) patch
         setState((s) => ({ ...s, data: applyChange(s.data as never[], e.type, e.id, e.row as never, query as never) as RowOf<C>[] }));
@@ -164,7 +174,7 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
 
   // a query switched off (e.g. useRow with no id) answers nothing, never the rows of the query it ran before:
   // the register showed the last check's total on an empty new ticket because of that
-  return { data: enabled ? state.data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: fetchNow };
+  return { data: enabled ? state.data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: () => fetchNow() };
 }
 const EMPTY: never[] = [];
 
