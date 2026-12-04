@@ -7,7 +7,7 @@ import { Navigate } from "react-router-dom";
 import { Ban, Hourglass, MonitorSmartphone } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import { Button, Card, Input, Segmented, Select, Skeleton, useToast } from "@/ui";
+import { Button, Card, Dialog, Input, Segmented, Select, Skeleton, useToast } from "@/ui";
 import { deviceCode, setDeviceCode } from "@/modules/pos/sale";
 import { listsOf } from "../lib";
 import { hallOf } from "../hall/setup";
@@ -48,7 +48,8 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   // كل جهاز بيروح لشاشته: الكول سنتر لشاشة الكول سنتر، وجهاز المطبخ للمطبخ (لما قفل الأجهزة شغال)
   if (where === "pos" && d && HOME[d.deviceKind]) return <Navigate to={HOME[d.deviceKind]!} replace />;
   if (where === "callcenter" && d && d.deviceKind !== "callcenter") return <Navigate to={HOME[d.deviceKind] ?? "/pos"} replace />;
-  if (!only) return <>{children}</>;
+  // تسجيل الجهاز من شاشته (Saqr 2026-12-04 19:14): من غير قفل، الجهاز اللي مش متسجل بيشوف زرار «سجّل الجهاز ده» فوق
+  if (!only) return <>{!d && !me.loading ? <RegisterBar where={where} status={me.row?.status ?? null} name={me.data?.name ?? ""} /> : null}{children}</>;
   if (where === "kitchen") {
     if (d?.deviceKind === "kitchen") return <>{children}</>;
     if (d)
@@ -63,7 +64,32 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   return <Register where={where} />;
 }
 
-function Register({ where }: { where: Where }) {
+function RegisterBar({ where, status, name }: { where: Where; status: string | null; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [hide, setHide] = useState(false);
+  if (status === "off") return null;
+  if (status === "pending")
+    return (
+      <div className="fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-warn-soft px-4 py-2 text-[13.5px] font-semibold text-warn shadow-lg">
+        <Hourglass className="size-4" /> الجهاز «{name}» مستني موافقة المدير على التسجيل
+      </div>
+    );
+  return (
+    <>
+      {hide ? null : <div className="fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface py-1.5 pe-1.5 ps-4 text-[13.5px] shadow-lg">
+        <MonitorSmartphone className="size-4 text-primary" />
+        <span className="font-semibold">الجهاز ده مش متسجل</span>
+        <Button size="sm" onClick={() => setOpen(true)}>سجّل الجهاز ده</Button>
+        <button type="button" aria-label="إخفاء" className="grid size-7 place-items-center rounded-full text-muted hover:bg-surface-2" onClick={() => setHide(true)}>×</button>
+      </div>}
+      <Dialog open={open} onClose={() => setOpen(false)} size="sm" title="تسجيل الجهاز">
+        <Register where={where} inline onDone={() => setOpen(false)} />
+      </Dialog>
+    </>
+  );
+}
+
+function Register({ where, inline = false, onDone }: { where: Where; inline?: boolean; onDone?: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const { staff, branchId, branches } = useSession();
@@ -101,26 +127,28 @@ function Register({ where }: { where: Where }) {
     try {
       await askRegister(db, { id: me.id, name, kind, branchId: branch || null, who: staff?.name ?? "", approve: boss, rows, currentCode: deviceCode() });
       toast({ tone: "success", title: boss ? "الجهاز اتسجل" : "طلب التسجيل اتبعت للمدير" });
+      onDone?.();
     } catch (e) {
       toast({ tone: "error", title: "تعذر تسجيل الجهاز", description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
   };
-  return (
-    <Card className="mx-auto mt-10 grid max-w-lg gap-4 p-6">
-      <div className="flex items-center gap-3">
+  const body = (
+    <>
+      {inline ? null : <div className="flex items-center gap-3">
         <MonitorSmartphone className="size-9 text-primary" />
         <div>
           <h2 className="text-[18px] font-bold">الجهاز ده مش متسجل</h2>
           <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز{boss ? "" : " والمدير يوافق"}.</p>
         </div>
-      </div>
+      </div>}
       <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1، تابلت الصالة، كول سنتر 1" value={name} onChange={(e) => setName(e.target.value)} />
       {kinds.length > 1 ? <Segmented label="نوع الجهاز" value={kind} onChange={setKind} options={DEVICE_KINDS.filter((k) => kinds.includes(k.value)).map((k) => ({ value: k.value, label: k.label }))} /> : null}
       <p className="-mt-2 text-[12.5px] text-muted">{DEVICE_KINDS.find((k) => k.value === kind)?.note}</p>
       {tills.length > 1 ? <Select label="الفرع" value={branch} onChange={(e) => setBranch(e.target.value)} options={tills.map((b) => ({ value: b.id, label: b.name.ar || b.name.en }))} /> : null}
       <Button block size="lg" loading={busy} onClick={() => void send()}>{boss ? "سجّل الجهاز" : "ابعت طلب التسجيل"}</Button>
-    </Card>
+    </>
   );
+  return inline ? <div className="grid gap-4">{body}</div> : <Card className="mx-auto mt-10 grid max-w-lg gap-4 p-6">{body}</Card>;
 }
