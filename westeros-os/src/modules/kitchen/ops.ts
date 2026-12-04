@@ -47,9 +47,15 @@ export async function closePaidOrders(db: Db, orders: { id: string; checkId: str
   // a hall order with no table (خدمة ذاتية) stays on the pass until it is handed over (ready counts as waiting)
   const waiting = (o: (typeof live)[number]) => (o.mode === "dine_in" && !o.tableIds?.length ? ["sent", "preparing", "ready"] : ["sent", "preparing"]);
   const done = live.filter((o) => paid.has(o.checkId!) && !items.some((i) => i.orderId === o.id && waiting(o).includes(i.status)));
+  // an order left active on a cancelled check is cancelled too (order 12, Saqr 2026-12-04: it stayed on the badge)
+  const voided = new Set(checks.filter((c) => c.status === "void").map((c) => c.id));
+  const dead = live.filter((o) => voided.has(o.checkId!));
   const at = nowIso();
-  await Promise.all(done.map((o) => db.update("orders", o.id, { status: "closed", closedAt: at })));
-  return done.length;
+  await Promise.all([
+    ...done.map((o) => db.update("orders", o.id, { status: "closed", closedAt: at })),
+    ...dead.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
+  ]);
+  return done.length + dead.length;
 }
 
 /** 86 / un-86: the item disappears from POS, waiter app and QR menu everywhere, live. */
