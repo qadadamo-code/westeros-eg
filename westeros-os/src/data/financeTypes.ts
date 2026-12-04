@@ -171,6 +171,8 @@ export interface PayMethodDef {
   active: boolean;
   /** البيع: الفروع (ids) اللي الطريقة مش ظاهرة في كاشيرها (Saqr 2026-11-24); empty = every branch */
   offBranches?: string[];
+  /** البيع: يفتح الدرج عند الدفع بيها (Saqr 2026-12-04); unset = only cash opens it */
+  openDrawer?: boolean;
 }
 
 /** طريقة توصيل: who delivers, how the fee is collected, and whose share of the fee is it. */

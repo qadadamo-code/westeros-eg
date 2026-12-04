@@ -47,25 +47,28 @@ export function Stepper({ value, onChange, min = 0, max = 99, size = "md", label
   );
 }
 
-/** Amount keypad that edits a piastre string ("12345" → 123.45). */
+/** Amount keypad (Saqr 2026-12-04): digits are whole pounds ("50" → 50); after the comma up to two piastre digits ("50.25"). */
 export function MoneyKeypad({ value, onChange, className }: { value: Units; onChange: (u: Units) => void; className?: string }) {
   const { L } = useT();
   const reduced = useReduced();
   // a value filled in for the cashier (the amount due, a quick amount) is replaced by the first digit, not added to (Saqr 2026-12-03)
-  const last = useRef<Units | null>(null);
-  const typing = last.current === value;
-  const piastres = typing ? Math.round(value / 1000) : 0;
-  const out = (u: number) => {
-    last.current = u as Units;
-    onChange(u as Units);
+  const last = useRef<{ u: Units; text: string } | null>(null);
+  const text = last.current && last.current.u === value ? last.current.text : "";
+  const set = (t: string) => {
+    const u = (t && t !== "." ? Math.round(Number(t) * 100) * 1000 : 0) as Units;
+    last.current = { u, text: t };
+    onChange(u);
   };
   const press = (k: string) => {
-    if (k === "del") return out(typing ? Math.floor(piastres / 10) * 1000 : 0);
-    if (k === "00") return out(Math.min(piastres * 100, 99_999_999) * 1000);
-    if (k === "c") return out(0);
-    out(Math.min(piastres * 10 + Number(k), 99_999_999) * 1000);
+    if (k === "c") return set("");
+    if (k === "del") return set(text.slice(0, -1));
+    if (k === ".") return text.includes(".") ? undefined : set((text || "0") + ".");
+    const dot = text.indexOf(".");
+    if (dot >= 0 && text.length - dot > 2) return;
+    if (dot < 0 && text.replace(/^0+/, "").length >= 7) return;
+    set(text === "0" ? k : text + k);
   };
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"];
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
   return (
     <div className={cn("grid grid-cols-3 gap-2", className)} dir="ltr">
       {keys.map((k) => (

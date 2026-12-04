@@ -26,6 +26,7 @@ import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
+import { openCashDrawer } from "./drawer";
 import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
 import { memberCan } from "@/modules/cc/perms";
 import { payMethodsOf } from "@/modules/cc/finance/payMethods";
@@ -198,6 +199,8 @@ export default function ShiftPage() {
       approver = who.id;
     }
     await cashMove(db, shift, kind, amount, reason, approver);
+    // إيداع وصرف وفتح بدون بيع بيفتحوا الدرج المربوط في طابعة الفواتير (Saqr 2026-12-04)
+    void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined);
     setDlg(null);
     toast({ title: kind === "no_sale" ? L("الدرج اتفتح واتسجل", "Drawer opened (logged)") : L("اتسجلت", "Recorded"), tone: "success" });
   };

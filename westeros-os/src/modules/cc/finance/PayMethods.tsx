@@ -10,7 +10,7 @@ import type { PayMethodDef } from "@/data/financeTypes";
 import { uuid } from "@/lib/id";
 import { Button, Card, IconButton, Input, Select, Switch, useToast } from "@/ui";
 import { saveSettings } from "./ops";
-import { BASE_LABEL, payMethodProblem, payMethodsOf, type PaySide } from "./payMethods";
+import { BASE_LABEL, opensDrawer, payMethodProblem, payMethodsOf, tenderOf, type PaySide } from "./payMethods";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
 import { useFinance } from "./useFinance";
 import { BranchChips } from "./ui";
@@ -58,7 +58,7 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
           <table className="w-full min-w-[640px] text-[13.5px]">
             <thead>
               <tr className="border-b border-line text-[12.5px] text-muted">
-                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th><th className="p-2 text-start">مفعلة</th><th className="p-2 text-start">الفروع</th><th />
+                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}{side === "sales" ? <th className="p-2 text-start">يفتح الدرج</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th><th className="p-2 text-start">مفعلة</th><th className="p-2 text-start">الفروع</th><th />
               </tr>
             </thead>
             <tbody>
@@ -66,6 +66,7 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
                 <tr key={m.id} className="border-b border-line/60">
                   <td className="p-2"><Input aria-label="اسم الطريقة" disabled={!can} defaultValue={m.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== m.name) edit(m, { name: v }); }} /></td>
                   {side === "sales" ? <td className="p-2"><Select aria-label="النوع" disabled={!can} value={m.base ?? "card"} onChange={(e) => edit(m, { base: e.target.value as PayMethodDef["base"] })} options={baseOptions} /></td> : null}
+                  {side === "sales" ? <td className="p-2"><Switch checked={opensDrawer(m, tenderOf(m))} disabled={!can} onChange={(v) => edit(m, { openDrawer: v })} label="يفتح الدرج عند الدفع" /></td> : null}
                   <td className="p-2"><Select aria-label="الحساب" disabled={!can} value={m.accountId} onChange={(e) => edit(m, { accountId: e.target.value })} options={accountOptions} /></td>
                   <td className="p-2"><Switch checked={m.active} disabled={!can} onChange={(v) => edit(m, { active: v })} label="مفعلة" /></td>
                   <td className="p-2"><BranchChips off={m.offBranches} disabled={!can} onChange={(off) => edit(m, { offBranches: off })} /></td>

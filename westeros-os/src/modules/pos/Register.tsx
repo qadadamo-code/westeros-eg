@@ -52,6 +52,7 @@ import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames 
 import { useBranchStock } from "./stockInfo";
 import { printOf } from "../cc/print/setup";
 import { openCashDrawer } from "./drawer";
+import { opensDrawer, payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
 import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
@@ -802,7 +803,10 @@ export default function Register() {
     if (t.method === "gift_card") {
       const ok = await run(() => redeemGiftCard(db, check, t.reference ?? "", t.amount, (p) => takePayment(db, check, p)));
       if (!ok) return;
-    } else await run(() => takePayment(db, check, t));
+    } else if (!(await run(() => takePayment(db, check, t)))) return;
+    // فتح الدرج عند الدفع حسب طريقة الدفع (Saqr 2026-12-04)
+    const pm = t.payMethodId ? payMethodsOf((finSettings?.data ?? {}) as never, "sales").find((m) => m.id === t.payMethodId) : null;
+    if (opensDrawer(pm, t.method)) void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
     const paid = paidAfterTake(check.id) ?? (await db.get("checks", check.id))?.paid ?? 0;
     // دفع مش كاش لطلب توصيل (Saqr 2026-12-03): المندوب ما حصّلش كاش، فبياخد خدمته كاش من الصندوق. الخدمة دي
     // متخصومة من كاش الوردية أصلاً (Z)، فهنا رسالة وفتح الدرج بس.

@@ -11,6 +11,10 @@ export const activePayMethods = (s: Partial<FinSettingsData> | null | undefined,
 /** the till's tender for a sales method */
 export const tenderOf = (m: Pick<PayMethodDef, "base">): PaymentMethod => m.base ?? "card";
 
+/** does paying with this sales method open the cash drawer? (Saqr 2026-12-04) unset = cash only */
+export const opensDrawer = (m: Pick<PayMethodDef, "base" | "openDrawer"> | null | undefined, tender: PaymentMethod): boolean =>
+  m ? m.openDrawer ?? (m.base ?? "card") === "cash" : tender === "cash";
+
 /** what is wrong with a method before it is saved, or "" */
 export function payMethodProblem(m: Pick<PayMethodDef, "name" | "accountId">, list: PayMethodDef[], id?: string): string {
   const n = m.name.trim();
