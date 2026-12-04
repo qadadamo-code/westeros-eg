@@ -32,6 +32,8 @@ export interface TicketDraft {
   externalRef?: string | null;
   /** مندوب التوصيل (مندوبو خدمة التوصيل) the order is put on for now */
   driverId?: string | null;
+  /** رقم البيجر اللي اتختار أول ما الطلب المحلي اتفتح (Saqr 2026-12-04) */
+  pager?: string | null;
 }
 
 export interface Ticket {
@@ -61,6 +63,7 @@ export async function openTicket(db: Db, d: TicketDraft): Promise<{ check: Check
     checkId: check.id, customerId: d.customerId, guests: d.guests, openedBy: db.actorId, waiterId: null, note: "", delivery: d.mode === "delivery" ? d.delivery : null,
     deliveryStatus: d.mode === "delivery" ? "pending" : null, driverId: d.mode === "delivery" ? d.driverId ?? null : null, deliveryFee: d.mode === "delivery" ? d.deliveryFee : 0, openedAt: now, closedAt: null,
     pickupAt: d.pickup ? d.pickupAt : null, ...(d.channelId ? { channelId: d.channelId } : {}), ...(d.externalRef ? { externalRef: d.externalRef } : {}),
+    ...(d.mode === "dine_in" && d.pager ? { pager: d.pager } : {}),
   });
   if (d.mode === "dine_in") for (const t of d.tableIds) await setTableStatus(db, t, "seated");
   await db.audit("check.open", "checks", check.id, { mode: d.mode, tables: d.tableIds });

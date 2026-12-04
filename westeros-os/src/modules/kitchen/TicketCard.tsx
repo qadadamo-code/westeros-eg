@@ -255,7 +255,7 @@ function ItemRow({ item: i, added, lang, onClick }: { item: OrderItem; added?: b
               ))}
             </span>
           ) : null}
-          {i.toGo ? <span className="mt-1 inline-flex w-fit rounded-md bg-info px-1.5 py-0.5 text-[13.5px] font-bold text-white">سفري</span> : null}
+          {i.toGo ? <span className="mt-1 inline-flex w-fit rounded-md bg-info px-1.5 py-0.5 text-[13.5px] font-bold text-white" dir="ltr">T.W</span> : null}
           {i.notes ? (
             <span className={cn("mt-1 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[14px] font-semibold", allergy ? "bg-danger text-white" : "bg-warn-soft text-warn")}>
               {allergy ? <TriangleAlert className="size-4 shrink-0" aria-label={k("k.allergy")} /> : null}

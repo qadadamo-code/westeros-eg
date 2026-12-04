@@ -144,7 +144,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                                     <Users className="size-3" /> {it.seat}
                                   </span>
                                 ) : null}
-                                {it.toGo ? <Badge tone="info" size="sm" icon={<ShoppingBag className="size-3" />}>{L("سفري", "To go")}</Badge> : null}
+                                {it.toGo ? <Badge tone="info" size="sm" icon={<ShoppingBag className="size-3" />}>{L("T.W", "T.W")}</Badge> : null}
                                 {added ? <Badge tone="info" size="sm">{L("جديد", "New")}</Badge> : null}
                                 {!isNew ? (
                                   <Badge tone={STATUS_TONE[it.status]} size="sm" dot pulse={it.status === "preparing"}>
@@ -181,8 +181,8 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                             </button>
                           ) : null}
                           {a.onToGo && orders[0]?.mode === "dine_in" && it.status !== "void" ? (
-                            <button type="button" className={cn("grid h-8 shrink-0 place-items-center rounded-lg border px-1.5 text-[11.5px] font-bold hover:bg-surface-3", it.toGo ? "border-info/50 bg-info-soft text-info" : "border-line bg-surface text-muted")} onClick={() => a.onToGo?.(it)} aria-pressed={!!it.toGo} aria-label={L("سفري", "To go")} title={L("سفري: الصنف ده هيتلف للزبون", "To go: pack this line")}>
-                              {L("سفري", "To go")}
+                            <button type="button" className={cn("grid h-8 shrink-0 place-items-center rounded-lg border px-1.5 text-[11.5px] font-bold hover:bg-surface-3", it.toGo ? "border-info/50 bg-info-soft text-info" : "border-line bg-surface text-muted")} onClick={() => a.onToGo?.(it)} aria-pressed={!!it.toGo} aria-label={L("T.W", "T.W")} title={L("سفري: الصنف ده هيتلف للزبون", "To go: pack this line")}>
+                              {L("T.W", "T.W")}
                             </button>
                           ) : null}
                         </motion.div>

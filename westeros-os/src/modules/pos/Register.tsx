@@ -278,6 +278,12 @@ export default function Register() {
     setDraft(d);
     // نظام الصالة (Saqr 2026-11-29): the cashier picks the table only in خدمة كاملة
     if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("table");
+    // الخدمة الذاتية (Saqr 2026-12-04): a new dine-in order asks the pager number right away
+    else if (c.kind === "dine_in" && pagerOn) {
+      pagerDraft.current = d;
+      afterPager.current = "draft";
+      setDlg("pager");
+    }
     // delivery: the customer and driver are asked after the items, before the kitchen (Saqr 2026-11-29)
     // the item tapped before the order type was picked goes into the new order (Saqr 2026-11-28)
     else void openWithPending(d);
@@ -511,14 +517,23 @@ export default function Register() {
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
-  const afterPager = useRef<"send" | "pay" | null>(null);
+  const afterPager = useRef<"send" | "pay" | "draft" | null>(null);
+  const pagerDraft = useRef<TicketDraft | null>(null);
   /** الخدمة الذاتية: رقم البيجر بيتطلب قبل دخول الطلب للمطبخ */
   const needsPagerNow = () => !!check && order?.mode === "dine_in" && pagerOn && !order.pager && items.some((i) => i.status === "new");
   const onPager = async (n: string) => {
     setDlg(null);
-    if (order) await run(() => db.update("orders", order.id, { pager: n }));
     const next = afterPager.current;
     afterPager.current = null;
+    if (next === "draft" || (!check && draft.mode === "dine_in")) {
+      // no order yet: the number waits on the draft and goes on the order when it opens
+      const d = { ...(pagerDraft.current ?? draft), pager: n };
+      pagerDraft.current = null;
+      setDraft(d);
+      void openWithPending(d);
+      return;
+    }
+    if (order) await run(() => db.update("orders", order.id, { pager: n }));
     if (next === "send") await send(true);
     else if (next === "pay") pay(true);
   };
@@ -861,8 +876,8 @@ export default function Register() {
       </div>
       {chKind === "dine_in" && !cashierPicksTable(hall) ? (
         pagerOn ? (
-          <button type="button" onClick={() => (check ? setDlg("pager") : null)} disabled={!check} className={chip}>
-            <BellRing /> <span className="num truncate">{order?.pager ? `بيجر ${order.pager}` : L("اختار رقم البيجر", "Pick the pager")}</span>
+          <button type="button" onClick={() => (check || draft.mode === "dine_in" ? setDlg("pager") : null)} disabled={!check && draft.mode !== "dine_in"} className={chip}>
+            <BellRing /> <span className="num truncate">{(check ? order?.pager : draft.pager) ? `بيجر ${check ? order?.pager : draft.pager}` : L("اختار رقم البيجر", "Pick the pager")}</span>
           </button>
         ) : hall.system === "semi" ? (
           <span className={cn(chip, "text-muted")}><Users /> <span className="truncate">{L("الويتر هيحدد مكان الزبون", "The waiter places the guest")}</span></span>
@@ -1200,7 +1215,13 @@ export default function Register() {
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}
-      <PagerDialog open={dlg === "pager"} onClose={() => ((afterPager.current = null), setDlg(null))} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id)} current={order?.pager ?? null} onPick={(n) => void onPager(n)} />
+      <PagerDialog open={dlg === "pager"} onClose={() => {
+        const d = afterPager.current === "draft" ? pagerDraft.current : null;
+        afterPager.current = null;
+        pagerDraft.current = null;
+        setDlg(null);
+        if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
+      }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
       <DeliveryBoard collect={deliveryCollect as Units} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setActiveId(c.id), setDlg(null)) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />

@@ -44,7 +44,7 @@ export function KitchenTicketView({ data, design, paper }: { data: KitchenTicket
         <div key={i} style={{ marginBottom: "1.5mm" }}>
           <div style={{ display: "flex", gap: "2mm", fontWeight: 800, fontSize: fs * 1.15 }}>
             <span dir="ltr" style={{ minWidth: "8mm" }}>{l.qty}×</span>
-            <span style={{ flex: 1 }}>{l.name}{l.toGo ? " (سفري)" : ""}</span>
+            <span style={{ flex: 1 }}>{l.name}{l.toGo ? " (T.W)" : ""}</span>
           </div>
           {design.notes && l.notes ? <div style={{ paddingInlineStart: "10mm", fontWeight: 700 }}>* {l.notes}</div> : null}
           {design.modifiers && l.modifiers.length ? <div style={{ paddingInlineStart: "10mm" }}>{l.modifiers.map((m, j) => <div key={j}>+ {m}</div>)}</div> : null}
