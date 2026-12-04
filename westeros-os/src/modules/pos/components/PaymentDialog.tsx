@@ -39,7 +39,10 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null): Tender
   return useMemo(() => {
     // كل فرع له طرق دفع خاصة بيه (Saqr 2026-11-24)
     // وكل قناة بيع ليها طرق الدفع بتاعتها والطريقة الافتراضية (Saqr 2026-12-04, طلبات)
-    const defined = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId) && onChannel(m, channelId));
+    // a channel some methods are set for (طلبات) shows only those methods
+    const here = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId));
+    const own = channelId ? here.filter((m) => m.channelIds?.includes(channelId)) : [];
+    const defined = own.length ? own : here.filter((m) => onChannel(m, channelId));
     return defined.length ? defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: !!channelId && !!m.defaultFor?.includes(channelId) })) : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
   }, [fs, lang, plain, branchId, channelId]);
 }
