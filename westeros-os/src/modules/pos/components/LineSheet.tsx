@@ -1,4 +1,5 @@
 /** Edit one ticket line: qty, notes, seat, course, item discount, void (manager PIN once the kitchen has it). */
+import { modText } from "@/lib/modCount";
 import { useEffect, useState } from "react";
 import { Ban, BadgePercent, SlidersHorizontal } from "lucide-react";
 import type { Discount, OrderItem } from "@/data/types";
@@ -76,7 +77,7 @@ export function LineSheet({ item, guests, startTab = "edit", last = false, onOpt
           {!isNew ? <Badge tone="info" size="sm">{STATUS_LABEL[item.status][lang]}</Badge> : null}
         </span>
       }
-      description={item.modifiers.map((m) => loc(m.name)).join(" · ") || undefined}
+      description={modText(item.modifiers, item.qty, (m) => loc(m.name)).join(" · ") || undefined}
       footer={
         tab === "edit" ? (
           <Button size="lg" onClick={() => onSave(item, isNew ? { qty, notes, seat, course } : { notes, seat })} data-autofocus>

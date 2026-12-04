@@ -3,6 +3,7 @@
  * المنطقة والرسوم والفرع (أو الفرع يدوي)، توصيل أو استلام، المنيو بأسعار قناة التوصيل، ملخص الطلب بالرسوم والإجمالي
  * والدفع المتوقع والملاحظات، و«ابعت للفرع» بيبعته لكاشير الفرع ومطبخه. من غير دفع ولا وردية ولا درج ولا فواتير.
  */
+import { modText } from "@/lib/modCount";
 import { useEffect, useMemo, useState } from "react";
 import { Bike, Headset, Minus, Phone, Plus, RotateCcw, Send, ShoppingBag, Store, Trash2, UserRound } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -157,7 +158,7 @@ export default function CallCenterPage() {
           {lines.length ? lines.map((l) => (
             <div key={l.key} className="grid gap-1 rounded-xl border border-line p-2 text-[14px]">
               <div className="flex items-start justify-between gap-2"><b>{l.item.name.ar || l.item.name.en}</b><span className="num">{egp(lineTotal(l))}</span></div>
-              {l.modifiers.length ? <div className="text-[12.5px] text-muted">{l.modifiers.map((m) => m.name.ar || m.name.en).join("، ")}</div> : null}
+              {l.modifiers.length ? <div className="text-[12.5px] text-muted">{modText(l.modifiers, l.qty, (m) => m.name.ar || m.name.en).join(" · ")}</div> : null}
               {l.notes ? <div className="text-[12.5px] text-warn">{l.notes}</div> : null}
               <div className="flex items-center gap-1">
                 <IconButton label="أقل" size="sm" onClick={() => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><Minus /></IconButton>

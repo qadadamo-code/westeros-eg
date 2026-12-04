@@ -2,13 +2,14 @@
  * ورق تنبيه المطبخ (Saqr 2026-12-04, kitchen printers mode): a cancelled line, a cancelled order, lines added to an order
  * already in the kitchen, and an edited line each print a slip on the printers of the lines' categories.
  */
+import { modPrint } from "@/lib/modCount";
 import type { OrderItem } from "@/data/types";
 import type { KitchenAlert, KitchenLine } from "./KitchenTicket";
 
 /** the reason a sent line is voided with when the cashier edits it (it comes back as a new line, printed as «تعديل») */
 export const EDIT_REASON = "تعديل";
 
-export const lineOf = (l: OrderItem): KitchenLine => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo });
+export const lineOf = (l: OrderItem): KitchenLine => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: modPrint(l.modifiers, l.qty, (m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo });
 
 const firstSent = (all: OrderItem[]) => all.reduce<string | null>((a, i) => (i.firedAt && (!a || i.firedAt < a) ? i.firedAt : a), null);
 

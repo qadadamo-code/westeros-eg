@@ -1,4 +1,5 @@
 /** The current check: lines by course, live totals (@finance/tax), and the actions that move it along. */
+import { modText } from "@/lib/modCount";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeftRight, BadgePercent, ChefHat, Flame, Minus, MoreHorizontal, PauseCircle, Plus, Printer, ReceiptText, Scissors, Send, ShoppingBag, Shuffle, Ticket, Trash2, Users, Wallet } from "lucide-react";
@@ -136,7 +137,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate text-[15px] font-semibold leading-tight">{loc(it.name)}</span>
                               </span>
-                              {it.modifiers.length ? <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{it.modifiers.map((m) => loc(m.name)).join(" · ")}</span> : null}
+                              {it.modifiers.length ? <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{modText(it.modifiers, it.qty, (m) => loc(m.name)).join(" · ")}</span> : null}
                               {it.notes ? <span className="mt-0.5 block text-[12.5px] italic leading-snug text-brass-text">“{it.notes}”</span> : null}
                               <span className="mt-1 flex flex-wrap items-center gap-1">
                                 {it.seat ? (

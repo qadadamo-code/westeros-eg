@@ -3,6 +3,7 @@
  * جنب كل أوردر اسم الشيف المشرف ووقت الإرسال، وصاحب صلاحية "مراجعة طلبات المطبخ المتأخرة" بيحدد: جاهز / هدر / خرج.
  * «تقرير يوم» shows every order that went to review on a day, with what was decided and by whom.
  */
+import { modText } from "@/lib/modCount";
 import { useMemo, useState } from "react";
 import { ChefHat, CircleCheck, ClipboardCheck, LogOut, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -128,7 +129,7 @@ function ReviewCard({ g, now, staffName, tableLabel, can, busy, onDecide }: { g:
             <b className="num min-w-6">{i.qty}×</b>
             <span className="min-w-0 flex-1">
               {i.name.ar || i.name.en}
-              {i.modifiers.length ? <span className="block text-[12.5px] text-muted">{i.modifiers.map((m) => m.name.ar || m.name.en).join("، ")}</span> : null}
+              {i.modifiers.length ? <span className="block text-[12.5px] text-muted">{modText(i.modifiers, i.qty, (m) => m.name.ar || m.name.en).join(" · ")}</span> : null}
             </span>
             {i.reviewResult ? <Badge size="sm" tone={REVIEW_RESULT[i.reviewResult].tone}>{REVIEW_RESULT[i.reviewResult].ar}</Badge> : null}
           </li>

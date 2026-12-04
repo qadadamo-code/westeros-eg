@@ -4,6 +4,7 @@
  * a kitchen ticket (one per order). Lines sent before the device opened are not printed again.
  * Chrome started with --kiosk-printing prints without the dialog.
  */
+import { modPrint } from "@/lib/modCount";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -91,7 +92,7 @@ function Run({ printerId }: { printerId: string }) {
         printer: printer.name,
         note: o?.note || null,
           appCode: o?.externalRef ?? null,
-        lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
+        lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: modPrint(l.modifiers, l.qty, (m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
       };
       queue.current = queue.current
         .then(async () => {

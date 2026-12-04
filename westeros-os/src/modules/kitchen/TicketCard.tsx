@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { modText } from "@/lib/modCount";
 import { motion } from "motion/react";
 import { Ban, Check, ChefHat, Crown, Flame, MoreVertical, Play, ShoppingBag, Timer, TriangleAlert, Truck, Users, UtensilsCrossed, QrCode, Hourglass } from "lucide-react";
 import type { KitchenStation, OrderItem, OrderPriority } from "@/data/types";
@@ -248,9 +249,9 @@ function ItemRow({ item: i, added, lang, onClick }: { item: OrderItem; added?: b
           <span className={cn("block text-[17px] font-bold leading-snug", ready && "line-through decoration-2")}>{name}{added ? <span className="ms-2 inline-flex rounded-md bg-info px-1.5 py-0.5 align-middle text-[12.5px] font-bold text-white no-underline">ملحق</span> : null}</span>
           {i.modifiers.length ? (
             <span className="mt-0.5 flex flex-wrap gap-1">
-              {i.modifiers.map((m) => (
-                <span key={m.modifierId} className="rounded-md bg-brass-soft px-1.5 text-[13.5px] font-semibold text-brass-text">
-                  {m.name[lang] || m.name.ar}
+              {modText(i.modifiers, i.qty, (m) => m.name[lang] || m.name.ar).map((t) => (
+                <span key={t} className="rounded-md bg-brass-soft px-1.5 text-[13.5px] font-semibold text-brass-text">
+                  {t}
                 </span>
               ))}
             </span>
