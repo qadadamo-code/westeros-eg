@@ -41,7 +41,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
         toast({ title: t("approval.denied"), tone: "error" });
         return null;
       }
-      const all = await repo.auth.pinRoster(scope.restaurantId);
+      const all = await repo.auth.pinRoster(scope.restaurantId).catch(() => [] as Membership[]); // the PIN pad shows even if the names fail to load
       const allowed = approversFor(action);
       const list = all.filter((m) => allowed.includes(m.role) && m.id !== staff.id);
       setRoster(list);
@@ -63,9 +63,15 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   };
 
   const check = async (pin: string) => {
-    if (!picked || !scope.restaurantId || !req) return false;
-    const m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
-    if (!m || !approversFor(req.action).includes(m.role)) return false;
+    if (!scope.restaurantId || !req) return false;
+    // the PIN says who approves (Saqr 2026-12-04): no need to pick the name first; a picked name is only a fallback
+    // for an old short PIN two people share
+    let m = await repo.auth.verifyAnyPin(scope.restaurantId, pin).catch((e: { code?: string }) => {
+      if (e?.code === "pin_locked") toast({ title: lang === "ar" ? "محاولات كتير غلط، استنى 30 ثانية" : "Too many wrong tries, wait 30 seconds", tone: "warn" });
+      return null;
+    });
+    if (!m && picked) m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
+    if (!m || m.id === session.staff?.id || !approversFor(req.action).includes(m.role)) return false;
     const db = makeDb(repo, scope.restaurantId, scope.branchId, scope.actorId);
     // the approval never waits on the log: a failed log write must not refuse a correct PIN (Saqr 2026-12-03)
     void db.audit(`approval.${req.action.kind}`, "approval", null, { action: req.action, label: req.label }, m.id).catch((e) => console.error("approval audit", e));
@@ -97,15 +103,13 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
           ) : null}
-          {picked ? (
-            <div className="grid gap-3">
-              <p className="flex items-center justify-center gap-2 text-[14px] font-semibold">
-                <ShieldCheck className="size-4 text-primary" aria-hidden />
-                {picked.name}
-              </p>
-              <PinPad key={picked.id} onComplete={check} size="md" />
-            </div>
-          ) : null}
+          <div className="grid gap-3">
+            <p className="flex items-center justify-center gap-2 text-[14px] font-semibold">
+              <ShieldCheck className="size-4 text-primary" aria-hidden />
+              {picked ? picked.name : lang === "ar" ? "المدير يكتب الرقم السري بتاعه" : "A manager types their PIN"}
+            </p>
+            <PinPad key={picked?.id ?? "any"} onComplete={check} size="md" />
+          </div>
         </div>
       </Dialog>
     </Ctx.Provider>

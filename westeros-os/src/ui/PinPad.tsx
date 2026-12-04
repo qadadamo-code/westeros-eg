@@ -39,7 +39,8 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
     if (!(pin.length === length || (go && pin.length >= OLD_MIN))) return;
     let alive = true;
     setBusy(true);
-    Promise.resolve(onComplete(pin)).then((ok) => {
+    // a failed check (network, server) must never leave the pad frozen: it counts as a miss and the pad clears (Saqr 2026-12-04)
+    Promise.resolve().then(() => onComplete(pin)).catch((e) => (console.error("pin check", e), false)).then((ok) => {
       if (!alive) return;
       setBusy(false);
       if (ok) setState("ok");

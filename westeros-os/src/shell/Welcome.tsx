@@ -28,7 +28,7 @@ export function Welcome() {
     }
     if (!flag) return;
     setShow(true);
-    const t = setTimeout(() => setShow(false), 2400);
+    const t = setTimeout(() => setShow(false), 1100);
     return () => clearTimeout(t);
   }, [s.status, s.staff?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 

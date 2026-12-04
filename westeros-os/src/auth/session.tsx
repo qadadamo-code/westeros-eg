@@ -79,9 +79,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const loadTenant = useCallback(
     async (rid: string, staff: Membership | null) => {
-      const [restaurant] = await repo.list("restaurants", { where: { id: rid } });
+      // both at once: one round trip less before the PIN opens the app (Saqr 2026-12-04)
+      const [[restaurant], allBranches] = await Promise.all([repo.list("restaurants", { where: { id: rid } }), repo.list("branches", { where: { restaurantId: rid }, orderBy: [{ field: "isDefault", dir: "desc" }] })]);
       if (!restaurant) return null;
-      let branches = await repo.list("branches", { where: { restaurantId: rid }, orderBy: [{ field: "isDefault", dir: "desc" }] });
+      let branches = allBranches;
       if (staff?.branchIds.length) branches = branches.filter((b) => staff.branchIds.includes(b.id));
       const saved = loadRaw(branchKey(rid));
       const branchId = branches.find((b) => b.id === saved)?.id ?? branches[0]?.id ?? null;

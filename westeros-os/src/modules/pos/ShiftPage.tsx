@@ -1,5 +1,6 @@
 /** Shift & drawer: open with a float, paid in/out, no-sale, X report, blind close → Z report with over/short. */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { businessDayOf, dayRange } from "@/modules/kitchen/review";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
@@ -122,7 +123,9 @@ export default function ShiftPage() {
   const looseRows = useLive("receipts", shift ? looseReceipts(shift) : { where: { shiftId: "-" } }, { enabled: !!shift }).data;
   const receipts = useMemo(() => [...ownReceipts, ...looseRows], [ownReceipts, looseRows]);
   const moves = useLive("cashMovements", { where: { shiftId: shift?.id ?? "-" }, orderBy: [{ field: "createdAt", dir: "desc" }] }, { enabled: !!shift }).data;
-  const history = useLive("shifts", { where: { device, status: "closed" }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 10 }).data;
+  // ورديات سابقة = ورديات يوم الشغل بس (Saqr 2026-12-04); the day starts 5 AM Cairo
+  const dayFrom = dayRange(businessDayOf()).from;
+  const history = useLive("shifts", { where: { device, status: "closed" }, gte: { closedAt: dayFrom }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 20 }).data;
   const [dlg, setDlg] = useState<null | "open" | "count" | "device" | CashMoveKind>(null);
   const [report, setReport] = useState<{ z: ZReportU; kind: "X" | "Z"; zNumber: number | null; cashier: string | null } | null>(null);
   const [dev, setDev] = useState(device);
@@ -323,7 +326,7 @@ export default function ShiftPage() {
 
       {history.length ? (
         <Card>
-          <CardHeader title={L("ورديات سابقة", "Previous shifts")} subtitle={L("تقارير Z", "Z reports")} />
+          <CardHeader title={L("ورديات سابقة", "Previous shifts")} subtitle={L("تقارير Z ليوم الشغل ده", "Z reports of this business day")} />
           <ul className="divide-y divide-line">
             {history.map((h) => (
               <li key={h.id} className="flex items-center gap-3 px-5 py-3">

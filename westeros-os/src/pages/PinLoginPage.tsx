@@ -95,7 +95,8 @@ export function PinLoginPage() {
         setCooldown(COOLDOWN_S);
         return false;
       }
-      throw e;
+      toast({ tone: "error", title: lang === "ar" ? "النت بطيء أو مقطوع، جرّب تاني" : "Connection problem, try again" });
+      return false;
     }
     const n = tries + 1;
     setTries(n);
