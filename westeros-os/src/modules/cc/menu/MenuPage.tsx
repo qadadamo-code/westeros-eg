@@ -29,6 +29,7 @@ import { rangeClash, rangeOf, suggestRange } from "./codes";
 import { useAutoCodes } from "./useAutoCodes";
 import { PriceTable } from "./PriceTable";
 import { listsOf } from "../lib";
+import { memberCan } from "../perms";
 import { useFame, FAME_LABEL } from "@/modules/menu/useFame";
 import type { Fame } from "@/modules/menu/sold";
 
@@ -50,7 +51,10 @@ function Body() {
   const channels = channelsOf(useLive("settings").data[0]);
   const { toast } = useToast();
   const catsAll = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
-  const itemsAll = useLive("menuItems", { orderBy: [{ field: "sort" }] }).data;
+  const itemsLive = useLive("menuItems", { orderBy: [{ field: "sort" }] }).data;
+  // أصناف اتحذفت بعد ما اتباع منها (Saqr 2026-12-05) ما بتظهرش تاني
+  const deletedItems = listsOf(useLive("mfgSettings").data[0]).deletedItems;
+  const itemsAll = useMemo(() => { const gone = new Set(deletedItems ?? []); return gone.size ? itemsLive.filter((i) => !gone.has(i.id)) : itemsLive; }, [itemsLive, deletedItems]);
   const groupsAll = useLive("modifierGroups", { orderBy: [{ field: "sort" }] }).data;
   const modsAll = useLive("modifiers", { orderBy: [{ field: "sort" }] }).data;
   // منيو منفصل لكل فرع (Saqr 2026-11-24): the screen shows and edits one branch's menu, picked at the top
@@ -306,6 +310,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
   const offGroups = mfgLists.offGroups ?? [];
   // الخيارات اللي مش لازمة للصنف ده متخفية عنه بس (Saqr 2026-12-04 23:05)
   const offMods = new Set(mfgLists.itemOffMods?.[item.id] ?? []);
+  const canDeleteSold = memberCan(useSession().staff, mfgLists, "menu.deleteSold");
   const flipMod = async (m: Modifier) => {
     if (!mfgRow) return;
     const next = new Set(offMods);
@@ -338,9 +343,12 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
     setBusy(true);
     try {
       if ((await db.list("orderItems", { where: { itemId: item.id }, limit: 1 })).length) {
-        // sold before: its orders point at it, so it is hidden instead
+        // sold before: its orders point at it, so the row stays. With «حذف صنف اتباع منه» it leaves every screen (Saqr 2026-12-05)
         await db.update("menuItems", item.id, { active: false });
-        toast({ tone: "success", title: "الصنف اتباع قبل كده، فاتخفى بدل ما يتحذف" });
+        if (canDeleteSold && mfgRow) {
+          await db.update("mfgSettings", mfgRow.id, { lists: { ...mfgLists, deletedItems: [...new Set([...(mfgLists.deletedItems ?? []), item.id])] } });
+          toast({ tone: "success", title: "اتحذف الصنف من المنيو، والفواتير القديمة بتفضل باسمه" });
+        } else toast({ tone: "success", title: "الصنف اتباع قبل كده، فاتخفى بدل ما يتحذف", description: "الحذف الكامل محتاج صلاحية «حذف صنف اتباع منه»" });
       } else {
         await db.remove("menuItems", item.id);
         // أصناف البيع في التصنيع هي نفس أصناف المنيو: the item leaves there too, with its components (Saqr 2026-11-25)

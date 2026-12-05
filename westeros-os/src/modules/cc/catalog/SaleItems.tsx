@@ -13,6 +13,7 @@ import { Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type 
 import { ExportButton, ImageField, Result } from "../ui";
 import { nextCode } from "../menu/codes";
 import { useAutoCodes } from "../menu/useAutoCodes";
+import { listsOf } from "../lib";
 import { mainBranchOf, onMenuOf, sameItem } from "../menu/menuBranch";
 import { useCc, type Cc } from "../useCc";
 import { allSideOptions, type SideOpt } from "../menu/sideOptions";
@@ -33,7 +34,9 @@ export default function SaleItems() {
   const cc = useCc();
   const db = useDb();
   const { can } = useSession();
-  const allItems = useLive("menuItems", { orderBy: [{ field: "sort" }] }).data;
+  const liveItems = useLive("menuItems", { orderBy: [{ field: "sort" }] }).data;
+  const deletedItems = listsOf(useLive("mfgSettings").data[0]).deletedItems;
+  const allItems = useMemo(() => { const gone = new Set(deletedItems ?? []); return gone.size ? liveItems.filter((i) => !gone.has(i.id)) : liveItems; }, [liveItems, deletedItems]);
   const allCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   // كل فرع إله منيو (0054): أصناف البيع بتعرض كل صنف مرة وحدة (Saqr 2026-11-25). The main branch's row, and a branch's
   // own item only when the main menu doesn't have it; the recipe of the main row serves every branch's copy.
