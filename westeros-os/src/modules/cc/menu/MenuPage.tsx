@@ -339,6 +339,16 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
       setBusy(false);
     }
   };
+  // ترتيب ظهور المجموعات في الصنف ده (Saqr 2026-12-05 21:33): نفس الترتيب في الكاشير والكول سنتر والكشك
+  const move = async (g: ModifierGroup, d: -1 | 1) => {
+    const ids = [...item.modifierGroupIds];
+    const i = ids.indexOf(g.id);
+    const j = gs[gs.findIndex((x) => x.id === g.id) + d];
+    const k = j ? ids.indexOf(j.id) : -1;
+    if (i < 0 || k < 0) return;
+    [ids[i], ids[k]] = [ids[k], ids[i]];
+    await db.update("menuItems", item.id, { modifierGroupIds: ids });
+  };
   const removeItem = async () => {
     setBusy(true);
     try {
@@ -407,6 +417,12 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
                       {offGroups.includes(g.id) ? <Badge size="sm" tone="danger">مخفية</Badge> : null}
                     </div>
                   </div>
+                  {manage && gs.length > 1 ? (
+                    <div className="flex">
+                      <IconButton size="sm" label="لفوق" disabled={gi === 0} onClick={() => void move(g, -1)}>↑</IconButton>
+                      <IconButton size="sm" label="لتحت" disabled={gi === gs.length - 1} onClick={() => void move(g, 1)}>↓</IconButton>
+                    </div>
+                  ) : null}
                 </div>
                 <table className="w-full text-[13px]">
                   <tbody>
