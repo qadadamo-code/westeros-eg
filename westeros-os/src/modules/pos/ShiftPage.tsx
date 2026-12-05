@@ -105,7 +105,8 @@ function MoveDialog({ kind, onClose, onDone, setReasons }: { kind: CashMoveKind 
             <MoneyKeypad value={amount} onChange={setAmount} />
           </>
         ) : null}
-        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} free={!reasons.length} />
+        {/* سبب تاني يكتبه الكاشير جنب الأسباب المتحددة (Saqr 2026-12-05) */}
+        <ReasonPicker reasons={reasons} value={reason} onChange={setReason} />
       </div>
     </Dialog>
   );

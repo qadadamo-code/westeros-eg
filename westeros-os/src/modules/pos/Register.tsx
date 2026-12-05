@@ -123,12 +123,14 @@ export default function Register() {
   }, [voidRepo, voidBranch]);
   // فتح الطلب على طول (Saqr 2026-11-29): an open check shows from the open lists already loaded while its own rows load
   const checkQ = useRow("checks", activeId);
-  const check = checkQ.data ?? (activeId && checkQ.loading ? openChecks.find((c) => c.id === activeId) ?? null : null);
+  // الفاتورة اللي شغال عليها ما تختفيش (Saqr 2026-12-05): when its own read comes back empty (a read taken just before a
+  // save on this screen), the open lists, which always hold it while it is open, stand in for it
+  const check = checkQ.data ?? (activeId ? openChecks.find((c) => c.id === activeId) ?? null : null);
   const ordersQ = useLive("orders", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "openedAt" }] }, { enabled: !!activeId });
   const ownOrders = activeId ? ordersQ.data.filter((o) => o.checkId === activeId) : [];
-  const orders = activeId && !ownOrders.length && ordersQ.loading ? openOrders.filter((o) => o.checkId === activeId).sort((a, b) => a.openedAt.localeCompare(b.openedAt)) : ownOrders;
+  const orders = activeId && !ownOrders.length ? openOrders.filter((o) => o.checkId === activeId).sort((a, b) => a.openedAt.localeCompare(b.openedAt)) : ownOrders;
   const itemsQ = useLive("orderItems", { where: { orderId: orders.map((o) => o.id) }, orderBy: [{ field: "createdAt" }] }, { enabled: orders.length > 0 });
-  const itemsLive = itemsQ.loading && !itemsQ.data.length ? openItems.filter((i) => orders.some((o) => o.id === i.orderId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : itemsQ.data;
+  const itemsLive = !itemsQ.data.length ? openItems.filter((i) => orders.some((o) => o.id === i.orderId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : itemsQ.data;
   const items = orders.length ? itemsLive.filter((i) => orders.some((o) => o.id === i.orderId)) : [];
   const paymentsLive = useLive("payments", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "createdAt" }] }, { enabled: !!activeId }).data;
   const payments = activeId ? paymentsLive.filter((p) => p.checkId === activeId) : [];

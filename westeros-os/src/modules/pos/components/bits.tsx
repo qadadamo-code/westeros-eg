@@ -1,5 +1,5 @@
 /** Small POS building blocks: category icons, chips, steppers, the money keypad. */
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CakeSlice, Coffee, CupSoda, Delete, Flame, Leaf, Minus, Plus, Salad, Soup, Utensils, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -69,6 +69,23 @@ export function MoneyKeypad({ value, onChange, className }: { value: Units; onCh
     set(text === "0" ? k : text + k);
   };
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
+  // الكتابة من الكيبورد (Saqr 2026-12-05): أرقام (عربي أو إنجليزي)، نقطة أو فاصلة، Backspace يمسح، Delete يصفّر
+  const pressRef = useRef(press);
+  pressRef.current = press;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const ar = "٠١٢٣٤٥٦٧٨٩".indexOf(e.key);
+      const k = ar >= 0 ? String(ar) : /^[0-9]$/.test(e.key) ? e.key : e.key === "." || e.key === "," || e.key === "٫" ? "." : e.key === "Backspace" ? "del" : e.key === "Delete" ? "c" : null;
+      if (!k) return;
+      e.preventDefault();
+      pressRef.current(k);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className={cn("grid grid-cols-3 gap-2", className)} dir="ltr">
       {keys.map((k) => (

@@ -1,7 +1,11 @@
 /** Open a shift on this device with the counted float. */
 import { useEffect, useState } from "react";
 import { Wallet } from "lucide-react";
-import { useDb } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
+import { useSession } from "@/auth/session";
+import { listsOf } from "@/modules/cc/lib";
+import { printOf } from "@/modules/cc/print/setup";
+import { openCashDrawer } from "../drawer";
 import type { Shift } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -16,9 +20,15 @@ export function OpenShiftDialog({ open, onClose, device, onOpened }: { open: boo
   const { toast } = useToast();
   const [float, setFloat] = useState<Units>(major(500));
   const [busy, setBusy] = useState(false);
+  const { branchId, staff } = useSession();
+  const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
   useEffect(() => {
     if (open) setFloat(major(500));
   }, [open]);
+  // فتح وردية بيفتح الدرج الأول علشان الكاشير يعد الفكة قبل ما يكتب المبلغ (Saqr 2026-12-05)
+  useEffect(() => {
+    if (open) void openCashDrawer(db, setup, staff?.id ?? null).catch(() => undefined);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = async () => {
     setBusy(true);
     try {
