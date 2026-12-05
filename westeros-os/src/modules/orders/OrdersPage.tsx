@@ -3,6 +3,7 @@
  * with filters, search, a detail drawer (items trail, payments, receipts + ETA), reprint and manager-approved refunds.
  */
 import { useEffect, useMemo, useState } from "react";
+import { addDay, workDayOf, workDayRange } from "@/lib/workDay";
 import { closePaidOrders } from "../kitchen/ops";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
@@ -75,13 +76,17 @@ function periodRange(p: Period, day: string, until = day): { from: string; to: s
   const end = new Date(today); end.setDate(end.getDate() + 1); end.setHours(5, 0, 0, 0);
   const span = (a: Date, b: Date) => ({ from: a.toISOString(), to: new Date(b.getTime() - 1).toISOString() });
   const y = today.getFullYear(), m = today.getMonth(), d = today.getDate();
+  // اليوم وامبارح ويوم بعينه = يوم الشغل من إقفال اليوم (Saqr 2026-12-05)
+  const wd = (k: string) => { const r = workDayRange(k); return { from: r.from, to: new Date(Date.parse(r.to) - 1).toISOString() }; };
+  const todayKey = workDayOf();
   switch (p) {
-    case "yesterday": return span(at(y, m, d - 1), at(y, m, d));
+    case "today": return wd(todayKey);
+    case "yesterday": return wd(addDay(todayKey, -1));
     case "last30": return span(at(y, m, d - 29), end);
     case "month": return span(at(y, m, 1), end);
     case "lastMonth": return span(at(y, m - 1, 1), at(y, m, 1));
     case "last3": return span(at(y, m - 2, 1), end);
-    case "day": { const [yy, mm, dd] = day.split("-").map(Number); return yy ? span(at(yy, mm - 1, dd), at(yy, mm - 1, dd + 1)) : span(today, end); }
+    case "day": return /^\d{4}-\d{2}-\d{2}$/.test(day) ? wd(day) : wd(todayKey);
     case "range": {
       // من تاريخ إلى تاريخ: both days included, whichever order they were picked in
       const [a, b] = [day, until || day].sort();

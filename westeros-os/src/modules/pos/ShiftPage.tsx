@@ -32,6 +32,7 @@ import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
 import { memberCan } from "@/modules/cc/perms";
 import { payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
+import { DayClosePanel } from "./components/DayCloseParts";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -362,6 +363,9 @@ export default function ShiftPage() {
           </ul>
         </Card>
       ) : null}
+
+      {/* إقفال اليوم بيوم الشغل (Saqr 2026-12-05) */}
+      <DayClosePanel branchId={sessionBranch ?? shift?.branchId ?? null} categoryName={catName} />
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} />

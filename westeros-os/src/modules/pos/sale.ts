@@ -8,6 +8,7 @@
  *  - Z/X reports are sufra-finance `zReport` over the shift's receipts and cash movements.
  */
 import { taxFor } from "@/data/channels";
+import { workDayOf } from "@/lib/workDay";
 import { Ledger, type JournalEntry } from "@finance/ledger";
 import { ACCOUNTS } from "@finance/ledger";
 import { postCashMove, postDrawerCount, postReturn, postSale } from "@finance/posting";
@@ -176,12 +177,8 @@ async function post(db: Db, branchId: string | null, fn: (l: Ledger) => JournalE
   }
 }
 
-export const businessDate = (d = new Date()) => {
-  // restaurants open past midnight: before 05:00 still belongs to yesterday's business day
-  const x = new Date(d.getTime() - 5 * 3600_000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
-};
+/** يوم الشغل (Saqr 2026-12-05): from إقفال اليوم, else before 05:00 Cairo still belongs to yesterday */
+export const businessDate = (d = new Date()) => workDayOf(d);
 
 /* ───────── closing a check ───────── */
 

@@ -1,4 +1,5 @@
 /** X / Z report on thermal paper (same physical-unit approach as the receipt renderer). */
+import type { ReactNode } from "react";
 import type { Localized } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { formatStamp, METHOD_LABEL } from "@/lib/receipt/model";
@@ -16,7 +17,7 @@ const CSS = `
 .sfz .hr{border-top:1px dashed #000;margin:2mm 0}
 `;
 
-export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categoryName, hideCash }: { z: ZReportU; kind: "X" | "Z"; zNumber: number | null; restaurant: Localized; cashier: string | null; lang: "ar" | "en"; categoryName: (id: string) => string; /** من غير صلاحية «رؤية المتوقع في الدرج» (Saqr 2026-12-03) */ hideCash?: boolean }) {
+export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categoryName, hideCash, title, children }: { z: ZReportU; kind: "X" | "Z"; zNumber: number | null; restaurant: Localized; cashier: string | null; lang: "ar" | "en"; categoryName: (id: string) => string; /** من غير صلاحية «رؤية المتوقع في الدرج» (Saqr 2026-12-03) */ hideCash?: boolean; /** تقرير إقفال اليوم (Saqr 2026-12-05): its own heading, and the shifts / top items before the footer */ title?: string; children?: ReactNode }) {
   const L = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const M = (u: Units | null) => <span className="n">{u == null ? "—" : formatMoney(u, { lang, bare: true })}</span>;
   /** money row (Units) */
@@ -37,13 +38,13 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
     <div className="sfz" dir={lang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
       <h1>{restaurant[lang]}</h1>
-      <div className="c big">{kind === "Z" ? L(`تقرير Z رقم ${zNumber ?? ""}`, `Z report #${zNumber ?? ""}`) : L("تقرير X (منتصف الوردية)", "X report (mid-shift)")}</div>
+      <div className="c big">{title ? title : kind === "Z" ? L(`تقرير Z رقم ${zNumber ?? ""}`, `Z report #${zNumber ?? ""}`) : L("تقرير X (منتصف الوردية)", "X report (mid-shift)")}</div>
       <div className="hr" />
-      <T l={L("الجهاز", "Device")} v={z.device} />
+      {z.device ? <T l={L("الجهاز", "Device")} v={z.device} /> : null}
       <T l={L("من", "From")} v={formatStamp(z.openedAt)} />
       <T l={L("إلى", "To")} v={formatStamp(z.closedAt)} />
       {cashier ? <T l={L("الكاشير", "Cashier")} v={cashier} /> : null}
-      <T l={L("إيصالات", "Receipts")} v={z.firstNumber == null ? "—" : `${z.firstNumber} → ${z.lastNumber}`} />
+      {title ? null : <T l={L("إيصالات", "Receipts")} v={z.firstNumber == null ? "—" : `${z.firstNumber} → ${z.lastNumber}`} />}
       {z.carried?.count ? <T l={L(`فواتير مفتوحة اترحلت (${z.carried.count})`, `Open checks carried (${z.carried.count})`)} v={formatMoney(z.carried.total, { lang, bare: true })} /> : null}
       {z.missing?.length ? <T l={L("أرقام في وردية تانية", "Numbers in another shift")} v={z.missing.length > 6 ? `${z.missing.slice(0, 6).join("، ")}…` : z.missing.join("، ")} /> : null}
       <h2>{L("المبيعات", "Sales")}</h2>
@@ -85,6 +86,7 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <h2>{L("الضريبة", "Tax")}</h2>
       <R l={L("ضريبة ق.م مستحقة", "VAT due")} v={z.vatDue} big />
       <R l={L("فروق تقريب", "Rounding")} v={z.rounding} />
+      {children}
       <div className="hr" />
       <div className="c" style={{ fontSize: 10 }}>
         Westeros OS · {formatStamp(new Date().toISOString())}

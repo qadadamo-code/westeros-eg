@@ -6,6 +6,7 @@
  * خرج (it went out). Pure rules first, then the writes.
  */
 import type { Db } from "@/data/hooks";
+import { workDayOf, workDayRange } from "@/lib/workDay";
 import type { OrderItem } from "@/data/types";
 import type { PrintSetup } from "@/data/productionTypes";
 import { nowIso } from "@/lib/time";
@@ -68,23 +69,15 @@ export async function resolveReview(db: Db, items: OrderItem[], result: ReviewRe
 
 /* ───────── days (Cairo; the night until 5 AM belongs to the day before, like إقفال اليوم) ───────── */
 
-const DAY_STARTS_AT = 5;
-function cairoOffsetMin(d: Date): number {
-  const v = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", timeZoneName: "shortOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "GMT+2";
-  const m = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(v);
-  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 120;
-}
+// يوم الشغل من إقفال اليوم (Saqr 2026-12-05): src/lib/workDay
 /** the business day ("YYYY-MM-DD") a moment belongs to */
 export function businessDayOf(at: number | string = Date.now()): string {
-  const t = typeof at === "string" ? Date.parse(at) : at;
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(t - DAY_STARTS_AT * 3_600_000));
+  return workDayOf(at);
 }
 export const todayCairo = () => businessDayOf();
 /** the ISO moments a business day starts and ends at */
 export function dayRange(day: string): { from: string; to: string } {
-  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
-  const from = midnightUtc - cairoOffsetMin(new Date(midnightUtc + 12 * 3_600_000)) * 60_000 + DAY_STARTS_AT * 3_600_000;
-  return { from: new Date(from).toISOString(), to: new Date(from + 24 * 3_600_000).toISOString() };
+  return workDayRange(day);
 }
 /** "14:05" in Cairo */
 export const hm = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));

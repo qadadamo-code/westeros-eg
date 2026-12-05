@@ -56,6 +56,8 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
   const db = useDb();
   const { toast } = useToast();
   const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address?.ar ?? "", mapUrl: row?.mapUrl ?? "", managerId: row?.managerId ?? "", isCentral: !!row?.isCentral });
+  // مواعيد العمل لكل يوم من / إلى (Saqr 2026-12-05)
+  const [hours, setHours] = useState<WeekHours>(() => weekHoursOf(row?.openingHours ?? null));
   const [busy, setBusy] = useState(false);
   // فرع جديد: رسالة تأكيد، واختيار إنشاء خزنة وعهدة كاشير باسم الفرع في شجرة الحسابات (Saqr 2026-12-02)
   const [confirm, setConfirm] = useState(false);
@@ -69,10 +71,11 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         name: { ar: n, en: row?.name.en && row.name.en !== row.name.ar ? row.name.en : n },
         address: { ar: a, en: row?.address?.en && row.address.en !== row.address.ar ? row.address.en : a },
         mapUrl: d.mapUrl.trim(), managerId: d.managerId || null, code, isCentral: d.isCentral,
+        openingHours: hoursToSave(hours),
       };
       if (row) await db.update("branches", row.id, fields);
       else {
-        const b = await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code), openingHours: null });
+        const b = await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code) });
         if (accounts) {
           try {
             const made = await ensureBranchAccounts(db, b);
@@ -104,6 +107,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
           <input type="checkbox" className="size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={d.isCentral} onChange={(e) => setD({ ...d, isCentral: e.target.checked })} />
           <span>مطبخ مركزي<span className="block text-[12.5px] text-muted">التشغيلات المصنعة تتخزن في مخازن هذا الفرع</span></span>
         </label>
+        <WeekHoursEditor value={hours} onChange={setHours} />
       </div>
       <Dialog open={confirm} onClose={() => (busy ? undefined : setConfirm(false))} size="sm" title={`إنشاء فرع «${d.name.trim()}»؟`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>رجوع</Button><Button loading={busy} onClick={() => void save()}>إنشاء الفرع</Button></div>}>
@@ -118,6 +122,39 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         </div>
       </Dialog>
     </Dialog>
+  );
+}
+
+/* ── مواعيد العمل (Saqr 2026-12-05) ── */
+export const WEEK_DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
+type WeekHours = { open: string; close: string; closed: boolean }[];
+function weekHoursOf(h: Branch["openingHours"]): WeekHours {
+  return WEEK_DAYS.map((_, i) => {
+    const d = h?.days?.[String(i)];
+    return { open: d?.open ?? h?.open ?? "13:00", close: d?.close ?? h?.close ?? "01:00", closed: !!d?.closed };
+  });
+}
+function hoursToSave(w: WeekHours): NonNullable<Branch["openingHours"]> {
+  const first = w.find((x) => !x.closed) ?? w[0];
+  return { open: first.open, close: first.close, days: Object.fromEntries(w.map((x, i) => [String(i), { open: x.open, close: x.close, ...(x.closed ? { closed: true } : {}) }])) };
+}
+function WeekHoursEditor({ value, onChange }: { value: WeekHours; onChange: (w: WeekHours) => void }) {
+  const set = (i: number, p: Partial<WeekHours[number]>) => onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  return (
+    <div className="grid gap-2 rounded-xl border border-line p-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[14px] font-semibold">مواعيد العمل<span className="block text-[12.5px] font-normal text-muted">ساعات العمل لكل يوم من / إلى. لو الإقفال بعد نص الليل اكتبه عادي (مثلاً من 13:00 إلى 01:00)</span></p>
+        <Button size="sm" variant="outline" onClick={() => onChange(value.map((x) => ({ ...x, open: value[0].open, close: value[0].close })))}>نفس مواعيد الأحد لكل الأيام</Button>
+      </div>
+      {value.map((x, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2">
+          <span className="w-16 text-[14px] font-semibold">{WEEK_DAYS[i]}</span>
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">من<input type="time" dir="ltr" disabled={x.closed} value={x.open} onChange={(e) => set(i, { open: e.target.value })} className="num h-9 rounded-lg border border-line bg-surface px-2 text-[14px] text-ink disabled:opacity-40" /></label>
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">إلى<input type="time" dir="ltr" disabled={x.closed} value={x.close} onChange={(e) => set(i, { close: e.target.value })} className="num h-9 rounded-lg border border-line bg-surface px-2 text-[14px] text-ink disabled:opacity-40" /></label>
+          <label className="flex cursor-pointer items-center gap-1.5 text-[13px]"><input type="checkbox" className="size-4 accent-[var(--color-brand,#F8BB18)]" checked={x.closed} onChange={(e) => set(i, { closed: e.target.checked })} />إجازة</label>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
+import { useWorkDaysSync } from "@/modules/pos/workDays";
 import { deviceLockMinutes } from "./AccountDialogs";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -88,6 +89,12 @@ function ShellCommands() {
   return null;
 }
 
+/** يوم الشغل من إقفال اليوم (Saqr 2026-12-05): every report asks the closed days of the branch in view */
+function WorkDays() {
+  useWorkDaysSync(useSession().branchId);
+  return null;
+}
+
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => loadRaw(COLLAPSE_KEY) === "1");
   const [help, setHelp] = useState(false);
@@ -113,6 +120,7 @@ export function AppShell() {
       </a>
       <ShellCommands />
       <StockSync />
+      <WorkDays />
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={title} />

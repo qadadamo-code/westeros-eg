@@ -115,6 +115,23 @@ function ShiftCloseCard({ setup, save, readOnly }: Props) {
   );
 }
 
+/** إقفال اليوم (Saqr 2026-12-05): ساعة الإقفال التلقائي لو محدش قفل، ومنع الإقفال مع فواتير مفتوحة */
+function DayCloseCard({ setup, save, readOnly }: Props) {
+  const hour = setup.dayAutoHour ?? null;
+  const label = (h: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h}:00 ${h < 12 ? "صباحاً" : "مساءً"}`;
+  return (
+    <Card className="grid gap-3 p-4">
+      <CardHeader title="إقفال اليوم" subtitle="اليوم بيبدأ من آخر إقفال وبيخلص لما حد بصلاحية «إقفال اليوم» يقفله من شاشة الوردية. كل التقارير بتتحسب بيوم الشغل ده." />
+      <Select label="إقفال تلقائي لو محدش قفل اليوم" value={hour == null ? "" : String(hour)} disabled={readOnly}
+        onChange={(e) => void save({ dayAutoHour: e.target.value === "" ? null : Number(e.target.value) })}
+        options={[{ value: "", label: "من غير إقفال تلقائي" }, ...Array.from({ length: 24 }, (_, i) => (i + 5) % 24).map((h) => ({ value: String(h), label: `الساعة ${label(h)}` }))]} />
+      <p className="text-[12.5px] text-muted">{hour == null ? "اليوم مش هيتقفل غير بإيد حد." : `لو اليوم ما اتقفلش، بيتقفل لوحده الساعة ${label(hour)} (من أي جهاز كاشير مفتوح)، والفواتير المفتوحة بتترحل لليوم اللي بعده.`}</p>
+      <Switch checked={!!setup.dayBlockOpen} disabled={readOnly} onChange={(v) => void save({ dayBlockOpen: v })} label="ممنوع إقفال اليوم لو فيه فواتير مفتوحة"
+        description={setup.dayBlockOpen ? "لازم كل الفواتير المفتوحة في الفرع تتقفل الأول." : "الفواتير المفتوحة بتترحل لليوم اللي بعده، وعددها وإجماليها بيظهر في تقرير الإقفال."} />
+    </Card>
+  );
+}
+
 /** أسباب حركات الدرج (Saqr 2026-12-03): الكاشير بيختار السبب من القايمة دي في الإيداع والصرف وفتح الصندوق */
 export const DEFAULT_DRAWER_REASONS = { in: ["فكة زيادة", "من المالك"], out: ["تلج", "مواصلات", "خضار ناقص", "إيداع بنك"], no_sale: ["فكة لعميل", "تصحيح", "مراجعة"] };
 function DrawerReasonsCard({ setup, save, readOnly }: Props) {
@@ -190,6 +207,7 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
       ) : null}
 
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
+      <DayCloseCard setup={setup} save={save} readOnly={readOnly} />
       <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
 
       <Card className="grid gap-3 p-4">

@@ -1,0 +1,149 @@
+/** إقفال اليوم (Saqr 2026-12-05): الزرار في شاشة الوردية، رسالة التأكيد، التقرير النهائي وطباعته، وآخر الأيام المقفولة. */
+import { useState } from "react";
+import { CalendarCheck, Printer } from "lucide-react";
+import { useSession } from "@/auth/session";
+import { useDb, useLive } from "@/data/hooks";
+import type { StaffRequest } from "@/data/types";
+import { formatMoney } from "@/lib/money";
+import { formatStamp } from "@/lib/receipt/model";
+import { printNode } from "@/lib/receipt";
+import { Badge, Button, Card, CardHeader, Dialog, useToast } from "@/ui";
+import { listsOf } from "@/modules/cc/lib";
+import { memberCan } from "@/modules/cc/perms";
+import { printOf } from "@/modules/cc/print/setup";
+import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
+import { closeDay, DayCloseError, openChecksOf } from "../dayClose";
+import { dayCloseOf, openDayStart, useDayCloses, type DayCloseData } from "../workDays";
+import { useStaffNames } from "../usePos";
+import { ZReportView } from "./ZReportView";
+
+const dayLabel = (day: string) => day.split("-").reverse().join("/");
+
+/** the printed day report */
+export function DayReportView({ d, restaurant, names, hideCash, categoryName }: { d: DayCloseData; restaurant: { ar: string; en: string }; names: Map<string, { name: string }>; hideCash?: boolean; categoryName: (id: string) => string }) {
+  const r = d.report;
+  return (
+    <ZReportView z={r} kind="Z" zNumber={null} restaurant={restaurant} cashier={null} lang="ar" categoryName={categoryName} hideCash={hideCash} title={`تقرير إقفال اليوم ${dayLabel(d.day)}${d.auto ? " (تلقائي)" : ""}`}>
+      {r.shifts?.length ? (
+        <>
+          <h2>الورديات</h2>
+          {r.shifts.map((s) => (
+            <div key={s.id} className="row">
+              <span>
+                {s.device} Z{s.zNumber ?? ""} · {s.by ? (names.get(s.by)?.name ?? "") : ""}
+              </span>
+              {hideCash || s.difference == null ? <span className="n">{formatStamp(s.closedAt ?? s.openedAt).slice(-5)}</span> : <span className="n">{formatMoney(s.difference, { lang: "ar", bare: true, signed: true })}</span>}
+            </div>
+          ))}
+        </>
+      ) : null}
+      {r.openShifts ? <div className="row"><span>ورديات كانت مفتوحة</span><span className="n">{r.openShifts}</span></div> : null}
+      {r.carried?.count ? <div className="row"><span>فواتير مفتوحة اترحلت ({r.carried.count})</span><span className="n">{formatMoney(r.carried.total, { lang: "ar", bare: true })}</span></div> : null}
+      {r.top?.length ? (
+        <>
+          <h2>الأكتر بيعاً</h2>
+          {r.top.map((t) => (
+            <div key={t.name} className="row">
+              <span>
+                {t.qty}× {t.name}
+              </span>
+              <span className="n">{formatMoney(t.net, { lang: "ar", bare: true })}</span>
+            </div>
+          ))}
+        </>
+      ) : null}
+    </ZReportView>
+  );
+}
+
+/** «إقفال اليوم» on the shift screen: the button, the confirm, the report, and the last closed days */
+export function DayClosePanel({ branchId, categoryName }: { branchId: string | null; categoryName: (id: string) => string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const { restaurant, staff } = useSession();
+  const names = useStaffNames();
+  const mfgSettings = useLive("mfgSettings").data[0] ?? null;
+  const lists = listsOf(mfgSettings);
+  const setup = printOf(lists, branchId);
+  const can = memberCan(staff, lists, "pos.dayClose");
+  const seeCash = memberCan(staff, lists, "pos.expected");
+  const closes = useDayCloses(branchId);
+  const openDay = openDayStart(closes);
+  const openShifts = useLive("shifts", { where: { status: "open", ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
+  const [ask, setAsk] = useState<null | { open: number; total: number }>(null);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<DayCloseData | null>(null);
+  if (!branchId) return null;
+
+  const start = async () => {
+    if (openShifts.length) return toast({ tone: "error", title: `لازم تتقفل كل الورديات الأول`, description: `${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")}` });
+    const open = await openChecksOf(db, branchId);
+    if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
+    setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) });
+  };
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      const row = await closeDay(db, { branchId, closes, blockOpen: !!setup.dayBlockOpen });
+      setAsk(null);
+      setView(dayCloseOf(row));
+      toast({ tone: "success", title: `اتقفل يوم ${dayLabel(dayCloseOf(row).day)}`, description: "اليوم الجديد بدأ من دلوقتي." });
+    } catch (e) {
+      toast({ tone: "error", title: e instanceof DayCloseError ? e.message : "تعذر إقفال اليوم", description: e instanceof DayCloseError ? undefined : String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const printer = viaStation(setup, setup.receiptPrinterId);
+  const print = (d: DayCloseData) => {
+    if (!restaurant) return;
+    const node = <DayReportView d={d} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} />;
+    if (!printer) return void printNode(node, "80");
+    void queueNodePrint(db, printer, node, staff?.id ?? null).then(
+      () => toast({ title: `التقرير اتبعت للطباعة على ${printer.name}`, tone: "success", duration: 1800 }),
+      () => printNode(node, printer.paper ?? "80"),
+    );
+  };
+
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title="إقفال اليوم"
+          subtitle={`يوم الشغل ${dayLabel(openDay.day)} مفتوح من ${formatStamp(openDay.fromAt)}`}
+          action={can ? <Button variant="danger" icon={<CalendarCheck className="size-4" />} onClick={() => void start()}>إقفال اليوم</Button> : <Badge size="sm">محتاج صلاحية «إقفال اليوم»</Badge>}
+        />
+        {closes.length ? (
+          <ul className="divide-y divide-line">
+            {closes.slice(0, 7).map((r: StaffRequest) => {
+              const d = dayCloseOf(r);
+              return (
+                <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                  <span className="grid size-10 place-items-center rounded-xl bg-surface-3"><CalendarCheck className="size-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{dayLabel(d.day)}{d.auto ? <Badge size="sm" className="ms-2">تلقائي</Badge> : null}</span>
+                    <span className="block text-[12.5px] text-muted">{formatStamp(d.fromAt)} ← {formatStamp(d.toAt)}{r.createdBy ? ` · ${names.get(r.createdBy)?.name ?? ""}` : ""}</span>
+                  </span>
+                  <span className="num font-semibold">{formatMoney(d.report.sales.total, { lang: "ar" })}</span>
+                  <Button size="sm" variant="ghost" icon={<Printer className="size-4" />} onClick={() => setView(d)}>اعرض</Button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </Card>
+      <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(openDay.day)}؟`}
+        description={`كل الفواتير من ${formatStamp(openDay.fromAt)} لحد دلوقتي بتتحسب على اليوم ده، واليوم الجديد بيبدأ من لحظة الإقفال.`}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>رجوع</Button><Button variant="danger" loading={busy} icon={<CalendarCheck className="size-4" />} onClick={() => void confirm()}>اقفل اليوم</Button></div>}>
+        {ask?.open ? <p className="text-[14px]">فيه {ask.open} فاتورة مفتوحة ({formatMoney(ask.total, { lang: "ar" })}) هتترحل لليوم الجديد.</p> : <p className="text-[14px] text-muted">مفيش فواتير مفتوحة.</p>}
+      </Dialog>
+      <Dialog open={!!view} onClose={() => setView(null)} size="md" title={view ? `تقرير إقفال يوم ${dayLabel(view.day)}` : ""}
+        footer={<Button size="lg" icon={<Printer className="size-5" />} onClick={() => view && print(view)}>اطبع</Button>}>
+        <div className="rounded-2xl bg-surface-3 p-4">
+          <div className="mx-auto w-fit shadow-sf-lg">{view && restaurant ? <DayReportView d={view} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} /> : null}</div>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+

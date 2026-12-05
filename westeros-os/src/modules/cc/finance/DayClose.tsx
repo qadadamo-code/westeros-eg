@@ -3,6 +3,7 @@
  * الورديات مقفولة؟ الجرد طلع فيه عجز أو زيادة؟ اترحلت للحسابات؟ الكاش اللي لازم يتورّد للبنك، وملخص اليوم على الواتساب.
  */
 import { useMemo, useState } from "react";
+import { workDayOf } from "@/lib/workDay";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeftRight, Banknote, CalendarCheck, CheckCircle2, CircleDollarSign, ClipboardList, MessageCircle, RefreshCw, Scale, Undo2 } from "lucide-react";
 import { useViewBranchState } from "@/auth/viewBranch";
@@ -21,8 +22,7 @@ import { useFinance } from "./useFinance";
 
 /** يوم الشغل: before 5 AM in Cairo the night still belongs to yesterday */
 export function businessDay(now = new Date()): string {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hour12: false }).format(now));
-  return cairoDay(new Date(now.getTime() - (hour < 5 ? 6 * 3_600_000 : 0)).toISOString());
+  return workDayOf(now);
 }
 const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
 

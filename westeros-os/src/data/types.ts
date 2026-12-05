@@ -76,7 +76,8 @@ export interface Branch extends TenantRow {
   isDefault: boolean;
   /** ETA branch code used on e-receipts (`0` for the main branch) */
   etaBranchCode: string;
-  openingHours: { open: string; close: string } | null;
+  /** مواعيد العمل (Saqr 2026-12-05): open/close = the general hours; days = per weekday (0 = Sunday) from/to, or closed */
+  openingHours: { open: string; close: string; days?: Record<string, { open: string; close: string; closed?: boolean }> } | null;
   /* المخازن والفروع (Cost Control) — optional so older rows stay valid */
   /** مطبخ مركزي: manufactured batches are stored in the warehouses of this branch */
   isCentral?: boolean;
@@ -1395,7 +1396,7 @@ export interface StaffPush extends TenantRow {
  */
 export interface StaffRequest extends TenantRow {
   branchId: string | null;
-  kind: "profile" | "request" | "approval" | "device";
+  kind: "profile" | "request" | "approval" | "device" | "dayclose";
   memberId: string | null;
   checkId: string | null;
   status: "active" | "off" | "pending" | "approved" | "declined" | "cancelled" | "used";
