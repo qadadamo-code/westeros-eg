@@ -9,7 +9,7 @@ import type { Receipt, Shift, StaffRequest } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { fixedRange } from "@/lib/workDay";
 import { dayCloseOf, openDayStart, type DayCloseData, type DayReport } from "./workDays";
-import { buildZ, shiftDriverFees, withDriverFees, zToUnits } from "./sale";
+import { buildZ, loadZDetail, shiftDriverFees, withDriverFees, zToUnits } from "./sale";
 
 /** the final report of a day: all the branch receipts, drawer moves and shifts between from and to */
 export async function buildDayReport(db: Db, branchId: string, fromAt: string, toAt: string): Promise<DayReport> {
@@ -26,7 +26,10 @@ export async function buildDayReport(db: Db, branchId: string, fromAt: string, t
   };
   const counted = closed.length && closed.every((s) => s.countedCash != null) ? (closed.reduce((a, s) => a + (s.countedCash ?? 0), 0) as Units) : null;
   const mine: Receipt[] = receipts.map((r) => ({ ...r, shiftId: "day" }));
-  const z = withDriverFees(zToUnits(buildZ(day, mine, moves, counted, toAt)), await shiftDriverFees(db, receipts));
+  const openChecks = await openChecksOf(db, branchId);
+  const openOrders = openChecks.length ? await db.list("orders", { where: { checkId: openChecks.map((c) => c.id) } }) : [];
+  const detail = await loadZDetail(db, receipts, openChecks.map((c) => ({ check: c, order: openOrders.find((o) => o.checkId === c.id) ?? null })));
+  const z = withDriverFees({ ...zToUnits(buildZ(day, mine, moves, counted, toAt)), ...(detail ? { detail } : {}) }, await shiftDriverFees(db, receipts));
   const top = new Map<string, { name: string; qty: number; net: number }>();
   for (const r of receipts) {
     const sign = r.kind === "SC" ? 1 : -1;

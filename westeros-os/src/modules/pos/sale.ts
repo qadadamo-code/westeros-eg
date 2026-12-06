@@ -25,6 +25,7 @@ import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
 import { freezeBill, toFinanceBill, toFinancePayments } from "@/lib/receipt/bill";
+import { zChannelOf, zDetail, type ZDetail } from "./zDetail";
 import { etaConfig, etaSettingsOf, issueEtaReceipt, EtaValidationError } from "@/lib/receipt/eta";
 // KSA: ZATCA documents instead of ETA e-receipts (country switch in src/lib/zatca/settings.ts)
 import type { IssuedZatca } from "@/lib/zatca/issue";
@@ -370,6 +371,8 @@ export interface ZReportU {
   vatDue: Units;
   /** رسوم توصيل لصالح المندوب (Saqr 2026-12-02): مش في المبيعات ولا في المتوقع في الدرج */
   driverFees?: Units;
+  /** طرق الدفع بالمرتجع، تطبيقات التوصيل، رسوم التوصيل، الفواتير المفتوحة لكل نوع (Saqr 2026-12-06) */
+  detail?: ZDetail;
 }
 
 /**
@@ -437,7 +440,18 @@ export function buildZ(shift: Shift, receipts: Receipt[], moves: { kind: CashMov
   });
 }
 
-export async function closeShift(db: Db, shift: Shift, counted: Units, carried?: ZReportU["carried"]) {
+/** loads what zDetail needs (the receipts' orders and the order types) */
+export async function loadZDetail(db: Db, receipts: Receipt[], open: { check: Check; order: Order | null }[] = []): Promise<ZDetail | undefined> {
+  try {
+    const ids = [...new Set(receipts.map((r) => r.checkId))];
+    const [orders, [settings]] = await Promise.all([ids.length ? db.list("orders", { where: { checkId: ids } }) : Promise.resolve([] as Order[]), db.list("settings")]);
+    return zDetail(receipts, orders, zChannelOf(settings ?? null), open);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function closeShift(db: Db, shift: Shift, counted: Units, carried?: ZReportU["carried"], open: { check: Check; order: Order | null }[] = []) {
   const [own, loose] = await Promise.all([db.list("receipts", { where: { shiftId: shift.id } }), db.list("receipts", looseReceipts(shift))]);
   const receipts = [...own, ...loose];
   const moves = await db.list("cashMovements", { where: { shiftId: shift.id } });
@@ -445,7 +459,9 @@ export async function closeShift(db: Db, shift: Shift, counted: Units, carried?:
   const z = buildZ(shift, receipts, moves, toPiastre(counted), closedAt);
   const prev = await db.list("shifts", { where: { branchId: shift.branchId, device: shift.device, status: "closed" }, orderBy: [{ field: "zNumber", dir: "desc" }], limit: 1 });
   const zNumber = (prev[0]?.zNumber ?? 0) + 1;
-  const zu: ZReportU = withDriverFees({ ...zToUnits(z), ...(carried?.count ? { carried } : {}) }, await shiftDriverFees(db, receipts));
+  const mineR = receipts.filter((r) => r.shiftId === shift.id || (!r.shiftId && r.issuedAt <= closedAt));
+  const detail = await loadZDetail(db, mineR, open);
+  const zu: ZReportU = withDriverFees({ ...zToUnits(z), ...(carried?.count ? { carried } : {}), ...(detail ? { detail } : {}) }, await shiftDriverFees(db, receipts));
   const row = await db.update("shifts", shift.id, {
     status: "closed", closedAt, closedBy: db.actorId, countedCash: toPiastre(counted), expectedCash: zu.cash.expected, difference: zu.cash.difference, zNumber, zReport: zu as unknown as Record<string, unknown>,
   });

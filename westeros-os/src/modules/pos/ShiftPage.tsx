@@ -32,6 +32,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
 import { DayClosePanel } from "./components/DayCloseParts";
+import { zChannelOf, zDetail } from "./zDetail";
 import { openDayStart, useDayCloses } from "./workDays";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
@@ -166,14 +167,20 @@ export default function ShiftPage() {
   const scIds = [...new Set(receipts.filter((r) => r.kind === "SC").map((r) => r.checkId))];
   const feeOrders = useLive("orders", { where: { checkId: scIds.length ? scIds : ["-"], mode: "delivery" } }, { enabled: scIds.length > 0 }).data;
   const finSettings = useLive("finSettings").data[0];
+  // تفاصيل التقرير (Saqr 2026-12-06): طلبات الإيصالات كلها (لنوع الفاتورة)، والفواتير المفتوحة لكل نوع
+  const rcIds = [...new Set(receipts.map((r) => r.checkId))];
+  const rcOrders = useLive("orders", { where: { checkId: rcIds.length ? rcIds : ["-"] } }, { enabled: rcIds.length > 0 }).data;
+  const posSettings = useLive("settings").data[0] ?? null;
+  const openPairs = useMemo(() => openChecks.map((c) => ({ check: c, order: openOrders.find((o) => o.checkId === c.id) ?? null })), [openChecks, openOrders]);
   const x = useMemo(() => {
     if (!shift) return null;
     try {
-      return withDriverFees(zToUnits(buildZ(shift, receipts, moves, null)), driverFeesOf(receipts, feeOrders, methodsOf((finSettings?.data ?? {}) as never)));
+      const detail = zDetail(receipts, rcOrders, zChannelOf(posSettings), openPairs);
+      return withDriverFees({ ...zToUnits(buildZ(shift, receipts, moves, null)), detail }, driverFeesOf(receipts, feeOrders, methodsOf((finSettings?.data ?? {}) as never)));
     } catch (e) {
       return { error: String((e as Error).message) } as const;
     }
-  }, [shift, receipts, moves, feeOrders, finSettings]);
+  }, [shift, receipts, moves, feeOrders, finSettings, rcOrders, posSettings, openPairs]);
   const xr = x && !("error" in x) ? x : null;
   const shiftPays = useLive("payments", { where: { checkId: scIds.length ? scIds : ["-"] } }, { enabled: scIds.length > 0 }).data;
   const byPayMethod = useMemo(() => {
@@ -217,7 +224,7 @@ export default function ShiftPage() {
     if (!shift) return;
     setDlg(null);
     try {
-      const r = await closeShift(db, shift, counted, closeMode === "carry" ? carried : undefined);
+      const r = await closeShift(db, shift, counted, closeMode === "carry" ? carried : undefined, openPairs);
       setReport({ z: r.z, kind: "Z", zNumber: r.zNumber, cashier: staff?.name ?? null });
     } catch (e) {
       toast({ title: String((e as Error).message), tone: "error" });

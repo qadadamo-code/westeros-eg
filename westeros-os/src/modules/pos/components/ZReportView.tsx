@@ -19,6 +19,7 @@ const CSS = `
 
 export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categoryName, hideCash, title, children }: { z: ZReportU; kind: "X" | "Z"; zNumber: number | null; restaurant: Localized; cashier: string | null; lang: "ar" | "en"; categoryName: (id: string) => string; /** من غير صلاحية «رؤية المتوقع في الدرج» (Saqr 2026-12-03) */ hideCash?: boolean; /** تقرير إقفال اليوم (Saqr 2026-12-05): its own heading, and the shifts / top items before the footer */ title?: string; children?: ReactNode }) {
   const L = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const d = z.detail;
   const M = (u: Units | null) => <span className="n">{u == null ? "—" : formatMoney(u, { lang, bare: true })}</span>;
   /** money row (Units) */
   const R = ({ l, v, big }: { l: string; v: Units | null; big?: boolean }) => (
@@ -45,7 +46,14 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <T l={L("إلى", "To")} v={formatStamp(z.closedAt)} />
       {cashier ? <T l={L("الكاشير", "Cashier")} v={cashier} /> : null}
       {title ? null : <T l={L("إيصالات", "Receipts")} v={z.firstNumber == null ? "—" : `${z.firstNumber} → ${z.lastNumber}`} />}
-      {z.carried?.count ? <T l={L(`فواتير مفتوحة اترحلت (${z.carried.count})`, `Open checks carried (${z.carried.count})`)} v={formatMoney(z.carried.total, { lang, bare: true })} /> : null}
+      {d?.openByType.length ? (
+        <>
+          <h2>{L("الفواتير المفتوحة", "Open bills")}</h2>
+          {d.openByType.map((g) => <R key={g.name} l={`${g.name} (${g.count})`} v={g.total} />)}
+          {d.openByType.length > 1 ? <R l={L("الإجمالي", "Total")} v={d.openByType.reduce((a, g) => a + g.total, 0)} /> : null}
+        </>
+      ) : null}
+      {z.carried?.count && !d?.openByType.length ? <T l={L(`فواتير مفتوحة اترحلت (${z.carried.count})`, `Open checks carried (${z.carried.count})`)} v={formatMoney(z.carried.total, { lang, bare: true })} /> : null}
       {z.missing?.length ? <T l={L("أرقام في وردية تانية", "Numbers in another shift")} v={z.missing.length > 6 ? `${z.missing.slice(0, 6).join("، ")}…` : z.missing.join("، ")} /> : null}
       <h2>{L("المبيعات", "Sales")}</h2>
       <T l={L("عدد", "Count")} v={z.sales.count} />
@@ -58,35 +66,57 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <h2>{L("المرتجعات", "Returns")}</h2>
       <T l={L("عدد", "Count")} v={z.returns.count} />
       <R l={L("الإجمالي", "Total")} v={z.returns.total} />
+      {d ? d.methods.filter((m) => m.refunds && !(hideCash && m.method === "cash")).map((m) => <R key={m.label} l={`  ${m.label}`} v={m.refunds} />) : null}
       <h2>{L("بطريقة الدفع (صافي)", "By tender (net)")}</h2>
-      {Object.entries(z.byMethod)
-        .filter(([m, v]) => v && !(hideCash && m === "cash"))
-        .map(([m, v]) => (
-          <R key={m} l={METHOD_LABEL[m as keyof typeof METHOD_LABEL]?.[lang] ?? m} v={v} />
-        ))}
+      {d
+        ? d.methods.filter((m) => (m.sales || m.refunds) && !(hideCash && m.method === "cash")).map((m) => <R key={m.label} l={m.label} v={m.sales - m.refunds} />)
+        : Object.entries(z.byMethod)
+            .filter(([m, v]) => v && !(hideCash && m === "cash"))
+            .map(([m, v]) => <R key={m} l={METHOD_LABEL[m as keyof typeof METHOD_LABEL]?.[lang] ?? m} v={v} />)}
+      {d?.apps.length ? (
+        <>
+          <div className="row" style={{ fontWeight: 700, marginTop: "1mm" }}><span>{L("تطبيقات التوصيل", "Delivery apps")}</span><span /></div>
+          {d.apps.map((a) => (
+            <div key={a.name}>
+              <div className="row"><span>{a.name}</span><span /></div>
+              {a.onAccount ? <R l={`  ${L("على الحساب", "On account")}`} v={a.onAccount} /> : null}
+              {a.cash && !hideCash ? <R l={`  ${L("كاش", "Cash")}`} v={a.cash} /> : null}
+            </div>
+          ))}
+        </>
+      ) : null}
       <R l={L("إكراميات", "Tips")} v={z.tips} />
-      <h2>{L("بالقسم (صافي)", "By station (net)")}</h2>
-      {Object.entries(z.byCategory).map(([c, v]) => (
-        <R key={c} l={categoryName(c)} v={v} />
-      ))}
-      <h2>{L("الدرج", "Drawer")}</h2>
+      {d ? null : (
+        <>
+          <h2>{L("بالقسم (صافي)", "By station (net)")}</h2>
+          {Object.entries(z.byCategory).map(([c, v]) => <R key={c} l={categoryName(c)} v={v} />)}
+        </>
+      )}
+      {/* الصندوق (Saqr 2026-12-06): إيداع = كاش الفواتير بعد رسوم المناديب + الإيداع اليدوي، صرف = المرتجع الكاش + الصرف اليدوي */}
+      <h2>{L("الصندوق", "Cash box")}</h2>
       {!hideCash ? <R l={L("رصيد أول الوردية", "Opening float")} v={z.cash.opening} /> : null}
-      {!hideCash ? <R l={L("مبيعات كاش", "Cash sales")} v={z.cash.sales} /> : null}
-      {!hideCash ? <R l={L("مرتجع كاش", "Cash refunds")} v={-z.cash.refunds} /> : null}
-      <R l={L("إيداع", "Paid in")} v={z.cash.moveIn} />
-      <R l={L("صرف", "Paid out")} v={-z.cash.moveOut} />
-      {z.driverFees ? <R l={L("رسوم توصيل لصالح المندوب", "Driver delivery fees")} v={-z.driverFees} /> : null}
-      {!hideCash ? <R l={L("المتوقع في الدرج", "Expected")} v={z.cash.expected} big /> : null}
+      {!hideCash ? <R l={L("إجمالي إيداع", "Total in")} v={z.cash.sales - (z.driverFees ?? 0) + z.cash.moveIn} /> : <R l={L("إيداع يدوي", "Paid in")} v={z.cash.moveIn} />}
+      {!hideCash ? <R l={L("إجمالي صرف", "Total out")} v={-(z.cash.refunds + z.cash.moveOut)} /> : <R l={L("صرف يدوي", "Paid out")} v={-z.cash.moveOut} />}
+      {d ? <R l={L("رسوم توصيل محصّلة", "Delivery fees collected")} v={d.deliveryCollected} /> : null}
+      {z.driverFees ? <R l={L("رسوم توصيل مصروفة (للمناديب)", "Delivery fees paid to drivers")} v={-z.driverFees} /> : null}
+      <h2>{L("النتائج", "Results")}</h2>
+      {!hideCash ? <R l={L("صافي الكاش في الصندوق (المتوقع)", "Expected cash")} v={z.cash.expected} big /> : null}
       {z.cash.counted != null ? (
         <>
-          <R l={L("المعدود", "Counted")} v={z.cash.counted} />
-          {!hideCash ? <R l={(z.cash.difference ?? 0) >= 0 ? L("زيادة", "Over") : L("عجز", "Short")} v={z.cash.difference} big /> : null}
+          <R l={L("رصيد الكاش الحالي (المعدود)", "Counted cash")} v={z.cash.counted} />
+          {!hideCash ? <R l={(z.cash.difference ?? 0) >= 0 ? L("النتيجة: فائض", "Result: over") : L("النتيجة: عجز", "Result: short")} v={z.cash.difference} big /> : null}
         </>
       ) : null}
       <h2>{L("الضريبة", "Tax")}</h2>
       <R l={L("ضريبة ق.م مستحقة", "VAT due")} v={z.vatDue} big />
       <R l={L("فروق تقريب", "Rounding")} v={z.rounding} />
       {children}
+      {kind === "Z" && !title ? (
+        <div style={{ marginTop: "6mm" }}>
+          <div className="row"><span>{L("توقيع صاحب العهدة", "Shift holder signature")}{cashier ? `: ${cashier}` : ""}</span><span /></div>
+          <div style={{ borderBottom: "1px solid #000", height: "10mm" }} />
+        </div>
+      ) : null}
       <div className="hr" />
       <div className="c" style={{ fontSize: 10 }}>
         Westeros OS · {formatStamp(new Date().toISOString())}
