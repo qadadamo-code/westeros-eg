@@ -140,6 +140,8 @@ export default function ShiftPage() {
   const drawerReasons = opsSetup.drawerReasons ?? DEFAULT_DRAWER_REASONS;
   // المتوقع في الدرج وأي رقم كاش بصلاحية (Saqr 2026-12-03)
   const seeCash = memberCan(staff, listsOf(mfgSettings), "pos.expected");
+  // مبيعات الوردية متخفية عن الكاشير، وبتظهر بصلاحية (Saqr 2026-12-06)
+  const seeSales = memberCan(staff, listsOf(mfgSettings), "pos.shiftSales");
   const owner = useShiftOwner(shift);
   const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
   const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;
@@ -248,9 +250,9 @@ export default function ShiftPage() {
         actions={
           shift ? (
             <>
-              <Button variant="secondary" icon={<FileBarChart2 className="size-4" />} disabled={!xr} onClick={() => xr && setReport({ z: xr, kind: "X", zNumber: null, cashier: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null })}>
+              {seeSales ? <Button variant="secondary" icon={<FileBarChart2 className="size-4" />} disabled={!xr} onClick={() => xr && setReport({ z: xr, kind: "X", zNumber: null, cashier: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null })}>
                 {L("تقرير X", "X report")}
-              </Button>
+              </Button> : null}
               <Button variant="danger" icon={<Lock className="size-4" />} onClick={() => void askClose()}>
                 {L("اقفل الوردية (Z)", "Close shift (Z)")}
               </Button>
@@ -270,14 +272,14 @@ export default function ShiftPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {seeCash ? <StatTile index={0} icon={<Banknote />} label={L("المتوقع في الدرج", "Expected in drawer")} value={<AnimatedMoney value={xr.cash.expected} />} sub={`${L("فكة", "float")} ${formatMoney(xr.cash.opening, { lang })}`} /> : null}
-            <StatTile index={1} icon={<FileBarChart2 />} tone="brass" label={L("مبيعات الوردية", "Shift sales")} value={<AnimatedMoney value={xr.sales.total} />} sub={`${xr.sales.count} ${L("إيصال", "receipts")}`} />
+            {seeSales ? <StatTile index={1} icon={<FileBarChart2 />} tone="brass" label={L("مبيعات الوردية", "Shift sales")} value={<AnimatedMoney value={xr.sales.total} />} sub={`${xr.sales.count} ${L("إيصال", "receipts")}`} /> : null}
             {/* كل طريقة دفع غير الكاش لوحدها (Saqr 2026-12-03) */}
-            {byPayMethod.map((m, i) => (
+            {(seeSales ? byPayMethod : []).map((m, i) => (
               <StatTile key={m.key} index={2 + i} icon={<ArrowDownToLine />} tone="info" label={m.label} value={<AnimatedMoney value={m.amount} />} sub={`${m.n} ${L("دفعة", "payments")}`} />
             ))}
             <StatTile index={2 + byPayMethod.length} icon={<ArrowUpFromLine />} tone="warn" label={L("مرتجعات وصرف", "Refunds & paid out")} value={<AnimatedMoney value={xr.cash.refunds + xr.cash.moveOut} />} sub={`${xr.returns.count} ${L("مرتجع", "returns")}`} />
           </div>
-          <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <div className={cn("grid gap-4", seeSales && "lg:grid-cols-[1.4fr_1fr]")}>
             <Card>
               <CardHeader
                 title={L("حركة الدرج", "Drawer activity")}
@@ -318,7 +320,7 @@ export default function ShiftPage() {
                 <EmptyState compact icon={<PackageOpen />} title={L("مفيش حركة لسه", "No drawer activity yet")} />
               )}
             </Card>
-            <Card>
+            {seeSales ? <Card>
               <CardHeader title={L("بطريقة الدفع", "By tender")} />
               <dl className="grid gap-2 px-5 pb-5">
                 {Object.entries(xr.byMethod).filter(([m]) => seeCash || m !== "cash").map(([m, v]) => (
@@ -332,7 +334,7 @@ export default function ShiftPage() {
                   <dd className="num font-semibold">{formatMoney(xr.vatDue, { lang })}</dd>
                 </div>
               </dl>
-            </Card>
+            </Card> : null}
           </div>
         </>
       ) : shift && x && "error" in x ? (

@@ -46,6 +46,7 @@ export const POS_PERMS = [
   { id: "pos.discount", label: "الخصم على الصنف أو الفاتورة", help: "يعمل خصم على صنف أو على الفاتورة كلها في الكاشير على طول. من غيرها الخصم محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.closedPay", label: "تعديل طريقة الدفع لفاتورة مقفولة", help: "من «فواتير مغلقة» يغير طريقة دفع الفاتورة (مثلاً كاش ← فيزا)، والوردية بتتعدل. من غيرها التعديل محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.closedRefund", label: "إرجاع فاتورة مقفولة", help: "من «فواتير مغلقة» يعمل مرتجع للفاتورة كلها أو أصناف منها ويختار طريقة دفع المرتجع. من غيرها المرتجع محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
+  { id: "pos.shiftSales", label: "رؤية مبيعات الوردية", help: "في شاشة الوردية يشوف مبيعات الوردية وطرق الدفع وتقرير X. من غيرها الكاشير مش بيشوف المبيعات (Saqr 2026-12-06)." },
   { id: "pos.dayClose", label: "إقفال اليوم", help: "من شاشة الوردية يقفل يوم الشغل: بعد ما كل الورديات تتقفل، ويطبع التقرير النهائي لليوم. اليوم الجديد بيبدأ من لحظة الإقفال (Saqr 2026-12-05)." },
   { id: "reports.dayMail", label: "يستلم تقرير إقفال اليوم بالإيميل", help: "التقرير النهائي بعد إقفال اليوم بيتبعت على إيميل المستخدم ده (Saqr 2026-12-05)." },
   { id: "menu.deleteSold", label: "حذف صنف اتباع منه", help: "في المنيو يحذف الصنف حتى لو اتباع قبل كده: بيختفي من المنيو وأصناف البيع والكاشير، والفواتير والتقارير القديمة بتفضل باسمه. من غيرها الصنف اللي اتباع بيتخفى بس (Saqr 2026-12-05)." },
@@ -110,8 +111,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],

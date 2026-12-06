@@ -1,6 +1,7 @@
 /** إقفال اليوم (Saqr 2026-12-05): الزرار في شاشة الوردية، رسالة التأكيد، التقرير النهائي وطباعته، وآخر الأيام المقفولة. */
 import { useState } from "react";
 import { CalendarCheck, Printer } from "lucide-react";
+import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { StaffRequest } from "@/data/types";
@@ -62,6 +63,7 @@ export function DayClosePanel({ branchId, categoryName }: { branchId: string | n
   const { toast } = useToast();
   const { restaurant, staff } = useSession();
   const names = useStaffNames();
+  const approve = useApproval();
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   const lists = listsOf(mfgSettings);
   const setup = printOf(lists, branchId);
@@ -75,7 +77,9 @@ export function DayClosePanel({ branchId, categoryName }: { branchId: string | n
   const [view, setView] = useState<DayCloseData | null>(null);
   if (!branchId) return null;
 
+  // الزرار ظاهر للكل، ومن غير صلاحية «إقفال اليوم» بيفتح بالرقم السري للمدير (Saqr 2026-12-06)
   const start = async () => {
+    if (!can && !(await approve({ kind: "shift.other" }, "إقفال اليوم"))) return;
     if (openShifts.length) return toast({ tone: "error", title: `لازم تتقفل كل الورديات الأول`, description: `${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")}` });
     const open = await openChecksOf(db, branchId);
     if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
@@ -111,7 +115,7 @@ export function DayClosePanel({ branchId, categoryName }: { branchId: string | n
         <CardHeader
           title="إقفال اليوم"
           subtitle={`يوم الشغل ${dayLabel(openDay.day)} مفتوح من ${formatStamp(openDay.fromAt)}`}
-          action={can ? <Button variant="danger" icon={<CalendarCheck className="size-4" />} onClick={() => void start()}>إقفال اليوم</Button> : <Badge size="sm">محتاج صلاحية «إقفال اليوم»</Badge>}
+          action={<Button variant="danger" icon={<CalendarCheck className="size-4" />} onClick={() => void start()}>إقفال اليوم</Button>}
         />
         {closes.length ? (
           <ul className="divide-y divide-line">

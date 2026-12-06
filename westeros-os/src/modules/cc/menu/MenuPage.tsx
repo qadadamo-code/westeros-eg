@@ -193,7 +193,7 @@ function Body() {
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "خيارات إضافية" },
       ]} />
-      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} /> : view === "side" ? (
+      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
         <div className="grid gap-3">
           <Segmented size="sm" label="الخيارات الإضافية" value={sideTab} onChange={setSideTab} options={[{ value: "options", label: "الخيارات" }, { value: "groups", label: "مجموعة خيارات" }]} />
           {sideTab === "groups" ? <OptionGroups readOnly={!manage} groups={groups} mods={mods} items={items} cats={cats} /> : <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} />}

@@ -83,7 +83,7 @@ const readCols = (): string[] | null => {
 };
 const numIn = (t: string) => Number(t.replace(",", ".").replace(/[^\d.]/g, "")) || 0;
 
-export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats: MenuCategory[]; readOnly: boolean }) {
+export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { items: MenuItem[]; cats: MenuCategory[]; readOnly: boolean; /** تكلفة الصنف (Saqr 2026-12-06)، بصلاحية رؤية التكاليف بس */ costOf?: (i: MenuItem) => number | null; warnPct?: number }) {
   const db = useDb();
   const { toast } = useToast();
   const settings = useLive("settings").data[0];
@@ -93,10 +93,10 @@ export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats:
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const allCols: Col[] = [...BASE_COLS, ...channels.map((c) => ({ key: `ch:${c.id}`, label: c.name, sub: "قناة بيع", def: true, center: true }))];
+  const allCols: Col[] = [...BASE_COLS, ...(costOf ? [{ key: "cost", label: "التكلفة", def: true }] : []), ...channels.map((c) => ({ key: `ch:${c.id}`, label: c.name, sub: "قناة بيع", def: true, center: true }))];
   const [shown, setShown] = useState<string[]>(() => readCols() ?? allCols.filter((c) => c.def).map((c) => c.key));
   // a channel added after the columns were saved shows up by itself, unless it was hidden
-  const cols = allCols.filter((c) => shown.includes(c.key) || (c.def && c.key.startsWith("ch:") && !shown.includes(`-${c.key}`)));
+  const cols = allCols.filter((c) => shown.includes(c.key) || (c.def && (c.key.startsWith("ch:") || c.key === "cost") && !shown.includes(`-${c.key}`)));
   const toggleCol = (key: string) => {
     const on = cols.some((c) => c.key === key);
     const next = on ? [...shown.filter((k) => k !== key), `-${key}`] : [...shown.filter((k) => k !== `-${key}`), key];
@@ -181,6 +181,7 @@ export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats:
         return numBox(pounds(i[FIELD[l]]), "w-24", (t) => void setPrice(i, l, t), l === 1 ? "0" : pounds(i.price));
       }
       case "disc": return numBox(pct(i) ? String(pct(i)) : "", "w-20", (t) => { const p = Math.min(100, numIn(t)); const d = Math.round((i.price * p) / 100); if (d !== (i.discount ?? 0)) void save(i, { discount: d }); }, "0");
+      case "cost": { const c = costOf?.(i) ?? null; if (c == null) return <span className="text-faint">—</span>; const p = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="num font-semibold">{pounds(c)}{p != null ? <span className={cn("block text-[11.5px] font-normal", p > warnPct ? "text-danger" : "text-muted")}>{p}%</span> : null}</span>; }
       case "final": return <span className="num font-semibold">{pounds(Math.max(0, i.price - (i.discount ?? 0)))}</span>;
       case "prep": return numBox(String(i.prepMinutes ?? ""), "w-20", (t) => { const n = Math.round(numIn(t)); if (n !== i.prepMinutes) void save(i, { prepMinutes: n }); });
       case "kcal": return numBox(i.calories ? String(i.calories) : "", "w-20", (t) => { const n = t.trim() ? Math.round(numIn(t)) : null; if (n !== (i.calories ?? null)) void save(i, { calories: n }); });
@@ -201,6 +202,7 @@ export function PriceTable({ items, cats, readOnly }: { items: MenuItem[]; cats:
       case "p2": return i.price2 ? i.price2 / major(1) : "";
       case "p3": return i.price3 ? i.price3 / major(1) : "";
       case "disc": return pct(i);
+      case "cost": { const c = costOf?.(i) ?? null; return c == null ? "" : c / major(1); }
       case "final": return Math.max(0, i.price - (i.discount ?? 0)) / major(1);
       case "desc": return i.description.ar;
       case "prep": return i.prepMinutes ?? "";
