@@ -14,6 +14,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { closeDay, DayCloseError, openChecksOf } from "../dayClose";
+import { addDay, fixedRange } from "@/lib/workDay";
 import { dayCloseOf, openDayStart, useDayCloses, type DayCloseData } from "../workDays";
 import { useStaffNames } from "../usePos";
 import { ZReportView } from "./ZReportView";
@@ -76,6 +77,13 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const [ask, setAsk] = useState<null | { open: number; total: number }>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
+  // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
+  const prevDay = addDay(openDay.day, -1);
+  const canPrev = !closes.some((r) => dayCloseOf(r).day >= prevDay);
+  const [pick, setPick] = useState<string | null>(null);
+  const closeAs = pick && (pick === openDay.day || (pick === prevDay && canPrev)) ? pick : openDay.day;
+  const lastTo = closes.length ? dayCloseOf(closes[0]).toAt : null;
+  const closeFrom = closeAs === openDay.day ? openDay.fromAt : (lastTo ?? fixedRange(closeAs).from);
 
   // الزرار ظاهر للكل، ومن غير صلاحية «إقفال اليوم» بيفتح بالرقم السري للمدير (Saqr 2026-12-06)
   const start = async () => {
@@ -84,13 +92,14 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     if (openShifts.length) return toast({ tone: "error", title: `لازم تتقفل كل الورديات الأول`, description: `${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")}` });
     const open = await openChecksOf(db, branchId);
     if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
+    setPick(null);
     setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) });
   };
   const confirm = async () => {
     if (!branchId) return;
     setBusy(true);
     try {
-      const row = await closeDay(db, { branchId, closes, blockOpen: !!setup.dayBlockOpen });
+      const row = await closeDay(db, { branchId, closes, blockOpen: !!setup.dayBlockOpen, day: closeAs });
       setAsk(null);
       setView(dayCloseOf(row));
       toast({ tone: "success", title: `اتقفل يوم ${dayLabel(dayCloseOf(row).day)}`, description: "اليوم الجديد بدأ من دلوقتي." });
@@ -113,9 +122,19 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
 
   const dialogs = (
     <>
-      <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(openDay.day)}؟`}
-        description={`كل الفواتير من ${formatStamp(openDay.fromAt)} لحد دلوقتي بتتحسب على اليوم ده، واليوم الجديد بيبدأ من لحظة الإقفال.`}
+      <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(closeAs)}؟`}
+        description={`كل الفواتير من ${formatStamp(closeFrom)} لحد دلوقتي بتتحسب على يوم ${dayLabel(closeAs)}، واليوم الجديد بيبدأ من لحظة الإقفال.`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>رجوع</Button><Button variant="danger" loading={busy} icon={<CalendarCheck className="size-4" />} onClick={() => void confirm()}>اقفل اليوم</Button></div>}>
+        {canPrev ? (
+          <div className="mb-3">
+            <p className="mb-1.5 text-[13px] text-muted">الشغل الحالي يتحسب على يوم:</p>
+            <div className="flex gap-2">
+              {[openDay.day, prevDay].map((d) => (
+                <Button key={d} size="sm" variant={closeAs === d ? "primary" : "outline"} onClick={() => setPick(d)}>{dayLabel(d)}</Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {ask?.open ? <p className="text-[14px]">فيه {ask.open} فاتورة مفتوحة ({formatMoney(ask.total, { lang: "ar" })}) هتترحل لليوم الجديد.</p> : <p className="text-[14px] text-muted">مفيش فواتير مفتوحة.</p>}
       </Dialog>
       <Dialog open={!!view} onClose={() => setView(null)} size="md" title={view ? `تقرير إقفال يوم ${dayLabel(view.day)}` : ""}

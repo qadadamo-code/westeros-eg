@@ -7,7 +7,8 @@
 import type { Db } from "@/data/hooks";
 import type { Receipt, Shift, StaffRequest } from "@/data/types";
 import type { Units } from "@/lib/money";
-import { openDayStart, type DayCloseData, type DayReport } from "./workDays";
+import { fixedRange } from "@/lib/workDay";
+import { dayCloseOf, openDayStart, type DayCloseData, type DayReport } from "./workDays";
 import { buildZ, shiftDriverFees, withDriverFees, zToUnits } from "./sale";
 
 /** the final report of a day: all the branch receipts, drawer moves and shifts between from and to */
@@ -64,11 +65,19 @@ export class DayCloseError extends Error {}
  * إقفال اليوم. manual: all shifts must be closed; open checks block when blockOpen, else they carry over (counted in the report).
  * auto: closes whatever is there (open shifts are noted in the report). A second close of the same day (another device) fails on the unique index.
  */
-export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRequest[]; auto?: boolean; blockOpen?: boolean; now?: number }) {
+export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRequest[]; auto?: boolean; blockOpen?: boolean; now?: number; day?: string }) {
   const { branchId } = opts;
   const now = opts.now ?? Date.now();
   const toAt = new Date(now).toISOString();
-  const { day, fromAt } = openDayStart(opts.closes.filter((r) => r.branchId === branchId), now);
+  const mine = opts.closes.filter((r) => r.branchId === branchId);
+  let { day, fromAt } = openDayStart(mine, now);
+  // اليوم يتقفل باسم يوم قبله لو ما اتقفلش (Saqr 2026-12-06: ترحيل الشغل الحالي ليوم 5/12 وبداية 6/12 من جديد)
+  if (opts.day && opts.day !== day) {
+    if (opts.day > day || mine.some((r) => dayCloseOf(r).day >= opts.day!)) throw new DayCloseError("اليوم ده مينفعش يتقفل (اتقفل قبل كده أو لسه ما جاش)");
+    const last = mine.map(dayCloseOf).sort((a, b) => (a.toAt < b.toAt ? 1 : -1))[0];
+    day = opts.day;
+    fromAt = last ? last.toAt : fixedRange(day).from;
+  }
   if (!opts.auto) {
     const openShifts = await db.list("shifts", { where: { branchId, status: "open" } });
     if (openShifts.length) throw new DayCloseError(`لازم تتقفل كل الورديات الأول (${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")})`);
