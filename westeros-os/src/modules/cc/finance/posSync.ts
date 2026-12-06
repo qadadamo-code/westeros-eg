@@ -10,7 +10,7 @@ import type { FinAccount } from "@/data/financeTypes";
 import type { PaymentMethod, Receipt, Shift } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
-import { journalContext, type Actor } from "./journalOps";
+import { journalContext, postSystem, type Actor } from "./journalOps";
 import { DRIVER, methodsOf, onInvoice } from "./delivery";
 import { partyAccount } from "./parties";
 import { payMethodsOf } from "./payMethods";
@@ -133,4 +133,30 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     }
   }
   return out;
+}
+
+/**
+ * تعديل طريقة الدفع لفاتورة مقفولة (Saqr 2026-12-06): لو وردية الفاتورة اترحّلت للحسابات خلاص، قيد تصحيح بيحوّل المبلغ
+ * من حساب الطريقة القديمة لحساب الطريقة الجديدة. لو لسه ما اترحّلتش، ترحيل الوردية بيقرا الطريقة الجديدة لوحده.
+ */
+export async function postPayMethodChange(
+  db: Db,
+  receipt: Pick<Receipt, "id" | "receiptNo" | "shiftId" | "branchId">,
+  changes: { amount: Units; from: { method: PaymentMethod; payMethodId?: string | null }; to: { method: PaymentMethod; payMethodId?: string | null } }[],
+): Promise<"posted" | "later" | "none"> {
+  if (!receipt.shiftId || !changes.length) return "none";
+  const posted = (await db.list("finDocs", { where: { kind: SALES_DAY } })).some((d) => d.status === "posted" && salesOf(d).shiftId === receipt.shiftId);
+  if (!posted) return "later";
+  const j = await journalContext(db);
+  const finData = (await db.list("finSettings"))[0]?.data ?? {};
+  const pmAccount = new Map(payMethodsOf(finData as never, "sales").map((m) => [m.id, m.accountId]));
+  const till = tillAccount(j, receipt.branchId).id;
+  const acc = (m: PaymentMethod, pm?: string | null) => (m !== "cash" && pm && pmAccount.get(pm) && j.byId.has(pmAccount.get(pm)!) && j.byId.get(pmAccount.get(pm)!)?.active !== false ? pmAccount.get(pm)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
+  const lines = changes.flatMap((c) => {
+    const a = acc(c.to.method, c.to.payMethodId), b = acc(c.from.method, c.from.payMethodId);
+    return a === b || !c.amount ? [] : [{ account: a, debit: c.amount, credit: 0, branchId: receipt.branchId }, { account: b, debit: 0, credit: c.amount, branchId: receipt.branchId }];
+  });
+  if (!lines.length) return "none";
+  await postSystem(db, { date: cairoDay(new Date().toISOString()), memo: `تعديل طريقة دفع فاتورة ${receipt.receiptNo}`, lines, branchId: receipt.branchId, sourceType: "pos-pay-change", sourceId: `${receipt.id}:${Date.now()}` }, j);
+  return "posted";
 }

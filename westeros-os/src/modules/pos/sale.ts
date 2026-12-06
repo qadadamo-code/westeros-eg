@@ -301,6 +301,16 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
     postReturn(l, bill, toFinancePayments(tenders), { date: businessDate(), receiptId: receipt.receiptNo, originalReceiptId: sale.receiptNo, branch: sale.branchId, drawer: opts.device }),
   );
   await db.audit("payment.refund", "receipts", receipt.id, { of: sale.receiptNo, total: frozen.payable, method, reason: opts.reason, lines: picks }, opts.approvedBy);
+  // مرتجع والطلب لسه في المطبخ أو ما اتسلمش (Saqr 2026-12-06): الصنف اللي اترجع كله بيتلغي، فطابعة المطبخ بتطلع ورقة «إلغاء»
+  const ids = picks.filter((p) => p.qty > 0).map((p) => p.lineId);
+  if (ids.length) {
+    const its = await db.list("orderItems", { where: { id: ids } }).catch(() => []);
+    for (const it of its) {
+      const p = picks.find((x) => x.lineId === it.id);
+      if (!p || p.qty < it.qty || !(it.status === "sent" || it.status === "preparing" || it.status === "ready")) continue;
+      await db.update("orderItems", it.id, { status: "void", voidReason: `مرتجع ${receipt.receiptNo}${opts.reason ? ` · ${opts.reason}` : ""}`, voidedBy: opts.approvedBy ?? db.actorId ?? null }).catch(() => undefined);
+    }
+  }
   return { receipt, etaError, ledgerError, zatca };
 }
 

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -619,6 +619,18 @@ export default function Register() {
       if (order?.mode === "dine_in") newTicket("dine_in");
     }
   };
+  // طلب ما دخلش المطبخ (Saqr 2026-12-06): الخروج منه بيسأل «دخّله المطبخ» أو «متابعة»
+  const [leaveAsk, setLeaveAsk] = useState<null | { next: () => void }>(null);
+  const unsentNow = !!check && live && items.some((i) => i.status === "new");
+  const leave = (next: () => void) => (unsentNow ? setLeaveAsk({ next }) : next());
+  const sendThenLeave = async () => {
+    const a = leaveAsk;
+    setLeaveAsk(null);
+    if (!a) return;
+    if (needsDelivery() || needsPagerNow()) return void send(); // the kitchen needs the customer / pager first: that dialog opens
+    await send();
+    a.next();
+  };
   const resend = async () => {
     const t = await ticket();
     if (!t) return;
@@ -906,7 +918,7 @@ export default function Register() {
   useHotkeys(
     {
       s: k(() => searchRef.current?.focus()),
-      n: k(() => askChannel()),
+      n: k(() => leave(askChannel)),
       k: k(() => void send()),
       h: k(() => void hold()),
       p: k(pay),
@@ -933,7 +945,7 @@ export default function Register() {
   );
   useCommands(
     [
-      { id: "pos.new", group: "actions", title: { ar: "طلب جديد", en: "New order" }, icon: <Plus />, shortcut: "n", perform: () => askChannel() },
+      { id: "pos.new", group: "actions", title: { ar: "طلب جديد", en: "New order" }, icon: <Plus />, shortcut: "n", perform: () => leave(askChannel) },
       { id: "pos.checks", group: "actions", title: { ar: "الشيكات المفتوحة", en: "Open checks" }, icon: <ClipboardList />, shortcut: "o", perform: () => setDlg("checks") },
     ],
     [kind],
@@ -1043,7 +1055,7 @@ export default function Register() {
       <KitchenPrintAlerts issues={kitchenIssues.issues} retry={kitchenIssues.retry} dismiss={kitchenIssues.dismiss} />
       {/* toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
-        <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={askChannel}>
+        <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>
           {L("طلب جديد", "New")}
         </Button>
         {/* فواتير مفتوحة: القنوات بقت فلتر جوه الشاشة بعددها (Saqr 2026-12-02) */}
@@ -1058,7 +1070,7 @@ export default function Register() {
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
           {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
         </Button>}
-        <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
+        <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
         <ShiftBranch />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
@@ -1337,7 +1349,7 @@ export default function Register() {
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
       <DeliveryBoard collect={deliveryCollect as Units} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
-        onPick={(c, isOpenCheck) => (isOpenCheck ? (setActiveId(c.id), setDlg(null)) : void showClosed(c))} />
+        onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog
         open={!!receipt}
@@ -1380,7 +1392,11 @@ export default function Register() {
           <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r) => void doClosedRefund(p, o, r)} />
         </>
       ) : null}
-      <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setActiveId(c.id), setDlg(null), setChFilter(null))} />
+      <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setDlg(null), setChFilter(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
+      <Dialog open={!!leaveAsk} onClose={() => setLeaveAsk(null)} size="sm" title={L("الطلب لسه ما دخلش المطبخ", "This order hasn't gone to the kitchen")}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => { const a = leaveAsk; setLeaveAsk(null); a?.next(); }}>{L("متابعة", "Continue")}</Button><Button icon={<ChefHat className="size-4" />} onClick={() => void sendThenLeave()}>{L("دخّله المطبخ", "Send to kitchen")}</Button></div>}>
+        <p className="text-[14px] text-muted">{L(`فيه ${items.filter((i) => i.status === "new").length} صنف في الطلب ده لسه ما اتبعتش للمطبخ.`, "Some lines of this order were not sent to the kitchen yet.")}</p>
+      </Dialog>
       <OpenChecksDialog
         open={dlg === "merge"}
         onClose={() => setDlg(null)}

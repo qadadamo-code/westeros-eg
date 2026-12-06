@@ -20,6 +20,8 @@ export interface CheckRow {
   /** الموظف اللي فتح الطلب */
   staff?: string;
   items: number;
+  /** أصناف لسه ما دخلتش المطبخ (Saqr 2026-12-06) */
+  unsent?: number;
 }
 
 const MODE_ICON = { dine_in: Utensils, takeaway: ShoppingBag, delivery: Bike, pickup: Store };
@@ -49,8 +51,9 @@ export function CheckCard({ row, active, onClick, disabled }: { row: CheckRow; a
         </span>
         <span className="num shrink-0 rounded-lg bg-ink px-2 py-0.5 text-[15px] font-bold text-surface" dir="ltr">#{row.order?.number ?? "—"}</span>
       </span>
-      {row.tables || row.order?.externalRef || row.check.status === "bill_requested" ? (
+      {row.tables || row.order?.externalRef || row.check.status === "bill_requested" || row.unsent ? (
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
+          {row.unsent ? <Badge size="sm" tone="danger" dot pulse>{L("ما دخلش المطبخ", "Not sent to kitchen")}</Badge> : null}
           {row.tables ? <Badge size="sm" tone="primary">{L("طاولة", "Table")} {row.tables}</Badge> : null}
           {row.order?.externalRef ? <Badge size="sm" tone="brass">{L("كود الطلب", "Order code")} <span className="num" dir="ltr">{row.order.externalRef}</span></Badge> : null}
           {row.check.status === "bill_requested" ? <Badge tone="brass" size="sm" dot pulse>{L("الحساب", "Bill")}</Badge> : null}
@@ -83,6 +86,7 @@ export function useCheckRows(checks: Check[], orders: Order[], items: OrderItem[
           phone: cust?.name && cust.phone ? cust.phone : "",
           staff: staffName(os[0]?.openedBy ?? null),
           items: items.filter((i) => ids.has(i.orderId) && i.status !== "void").reduce((a, i) => a + i.qty, 0),
+          unsent: items.filter((i) => ids.has(i.orderId) && i.status === "new").length,
         };
       })
       .sort((a, b) => a.check.openedAt.localeCompare(b.check.openedAt));

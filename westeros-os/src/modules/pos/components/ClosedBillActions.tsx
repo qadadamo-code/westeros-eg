@@ -42,11 +42,13 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
     setBusy(true);
     try {
       const changes: { from: string; to: string; amount: number }[] = [];
+      const moves: { amount: number; from: { method: PaymentMethod; payMethodId?: string | null }; to: { method: PaymentMethod; payMethodId?: string | null } }[] = [];
       for (const p of captured) {
         const o = chosen(p);
         if (o.method === p.method && (o.payMethodId ?? null) === (p.payMethodId ?? null)) continue;
         await db.update("payments", p.id, { method: o.method, payMethodId: o.payMethodId, ...(o.method !== "cash" ? { tendered: null, change: null } : {}) });
         changes.push({ from: optOf(opts, p).label, to: o.label, amount: p.amount });
+        moves.push({ amount: p.amount, from: { method: p.method, payMethodId: p.payMethodId ?? null }, to: { method: o.method, payMethodId: o.payMethodId } });
       }
       // the receipt's tenders (the shift, the X/Z report and the accounts read them): the same order as the payments
       const tenders = sale.payments.map((t, i) => {
@@ -57,7 +59,19 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
       });
       const r = changes.length ? await db.update("receipts", sale.id, { payments: tenders }) : sale;
       if (changes.length) void db.audit("payment.method_change", "receipts", sale.id, { receipt: sale.receiptNo, changes }).catch(() => undefined);
-      toast({ tone: "success", title: changes.length ? "طريقة الدفع اتعدلت" : "مفيش تغيير" });
+      // الحسابات (Saqr 2026-12-06): قيد تصحيح لو الوردية اترحّلت خلاص
+      let acc = "";
+      if (moves.length) {
+        try {
+          const { postPayMethodChange } = await import("@/modules/cc/finance/posSync");
+          const res = await postPayMethodChange(db, sale, moves as never);
+          acc = res === "posted" ? "واتعمل قيد التصحيح في الحسابات." : res === "later" ? "الحسابات هتاخد الطريقة الجديدة مع ترحيل الوردية." : "";
+        } catch (e) {
+          acc = `تعذر قيد التصحيح في الحسابات: ${e instanceof Error ? e.message : String(e)}`;
+          void db.audit("ledger.error", "receipts", sale.id, { error: acc }).catch(() => undefined);
+        }
+      }
+      toast({ tone: "success", title: changes.length ? "طريقة الدفع اتعدلت" : "مفيش تغيير", description: acc || undefined });
       onDone(r);
     } catch (e) {
       toast({ tone: "error", title: "تعذر التعديل", description: e instanceof Error ? e.message : String(e) });

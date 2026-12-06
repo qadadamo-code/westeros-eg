@@ -7,7 +7,7 @@ import { addDay, workDayOf, workDayRange } from "@/lib/workDay";
 import { closePaidOrders } from "../kitchen/ops";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Bike, ClipboardList, Globe, Printer, QrCode, ReceiptText, RotateCcw, Search, ShoppingBag, Store, Trash2, Utensils, Wallet } from "lucide-react";
+import { Bike, ClipboardList, FileSpreadsheet, Printer, ReceiptText, RotateCcw, Search, ShoppingBag, Store, Trash2, Utensils, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useViewBranch } from "@/auth/viewBranch";
@@ -20,7 +20,7 @@ import type { Order, OrderStatus, Payment, PaymentMethod, Receipt } from "@/data
 import { useT } from "@/i18n/i18n";
 import { matches } from "@/lib/arabic";
 import { cn } from "@/lib/cn";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, UNITS_PER_MAJOR } from "@/lib/money";
 import { clock, startOfDay } from "@/lib/time";
 import { METHOD_LABEL, type ReceiptModel } from "@/lib/receipt/model";
 import { PageHeader } from "@/shell/PageHeader";
@@ -30,9 +30,11 @@ import { useChannelName } from "../pos/channelName";
 import { STATUS_LABEL } from "../pos/components/TicketPanel";
 import { ETA_LABEL } from "../pos/EtaQueue";
 import { refundSale, returnable } from "../pos/sale";
+import { EditPayDialog, useMethodOpts } from "../pos/components/ClosedBillActions";
+import { channelsOf } from "@/data/channels";
+import { downloadXlsx } from "@/modules/cc/xlsx";
 import { useReceiptSourceBuilder, useShift, useStaffNames } from "../pos/usePos";
 
-type Channel = "all" | "pos" | "qr" | "online" | "delivery";
 type Kind = "all" | "dine_in" | "takeaway" | "pickup" | "delivery";
 type StatusF = "all" | "active" | "closed" | "void";
 
@@ -96,7 +98,6 @@ function periodRange(p: Period, day: string, until = day): { from: string; to: s
     default: return span(today, end);
   }
 }
-const channelOf = (o: Order): Exclude<Channel, "all"> => (o.mode === "delivery" ? "delivery" : o.source === "qr" ? "qr" : o.source === "online" ? "online" : "pos");
 
 export default function OrdersPage() {
   const { L, lang } = useT();
@@ -125,18 +126,42 @@ export default function OrdersPage() {
   const tables = useLive("tables").data;
   const customers = useLive("customers").data;
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState<Kind>("all");
-  const [channel, setChannel] = useState<Channel>("all");
+  // نوع الطلب بأسامي أنواع الطلبات المعرفة، وفلتر طريقة الدفع (Saqr 2026-12-06)
+  const [kind, setKind] = useState<string>("all");
+  const [payF, setPayF] = useState<string>("all");
   const [status, setStatus] = useState<StatusF>("all");
   const [openId, setOpenId] = useState<string | null>(null);
 
   const checkById = useMemo(() => new Map(checks.map((c) => [c.id, c])), [checks]);
   const tableLabel = (ids: string[]) => ids.map((id) => tables.find((t) => t.id === id)?.label ?? "?").join("+");
   const chName = useChannelName();
+  const settingsRow = useLive("settings").data[0] ?? null;
+  const KIND_AR: Record<Exclude<Kind, "all">, string> = { dine_in: L("صالة", "Dine-in"), takeaway: L("تيك أواي", "Takeaway"), pickup: L("استلام", "Pickup"), delivery: L("دليفري", "Delivery") };
+  const typeOf = (o: Order) => chName(o) || KIND_AR[kindOf(o)];
+  const typeNames = [...new Set([...channelsOf(settingsRow).map((c) => c.name), ...orders.map(typeOf)].filter(Boolean))];
+  // الدفع: طرق الدفع والمرتجعات لكل فاتورة
+  const dayPays = useLive("payments", { where: { checkId: checkIds } }, { enabled: oneDay && checkIds.length > 0 }).data;
+  const periodPays = useLive("payments", { where: bq, gte: { createdAt: range.from } }, { enabled: !oneDay }).data;
+  const pays = oneDay ? dayPays : periodPays;
+  const opts = useMethodOpts();
+  const payName = (p: Pick<Payment, "method" | "payMethodId">) => opts.find((o) => o.payMethodId && o.payMethodId === p.payMethodId)?.label ?? opts.find((o) => o.method === p.method)?.label ?? METHOD_LABEL[p.method]?.[lang] ?? p.method;
+  const payInfo = useMemo(() => {
+    const m = new Map<string, { paid: string[]; refund: string[] }>();
+    for (const p of pays) {
+      if (p.status === "void") continue;
+      const x = m.get(p.checkId) ?? { paid: [], refund: [] };
+      const n = payName(p);
+      const into = p.status === "refunded" || p.amount < 0 ? x.refund : x.paid;
+      if (!into.includes(n)) into.push(n);
+      m.set(p.checkId, x);
+    }
+    return m;
+  }, [pays, opts, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const payNames = [...new Set([...opts.map((o) => o.label), ...[...payInfo.values()].flatMap((x) => x.paid)])];
   const custOf = (o: Order) => customers.find((c) => c.id === o.customerId);
   const rows = orders.filter((o) => {
-    if (kind !== "all" && kindOf(o) !== kind) return false;
-    if (channel !== "all" && channelOf(o) !== channel) return false;
+    if (kind !== "all" && typeOf(o) !== kind) return false;
+    if (payF !== "all" && !(o.checkId && payInfo.get(o.checkId)?.paid.includes(payF))) return false;
     if (status === "active" && (o.status === "closed" || o.status === "void")) return false;
     if (status === "closed" && o.status !== "closed") return false;
     if (status === "void" && o.status !== "void") return false;
@@ -161,9 +186,21 @@ export default function OrdersPage() {
   const showActive = () => {
     const days = allActive.map((o) => isoDay(new Date(o.openedAt))).sort();
     setPeriod("range"); setDay(days[0] ?? isoDay(new Date())); setUntil(isoDay(new Date()));
-    setStatus("active"); setKind("all"); setChannel("all"); setQ("");
+    setStatus("active"); setKind("all"); setPayF("all"); setQ("");
   };
 
+  // تصدير الطلبات الظاهرة لإكسل (Saqr 2026-12-06)
+  const exportRows = () => {
+    const head = ["#", "التاريخ", "الوقت", "النوع", "ترابيزة / عميل", "الحالة", "الدفع", "مرتجع", "الإيصال", "الإجمالي"];
+    downloadXlsx("الطلبات", head, rows.map((o) => {
+      const c = o.checkId ? checkById.get(o.checkId) : null;
+      const pi = c ? payInfo.get(c.id) : null;
+      return [
+        o.number, new Date(o.openedAt).toLocaleDateString("en-GB"), clock(o.openedAt, "ar"), typeOf(o), o.tableIds.length ? `ترابيزة ${tableLabel(o.tableIds)}` : custOf(o)?.name ?? "",
+        ORDER_LABEL[o.status].ar, pi?.paid.join(" + ") ?? "", pi?.refund.length ? `مرتجع · ${pi.refund.join(" + ")}` : "", c?.receiptNo ?? "", c ? c.total / UNITS_PER_MAJOR : "",
+      ];
+    }));
+  };
   return (
     <div className="grid gap-6">
       <PageHeader icon={<ClipboardList />} title={L("الطلبات", "Orders")} subtitle={L("كل الطلبات من كل القنوات — اختار الفترة من فلتر التاريخ", "Every order from every channel — pick the period in the date filter")} actions={<ViewBranchPicker noCentral />} />
@@ -177,7 +214,7 @@ export default function OrdersPage() {
         <StatTile index={0} icon={<ClipboardList />} label={L("عدد الطلبات", "Orders")} value={orders.length} sub={`${active} ${L("شغالين", "active")}`} />
         <StatTile index={1} icon={<Wallet />} tone="brass" label={L("مبيعات مقفولة", "Closed sales")} value={<AnimatedMoney value={sales} whole />} sub={`${paid.length} ${L("شيك", "checks")}`} />
         <StatTile index={2} icon={<ReceiptText />} tone="info" label={L("متوسط الشيك", "Average check")} value={<AnimatedMoney value={paid.length ? Math.round(sales / paid.length) : 0} whole />} />
-        <StatTile index={3} icon={<QrCode />} tone="ok" label={L("من QR وأونلاين", "From QR & online")} value={orders.filter((o) => o.source === "qr" || o.source === "online").length} />
+        <StatTile index={3} icon={<RotateCcw />} tone="danger" label={L("فيها مرتجع", "With refunds")} value={[...payInfo.values()].filter((x) => x.refund.length).length} />
       </div>
 
       <Card className="overflow-hidden">
@@ -199,8 +236,10 @@ export default function OrdersPage() {
           <Segmented size="sm" label={L("الحالة", "Status")} value={status} onChange={setStatus} options={[{ value: "all", label: L("الكل", "All") }, { value: "active", label: L("شغال", "Active") }, { value: "closed", label: L("مقفول", "Closed") }, { value: "void", label: L("ملغي", "Void") }]} />
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <Segmented size="sm" label={L("النوع", "Type")} value={kind} onChange={setKind} options={[{ value: "all", label: L("كل الأنواع", "All types") }, { value: "dine_in", label: L("صالة", "Dine-in"), icon: <Utensils /> }, { value: "takeaway", label: L("تيك أواي", "Takeaway"), icon: <ShoppingBag /> }, { value: "pickup", label: L("استلام", "Pickup"), icon: <Store /> }, { value: "delivery", label: L("دليفري", "Delivery"), icon: <Bike /> }]} />
-          <Segmented size="sm" label={L("القناة", "Channel")} value={channel} onChange={setChannel} options={[{ value: "all", label: L("كل القنوات", "All channels") }, { value: "pos", label: L("كاشير/جرسون", "POS") }, { value: "qr", label: "QR", icon: <QrCode /> }, { value: "online", label: L("أونلاين", "Online"), icon: <Globe /> }, { value: "delivery", label: L("دليفري", "Delivery"), icon: <Bike /> }]} />
+          <Segmented size="sm" label={L("النوع", "Type")} value={kind} onChange={setKind} options={[{ value: "all", label: L("كل الأنواع", "All types") }, ...typeNames.map((t) => ({ value: t, label: t }))]} />
+          <div className="w-full sm:w-48"><Select aria-label={L("طريقة الدفع", "Payment method")} value={payF} onChange={(e) => setPayF(e.target.value)} options={[{ value: "all", label: L("كل طرق الدفع", "All payment methods") }, ...payNames.map((t) => ({ value: t, label: t }))]} /></div>
+          <div className="flex-1" />
+          <Button size="sm" variant="outline" icon={<FileSpreadsheet className="size-4" />} disabled={!rows.length} onClick={exportRows}>{L("تصدير إكسل", "Export to Excel")}</Button>
         </div>
         {rows.length ? (
           <Table
@@ -208,6 +247,7 @@ export default function OrdersPage() {
             rowKey={(o) => o.id}
             onRowClick={(o) => setOpenId(o.id)}
             selectedKey={openId}
+            rowClassName={(o) => o.status === "void" && "bg-danger-soft text-danger [&_td]:text-danger"}
             columns={[
               { key: "n", header: "#", width: "64px", cell: (o) => <span className="num font-bold">{o.number}</span> },
               { key: "t", header: L("الوقت", "Time"), cell: (o) => <span className="num text-[13px] text-muted">{oneDay ? "" : `${new Date(o.openedAt).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "numeric" })} · `}{clock(o.openedAt, lang)}</span>, hideOnMobile: true },
@@ -217,15 +257,15 @@ export default function OrdersPage() {
                 cell: (o) => {
                   const k = kindOf(o);
                   const Icon = KIND_ICON[k];
+                  const sub = o.tableIds.length ? `${L("ترابيزة", "T")} ${tableLabel(o.tableIds)}` : custOf(o)?.name || "";
                   return (
                     <span className="flex items-center gap-2">
                       <Icon className="size-4 text-muted" />
-                      <span className="font-semibold">{o.tableIds.length ? `${L("ترابيزة", "T")} ${tableLabel(o.tableIds)}` : (custOf(o)?.name || chName(o) || { dine_in: L("صالة", "Dine-in"), takeaway: L("تيك أواي", "Takeaway"), pickup: L("استلام", "Pickup"), delivery: L("دليفري", "Delivery") }[k])}</span>
+                      <span className="font-semibold">{typeOf(o)}{sub ? <span className="block text-[12px] font-medium text-muted">{sub}</span> : null}</span>
                     </span>
                   );
                 },
               },
-              { key: "c", header: L("القناة", "Channel"), cell: (o) => <Badge size="sm" tone={o.source === "qr" ? "info" : o.source === "online" ? "brass" : "neutral"}>{SOURCE_LABEL[o.source][lang]}</Badge>, hideOnMobile: true },
               { key: "i", header: L("أصناف", "Items"), align: "center", hideOnMobile: true, cell: (o) => <span className="num">{itemOrderIds.includes(o.id) ? items.filter((i) => i.orderId === o.id && i.status !== "void").reduce((a, i) => a + i.qty, 0) : "—"}</span> },
               { key: "s", header: L("الحالة", "Status"), cell: (o) => <Badge size="sm" dot tone={ORDER_TONE[o.status]}>{ORDER_LABEL[o.status][lang]}</Badge> },
               {
@@ -235,7 +275,14 @@ export default function OrdersPage() {
                 cell: (o) => {
                   const c = o.checkId ? checkById.get(o.checkId) : null;
                   if (!c) return "—";
-                  return c.status === "paid" ? <Badge size="sm" tone="ok">{L("مدفوع", "Paid")}</Badge> : c.paid ? <Badge size="sm" tone="brass">{L("جزئي", "Partial")}</Badge> : c.status === "void" ? <Badge size="sm">—</Badge> : <Badge size="sm" tone="warn">{L("لسه", "Unpaid")}</Badge>;
+                  const pi = payInfo.get(c.id);
+                  const st = c.status === "paid" ? <Badge size="sm" tone="ok">{pi?.paid.length ? pi.paid.join(" + ") : L("مدفوع", "Paid")}</Badge> : c.paid ? <Badge size="sm" tone="brass">{L("جزئي", "Partial")}{pi?.paid.length ? ` · ${pi.paid.join(" + ")}` : ""}</Badge> : c.status === "void" ? <Badge size="sm">—</Badge> : <Badge size="sm" tone="warn">{L("لسه", "Unpaid")}</Badge>;
+                  return (
+                    <span className="flex flex-wrap items-center gap-1">
+                      {st}
+                      {pi?.refund.length ? <Badge size="sm" tone="danger" icon={<RotateCcw className="size-3" />}>{L("مرتجع", "Refund")} · {pi.refund.join(" + ")}</Badge> : null}
+                    </span>
+                  );
                 },
               },
               { key: "r", header: L("إيصال", "Receipt"), hideOnMobile: true, cell: (o) => <span className="num text-[12.5px] text-muted">{(o.checkId && checkById.get(o.checkId)?.receiptNo) || "—"}</span> },
@@ -257,7 +304,8 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
   const db = useDb();
   const approve = useApproval();
   const { toast } = useToast();
-  const { can, role } = useSession();
+  const { can, role, staff } = useSession();
+  const mfg = useLive("mfgSettings").data[0] ?? null;
   const names = useStaffNames();
   const { device, shift } = useShift();
   const builder = useReceiptSourceBuilder();
@@ -271,6 +319,12 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
   const tables = useLive("tables").data;
   const [view, setView] = useState<{ model: ReceiptModel; title: string } | null>(null);
   const [refund, setRefund] = useState(false);
+  // تعديل طريقة الدفع لطلب مقفول من قائمة الطلبات (Saqr 2026-12-06): بصلاحية الدور، وإلا بالرقم السري للمدير
+  const [editPay, setEditPay] = useState(false);
+  const startEditPay = async () => {
+    if (!memberCan(staff, listsOf(mfg), "pos.closedPay") && !(await approve({ kind: "refund" }, L("تعديل طريقة الدفع لفاتورة مقفولة", "Change a closed bill's payment method")))) return;
+    setEditPay(true);
+  };
   const sale = receipts.find((r) => r.kind === "SC") ?? null;
   const returns = receipts.filter((r) => r.kind === "RC");
   const open = !!orderId && !!order;
@@ -330,6 +384,11 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
                 </Button>
               ) : null}
               <div className="flex-1" />
+              {sale && check?.status === "paid" ? (
+                <Button variant="outline" icon={<Wallet className="size-4" />} onClick={() => void startEditPay()}>
+                  {L("تعديل طريقة الدفع", "Change payment method")}
+                </Button>
+              ) : null}
               {sale && can("payments.take") ? (
                 <Button variant="danger-soft" icon={<RotateCcw className="size-4" />} onClick={() => setRefund(true)}>
                   {L("مرتجع", "Refund")}
@@ -451,6 +510,7 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
         }
       />
       <ReceiptDialog open={!!view} onClose={() => setView(null)} model={view?.model ?? null} title={view?.title} />
+      {sale ? <EditPayDialog open={editPay} onClose={() => setEditPay(false)} sale={sale} payments={payments} onDone={() => setEditPay(false)} /> : null}
       {sale && check ? (
         <RefundDialog
           open={refund}
