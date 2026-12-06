@@ -18,6 +18,8 @@ describe("hall setup", () => {
     const items = [{ orderId: "a", status: "ready" }, { orderId: "b", status: "served" }] as never;
     expect([...busyPagers(orders, items)]).toEqual(["1"]);
     expect([...busyPagers(orders, items, "a")]).toEqual([]);
+    expect([...busyPagers(orders, items, null, true)]).toEqual([]);
+    expect([...busyPagers([{ id: "d", pager: "4", status: "closed" }] as never, [])]).toEqual([]);
   });
   it("defaults to full service", () => {
     expect(hallOf(null).system).toBe("full");

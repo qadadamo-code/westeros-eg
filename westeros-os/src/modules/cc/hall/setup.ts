@@ -48,13 +48,17 @@ export const cashierPicksTable = (h: HallSetup) => h.system === "full";
 /** a self-service dine-in order needs a pager number when pagers are on */
 export const needsPager = (h: HallSetup) => h.system === "self" && h.pagers.on && h.pagers.numbers.length > 0;
 
-/** pagers still with a customer: on an order not void whose lines are not all handed over */
-export function busyPagers(orders: Pick<Order, "id" | "pager" | "status">[], items: Pick<OrderItem, "orderId" | "status">[], except?: string | null): Set<string> {
+/**
+ * pagers still with a customer: on an order not void / closed whose lines are not all handed over.
+ * printers mode (no one marks «اتسلم»): a line that is ready counts as handed over (Saqr 2026-12-06: the pager is free again after the order goes out).
+ */
+export function busyPagers(orders: Pick<Order, "id" | "pager" | "status">[], items: Pick<OrderItem, "orderId" | "status">[], except?: string | null, printMode?: boolean): Set<string> {
   const out = new Set<string>();
+  const done = (s: OrderItem["status"]) => s === "served" || (!!printMode && s === "ready");
   for (const o of orders) {
-    if (!o.pager || o.status === "void" || o.id === except) continue;
+    if (!o.pager || o.status === "void" || o.status === "closed" || o.status === "served" || o.id === except) continue;
     const live = items.filter((i) => i.orderId === o.id && i.status !== "void");
-    if (!live.length || live.some((i) => i.status !== "served")) out.add(o.pager);
+    if (!live.length || live.some((i) => !done(i.status))) out.add(o.pager);
   }
   return out;
 }
