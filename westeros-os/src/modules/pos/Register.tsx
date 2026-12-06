@@ -125,7 +125,10 @@ export default function Register() {
   const checkQ = useRow("checks", activeId);
   // الفاتورة اللي شغال عليها ما تختفيش (Saqr 2026-12-05): when its own read comes back empty (a read taken just before a
   // save on this screen), the open lists, which always hold it while it is open, stand in for it
-  const check = checkQ.data ?? (activeId ? openChecks.find((c) => c.id === activeId) ?? null : null);
+  // the read of the bill picked before can still answer for a moment after a new pick: never take it for the new one
+  // (Saqr 2026-12-06: a closed bill read for the new pick closed it at once, so the bill opened only on the second tap)
+  const ownCheck = checkQ.data && checkQ.data.id === activeId ? checkQ.data : null;
+  const check = ownCheck ?? (activeId ? openChecks.find((c) => c.id === activeId) ?? null : null);
   const ordersQ = useLive("orders", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "openedAt" }] }, { enabled: !!activeId });
   const ownOrders = activeId ? ordersQ.data.filter((o) => o.checkId === activeId) : [];
   const orders = activeId && !ownOrders.length ? openOrders.filter((o) => o.checkId === activeId).sort((a, b) => a.openedAt.localeCompare(b.openedAt)) : ownOrders;
