@@ -10,7 +10,8 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { MenuCategory, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { UNITS_PER_MAJOR } from "@/lib/money";
+import { moneyHidden, UNITS_PER_MAJOR } from "@/lib/money";
+import { useItemCost } from "./itemCost";
 import { PageHeader } from "@/shell/PageHeader";
 import { useViewBranch } from "@/auth/viewBranch";
 import { branchMenu, syncMenu, mainBranchOf, MenuBranchCtx, useMenuBranch } from "./menuBranch";
@@ -91,7 +92,10 @@ function Body() {
   const [item, setItem] = useState<MenuItem | "new" | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const settings = useLive("mfgSettings").data[0];
-  const { fame, sold } = useFame();
+  const { fame } = useFame();
+  // تكلفة الصنف شامل الخيارات الإجبارية، بصلاحية رؤية التكاليف (Saqr 2026-12-06)
+  const showCost = !moneyHidden();
+  const costOf = useItemCost(groups, mods);
   // every option on the menu is tied to the side options list (the one place its name and price change), once per visit
   const linked = useRef(false);
   useEffect(() => {
@@ -241,13 +245,11 @@ function Body() {
                     <th className="p-2 text-start font-semibold">ظاهر</th>
                     <th className="p-2 text-start font-semibold">مميز</th>
                     <th className="p-2 text-start font-semibold">القنوات</th>
-                    <th className="p-2 text-start font-semibold">الخيارات</th>
-                    <th className="p-2 text-start font-semibold" title="آخر 30 يوم: لوحده + جوه أصناف تانية">المبيعات</th>
+                    {showCost ? <th className="p-2 text-start font-semibold" title="مكونات الصنف + متوسط تكلفة خيارات المجموعات الإجبارية">التكلفة</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((i) => {
-                    const gs = groupsOf(i, groups);
                     return (
                       <tr key={i.id} className="cursor-pointer border-b border-line/60 hover:bg-surface-2" onClick={() => setDetail(i.id)}>
                         <td className="num p-2 font-semibold text-muted">{i.sku || "—"}</td>
@@ -259,8 +261,7 @@ function Body() {
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={i.active} disabled={!manage} label="ظاهر" onChange={(v) => flip(i, { active: v })} /></td>
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={!!i.recommended} disabled={!manage} label="مميز" onChange={(v) => flip(i, { recommended: v })} /></td>
                         <td className="p-2"><div className="flex flex-wrap gap-1">{channels.filter((c) => soldOn(i, c)).map((c) => <Badge key={c.id} size="sm">{c.name}</Badge>)}</div></td>
-                        <td className="num p-2 text-muted">{gs.length ? `${gs.length} مجموعة` : "—"}</td>
-                        <td className="num p-2">{(() => { const s = sold.get(i.id); if (!s) return <span className="text-muted">0</span>; return <span>{s.direct + s.inside}{s.inside ? <span className="block text-[11.5px] text-muted">منها {s.inside} جوه أصناف تانية</span> : null}</span>; })()}</td>
+                        {showCost ? <td className="num p-2">{(() => { const c = costOf(i).total; if (c == null) return <span className="text-faint">—</span>; const pct = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="font-semibold">{egp(c)}{pct != null ? <span className={cn("block text-[11.5px]", pct > 40 ? "text-danger" : "text-muted")}>{pct}% من السعر</span> : null}</span>; })()}</td> : null}
                       </tr>
                     );
                   })}
@@ -299,6 +300,24 @@ function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: 
 }
 
 /** تفاصيل الصنف: بياناته ومجموعات الخيارات بأسعارها للعرض بس (التعريف من «مجموعة خيارات»، Saqr 2026-12-04 23:05)، ومنه يتخفى خيار عن الصنف ده */
+/** تكلفة الصنف بالتفصيل (Saqr 2026-12-06) */
+function CostBox({ item, groups, mods }: { item: MenuItem; groups: ModifierGroup[]; mods: Modifier[] }) {
+  const c = useItemCost(groups, mods)(item);
+  if (c.total == null && !c.optional.length) return <p className="text-[12.5px] text-muted">التكلفة: الصنف مالوش مكونات في أصناف البيع.</p>;
+  return (
+    <div className="grid gap-1 rounded-xl border border-line bg-surface-2 p-3 text-[13px]">
+      <div className="flex justify-between gap-2"><span>مكونات الصنف</span><span className="num">{c.base == null ? "مالوش مكونات" : `${egp(c.base)} ج`}</span></div>
+      {c.groups.map((g) => (
+        <div key={g.id} className="flex justify-between gap-2"><span>{g.name}: متوسط {g.count > 1 ? `× ${g.count}` : "خيار"}{g.max !== g.min ? <span className="text-muted"> (من {egp(g.min)} لـ {egp(g.max)})</span> : null}</span><span className="num">{egp(g.avg * g.count)} ج</span></div>
+      ))}
+      <div className="mt-1 flex justify-between gap-2 border-t border-line pt-2 font-bold"><span>إجمالي التكلفة</span><span className="num">{c.total == null ? "—" : `${egp(c.total)} ج`}{c.total != null && item.price > 0 ? <span className="ms-1 font-medium text-muted">({Math.round((c.total / item.price) * 100)}% من السعر)</span> : null}</span></div>
+      {c.optional.map((g) => (
+        <div key={g.id} className="flex justify-between gap-2 text-muted"><span>{g.name} (اختياري، بيتحسب لما يتختار)</span><span className="num">{g.min === g.max ? egp(g.max) : `${egp(g.min)} – ${egp(g.max)}`} ج للخيار</span></div>
+      ))}
+    </div>
+  );
+}
+
 function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClose }: { item: MenuItem; cats: MenuCategory[]; groups: ModifierGroup[]; mods: Modifier[]; manage: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
@@ -387,6 +406,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
               <Info label="وقت التحضير">{item.prepMinutes} دقيقة{item.calories ? ` · ${item.calories} سعر` : ""}</Info>
               <Info label="الفئة">{cats.find((c) => c.id === item.categoryId)?.name.ar ?? "—"}</Info>
             </div>
+            {!moneyHidden() ? <CostBox item={item} groups={groups} mods={mods} /> : null}
             {item.description.ar ? <p className="text-ink-2">{item.description.ar}</p> : null}
             {item.description.en ? <p className="text-muted" dir="ltr">{item.description.en}</p> : null}
             <div className="flex flex-wrap items-center gap-1.5">
