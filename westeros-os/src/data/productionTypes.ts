@@ -281,6 +281,8 @@ export interface MfgLists {
   printingByBranch?: Record<string, PrintSetup>;
   /** مجموعات خيارات مخفية عن كل الأصناف المربوطة بيها (Saqr 2026-12-04 21:01) */
   offGroups?: string[];
+  /** اعدادات تكلفة المنيو (Saqr 2026-12-06): نسبة التكلفة من السعر اللي فوقها بتتلون بالأحمر (افتراضي 40) */
+  menuCostWarnPct?: number;
   /** خيارات مخفية عن صنف واحد (Saqr 2026-12-04 23:05): itemId → ids of options of its linked groups it doesn't offer */
   itemOffMods?: Record<string, string[]>;
   /** أصناف اتحذفت بعد ما اتباع منها (Saqr 2026-12-05): الصف بيفضل علشان الفواتير القديمة، ومخفي من كل الشاشات */
