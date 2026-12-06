@@ -1,11 +1,10 @@
 /** الطلبات المغلقة (Saqr 2026-11-26): today's paid checks of the branch; tap one to see and print its receipt again. */
-import { useMemo } from "react";
 import { ReceiptText } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import type { Check } from "@/data/types";
 import { formatMoney } from "@/lib/money";
-import { startOfDay } from "@/lib/time";
+import { workDayStart } from "@/lib/workDay";
 import { useT } from "@/i18n/i18n";
 import { Dialog, EmptyState } from "@/ui";
 import { useChannelName } from "../channelName";
@@ -13,7 +12,8 @@ import { useChannelName } from "../channelName";
 export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: Check) => void }) {
   const { L, lang } = useT();
   const { branchId } = useSession();
-  const since = useMemo(() => startOfDay().toISOString(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // يوم الشغل: من آخر إقفال يوم (Saqr 2026-12-06)
+  const since = workDayStart();
   const checks = useLive("checks", { where: { status: "paid", ...(branchId ? { branchId } : {}) }, gte: { closedAt: since } }, { enabled: open }).data;
   const ids = checks.map((c) => c.id);
   const orders = useLive("orders", { where: { checkId: ids } }, { enabled: open && ids.length > 0 }).data;

@@ -63,3 +63,6 @@ export function workDayRange(day: string): { from: string; to: string } {
   const to = last && day > last.day && base.to < from ? new Date(Date.parse(from) + 24 * 3_600_000).toISOString() : base.to;
   return { from, to };
 }
+
+/** the moment the open work day started (after the last «إقفال اليوم», else 5 AM Cairo) */
+export const workDayStart = (now = Date.now()) => workDayRange(workDayOf(now)).from;

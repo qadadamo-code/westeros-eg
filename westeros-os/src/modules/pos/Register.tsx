@@ -64,7 +64,7 @@ import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
 import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/modules/cc/hall/setup";
 import { PagerDialog } from "./components/PagerDialog";
 import { EDIT_REASON } from "@/modules/cc/print/alerts";
-import { startOfDay } from "@/lib/time";
+import { workDayStart } from "@/lib/workDay";
 
 const ACTIVE_KEY = "sufra-os.pos.active";
 type Kind = "dine_in" | "takeaway" | "pickup" | "delivery";
@@ -401,7 +401,8 @@ export default function Register() {
   // نظام الصالة (Saqr 2026-11-29): اعدادات التشغيل > الصالة
   const hall = hallOf(listsOf(mfgSettings), session.branchId);
   const pagerOn = needsPager(hall);
-  const daySince = useMemo(() => startOfDay().toISOString(), []);
+  // يوم الشغل: من آخر إقفال يوم (Saqr 2026-12-06)
+  const daySince = workDayStart();
   const dayDineIn = useLive("orders", { where: { mode: "dine_in", ...(session.branchId ? { branchId: session.branchId } : {}) }, gte: { openedAt: daySince } }, { enabled: pagerOn }).data;
   const pagerOrders = dayDineIn.filter((o) => o.pager);
   const pagerItems = useLive("orderItems", { where: { orderId: pagerOrders.length ? pagerOrders.map((o) => o.id) : ["-"] } }, { enabled: pagerOn && pagerOrders.length > 0 }).data;

@@ -11,7 +11,7 @@ import { channelsOf, onInBranch, soldOn, levelPrice, type SalesChannelDef } from
 import { useDb, useLive } from "@/data/hooks";
 import type { Customer, DeliveryInfo, MenuItem, Modifier, Order } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
-import { startOfDay } from "@/lib/time";
+import { workDayStart } from "@/lib/workDay";
 import { Badge, Button, Card, EmptyState, IconButton, Segmented, Select, Textarea, useToast } from "@/ui";
 import { CustomerDialog, type CustomerResult } from "@/modules/pos/components/CustomerDialog";
 import { MenuPanel } from "@/modules/pos/components/MenuPanel";
@@ -240,7 +240,8 @@ function CustomerCard({ cust, mode, zoneEta, onChange, onReorder }: { cust: Cust
 /** طلباتي النهارده: طلبات الموظف ده من الكول سنتر وحالة كل طلب */
 function MyToday() {
   const { staff, branches } = useSession();
-  const since = useMemo(() => startOfDay().toISOString(), []);
+  // يوم الشغل: من آخر إقفال يوم (Saqr 2026-12-06)
+  const since = workDayStart();
   const orders = useLive("orders", { where: { openedBy: staff?.id ?? "-", source: "phone" }, gte: { openedAt: since }, orderBy: [{ field: "openedAt", dir: "desc" }] }, { enabled: !!staff }).data;
   const customers = useLive("customers", { where: { id: orders.length ? orders.map((o) => o.customerId ?? "-") : ["-"] } }, { enabled: orders.length > 0 }).data;
   const name = new Map(customers.map((c) => [c.id, c.name || c.phone]));

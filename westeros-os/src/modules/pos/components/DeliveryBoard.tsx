@@ -11,7 +11,7 @@ import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import type { Check, Customer, Order, OrderItem } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
-import { startOfDay } from "@/lib/time";
+import { workDayStart } from "@/lib/workDay";
 import { useT } from "@/i18n/i18n";
 import { Badge, Dialog, EmptyState, Input, Select, type Tone } from "@/ui";
 import { cn } from "@/lib/cn";
@@ -50,7 +50,8 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, colle
 }) {
   const { L, lang } = useT();
   const { branchId } = useSession();
-  const since = useMemo(() => startOfDay().toISOString(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // يوم الشغل: من آخر إقفال يوم (Saqr 2026-12-06)
+  const since = workDayStart();
   const br = branchId ? { branchId } : {};
   const today = useLive("orders", { where: { mode: "delivery", ...br }, gte: { openedAt: since } }, { enabled: open }).data;
   // still open from before today (the driver settles before the day closes)
