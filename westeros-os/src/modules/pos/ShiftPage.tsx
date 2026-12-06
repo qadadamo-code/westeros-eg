@@ -144,6 +144,8 @@ export default function ShiftPage() {
   const seeCash = memberCan(staff, listsOf(mfgSettings), "pos.expected");
   // مبيعات الوردية متخفية عن الكاشير، وبتظهر بصلاحية (Saqr 2026-12-06)
   const seeSales = memberCan(staff, listsOf(mfgSettings), "pos.shiftSales");
+  // خانة إقفال اليوم في الوردية بصلاحية «إقفال اليوم» بس، والكاشير يقفل من زرار القفل بالرقم السري (Saqr 2026-12-06)
+  const seeDayClose = memberCan(staff, listsOf(mfgSettings), "pos.dayClose");
   const owner = useShiftOwner(shift);
   const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
   const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;
@@ -369,7 +371,7 @@ export default function ShiftPage() {
       ) : null}
 
       {/* إقفال اليوم بيوم الشغل (Saqr 2026-12-05) */}
-      <DayClosePanel branchId={sessionBranch ?? shift?.branchId ?? null} categoryName={catName} />
+      {seeDayClose ? <DayClosePanel branchId={sessionBranch ?? shift?.branchId ?? null} categoryName={catName} /> : null}
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} />
