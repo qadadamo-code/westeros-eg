@@ -6,6 +6,7 @@
  * (2026-11-24) لكل صنف قنوات البيع المفعل فيها: الصنف المقفول على قناة بيختفي من الكاشير لما الطلب عليها.
  * وتصدير واستيراد اكسل بالكود (ربط الأعمدة، مراجعة، اعتماد)؛ الاستيراد بيعدل أصناف موجودة بس.
  */
+import { costNum, costText } from "./itemCost";
 import { useMemo, useState } from "react";
 import { Columns3, PencilLine, Search } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -181,7 +182,7 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
         return numBox(pounds(i[FIELD[l]]), "w-24", (t) => void setPrice(i, l, t), l === 1 ? "0" : pounds(i.price));
       }
       case "disc": return numBox(pct(i) ? String(pct(i)) : "", "w-20", (t) => { const p = Math.min(100, numIn(t)); const d = Math.round((i.price * p) / 100); if (d !== (i.discount ?? 0)) void save(i, { discount: d }); }, "0");
-      case "cost": { const c = costOf?.(i) ?? null; if (c == null) return <span className="text-faint">—</span>; const p = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="num font-semibold">{pounds(c)}{p != null ? <span className={cn("block text-[11.5px] font-normal", p > warnPct ? "text-danger" : "text-muted")}>{p}%</span> : null}</span>; }
+      case "cost": { const c = costOf?.(i) ?? null; if (c == null) return <span className="text-faint">—</span>; const p = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="num font-semibold">{costText(c)}{p != null ? <span className={cn("block text-[11.5px] font-normal", p > warnPct ? "text-danger" : "text-muted")}>{p}%</span> : null}</span>; }
       case "final": return <span className="num font-semibold">{pounds(Math.max(0, i.price - (i.discount ?? 0)))}</span>;
       case "prep": return numBox(String(i.prepMinutes ?? ""), "w-20", (t) => { const n = Math.round(numIn(t)); if (n !== i.prepMinutes) void save(i, { prepMinutes: n }); });
       case "kcal": return numBox(i.calories ? String(i.calories) : "", "w-20", (t) => { const n = t.trim() ? Math.round(numIn(t)) : null; if (n !== (i.calories ?? null)) void save(i, { calories: n }); });
@@ -202,7 +203,7 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
       case "p2": return i.price2 ? i.price2 / major(1) : "";
       case "p3": return i.price3 ? i.price3 / major(1) : "";
       case "disc": return pct(i);
-      case "cost": { const c = costOf?.(i) ?? null; return c == null ? "" : c / major(1); }
+      case "cost": { const c = costOf?.(i) ?? null; return c == null ? "" : costNum(c); }
       case "final": return Math.max(0, i.price - (i.discount ?? 0)) / major(1);
       case "desc": return i.description.ar;
       case "prep": return i.prepMinutes ?? "";

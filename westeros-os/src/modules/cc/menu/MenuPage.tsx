@@ -11,7 +11,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { MenuCategory, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { moneyHidden, UNITS_PER_MAJOR } from "@/lib/money";
-import { useItemCost } from "./itemCost";
+import { costText, useItemCost } from "./itemCost";
 import { PageHeader } from "@/shell/PageHeader";
 import { useViewBranch } from "@/auth/viewBranch";
 import { branchMenu, syncMenu, mainBranchOf, MenuBranchCtx, useMenuBranch } from "./menuBranch";
@@ -288,7 +288,7 @@ function Body() {
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={i.active} disabled={!manage} label="ظاهر" onChange={(v) => flip(i, { active: v })} /></td>
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={!!i.recommended} disabled={!manage} label="مميز" onChange={(v) => flip(i, { recommended: v })} /></td>
                         <td className="p-2"><div className="flex flex-wrap gap-1">{channels.filter((c) => soldOn(i, c)).map((c) => <Badge key={c.id} size="sm">{c.name}</Badge>)}</div></td>
-                        {showCost ? <td className="num p-2">{(() => { const c = costOf(i).total; if (c == null) return <span className="text-faint">—</span>; const pct = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="font-semibold">{egp(c)}{pct != null ? <span className={cn("block text-[11.5px]", pct > warnPct ? "text-danger" : "text-muted")}>{pct}% من السعر</span> : null}</span>; })()}</td> : null}
+                        {showCost ? <td className="num p-2">{(() => { const c = costOf(i).total; if (c == null) return <span className="text-faint">—</span>; const pct = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="font-semibold">{costText(c)}{pct != null ? <span className={cn("block text-[11.5px]", pct > warnPct ? "text-danger" : "text-muted")}>{pct}% من السعر</span> : null}</span>; })()}</td> : null}
                       </tr>
                     );
                   })}
@@ -331,7 +331,7 @@ function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: 
 /** التكلفة جنب السعر في كرت الصنف (Saqr 2026-12-06 09:47) */
 function CostInfo({ item, groups, mods }: { item: MenuItem; groups: ModifierGroup[]; mods: Modifier[] }) {
   const c = useItemCost(groups, mods)(item).total;
-  return <Info label="التكلفة">{c == null ? "—" : `${egp(c)} ج${item.price > 0 ? ` · ${Math.round((c / item.price) * 100)}%` : ""}`}</Info>;
+  return <Info label="التكلفة">{c == null ? "—" : `${costText(c)} ج${item.price > 0 ? ` · ${Math.round((c / item.price) * 100)}%` : ""}`}</Info>;
 }
 
 /** إعدادات تكلفة المنيو للأدمن (Saqr 2026-12-06) */

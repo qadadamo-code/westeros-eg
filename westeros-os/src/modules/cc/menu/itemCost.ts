@@ -5,6 +5,7 @@
  *   الخيارات المخفية عن الصنف ما بتدخلش في المتوسط. المجموعات الاختيارية بتتحسب لوحدها لما الزبون يختار.
  */
 import { useMemo } from "react";
+import { UNITS_PER_MAJOR } from "@/lib/money";
 import { useLive } from "@/data/hooks";
 import type { MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { listsOf } from "../lib";
@@ -71,3 +72,7 @@ export function useItemCost(groups: ModifierGroup[], mods: Modifier[]) {
     };
   }, [cc.prod.unitCost, recipes, lists, groups, mods]);
 }
+
+/** التكلفة لأقرب رقم واحد بعد العلامة (Saqr 2026-12-06) */
+export const costText = (u: number) => (u / UNITS_PER_MAJOR).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const costNum = (u: number) => Math.round((u / UNITS_PER_MAJOR) * 10) / 10;
