@@ -1,6 +1,5 @@
 /** Shift & drawer: open with a float, paid in/out, no-sale, X report, blind close → Z report with over/short. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { businessDayOf, dayRange } from "@/modules/kitchen/review";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
@@ -33,6 +32,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
 import { DayClosePanel } from "./components/DayCloseParts";
+import { openDayStart, useDayCloses } from "./workDays";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -128,7 +128,9 @@ export default function ShiftPage() {
   const receipts = useMemo(() => [...ownReceipts, ...looseRows], [ownReceipts, looseRows]);
   const moves = useLive("cashMovements", { where: { shiftId: shift?.id ?? "-" }, orderBy: [{ field: "createdAt", dir: "desc" }] }, { enabled: !!shift }).data;
   // ورديات سابقة = ورديات يوم الشغل بس (Saqr 2026-12-04); the day starts 5 AM Cairo
-  const dayFrom = dayRange(businessDayOf()).from;
+  // بعد إقفال اليوم الورديات السابقة بتبقى ورديات اليوم الجديد بس (Saqr 2026-12-06): from the closes, live
+  const dayCloses = useDayCloses(sessionBranch ?? shift?.branchId ?? null);
+  const dayFrom = openDayStart(dayCloses).fromAt;
   const history = useLive("shifts", { where: { device, status: "closed" }, gte: { closedAt: dayFrom }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 20 }).data;
   const [dlg, setDlg] = useState<null | "open" | "count" | "device" | CashMoveKind>(null);
   const [report, setReport] = useState<{ z: ZReportU; kind: "X" | "Z"; zNumber: number | null; cashier: string | null } | null>(null);

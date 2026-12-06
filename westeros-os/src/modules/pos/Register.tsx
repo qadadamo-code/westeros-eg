@@ -3,6 +3,7 @@
  * Keyboard: S search · N new · K send · H hold · P pay · D discount · X split · T transfer · O open checks.
  */
 import { channelFor, channelsOf, levelPrice, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef } from "@/data/channels";
+import { DayCloseLock } from "./components/DayCloseParts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1043,6 +1044,8 @@ export default function Register() {
         <KitchenStrip onOpen={(c) => setActiveId(c.id)} />
         <div className="flex-1" />
         <ShiftBranch />
+        {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
+        {entryOnly ? null : <DayCloseLock branchId={session.branchId} />}
         {shift ? (
           <Link to="/pos/shift" className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 sm:flex">
             <span className="size-2 rounded-full bg-ok" /> {L("وردية", "Shift")} · <span className="num">{device}</span>
