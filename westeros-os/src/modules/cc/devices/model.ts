@@ -84,13 +84,30 @@ export function nextCode(rows: StaffRequest[], wanted?: string | null, self?: st
   for (let n = 1; ; n++) if (!taken.has(`POS${n}`)) return `POS${n}`;
 }
 
-/** the device asks to be registered; a manager's own request is approved at once */
-export async function askRegister(db: Db, x: { id: string; name: string; kind: DeviceKind; branchId: string | null; who: string; approve: boolean; rows: StaffRequest[]; currentCode: string }) {
-  const code = x.kind === "main" ? nextCode(x.rows, x.currentCode, x.id) : null;
+/** a fresh id for this device (its old row was deleted, or only a manager could change it) */
+export function renewDeviceId(): string {
+  const id = uuid();
+  saveRaw(ID_KEY, id);
+  return id;
+}
+
+/**
+ * the device asks to be registered; a manager's own request is approved at once.
+ * `old` = this device's row whatever its status (a deleted device keeps a cancelled row): only a manager may change it,
+ * anyone else asks again under a new id (Saqr 2026-12-06: re-registering a deleted device failed).
+ * Returns renewed = true when the device got a new id (the screen reloads to pick it up).
+ */
+export async function askRegister(db: Db, x: { id: string; name: string; kind: DeviceKind; branchId: string | null; who: string; approve: boolean; rows: StaffRequest[]; currentCode: string; old?: StaffRequest | null }) {
+  const old = x.old ?? x.rows.find((r) => r.id === x.id) ?? (await db.get("staffRequests", x.id).catch(() => null)) ?? null;
+  const id = old && !x.approve ? renewDeviceId() : x.id;
+  const code = x.kind === "main" ? nextCode(x.rows, x.currentCode, id) : null;
   const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code, askedBy: x.who, currentCode: x.currentCode, ...(x.approve ? { approvedBy: x.who, approvedAt: nowIso() } : {}) };
-  const old = x.rows.find((r) => r.id === x.id);
-  if (old) return db.update("staffRequests", x.id, { status: x.approve ? "active" : "pending", branchId: x.branchId, data: data as unknown as Record<string, unknown> });
-  return db.insert("staffRequests", { id: x.id, kind: "device", memberId: null, checkId: null, branchId: x.branchId, status: x.approve ? "active" : "pending", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: db.actorId });
+  if (old && x.approve) {
+    await db.update("staffRequests", id, { status: "active", branchId: x.branchId, data: data as unknown as Record<string, unknown> });
+    return { renewed: false };
+  }
+  await db.insert("staffRequests", { id, kind: "device", memberId: null, checkId: null, branchId: x.branchId, status: x.approve ? "active" : "pending", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: db.actorId });
+  return { renewed: id !== x.id };
 }
 
 export const setDevice = (db: Db, r: StaffRequest, patch: Partial<DeviceData>, extra: Partial<Pick<StaffRequest, "status" | "branchId">> = {}) =>

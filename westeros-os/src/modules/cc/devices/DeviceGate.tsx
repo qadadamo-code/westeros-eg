@@ -134,11 +134,13 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
     if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
     setBusy(true);
     try {
-      await askRegister(db, { id: me.id, name, kind, branchId: branch || null, who: staff?.name ?? "", approve: boss, rows, currentCode: deviceCode() });
+      const r = await askRegister(db, { id: me.id, name, kind, branchId: branch || null, who: staff?.name ?? "", approve: boss, rows, currentCode: deviceCode(), old: me.row });
       toast({ tone: "success", title: boss ? "الجهاز اتسجل" : "طلب التسجيل اتبعت للمدير" });
       onDone?.();
+      if (r.renewed) setTimeout(() => location.reload(), 900);
     } catch (e) {
-      toast({ tone: "error", title: "تعذر تسجيل الجهاز", description: e instanceof Error ? e.message : String(e) });
+      const msg = e instanceof Error ? e.message : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+      toast({ tone: "error", title: "تعذر تسجيل الجهاز", description: msg });
     } finally {
       setBusy(false);
     }
