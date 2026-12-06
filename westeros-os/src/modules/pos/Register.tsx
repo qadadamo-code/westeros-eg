@@ -346,6 +346,12 @@ export default function Register() {
   }, [menu.items, channel, session.branchId]);
   const orderRef = check ? order?.externalRef : draft.externalRef;
 
+  // ضغطتين ورا بعض بسرعة (Saqr 2026-12-06): التانية بتستنى الفاتورة اللي الأولى بتفتحها بدل ما تفتح فاتورة تانية
+  const opening = useRef<{ p: Promise<{ checkId: string; orderId: string }>; id?: string } | null>(null);
+  useEffect(() => {
+    const o = opening.current;
+    if (o?.id && (check?.id === o.id || (activeId && activeId !== o.id) || !activeId)) opening.current = null;
+  }, [check?.id, activeId]);
   /** Ensures a check exists (dine-in needs a table first). */
   const ensure = async (): Promise<{ checkId: string; orderId: string } | null> => {
     if (check && live) {
@@ -362,9 +368,19 @@ export default function Register() {
       setDlg("table");
       return null;
     }
-    const { check: c, order: o } = await openTicket(db, draft);
-    setActiveId(c.id);
-    return { checkId: c.id, orderId: o.id };
+    if (opening.current) return opening.current.p;
+    const slot: { p: Promise<{ checkId: string; orderId: string }>; id?: string } = {
+      p: openTicket(db, draft).then(({ check: c, order: o }) => {
+        slot.id = c.id;
+        setActiveId(c.id);
+        return { checkId: c.id, orderId: o.id };
+      }),
+    };
+    opening.current = slot;
+    slot.p.catch(() => {
+      if (opening.current === slot) opening.current = null;
+    });
+    return slot.p;
   };
 
   /* طلب خرج مع المندوب (Saqr 2026-12-03): the bill is locked once the driver picked it up; the cashier is offered a new
