@@ -148,6 +148,20 @@ function Body() {
       toast({ tone: "error", title: "تعذر الحفظ", description: err(e) });
     }
   };
+  // ترتيب الأصناف جوه الفئة (Saqr 2026-12-06): ↑↓ بتبدّل الصنف مع اللي جنبه وبترقّم الفئة من جديد، والكاشير والكول سنتر والكشك بيمشوا على نفس الترتيب
+  const canOrder = manage && view === "menu" && !q.trim() && !!current && rows.length > 1;
+  const moveItem = async (i: MenuItem, dir: -1 | 1) => {
+    const list = [...rows];
+    const at = list.findIndex((x) => x.id === i.id);
+    const to = at + dir;
+    if (at < 0 || to < 0 || to >= list.length) return;
+    [list[at], list[to]] = [list[to], list[at]];
+    try {
+      await Promise.all(list.map((x, n) => ((n + 1) * 10 !== x.sort ? db.update("menuItems", x.id, { sort: (n + 1) * 10 }) : null)));
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر حفظ الترتيب", description: err(e) });
+    }
+  };
   const flipCat = async (c: MenuCategory) => {
     try {
       await db.update("menuCategories", c.id, { active: !c.active });
@@ -240,6 +254,7 @@ function Body() {
               <table className="w-full min-w-[760px] text-[13.5px]">
                 <thead>
                   <tr className="border-b border-line text-start text-[12.5px] text-muted">
+                    {canOrder ? <th className="p-2 text-start font-semibold">الترتيب</th> : null}
                     <th className="p-2 text-start font-semibold">الكود</th>
                     <th className="p-2 text-start font-semibold">الصورة</th>
                     <th className="p-2 text-start font-semibold">الاسم</th>
@@ -253,9 +268,17 @@ function Body() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((i) => {
+                  {rows.map((i, ri) => {
                     return (
                       <tr key={i.id} className="cursor-pointer border-b border-line/60 hover:bg-surface-2" onClick={() => setDetail(i.id)}>
+                        {canOrder ? (
+                          <td className="p-2" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex gap-1">
+                              <IconButton size="sm" label="لفوق" disabled={ri === 0} onClick={() => void moveItem(i, -1)}>↑</IconButton>
+                              <IconButton size="sm" label="لتحت" disabled={ri === rows.length - 1} onClick={() => void moveItem(i, 1)}>↓</IconButton>
+                            </div>
+                          </td>
+                        ) : null}
                         <td className="num p-2 font-semibold text-muted">{i.sku || "—"}</td>
                         <td className="p-2">{i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-12 rounded-lg object-cover" /> : <span className="block size-12 rounded-lg bg-surface-3" />}</td>
                         <td className="p-2 font-semibold">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} />{i.name.en && i.name.en !== i.name.ar ? <span className="block text-[12px] font-medium text-muted" dir="ltr">{i.name.en}</span> : null}</td>
