@@ -46,7 +46,7 @@ type View = "menu" | "prices" | "recommended" | "discount" | "off" | "side";
 
 function Body() {
   const area = useArea();
-  const { can } = useSession();
+  const { can, role } = useSession();
   const manage = can("menu.edit") && area.edit;
   const db = useDb();
   const channels = channelsOf(useLive("settings").data[0]);
@@ -245,7 +245,7 @@ function Body() {
                     <th className="p-2 text-start font-semibold">ظاهر</th>
                     <th className="p-2 text-start font-semibold">مميز</th>
                     <th className="p-2 text-start font-semibold">القنوات</th>
-                    {showCost ? <th className="p-2 text-start font-semibold" title="مكونات الصنف + متوسط تكلفة خيارات المجموعات الإجبارية">التكلفة</th> : null}
+                    {showCost ? <CostHead admin={role === "owner" || role === "admin"} /> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -300,21 +300,22 @@ function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: 
 }
 
 /** تفاصيل الصنف: بياناته ومجموعات الخيارات بأسعارها للعرض بس (التعريف من «مجموعة خيارات»، Saqr 2026-12-04 23:05)، ومنه يتخفى خيار عن الصنف ده */
-/** تكلفة الصنف بالتفصيل (Saqr 2026-12-06) */
-function CostBox({ item, groups, mods }: { item: MenuItem; groups: ModifierGroup[]; mods: Modifier[] }) {
-  const c = useItemCost(groups, mods)(item);
-  if (c.total == null && !c.optional.length) return <p className="text-[12.5px] text-muted">التكلفة: الصنف مالوش مكونات في أصناف البيع.</p>;
+/** التكلفة جنب السعر في كرت الصنف (Saqr 2026-12-06 09:47) */
+function CostInfo({ item, groups, mods }: { item: MenuItem; groups: ModifierGroup[]; mods: Modifier[] }) {
+  const c = useItemCost(groups, mods)(item).total;
+  return <Info label="التكلفة">{c == null ? "—" : `${egp(c)} ج${item.price > 0 ? ` · ${Math.round((c / item.price) * 100)}%` : ""}`}</Info>;
+}
+
+/** شرح مبسط لحساب التكلفة، للأدمن بالضغط أو الوقوف على عمود التكلفة */
+const COST_HELP = "التكلفة = مكونات الصنف (من أصناف البيع) + لكل مجموعة خيارات إجبارية متوسط تكلفة خياراتها. مثال: خيارات تكلفتها 10 و14 و18 ← يتضاف 14. الخيار المخفي عن الصنف ما بيدخلش، والإضافات الاختيارية بتتحسب لما الزبون يختارها. النسبة = التكلفة ÷ السعر.";
+function CostHead({ admin }: { admin: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!admin) return <th className="p-2 text-start font-semibold">التكلفة</th>;
   return (
-    <div className="grid gap-1 rounded-xl border border-line bg-surface-2 p-3 text-[13px]">
-      <div className="flex justify-between gap-2"><span>مكونات الصنف</span><span className="num">{c.base == null ? "مالوش مكونات" : `${egp(c.base)} ج`}</span></div>
-      {c.groups.map((g) => (
-        <div key={g.id} className="flex justify-between gap-2"><span>{g.name}: متوسط {g.count > 1 ? `× ${g.count}` : "خيار"}{g.max !== g.min ? <span className="text-muted"> (من {egp(g.min)} لـ {egp(g.max)})</span> : null}</span><span className="num">{egp(g.avg * g.count)} ج</span></div>
-      ))}
-      <div className="mt-1 flex justify-between gap-2 border-t border-line pt-2 font-bold"><span>إجمالي التكلفة</span><span className="num">{c.total == null ? "—" : `${egp(c.total)} ج`}{c.total != null && item.price > 0 ? <span className="ms-1 font-medium text-muted">({Math.round((c.total / item.price) * 100)}% من السعر)</span> : null}</span></div>
-      {c.optional.map((g) => (
-        <div key={g.id} className="flex justify-between gap-2 text-muted"><span>{g.name} (اختياري، بيتحسب لما يتختار)</span><span className="num">{g.min === g.max ? egp(g.max) : `${egp(g.min)} – ${egp(g.max)}`} ج للخيار</span></div>
-      ))}
-    </div>
+    <th className="relative p-2 text-start font-semibold">
+      <button type="button" title={COST_HELP} onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1 underline decoration-dotted underline-offset-4">التكلفة <span aria-hidden className="grid size-4 place-items-center rounded-full border border-line-strong text-[10px]">؟</span></button>
+      {open ? <div className="absolute end-0 top-full z-20 mt-1 w-72 rounded-xl border border-line bg-surface p-3 text-[12.5px] font-normal leading-relaxed text-ink shadow-sf-lg" onClick={() => setOpen(false)}>{COST_HELP}</div> : null}
+    </th>
   );
 }
 
@@ -400,13 +401,13 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
         <div className="grid gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
           {item.imageUrl ? <img src={item.imageUrl} alt="" className="aspect-square w-full rounded-2xl object-cover" /> : <div className="aspect-square w-full rounded-2xl bg-surface-3" />}
           <div className="grid content-start gap-2 text-[14px]">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               <Info label="السعر">{egp(item.price)} ج</Info>
+              {!moneyHidden() ? <CostInfo item={item} groups={groups} mods={mods} /> : null}
               <Info label="الخصم">{pctOf(item) ? `${pctOf(item)}% (${egp(item.price - (item.discount ?? 0))} ج)` : "—"}</Info>
               <Info label="وقت التحضير">{item.prepMinutes} دقيقة{item.calories ? ` · ${item.calories} سعر` : ""}</Info>
               <Info label="الفئة">{cats.find((c) => c.id === item.categoryId)?.name.ar ?? "—"}</Info>
             </div>
-            {!moneyHidden() ? <CostBox item={item} groups={groups} mods={mods} /> : null}
             {item.description.ar ? <p className="text-ink-2">{item.description.ar}</p> : null}
             {item.description.en ? <p className="text-muted" dir="ltr">{item.description.en}</p> : null}
             <div className="flex flex-wrap items-center gap-1.5">
