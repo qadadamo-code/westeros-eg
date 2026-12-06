@@ -14,7 +14,7 @@ import { UNITS_PER_MAJOR } from "@/lib/money";
 import { PageHeader } from "@/shell/PageHeader";
 import { useViewBranch } from "@/auth/viewBranch";
 import { branchMenu, syncMenu, mainBranchOf, MenuBranchCtx, useMenuBranch } from "./menuBranch";
-import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { ImageField } from "../ui";
 import { AreaGate, useArea } from "../useAccess";
 import { Confirm } from "../finance/ui";
@@ -292,9 +292,8 @@ export function FameBadge({ fame }: { fame?: Fame }) {
 
 function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className={cn("relative h-6 w-11 rounded-full transition-colors disabled:opacity-60", on ? "bg-success" : "bg-surface-3 ring-1 ring-line")}>
-      <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "start-[22px]" : "start-0.5")} />
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className="inline-flex rounded-full disabled:opacity-60">
+      <SwitchTrack on={on} small />
     </button>
   );
 }
