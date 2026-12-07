@@ -17,7 +17,7 @@ import type { AuthApi, AuthUser, ChangeEvent, GuestApi, HistoryApi, Insertable, 
 import { TABLE_NAMES, type CollectionName, type Membership, type Restaurant, type RowOf } from "../types";
 
 type AnyRow = { id: string } & Record<string, unknown>;
-type OutboxOp = { op: "insert" | "update" | "delete"; c: CollectionName; id: string; data?: Record<string, unknown>; at: string };
+type OutboxOp = { op: "insert" | "update" | "delete"; c: CollectionName; id: string; data?: Record<string, unknown>; at: string; tries?: number };
 
 const OUTBOX_KEY = "sufra-os.outbox";
 /** tables in the Realtime publication (see migration) */
@@ -193,6 +193,9 @@ export class SupabaseAdapter implements Repo {
     const rows = data.map((r) => rowFromDb<AnyRow>(r));
     this.remember(c, rows);
     this.setStatus({ online: true, lastSyncAt: nowIso(), error: null });
+    this.lastReadOk = Date.now();
+    // the server answers again: writes that waited send now, not only on the browser's "online" event or a reload (Saqr 2026-12-07)
+    if (this.outbox.length) void this.flush();
     return { rows: rows as unknown as RowOf<C>[], fresh: true };
   }
 
@@ -266,6 +269,19 @@ export class SupabaseAdapter implements Repo {
     this.outbox.push(op);
     saveJSON(OUTBOX_KEY, this.outbox);
     this.setStatus({ pending: this.outbox.length });
+    this.retrySoon();
+  }
+  /** a waiting write is tried again by itself a few seconds later (a phone that lost the network for a moment, Saqr 2026-12-07) */
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastReadOk = 0;
+  private retrySoon(ms = 4000) {
+    if (this.retryTimer || typeof window === "undefined") return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.flush().then(() => {
+        if (this.outbox.length) this.retrySoon(Math.min(ms * 2, 60_000));
+      });
+    }, ms);
   }
 
   /** Replays queued writes in order. Network errors stop the flush; server rejections drop the op. */
@@ -279,7 +295,13 @@ export class SupabaseAdapter implements Repo {
           const row = await this.send(op);
           if (row) this.emit({ collection: op.c, type: op.op, id: op.id, row: row as never, origin: "local" });
         } catch (e) {
-          if (isNetworkError(e)) {
+          // a write the server keeps refusing with a "network" error while the device is online (too big, blocked) would
+          // hold every later write back for good: after 6 tries it is dropped and the error shown
+          // (only when reads reach the server at the same time: a real outage keeps every write waiting)
+          const serverUp = Date.now() - this.lastReadOk < 30_000;
+          op.tries = (op.tries ?? 0) + 1;
+          if (isNetworkError(e) && !(serverUp && op.tries >= 6)) {
+            saveJSON(OUTBOX_KEY, this.outbox);
             this.setStatus({ online: false });
             break;
           }
