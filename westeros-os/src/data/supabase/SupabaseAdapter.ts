@@ -247,6 +247,12 @@ export class SupabaseAdapter implements Repo {
       this.enqueue(op);
       return optimisticRow ?? null;
     }
+    // a change to a row whose insert is still on its way waits for it: else the server finds no row yet
+    // ("Cannot coerce the result to a single JSON object", Saqr 2026-12-07: a new item's code, a quick edit after a tap)
+    const key = `${op.c}:${op.id}`;
+    if (op.op !== "insert") await this.inserting.get(key)?.catch(() => undefined);
+    let doneInsert: (() => void) | null = null;
+    if (op.op === "insert") this.inserting.set(key, new Promise<void>((res) => (doneInsert = res)));
     try {
       const row = await this.send(op);
       if (row) this.cacheOf(op.c).set(row.id, row);
@@ -262,8 +268,15 @@ export class SupabaseAdapter implements Repo {
       this.emit({ collection: op.c, type, id: op.id, origin: "local", rollback: true });
       this.setStatus({ error: String((e as Error).message ?? e) });
       throw e;
+    } finally {
+      if (doneInsert) {
+        (doneInsert as () => void)();
+        this.inserting.delete(key);
+      }
     }
   }
+  /** inserts on their way, by "collection:id" */
+  private inserting = new Map<string, Promise<void>>();
 
   private enqueue(op: OutboxOp) {
     this.outbox.push(op);
