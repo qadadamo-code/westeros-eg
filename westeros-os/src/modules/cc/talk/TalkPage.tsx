@@ -15,10 +15,11 @@ import { PttButton, usePttNotices } from "@/modules/ops/radio/PttButton";
 import { useRecentClips, useUnread } from "@/modules/ops/radio/useClips";
 import { recorderSupported } from "@/modules/ops/radio/recorder";
 import { useMyRadio } from "./useRadio";
-import { askNotifications, rememberChannel } from "./runtime";
-import { Bell } from "lucide-react";
+import { askNotifications, rememberChannel, setFabHidden, useFabHidden } from "./runtime";
+import { Bell, EyeOff, Mic } from "lucide-react";
 
 export default function TalkPage() {
+  const fabOff = useFabHidden();
   const { staff } = useSession();
   const my = useMyRadio();
   const snap = useRadioEngine();
@@ -83,7 +84,7 @@ export default function TalkPage() {
   return (
     <div className="mx-auto grid max-w-3xl gap-4">
       <PageHeader icon={<RadioTower />} title="اللاسلكي" subtitle="اختار الشخص أو المجموعة، واضغط مطوّل على الزرار واتكلم"
-        actions={<div className="flex flex-wrap gap-2">{typeof Notification !== "undefined" && Notification.permission !== "granted" ? <Button size="sm" variant="outline" icon={<Bell className="size-4" />} onClick={askNotifications}>فعّل الإشعارات</Button> : null}{snap.unlocked ? <Badge tone="ok" icon={<Volume2 className="size-3.5" />}>الصوت شغّال</Badge> : <Button size="sm" variant="soft" icon={<VolumeX className="size-4" />} onClick={() => radio.unlock()}>فعّل الصوت</Button>}</div>} />
+        actions={<div className="flex flex-wrap gap-2">{fabOff ? <Button size="sm" variant="outline" icon={<Mic className="size-4" />} onClick={() => setFabHidden(false)}>إظهار أيقونة اللاسلكي</Button> : <Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => setFabHidden(true)}>إخفاء أيقونة اللاسلكي</Button>}{typeof Notification !== "undefined" && Notification.permission !== "granted" ? <Button size="sm" variant="outline" icon={<Bell className="size-4" />} onClick={askNotifications}>فعّل الإشعارات</Button> : null}{snap.unlocked ? <Badge tone="ok" icon={<Volume2 className="size-3.5" />}>الصوت شغّال</Badge> : <Button size="sm" variant="soft" icon={<VolumeX className="size-4" />} onClick={() => radio.unlock()}>فعّل الصوت</Button>}</div>} />
 
       {snap.blocked ? (
         <Card className="flex items-center gap-3 border-warn/40 bg-warn-soft p-3">

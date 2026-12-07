@@ -85,6 +85,7 @@ export function askNotifications() {
 }
 
 export function CcRadio() {
+  const fabOff = useFabHidden();
   const my = useMyRadio();
   useEffect(() => setRadioGroups(my.setup.groups), [my.setup.groups]);
   return my.on ? <On /> : null;
@@ -200,7 +201,7 @@ function On() {
           ))}
         </AnimatePresence>
       </div>
-      {onRadio ? null : (
+      {onRadio || fabOff ? null : (
         <FloatRadio>
           {live && talkOn && recorderSupported() ? (
             <div className="flex flex-col items-center gap-1.5" data-cc-radio-fab data-live>
@@ -222,6 +223,35 @@ function On() {
       )}
     </>
   );
+}
+
+/** إخفاء أيقونة اللاسلكي (Saqr 2026-12-07): زرار x صغير بيخفيها على الجهاز ده، وبترجع من شاشة اللاسلكي */
+const HIDE_KEY = "westeros.radio-fab-hidden";
+export function fabHidden() {
+  try {
+    return localStorage.getItem(HIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setFabHidden(v: boolean) {
+  try {
+    if (v) localStorage.setItem(HIDE_KEY, "1");
+    else localStorage.removeItem(HIDE_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  window.dispatchEvent(new Event("westeros-radio-fab"));
+}
+export function useFabHidden() {
+  const [h, setH] = useState(fabHidden);
+  useEffect(() => {
+    const f = () => setH(fabHidden());
+    window.addEventListener("westeros-radio-fab", f);
+    window.addEventListener("storage", f);
+    return () => (window.removeEventListener("westeros-radio-fab", f), window.removeEventListener("storage", f));
+  }, []);
+  return h;
 }
 
 /** أيقونة اللاسلكي حرة (Saqr 2026-12-04): dragged by its handle anywhere on the screen; the spot is kept on this device */
@@ -276,6 +306,10 @@ function FloatRadio({ children }: { children: React.ReactNode }) {
           className="grid h-6 w-10 cursor-grab touch-none place-items-center rounded-full bg-surface text-muted shadow-sf-sm active:cursor-grabbing"
         >
           <GripHorizontal className="size-4" />
+        </button>
+        <button type="button" aria-label="إخفاء أيقونة اللاسلكي" title="إخفاء (ترجع من شاشة اللاسلكي)" onClick={() => setFabHidden(true)}
+          className="absolute -top-1 -start-3 grid size-5 place-items-center rounded-full bg-surface text-muted shadow-sf-sm hover:text-danger">
+          <X className="size-3" />
         </button>
         {children}
       </motion.div>
