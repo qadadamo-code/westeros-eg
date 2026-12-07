@@ -85,7 +85,6 @@ export function askNotifications() {
 }
 
 export function CcRadio() {
-  const fabOff = useFabHidden();
   const my = useMyRadio();
   useEffect(() => setRadioGroups(my.setup.groups), [my.setup.groups]);
   return my.on ? <On /> : null;
@@ -99,6 +98,7 @@ interface Banner {
 }
 
 function On() {
+  const fabOff = useFabHidden();
   const db = useDb();
   const { staff, role, restaurant, branchId } = useSession();
   const repo = useRepo();
