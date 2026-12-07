@@ -185,12 +185,22 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 }
 
 /** Fires every sendable line (course 1 + fired courses), or one held course. Kitchen displays pick them up live. */
+/** lines this device already sent (a line never goes back to «new») */
+const firedOnce = new Set<string>();
+
 export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null }): Promise<number> {
-  const list = course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course);
+  // a line goes to the kitchen once: a second press (or the screen still showing it «new») never re-fires it (Saqr 2026-12-07: 3 copies)
+  const list = (course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course)).filter((i) => !firedOnce.has(i.id));
+  list.forEach((i) => firedOnce.add(i.id));
   const at = nowIso();
-  const dueAt = !list.length ? null : opts?.etaMinutes != null ? new Date(Date.parse(at) + opts.etaMinutes * 60_000).toISOString() : await kitchenDueAt(db, t, list, at);
-  // one round trip for all of them, not one per line (Saqr 2026-11-25: faster cashier)
-  await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
+  try {
+    const dueAt = !list.length ? null : opts?.etaMinutes != null ? new Date(Date.parse(at) + opts.etaMinutes * 60_000).toISOString() : await kitchenDueAt(db, t, list, at);
+    // one round trip for all of them, not one per line (Saqr 2026-11-25: faster cashier)
+    await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
+  } catch (e) {
+    list.forEach((i) => firedOnce.delete(i.id)); // not sent: may be sent again
+    throw e;
+  }
   if (list.length) {
     const orderIds = new Set(list.map((i) => i.orderId));
     await Promise.all([
