@@ -915,6 +915,23 @@ export default function Register() {
     e.preventDefault();
     fn();
   };
+  // لوحة الأرقام في الكيبورد (Saqr 2026-12-07): «-» يدخّل الطلب للمطبخ، «+» طلب جديد. Not inside a dialog or while typing (the menu search is fine).
+  const numpadRef = useRef({ send: () => void send(), fresh: () => leave(askChannel) });
+  numpadRef.current = { send: () => void send(), fresh: () => leave(askChannel) };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "NumpadSubtract" && e.code !== "NumpadAdd") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t !== searchRef.current && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      if (e.code === "NumpadSubtract") numpadRef.current.send();
+      else numpadRef.current.fresh();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useHotkeys(
     {
       s: k(() => searchRef.current?.focus()),

@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Inbox, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { CashMoveKind } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
-import { formatMoney, major, type Units } from "@/lib/money";
+import { formatMoney, type Units } from "@/lib/money";
 import { clock, ago } from "@/lib/time";
 import { printNode } from "@/lib/receipt";
 import { PageHeader } from "@/shell/PageHeader";
@@ -21,7 +21,6 @@ import { ReasonPicker } from "./components/LineSheet";
 import { buildZ, driverFeesOf, looseReceipts, cashMove, closeShift, setDeviceCode, withDriverFees, zToUnits, type ZReportU } from "./sale";
 import { methodsOf } from "@/modules/cc/finance/delivery";
 import { useShift, useStaffNames } from "./usePos";
-import { denomsOf } from "@/modules/cc/finance/currency";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
@@ -29,7 +28,7 @@ import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "./drawer";
 import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
 import { memberCan } from "@/modules/cc/perms";
-import { payMethodsOf } from "@/modules/cc/finance/payMethods";
+import { payMethodsOf, zMethodNames } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
 import { DayClosePanel } from "./components/DayCloseParts";
 import { zChannelOf, zDetail } from "./zDetail";
@@ -37,41 +36,35 @@ import { openDayStart, useDayCloses } from "./workDays";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
-/** Blind count by denomination. */
-function CountDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (u: Units) => void }) {
+/** عد الدرج لإقفال الوردية: نفس شاشة فتح الوردية، مبلغ واحد بلوحة الأرقام أو الكيبورد وزر «افتح الصندوق» (Saqr 2026-12-07). Blind: the expected amount is not shown. */
+function CountDialog({ open, onClose, onDone, onKick }: { open: boolean; onClose: () => void; onDone: (u: Units) => void; onKick: () => void }) {
   const { L, lang } = useT();
-  const [n, setN] = useState<Record<string, string>>({});
-  const fs = useLive("finSettings").data[0];
-  const DENOMS = useMemo(() => [...denomsOf(fs?.data ?? {})].sort((a, b) => b - a), [fs]);
+  const [total, setTotal] = useState<Units>(0);
   useEffect(() => {
-    if (open) setN({});
+    if (open) setTotal(0);
   }, [open]);
-  const total = DENOMS.reduce((a, d) => a + major(d) * Number(n[d] || 0), 0);
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      size="md"
+      size="sm"
       title={L("عِد الدرج", "Count the drawer")}
-      description={L("عدّ بإيدك قبل ما تشوف المتوقع (عدّ أعمى)", "Count before you see the expected amount (blind count)")}
+      description={L("عدّ الكاش اللي في الدرج واكتب المبلغ (عدّ أعمى)", "Count the cash in the drawer and type the amount (blind count)")}
       footer={
-        <Button size="lg" variant="danger" icon={<Lock className="size-5" />} onClick={() => onDone(total)}>
+        <Button size="lg" block variant="danger" icon={<Lock className="size-5" />} onClick={() => onDone(total)}>
           {L("اقفل الوردية", "Close shift")} · {formatMoney(total, { lang })}
         </Button>
       }
     >
-      <div className="grid grid-cols-3 gap-2">
-        {DENOMS.map((d) => (
-          <label key={d} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-1.5">
-            <span className="num w-12 shrink-0 text-[14px] font-semibold text-muted">{d < 1 ? `${d * 100}${L("ق", "pt")}` : d}</span>
-            <span className="text-faint">×</span>
-            <input value={n[d] ?? ""} onChange={(e) => setN((x) => ({ ...x, [d]: e.target.value.replace(/\D/g, "") }))} inputMode="numeric" aria-label={`${d} EGP`} className="num h-9 w-full min-w-0 rounded-lg bg-surface-2 px-2 text-center text-[16px] outline-none focus:bg-primary-soft" placeholder="0" />
-          </label>
-        ))}
-      </div>
-      <div className="mt-4 flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
-        <span className="font-semibold text-muted">{L("المعدود", "Counted")}</span>
-        <AnimatedMoney value={total} className="text-[26px] font-semibold" />
+      <div className="grid gap-3">
+        <div className="rounded-2xl bg-surface-2 px-4 py-3 text-center">
+          <div className="text-[12.5px] font-semibold text-muted">{L("المعدود", "Counted")}</div>
+          <AnimatedMoney value={total} className="text-[32px] font-semibold" />
+        </div>
+        <MoneyKeypad value={total} onChange={setTotal} />
+        <Button variant="secondary" block icon={<Inbox className="size-5" />} onClick={onKick}>
+          {L("افتح الصندوق", "Open the drawer")}
+        </Button>
       </div>
     </Dialog>
   );
@@ -235,7 +228,7 @@ export default function ShiftPage() {
   const zPrinter = viaStation(zSetup, zSetup.receiptPrinterId);
   const print = () => {
     if (!report || !restaurant) return;
-    const node = <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} />;
+    const node = <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} methodNames={zMethodNames((finSettings?.data ?? {}) as never, shift?.branchId ?? sessionBranch)} />;
     if (!zPrinter) return void printNode(node, "80");
     void queueNodePrint(db, zPrinter, node, staff?.id ?? null).then(
       () => toast({ title: L(`التقرير اتبعت للطباعة على ${zPrinter.name}`, `Report sent to ${zPrinter.name}`), tone: "success", duration: 1800 }),
@@ -381,7 +374,7 @@ export default function ShiftPage() {
       {seeDayClose ? <DayClosePanel branchId={sessionBranch ?? shift?.branchId ?? null} categoryName={catName} /> : null}
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
-      <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} />
+      <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
       <Dialog
         open={dlg === "device"}
@@ -417,7 +410,7 @@ export default function ShiftPage() {
         }
       >
         <div className="rounded-2xl bg-surface-3 p-4">
-          <div className="mx-auto w-fit shadow-sf-lg">{report && restaurant ? <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} /> : null}</div>
+          <div className="mx-auto w-fit shadow-sf-lg">{report && restaurant ? <ZReportView z={report.z} kind={report.kind} zNumber={report.zNumber} restaurant={restaurant.name} cashier={report.cashier} lang={lang} categoryName={catName} hideCash={!seeCash} methodNames={zMethodNames((finSettings?.data ?? {}) as never, shift?.branchId ?? sessionBranch)} /> : null}</div>
         </div>
       </Dialog>
     </div>

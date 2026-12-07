@@ -26,3 +26,9 @@ export function payMethodProblem(m: Pick<PayMethodDef, "name" | "accountId">, li
   if (!m.accountId) return "اختر الخزينة أو البنك";
   return "";
 }
+
+/** طرق الدفع اللي بتظهر في تقرير X/Z حتى لو قيمتها 0 (Saqr 2026-12-07) */
+export const zMethodNames = (s: Partial<FinSettingsData> | null | undefined, branchId: string | null | undefined): { name: string; cash: boolean }[] =>
+  activePayMethods(s, "sales")
+    .filter((m) => !branchId || !m.offBranches?.includes(branchId))
+    .map((m) => ({ name: m.name, cash: (m.base ?? "card") === "cash" }));

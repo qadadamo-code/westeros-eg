@@ -18,14 +18,15 @@ import { addDay, fixedRange } from "@/lib/workDay";
 import { dayCloseOf, openDayStart, useDayCloses, type DayCloseData } from "../workDays";
 import { useStaffNames } from "../usePos";
 import { ZReportView } from "./ZReportView";
+import { zMethodNames } from "@/modules/cc/finance/payMethods";
 
 const dayLabel = (day: string) => day.split("-").reverse().join("/");
 
 /** the printed day report */
-export function DayReportView({ d, restaurant, names, hideCash, categoryName }: { d: DayCloseData; restaurant: { ar: string; en: string }; names: Map<string, { name: string }>; hideCash?: boolean; categoryName: (id: string) => string }) {
+export function DayReportView({ d, restaurant, names, hideCash, categoryName, methodNames }: { d: DayCloseData; methodNames?: { name: string; cash: boolean }[]; restaurant: { ar: string; en: string }; names: Map<string, { name: string }>; hideCash?: boolean; categoryName: (id: string) => string }) {
   const r = d.report;
   return (
-    <ZReportView z={r} kind="Z" zNumber={null} restaurant={restaurant} cashier={null} lang="ar" categoryName={categoryName} hideCash={hideCash} title={`تقرير إقفال اليوم ${dayLabel(d.day)}${d.auto ? " (تلقائي)" : ""}`}>
+    <ZReportView z={r} kind="Z" zNumber={null} restaurant={restaurant} cashier={null} lang="ar" categoryName={categoryName} hideCash={hideCash} methodNames={methodNames} title={`تقرير إقفال اليوم ${dayLabel(d.day)}${d.auto ? " (تلقائي)" : ""}`}>
       {r.shifts?.length ? (
         <>
           <h2>الورديات</h2>
@@ -71,6 +72,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const setup = printOf(lists, branchId);
   const can = memberCan(staff, lists, "pos.dayClose");
   const seeCash = memberCan(staff, lists, "pos.expected");
+  const finSettings = useLive("finSettings").data[0];
   const closes = useDayCloses(branchId);
   const openDay = openDayStart(closes);
   const openShifts = useLive("shifts", { where: { status: "open", ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
@@ -112,7 +114,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const printer = viaStation(setup, setup.receiptPrinterId);
   const print = (d: DayCloseData) => {
     if (!restaurant) return;
-    const node = <DayReportView d={d} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} />;
+    const node = <DayReportView d={d} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} methodNames={zMethodNames((finSettings?.data ?? {}) as never, branchId)} />;
     if (!printer) return void printNode(node, "80");
     void queueNodePrint(db, printer, node, staff?.id ?? null).then(
       () => toast({ title: `التقرير اتبعت للطباعة على ${printer.name}`, tone: "success", duration: 1800 }),
@@ -140,7 +142,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
       <Dialog open={!!view} onClose={() => setView(null)} size="md" title={view ? `تقرير إقفال يوم ${dayLabel(view.day)}` : ""}
         footer={<Button size="lg" icon={<Printer className="size-5" />} onClick={() => view && print(view)}>اطبع</Button>}>
         <div className="rounded-2xl bg-surface-3 p-4">
-          <div className="mx-auto w-fit shadow-sf-lg">{view && restaurant ? <DayReportView d={view} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} /> : null}</div>
+          <div className="mx-auto w-fit shadow-sf-lg">{view && restaurant ? <DayReportView d={view} restaurant={restaurant.name} names={names} hideCash={!seeCash} categoryName={categoryName} methodNames={zMethodNames((finSettings?.data ?? {}) as never, branchId)} /> : null}</div>
         </div>
       </Dialog>
     </>
