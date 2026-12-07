@@ -3,6 +3,7 @@ import { useWorkDaysSync } from "@/modules/pos/workDays";
 import { deviceLockMinutes } from "./AccountDialogs";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useRememberScreen } from "@/auth/lastScreen";
 import { motion } from "motion/react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
@@ -103,6 +104,7 @@ export function AppShell() {
   const reduced = useReduced();
   const title = useShellTitle();
   useAutoLock();
+  useRememberScreen();
   const toggle = () =>
     setCollapsed((v) => {
       saveRaw(COLLAPSE_KEY, v ? "0" : "1");
@@ -152,6 +154,7 @@ export function AppShell() {
 export function BareLayout() {
   const { lang } = useT();
   const loc = useLocation();
+  useRememberScreen();
   return (
     <div className="min-h-dvh bg-bg">
       <ShellCommands />

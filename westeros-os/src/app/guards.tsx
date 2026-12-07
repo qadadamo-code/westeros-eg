@@ -7,6 +7,7 @@ import type { Permission } from "@/auth/permissions";
 import { useT } from "@/i18n/i18n";
 import { EmptyState, LinkButton } from "@/ui";
 import { homeFor } from "@/modules/registry";
+import { lastScreenOf } from "@/auth/lastScreen";
 import { screenAllowed } from "@/modules/screens";
 import { useScreenAccess } from "@/shell/useScreenAccess";
 import { Mark } from "@/shell/Logo";
@@ -47,7 +48,7 @@ export function RequirePermission({ permission, screen, children }: { permission
 }
 
 export function RoleHome() {
-  const { role } = useSession();
+  const { role, staff } = useSession();
   useScreenAccess();
-  return <Navigate to={homeFor(role)} replace />;
+  return <Navigate to={lastScreenOf(staff?.id) ?? homeFor(role)} replace />;
 }
