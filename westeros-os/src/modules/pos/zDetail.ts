@@ -10,7 +10,7 @@ import { channelFor } from "@/data/channels";
 export interface ZDetail {
   /** طرق الدفع (من غير طلبات تطبيقات التوصيل): المبيعات والمرتجع لكل طريقة */
   methods: { label: string; method: string; sales: Units; refunds: Units }[];
-  /** تطبيقات التوصيل: صافي اللي على الحساب (التطبيق بيحصّل) واللي اتحصّل كاش */
+  /** تطبيقات التوصيل لكل طريقة دفع (الاسم المدخل): صافي اللي على الحساب (التطبيق بيحصّل) واللي اتحصّل كاش */
   apps: { name: string; onAccount: Units; cash: Units }[];
   /** رسوم التوصيل اللي على الفواتير */
   deliveryCollected: Units;
@@ -40,10 +40,12 @@ export function zDetail(
       const amt = Math.abs(t.amount);
       if (!amt) continue;
       if (ch?.app) {
-        const a = apps.get(ch.name) ?? { name: ch.name, onAccount: 0, cash: 0 };
+        // باسم طريقة الدفع المدخل (كاش طلبات، حساب طلبات…) (Saqr 2026-12-07)
+        const name = labelOf(t);
+        const a = apps.get(name) ?? { name, onAccount: 0, cash: 0 };
         if (t.method === "cash") a.cash += sign * amt;
         else a.onAccount += sign * amt;
-        apps.set(ch.name, a);
+        apps.set(name, a);
         continue;
       }
       const label = labelOf(t);
