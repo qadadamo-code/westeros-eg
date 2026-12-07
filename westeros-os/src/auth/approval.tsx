@@ -11,13 +11,11 @@ import { BellRing, Hourglass, ShieldCheck } from "lucide-react";
 import { useRepo, useScope, makeDb, useLive } from "@/data/hooks";
 import type { Membership } from "@/data/types";
 import { useT } from "@/i18n/i18n";
-import { Avatar, Button, Dialog, Input, PinPad, useToast } from "@/ui";
+import { Button, Dialog, Input, PinPad, useToast } from "@/ui";
 import { listsOf } from "@/modules/cc/lib";
 import { notifyMembers } from "@/modules/cc/hall/staffPush";
 import { approvalOf, firstRing, ownersOf, ringOf, type ApprovalData } from "@/modules/cc/approvals/remote";
-import { cn } from "@/lib/cn";
 import { authorize, approversFor, type Action, type Policy } from "./permissions";
-import { ROLE_LABEL } from "./roles";
 import { useSession } from "./session";
 
 type Request = { action: Action; label: string; resolve: (m: Membership | null) => void };
@@ -30,7 +28,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   const { t, lang } = useT();
   const { toast } = useToast();
   const [req, setReq] = useState<Request | null>(null);
-  const [roster, setRoster] = useState<Membership[]>([]);
+  const [, setRoster] = useState<Membership[]>([]);
   const [picked, setPicked] = useState<Membership | null>(null);
   const reqRef = useRef<Request | null>(null);
   // موافقة المدير من موبايله (Saqr 2026-12-04)
@@ -149,25 +147,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog open={!!req} onClose={() => finish(null)} size="sm" title={t("approval.title")} description={req ? t("approval.body", { action: req.label }) : undefined}>
         <div className="grid gap-5 pt-2">
-          {roster.length > 1 ? (
-            <div>
-              <p className="mb-2 text-[13px] font-semibold text-muted">{t("approval.pick")}</p>
-              <div className="flex flex-wrap gap-2">
-                {roster.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPicked(m)}
-                    className={cn("flex min-h-11 items-center gap-2 rounded-full border py-1 ps-1 pe-3.5 text-[14px] font-semibold transition-colors", picked?.id === m.id ? "border-primary bg-primary-soft text-primary" : "border-line hover:bg-surface-2")}
-                  >
-                    <Avatar name={m.name} color={m.color} size="sm" />
-                    {m.name}
-                    <span className="text-[12px] font-medium text-muted">{ROLE_LABEL[m.role][lang]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          {/* الـ PIN بس، من غير اختيار اسم المدير (Saqr 2026-12-07): the PIN says who approves */}
           <div className="grid gap-3">
             <p className="flex items-center justify-center gap-2 text-[14px] font-semibold">
               <ShieldCheck className="size-4 text-primary" aria-hidden />
