@@ -215,7 +215,27 @@ function Body() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           {view === "menu" ? (
-            <Card className="grid content-start gap-2 p-3">
+            /* الجوال (Saqr 2026-12-07): الفئات شريط أفقي فوق الأصناف بدل قائمة طويلة */
+            <div className="grid gap-2 md:hidden">
+              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                {cats.map((c) => (
+                  <button key={c.id} type="button" onClick={() => (setCatId(c.id), setQ(""))}
+                    className={cn("h-10 shrink-0 rounded-full border px-3.5 text-[13.5px] font-semibold", current?.id === c.id ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface", !c.active && "text-faint line-through")}>
+                    {c.name.ar} <span className="num text-[11.5px] opacity-70">{branchItems.filter((i) => i.categoryId === c.id).length}</span>
+                  </button>
+                ))}
+              </div>
+              {manage && current ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" icon={<Pencil />} onClick={() => setCat(current)}>تعديل الفئة</Button>
+                  <Button size="sm" variant="outline" icon={current.active ? <EyeOff /> : <Eye />} onClick={() => flipCat(current)}>{current.active ? "إخفاء الفئة" : "إظهار الفئة"}</Button>
+                  {area.add ? <Button size="sm" variant="brass" icon={<Plus />} onClick={() => setCat("new")}>فئة</Button> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {view === "menu" ? (
+            <Card className="hidden content-start gap-2 p-3 md:grid">
               <div className="flex items-center justify-between gap-2 px-1">
                 <span className="text-[14px] font-semibold">الفئات <span className="num text-muted">({cats.length})</span></span>
                 {manage && area.add ? <Button size="sm" variant="brass" icon={<Plus />} onClick={() => setCat("new")}>فئة</Button> : null}
@@ -246,11 +266,46 @@ function Body() {
           <Card className={cn("grid content-start gap-3 overflow-hidden p-3", view !== "menu" && "lg:col-span-2")}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 text-[15px] font-semibold">{view === "menu" ? (q.trim() ? "نتيجة البحث" : current ? `أصناف ${current.name.ar}` : "الأصناف") : view === "recommended" ? "الأصناف المميزة" : view === "discount" ? "الأصناف اللي عليها خصم" : "الأصناف المخفية أو الخلصانة"}</span>
-              <Input icon={<Search />} wrapClassName="w-56" placeholder="ابحث باسم الصنف" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Input icon={<Search />} wrapClassName="w-full sm:w-56" placeholder="ابحث باسم الصنف" value={q} onChange={(e) => setQ(e.target.value)} />
               {showCost && isAdmin && view === "menu" ? <Button size="sm" variant="outline" icon={<Settings2 />} onClick={() => setCostSet(true)}>إعدادات التكلفة</Button> : null}
               {manage && area.add && view === "menu" ? <Button size="sm" icon={<Plus />} disabled={!cats.length} onClick={() => setItem("new")}>إضافة صنف</Button> : null}
             </div>
-            <div className="overflow-x-auto">
+            {/* الجوال (Saqr 2026-12-07): كارت لكل صنف، كل خاناته واضحة والتعديل بلمسة */}
+            <div className="grid gap-2 md:hidden">
+              {rows.map((i, ri) => {
+                const c = showCost ? costOf(i).total : null;
+                const pct = c != null && i.price > 0 ? Math.round((c / i.price) * 100) : null;
+                return (
+                  <div key={i.id} className="rounded-2xl border border-line bg-surface p-2.5" onClick={() => setDetail(i.id)}>
+                    <div className="flex gap-2.5">
+                      {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" /> : <span className="size-16 shrink-0 rounded-xl bg-surface-3" />}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[14.5px] font-semibold leading-tight">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} /></div>
+                        <div className="num mt-0.5 text-[12px] text-muted">{i.sku ? `كود ${i.sku}` : "بدون كود"}</div>
+                        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px]">
+                          <span className="num font-semibold">{egp(i.price)}</span>
+                          {i.discount ? <span className="num text-success">بعد الخصم {egp(i.price - i.discount)} ({pctOf(i)}%)</span> : null}
+                          {showCost ? (c == null ? <span className="text-faint">تكلفة —</span> : <span className={cn("num", pct != null && pct > warnPct ? "text-danger" : "text-muted")}>تكلفة {costText(c)}{pct != null ? ` · ${pct}%` : ""}</span>) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1">{channels.filter((ch) => soldOn(i, ch)).map((ch) => <Badge key={ch.id} size="sm">{ch.name}</Badge>)}</div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/60 pt-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="flex items-center gap-1.5 text-[12.5px] text-muted">ظاهر <Toggle on={i.active} disabled={!manage} label="ظاهر" onChange={(v) => flip(i, { active: v })} /></span>
+                      <span className="flex items-center gap-1.5 text-[12.5px] text-muted">مميز <Toggle on={!!i.recommended} disabled={!manage} label="مميز" onChange={(v) => flip(i, { recommended: v })} /></span>
+                      {canOrder ? (
+                        <span className="ms-auto flex gap-1">
+                          <IconButton size="sm" label="لفوق" disabled={ri === 0} onClick={() => void moveItem(i, -1)}>↑</IconButton>
+                          <IconButton size="sm" label="لتحت" disabled={ri === rows.length - 1} onClick={() => void moveItem(i, 1)}>↓</IconButton>
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+              {!rows.length ? <EmptyState compact icon={<BookOpen />} title="مافيش أصناف هنا" /> : null}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[760px] text-[13.5px]">
                 <thead>
                   <tr className="border-b border-line text-start text-[12.5px] text-muted">
