@@ -14,6 +14,7 @@ import { ACCOUNTS } from "@finance/ledger";
 import { postCashMove, postDrawerCount, postReturn, postSale } from "@finance/posting";
 import { priceBill, type Bill } from "@finance/tax";
 import { zReport, type ShiftDoc, type ZReport } from "@finance/shift";
+import { listSoon } from "@/data/quick";
 import type { Db } from "@/data/hooks";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { setTableStatus } from "@/data/ops";
@@ -89,7 +90,7 @@ async function lastReceipt(db: Db, branchId: string, device: string) {
 }
 
 async function context(db: Db, branchId: string) {
-  const [[settings], [restaurant], branch] = await Promise.all([db.list("settings"), db.list("restaurants"), db.get("branches", branchId)]);
+  const [[settings], [restaurant], branch] = await Promise.all([listSoon(db, "settings"), listSoon(db, "restaurants"), listSoon(db, "branches", { where: { id: branchId } }).then((r) => r[0] ?? null)]);
   if (!settings || !restaurant) throw new Error("restaurant settings missing");
   return { settings, restaurant, branch };
 }
@@ -197,13 +198,13 @@ export interface CloseResult {
 
 /** Called once the tenders cover the total: freezes the bill, issues the receipt + e-receipt, posts the sale, frees the table. */
 export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift | null; device: string; background?: boolean }): Promise<CloseResult> {
-  const t = await loadTicket(db, checkId);
+  // every read at once, the settings from the short cache (Saqr 2026-12-07: faster cashier)
+  const [t, [settings], exemptItems, pays, [fin]] = await Promise.all([loadTicket(db, checkId), listSoon(db, "settings"), listSoon(db, "menuItems", { where: { vatExempt: true } }), db.list("payments", { where: { checkId, status: "captured" } }), listSoon(db, "finSettings").catch(() => [])]);
   if (!t) throw new Error("check not found");
   if (t.check.status === "paid") {
     const [r] = await db.list("receipts", { where: { checkId, kind: "SC" } });
     if (r) return { receipt: r, etaError: null, ledgerError: null, zatca: (await db.list("zatcaInvoices", { where: { receiptId: r.id } }))[0] ?? null };
   }
-  const [[settings], exemptItems, pays, [fin]] = await Promise.all([db.list("settings"), db.list("menuItems", { where: { vatExempt: true } }), db.list("payments", { where: { checkId, status: "captured" } }), db.list("finSettings").catch(() => [])]);
   const order = t.orders[0];
   const vatExempt = new Set(exemptItems.map((m) => m.id));
   const { bill } = priceItems(t.items, { mode: order?.mode ?? "dine_in", tax: taxFor(settings, order), discount: t.check.discount, deliveryFee: order?.deliveryFee, vatExemptItemIds: vatExempt });

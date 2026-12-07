@@ -6,6 +6,7 @@ import { taxFor } from "./channels";
 import { nowIso, startOfDay } from "@/lib/time";
 import type { Db } from "./hooks";
 import { priceItems, type CheckTotals } from "./pricing";
+import { listSoon } from "./quick";
 import type { Check, Order, OrderItemStatus, OrderMode, OrderSource, ServiceCall, TableStatus } from "./types";
 
 export async function ackServiceCall(db: Db, call: Pick<ServiceCall, "id">) {
@@ -26,14 +27,41 @@ export async function setItemStatus(db: Db, itemId: string, status: OrderItemSta
   return db.update("orderItems", itemId, { status, ...(ts ? { [ts]: nowIso() } : {}) });
 }
 
-/** Recompute and store a check's totals from its live items (via @finance/tax). */
-export async function recomputeCheck(db: Db, checkId: string): Promise<CheckTotals | null> {
-  const [check] = await db.list("checks", { where: { id: checkId } });
-  const [settings] = await db.list("settings");
+/**
+ * Recompute and store a check's totals from its live items (via @finance/tax).
+ * Faster cashier (Saqr 2026-12-07): the reads go out together (settings and the VAT-exempt list from a short cache),
+ * and one check is recomputed once at a time: taps that come while one runs share a single run after it, which reads
+ * every line saved so far, so the last total written is always the full one.
+ */
+const recomputing = new Map<string, { running: Promise<CheckTotals | null>; next: Promise<CheckTotals | null> | null }>();
+export function recomputeCheck(db: Db, checkId: string): Promise<CheckTotals | null> {
+  const cur = recomputing.get(checkId);
+  if (cur) {
+    if (!cur.next) {
+      cur.next = cur.running.catch(() => null).then(() => {
+        const p = recomputeNow(db, checkId);
+        recomputing.set(checkId, { running: p, next: null });
+        p.finally(() => recomputing.get(checkId)?.running === p && !recomputing.get(checkId)?.next && recomputing.delete(checkId)).catch(() => undefined);
+        return p;
+      });
+    }
+    return cur.next;
+  }
+  const p = recomputeNow(db, checkId);
+  recomputing.set(checkId, { running: p, next: null });
+  p.finally(() => recomputing.get(checkId)?.running === p && !recomputing.get(checkId)?.next && recomputing.delete(checkId)).catch(() => undefined);
+  return p;
+}
+async function recomputeNow(db: Db, checkId: string): Promise<CheckTotals | null> {
+  const [[check], [settings], orders, exempt] = await Promise.all([
+    db.list("checks", { where: { id: checkId } }),
+    listSoon(db, "settings"),
+    db.list("orders", { where: { checkId } }),
+    listSoon(db, "menuItems", { where: { vatExempt: true } }),
+  ]);
   if (!check || !settings) return null;
-  const orders = await db.list("orders", { where: { checkId } });
   const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
-  const vatExempt = new Set((await db.list("menuItems", { where: { vatExempt: true } })).map((m) => m.id));
+  const vatExempt = new Set(exempt.map((m) => m.id));
   const { totals } = priceItems(items, { mode: orders[0]?.mode ?? "dine_in", tax: taxFor(settings, orders[0]), discount: check.discount, deliveryFee: orders[0]?.deliveryFee, vatExemptItemIds: vatExempt });
   await db.update("checks", checkId, { subtotal: totals.subtotal, discountTotal: totals.discountTotal, service: totals.service, vat: totals.vat, total: totals.total });
   return totals;

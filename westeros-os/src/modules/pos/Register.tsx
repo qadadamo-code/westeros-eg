@@ -406,10 +406,16 @@ export default function Register() {
     pendingItem.current = null;
     const mods = choice?.modifiers ?? channelMods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
     const current = activeId === t.checkId ? items : [];
-    await run(() =>
-      addLine(db, { orderId: t.orderId, checkId: t.checkId, items: current, tableId: (activeId === t.checkId ? check?.tableIds[0] : undefined) ?? draft.tableIds[0] ?? null }, { item, modifiers: mods, qty: choice?.qty ?? 1, notes: choice?.notes ?? "", seat: choice?.seat ?? null, course: choice?.course ?? 1, separate: !choice }, menu.cats, menu.items),
-    );
+    // أسرع (Saqr 2026-12-07): the line shows at once and the screen is not locked while it saves; send / pay wait for
+    // the lines still saving (adding) before they use them
+    const p = addLine(db, { orderId: t.orderId, checkId: t.checkId, items: current, tableId: (activeId === t.checkId ? check?.tableIds[0] : undefined) ?? draft.tableIds[0] ?? null }, { item, modifiers: mods, qty: choice?.qty ?? 1, notes: choice?.notes ?? "", seat: choice?.seat ?? null, course: choice?.course ?? 1, separate: !choice }, menu.cats, menu.items)
+      .then(() => undefined, (e) => fail(e));
+    const all = Promise.all([adding.current, p]).then(() => undefined);
+    adding.current = all;
+    await p;
   };
+  /** lines being saved right now (add); send and pay wait for them */
+  const adding = useRef<Promise<void>>(Promise.resolve());
 
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   /** سعر الإضافة حسب قناة البيع (Saqr 2026-12-04): options take the channel's price 2 or 3 from the side options list */
@@ -596,7 +602,7 @@ export default function Register() {
   const deliveryAsked = useRef(new Set<string>());
   const sendNow = (t: Awaited<ReturnType<typeof ticket>>) => {
     if (!t) return Promise.resolve(0);
-    const p = sendToKitchen(db, t, undefined, { background: true }).catch((e) => (fail(e), 0));
+    const p = sendToKitchen(db, t, undefined, { background: true, etaMinutes: eta }).catch((e) => (fail(e), 0));
     sendingRef.current = p.finally(() => sendingRef.current === p && (sendingRef.current = null));
     return p;
   };
@@ -611,7 +617,9 @@ export default function Register() {
       afterPager.current = "send";
       return setDlg("pager");
     }
-    const t = await ticket();
+    await adding.current;
+    // the ticket on screen (kept live), not two more reads (Saqr 2026-12-07)
+    const t = check && live && !itemsQ.loading && orders.length && items.length ? { check, orders, items } : await ticket();
     if (!t) return;
     const n = await sendNow(t);
     if (n) {
@@ -839,7 +847,7 @@ export default function Register() {
       setDlg("pay");
       // paid before it went to the kitchen: the kitchen ticket goes now (Mohammed 2026-11-23)
       if (items.some((i) => i.status === "new"))
-        void Promise.resolve(sendingRef.current)
+        void Promise.all([sendingRef.current, adding.current])
           .then(() => ticket())
           .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
           .then((n) => n && toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" }));

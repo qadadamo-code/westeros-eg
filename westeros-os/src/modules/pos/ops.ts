@@ -6,6 +6,7 @@ import { inChunks } from "@/lib/batch";
 import { channelFor, levelPrice } from "@/data/channels";
 import type { Db } from "@/data/hooks";
 import { nextOrderNumber, recomputeCheck, setTableStatus } from "@/data/ops";
+import { listSoon } from "@/data/quick";
 import type { Check, Discount, MenuCategory, MenuItem, Modifier, Order, OrderItem, OrderItemModifier, OrderMode, OrderSource } from "@/data/types";
 import { nowIso } from "@/lib/time";
 import { sameLine, sendableItems } from "./math";
@@ -101,9 +102,10 @@ export async function addLine(db: Db, t: { orderId: string; checkId: string; ite
   const same = x.separate ? undefined : t.items.find((i) => sameLine(i, probe));
   let row: OrderItem;
   // menu manager: price per channel (dine-in / takeaway / delivery / apps) and per branch
-  const order = same ? null : await db.get("orders", t.orderId);
+  // order and settings together, settings from the short cache (Saqr 2026-12-07: faster cashier)
+  const [order, settingsRows] = same ? [null, []] : await Promise.all([db.get("orders", t.orderId), listSoon(db, "settings")]);
   // قنوات البيع: the order's channel picks the item's first, second or third price
-  const ch = order ? channelFor((await db.list("settings"))[0], order) : null;
+  const ch = order ? channelFor(settingsRows[0], order) : null;
   const unitPrice = !order ? x.item.price : ch && ch.level !== 1 ? levelPrice(x.item, ch.level) : priceFor(x.item, channelOf(order.mode, order.source), order.branchId);
   if (same) row = await db.update("orderItems", same.id, { qty: same.qty + x.qty });
   else
@@ -156,15 +158,19 @@ export async function voidLine(db: Db, checkId: string, it: OrderItem, reason: s
  */
 export async function kitchenEstimate(db: Db, branchId: string, lines: Pick<OrderItem, "orderId" | "itemId">[], at = nowIso()): Promise<{ minutes: number; kitchenPrint: boolean } | null> {
   try {
-    const [s] = await db.list("mfgSettings");
-    const setup = printOf(listsOf(s), branchId);
     const since = new Date(Date.parse(at) - 3 * 3600_000).toISOString();
+    const ids = [...new Set(lines.map((l) => l.itemId))];
+    // the reads go out together (Saqr 2026-12-07: faster cashier)
+    const [[s], cookingAll, menu] = await Promise.all([
+      listSoon(db, "mfgSettings"),
+      db.list("orderItems", { where: { status: ["sent", "preparing"] }, gte: { firedAt: since } }),
+      ids.length ? listSoon(db, "menuItems", { where: { id: ids } }) : Promise.resolve([]),
+    ]);
+    const setup = printOf(listsOf(s), branchId);
     // lines waiting in «مراجعة» are not cooking any more
-    const cooking = (await db.list("orderItems", { where: { status: ["sent", "preparing"] }, gte: { firedAt: since } })).filter((i) => !(i.reviewAt && !i.reviewResult));
+    const cooking = cookingAll.filter((i) => !(i.reviewAt && !i.reviewResult));
     const otherIds = [...new Set(cooking.map((i) => i.orderId).filter((id) => !lines.some((l) => l.orderId === id)))];
     const others = otherIds.length ? (await db.list("orders", { where: { id: otherIds } })).filter((o) => o.branchId === branchId).length : 0;
-    const ids = [...new Set(lines.map((l) => l.itemId))];
-    const menu = ids.length ? await db.list("menuItems", { where: { id: ids } }) : [];
     const cats = new Set(menu.map((m) => m.categoryId ?? m.id)).size;
     return { minutes: orderMinutes(others + 1, cats, kitchenTimeOf(setup.kitchenTime)), kitchenPrint: !!setup.kitchenPrint };
   } catch {
@@ -179,10 +185,10 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 }
 
 /** Fires every sendable line (course 1 + fired courses), or one held course. Kitchen displays pick them up live. */
-export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean }): Promise<number> {
+export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null }): Promise<number> {
   const list = course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course);
   const at = nowIso();
-  const dueAt = list.length ? await kitchenDueAt(db, t, list, at) : null;
+  const dueAt = !list.length ? null : opts?.etaMinutes != null ? new Date(Date.parse(at) + opts.etaMinutes * 60_000).toISOString() : await kitchenDueAt(db, t, list, at);
   // one round trip for all of them, not one per line (Saqr 2026-11-25: faster cashier)
   await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
   if (list.length) {
