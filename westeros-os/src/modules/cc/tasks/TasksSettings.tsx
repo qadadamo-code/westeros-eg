@@ -2,12 +2,13 @@
  * اعدادات التشغيل > مهام الموظفين (Saqr 2026-12-02): مهام لكل موظف (أو عامة لأي حد)، في مواعيد محددة أو كل كام دقيقة
  * أو مرة خلال الدوام، وكل مهمة بتتصور لما تخلص، وتقارير لكل موظف بنسبة الإنجاز اليومي والأسبوعي والشهري.
  */
+import { Head } from "../Help";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Camera, ClipboardCheck, Image as ImageIcon, Plus, Trash2, Users, X } from "lucide-react";
 import { useLive, useRepo } from "@/data/hooks";
 import type { HallSetup, PrintSetup, StaffTask } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, CardHeader, Dialog, Input, Segmented, Switch } from "@/ui";
+import { Badge, Button, Card, Dialog, Input, Segmented, Switch } from "@/ui";
 import { memberReport, modeOf, periodRange, type PeriodKey } from "./logic";
 import { whenOf } from "./MyTasks";
 import { photoUrl } from "./photo";
@@ -46,7 +47,7 @@ function Editor({ hall, save, readOnly, branchId }: Props) {
 
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<ClipboardCheck />} title="مهام الموظفين" subtitle="اختار الموظف وحدد مهامه. المهمة بتظهر له في «صفحتي» وفي شاشة الخدمات، ولما يخلص بيصور النتيجة ويدوس «تم»."
+      <Head icon={<ClipboardCheck />} title="مهام الموظفين" help="اختار الموظف وحدد مهامه. المهمة بتظهر له في «صفحتي» وفي شاشة الخدمات، ولما يخلص بيصور النتيجة ويدوس «تم»."
         action={readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={add}>مهمة</Button>} />
       <div className="flex flex-wrap gap-1.5">
         {[{ id: "all", name: "الكل" }, { id: "general", name: "مهام عامة" }, ...staff].map((m) => (
@@ -152,7 +153,7 @@ function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | nu
     <div className="grid gap-4">
       <Segmented label="الفترة" value={p} onChange={setP} options={[{ value: "day", label: "النهارده" }, { value: "week", label: "الأسبوع" }, { value: "month", label: "الشهر" }]} />
       <Card>
-        <CardHeader icon={<BarChart3 />} title="نسبة الإنجاز لكل موظف" subtitle="المطلوب = مهامه المحددة اللي جه وقتها. المهام العامة بتتعد لوحدها." />
+        <Head icon={<BarChart3 />} title="نسبة الإنجاز لكل موظف" help="المطلوب = مهامه المحددة اللي جه وقتها. المهام العامة بتتعد لوحدها." />
         <ul className="grid gap-1.5 p-3 pt-0">
           {rows.map(({ m, r }) => (
             <li key={m.id}>
@@ -168,7 +169,7 @@ function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | nu
         </ul>
       </Card>
       <Card>
-        <CardHeader icon={<Camera />} title={who ? `اللي اتعمل: ${name.get(who) ?? ""}` : "اللي اتعمل بالصور"} subtitle={`${shown.length} مرة`} />
+        <Head icon={<Camera />} title={who ? `اللي اتعمل: ${name.get(who) ?? ""}` : "اللي اتعمل بالصور"} help={`${shown.length} مرة`} />
         <ul className="grid gap-1.5 p-3 pt-0">
           {shown.slice(0, 200).map((l) => (
             <li key={l.id} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[14px]">

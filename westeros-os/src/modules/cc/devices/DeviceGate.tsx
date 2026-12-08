@@ -10,9 +10,9 @@ import { useDb, useLive } from "@/data/hooks";
 import { Button, Card, Dialog, Input, Segmented, Select, Skeleton, useToast } from "@/ui";
 import { deviceCode, setDeviceCode } from "@/modules/pos/sale";
 import { listsOf } from "../lib";
-import { hallOf } from "../hall/setup";
 import { printOf } from "../print/setup";
-import { askRegister, DEVICE_KINDS, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
+import { askRegister, bindDevice, DEVICE_KINDS, deviceOf, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
+import { useApproval } from "@/auth/approval";
 
 type Where = "pos" | "callcenter" | "kitchen" | "kiosk";
 const HOME: Partial<Record<DeviceKind, string>> = { callcenter: "/callcenter", kitchen: "/kitchen", kiosk: "/kiosk" };
@@ -105,13 +105,33 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
   const me = useThisDevice();
   const rows = useDevices();
   const [name, setName] = useState("");
-  const full = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId).system === "full";
-  const kinds: DeviceKind[] = where === "callcenter" ? ["callcenter"] : where === "kitchen" ? ["kitchen"] : where === "kiosk" ? ["kiosk"] : full ? ["main", "entry", "captain"] : ["main", "entry"];
+  const kinds: DeviceKind[] = where === "callcenter" ? ["callcenter"] : where === "kitchen" ? ["kitchen"] : where === "kiosk" ? ["kiosk"] : ["main", "entry", "captain"];
   const [kind, setKind] = useState<DeviceKind>(kinds[0]);
   const tills = branches.filter((b) => !b.isCentral);
   const [branch, setBranch] = useState(branchId && tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const boss = isManager(staff?.role);
+  const approve = useApproval();
+  // الأجهزة المعرّفة من اعدادات التشغيل ولسه ما اتربطتش (Saqr 2026-12-08): الجهاز يختار نفسه منها
+  const defined = rows.filter((r) => r.status === "active" && deviceOf(r).unbound && kinds.includes(deviceOf(r).deviceKind));
+  const [pick, setPick] = useState("");
+  const bName = (id: string | null) => branches.find((b) => b.id === id)?.name.ar ?? "";
+  const choose = async () => {
+    const r = defined.find((x) => x.id === pick);
+    if (!r) return;
+    // اختيار الجهاز للإدارة: أي حد تاني محتاج رقم المدير
+    const who = boss ? { name: staff?.name ?? "" } : await approve({ kind: "shift.other" }, `الجهاز ده هو «${deviceOf(r).name}»`);
+    if (!who) return;
+    setBusy(true);
+    try {
+      await bindDevice(db, r, who.name);
+      toast({ tone: "success", title: `الجهاز ده بقى «${deviceOf(r).name}»` });
+      setTimeout(() => location.reload(), 700);
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر اختيار الجهاز", description: e instanceof Error ? e.message : String(e) });
+      setBusy(false);
+    }
+  };
 
   if (me.row?.status === "pending")
     return (
@@ -154,6 +174,14 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
           <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : where === "kiosk" ? "الكشك" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز{boss ? "" : " والمدير يوافق"}.</p>
         </div>
       </div>}
+      {defined.length ? (
+        <div className="grid gap-2 rounded-2xl border border-primary/40 bg-primary-soft/30 p-3">
+          <p className="text-[14px] font-bold">الجهاز ده معرّف في اعدادات التشغيل؟ اختاره</p>
+          <Select aria-label="الجهاز ده هو" value={pick} onChange={(e) => setPick(e.target.value)} options={[{ value: "", label: "اختار الجهاز…" }, ...defined.map((r) => ({ value: r.id, label: `${deviceOf(r).name} · ${kindLabel(deviceOf(r).deviceKind)}${bName(r.branchId) ? ` · ${bName(r.branchId)}` : ""}` }))]} />
+          <Button block loading={busy} disabled={!pick} onClick={() => void choose()}>{boss ? "الجهاز ده هو ده" : "الجهاز ده هو ده (برقم المدير)"}</Button>
+          <p className="text-center text-[12.5px] text-muted">أو سجّله كجهاز جديد تحت</p>
+        </div>
+      ) : null}
       <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1، تابلت الصالة، كول سنتر 1" value={name} onChange={(e) => setName(e.target.value)} />
       {kinds.length > 1 ? <Segmented label="نوع الجهاز" value={kind} onChange={setKind} options={DEVICE_KINDS.filter((k) => kinds.includes(k.value)).map((k) => ({ value: k.value, label: k.label }))} /> : null}
       <p className="-mt-2 text-[12.5px] text-muted">{DEVICE_KINDS.find((k) => k.value === kind)?.note}</p>

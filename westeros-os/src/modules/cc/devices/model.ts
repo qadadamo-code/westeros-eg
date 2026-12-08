@@ -10,8 +10,9 @@ import type { StaffRequest } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
+import { keepReceiptPrinter } from "../print/setup";
 
-export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain" | "kiosk";
+export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain" | "host" | "services" | "kiosk";
 export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] = [
   { value: "main", label: "كاشير رئيسي", note: "بيدفع ويفتح ويقفل الوردية والدرج ويطبع الفواتير" },
   { value: "entry", label: "مساعد إدخال طلبات", note: "بيدخل الطلبات ويبعتها للمطبخ بس: من غير دفع ولا وردية ولا فواتير" },
@@ -19,7 +20,13 @@ export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] 
   { value: "kitchen", label: "شاشة المطبخ", note: "بيعرض المطبخ. الجهاز التفاعلي بس الشيف يقدر يتعامل منه، والباقي للعرض" },
   { value: "kiosk", label: "كشك", note: "شاشة الكشك اللي الزبون بيطلب منها بنفسه" },
   { value: "captain", label: "كابتن أوردر", note: "بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير: من غير دفع ولا طلبات تانية ولا فواتير مغلقة" },
+  { value: "host", label: "شاشة الهوست", note: "استقبال الزباين والحجوزات وتوزيع الترابيزات" },
+  { value: "services", label: "شاشة الخدمات", note: "نداءات الترابيزات وطلبات الخدمة في الصالة" },
 ];
+/** the kinds each tab of اعدادات التشغيل lists (Saqr 2026-12-08) */
+export const HALL_KINDS: DeviceKind[] = ["captain", "host", "services"];
+/** devices that print customer receipts on a printer of their own */
+export const PRINTS_RECEIPTS: DeviceKind[] = ["main", "entry", "kiosk", "callcenter"];
 /** the kinds each settings section manages (Saqr 2026-12-04 19:03) */
 export const CASHIER_KINDS: DeviceKind[] = ["main", "entry"];
 const KINDS = DEVICE_KINDS.map((k) => k.value);
@@ -37,6 +44,12 @@ export interface DeviceData {
   approvedAt?: string;
   /** جهاز المطبخ التفاعلي: الشيف بيتعامل منه (جاهز، خلصان…)؛ أجهزة المطبخ التانية للعرض بس */
   interactive?: boolean;
+  /** طابعة الفواتير بتاعة الجهاز ده (Saqr 2026-12-08): a printer of the device's branch */
+  printerId?: string | null;
+  /** اتعرف من اعدادات التشغيل ولسه ما فيش جهاز اختاره */
+  unbound?: boolean;
+  boundAt?: string;
+  boundBy?: string;
 }
 export const deviceOf = (r: StaffRequest): DeviceData => {
   const d = r.data as Partial<DeviceData>;
@@ -66,9 +79,13 @@ export function useThisDevice() {
   const row = live.data.find((r) => r.id === id) ?? null;
   const active = row?.status === "active";
   const name = active && row ? deviceOf(row).name : null;
+  const printer = active && row ? deviceOf(row).printerId ?? null : null;
   useEffect(() => {
     if (!live.loading) keepName(name);
   }, [name, live.loading]);
+  useEffect(() => {
+    if (!live.loading) keepReceiptPrinter(printer);
+  }, [printer, live.loading]);
   return { id, row, data: row ? deviceOf(row) : null, active, loading: live.loading };
 }
 
@@ -112,3 +129,15 @@ export async function askRegister(db: Db, x: { id: string; name: string; kind: D
 
 export const setDevice = (db: Db, r: StaffRequest, patch: Partial<DeviceData>, extra: Partial<Pick<StaffRequest, "status" | "branchId">> = {}) =>
   db.update("staffRequests", r.id, { ...extra, data: { ...r.data, ...patch } });
+
+/** a device defined from اعدادات التشغيل (Saqr 2026-12-08): the real machine picks it from the list when it first opens */
+export async function defineDevice(db: Db, x: { name: string; kind: DeviceKind; branchId: string | null; who: string; rows: StaffRequest[]; extra?: Partial<DeviceData> }) {
+  const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code: x.kind === "main" ? nextCode(x.rows) : null, askedBy: x.who, approvedBy: x.who, approvedAt: nowIso(), unbound: true, ...(x.extra ?? {}) };
+  return db.insert("staffRequests", { id: uuid(), kind: "device", memberId: null, checkId: null, branchId: x.branchId, status: "active", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: db.actorId });
+}
+
+/** this machine becomes a device defined in the settings (it takes the device's id) */
+export async function bindDevice(db: Db, r: StaffRequest, who: string) {
+  await setDevice(db, r, { unbound: false, boundAt: nowIso(), boundBy: who });
+  saveRaw(ID_KEY, r.id);
+}

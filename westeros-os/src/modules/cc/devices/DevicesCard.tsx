@@ -24,7 +24,7 @@ const dayStart = (daysBack: number) => {
   return d.toISOString();
 };
 
-const SECTION_OF: Record<DeviceKind, string> = { main: "الكاشير", entry: "الكاشير", callcenter: "الكول سنتر", kitchen: "المطبخ", captain: "الصالة", kiosk: "الكشك" };
+const SECTION_OF: Record<DeviceKind, string> = { main: "الكاشير", entry: "الكاشير", callcenter: "الكول سنتر", kitchen: "المطبخ", captain: "الصالة", host: "الصالة", services: "الصالة", kiosk: "الكشك" };
 type LockKey = "posDevicesOnly" | "kitchenDevicesOnly" | "ccDevicesOnly";
 /** one section's devices (Saqr 2026-12-04 19:03): الكاشير (رئيسي ومساعد)، الكول سنتر، المطبخ، كابتن الأوردر في الصالة */
 export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title = "أجهزة الكاشير", subtitle = "كل جهاز له اسم وفرع ونوع: كاشير رئيسي أو مساعد إدخال طلبات. اسم الجهاز بيتسجل على كل طلب.", lock, report = true }: {
@@ -159,7 +159,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
 }
 
 /** تقرير الطلبات على كل جهاز: عددها ومبيعاتها */
-function DeviceReport({ names }: { names: string[] }) {
+export function DeviceReport({ names }: { names: string[] }) {
   const [range, setRange] = useState<"0" | "6" | "29">("0");
   const since = useMemo(() => dayStart(Number(range)), [range]);
   const orders = useLive("orders", { gte: { openedAt: since } }).data.filter((o) => o.device && o.status !== "void");

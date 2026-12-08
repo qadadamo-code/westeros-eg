@@ -2,6 +2,7 @@
  * إعدادات صندوق جهاز الكاشير (Saqr 2026-12-08): حساب الصندوق في الشجرة، المبلغ اللي يفضل في الصندوق عند إقفال اليوم،
  * حد التنبيه والحد الأقصى للكاش، الترحيل للحسابات مباشر أو يدوي، وتأكيد الاستلام في الخزينة.
  */
+import { HelpLabel } from "../Help";
 import { useState } from "react";
 import { Wallet } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -84,7 +85,7 @@ export function BoxSettingsRow({ row, readOnly }: { row: StaffRequest; readOnly:
           <Segmented size="sm" label="الترحيل للحسابات" value={d.postMode === "manual" ? "manual" : "direct"} onChange={(v) => !readOnly && save({ postMode: v as "direct" | "manual" })}
             options={[{ value: "direct", label: "مباشر من مدير الكاشير" }, { value: "manual", label: "يدوي من المحاسبين" }]} />
         </div>
-        <Switch checked={!!d.safeConfirm} disabled={readOnly} onChange={(on) => save({ safeConfirm: on })} label="تأكيد الاستلام في الخزينة" description="الترحيل يفضل «في الطريق» لحد ما أمين الخزينة يأكد المبلغ برقمه السري، والفرق يتسجل فرق خزينة." />
+        <Switch checked={!!d.safeConfirm} disabled={readOnly} onChange={(on) => save({ safeConfirm: on })} label={<HelpLabel label="تأكيد الاستلام في الخزينة" help="الترحيل يفضل «في الطريق» لحد ما أمين الخزينة يأكد المبلغ برقمه السري، والفرق يتسجل فرق خزينة." />} />
       </div>
     </div>
   );

@@ -2,12 +2,13 @@
  * اعدادات التشغيل > الصالة (Saqr 2026-11-29): نظام الصالة (خدمة ذاتية، شبه ذاتية، خدمة كاملة)، أجهزة الاستدعاء (بيجر)،
  * شاشة الاستدعاء (كيو)، الاستدعاء من غير بيجر (QR على الفاتورة: شاشة الزبون والاستطلاع والمكافأة)، وشكل الصالة (اتنقل من الحسابات).
  */
+import { Head, HelpLabel } from "../Help";
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { BellRing, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
 import type { HallSetup, HallSystem, PrintSetup } from "@/data/types";
-import { Button, Card, CardHeader, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
+import { Button, Card, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
@@ -47,7 +48,7 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
   return (
     <div className="grid gap-5">
       <Card className="grid gap-3 p-4">
-        <CardHeader icon={<Utensils />} title="نظام الصالة" subtitle="نظام واحد بس للفرع. الشاشات اللي في قائمة التشغيل بتتغير حسبه" />
+        <Head icon={<Utensils />} title="نظام الصالة" help="نظام واحد بس للفرع. الشاشات اللي في قائمة التشغيل بتتغير حسبه" />
         <Segmented label="نظام الصالة" value={hall.system} onChange={(system) => !readOnly && system !== hall.system && setNextSystem(system)} options={(["self", "semi", "full"] as HallSystem[]).map((v) => ({ value: v, label: HALL_LABEL[v] }))} />
         <p className="text-[13px] text-muted">{ABOUT[hall.system]}</p>
       </Card>
@@ -55,7 +56,7 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
       {hall.system === "self" ? (
         <>
           <Card className="grid gap-3 p-4">
-            <CardHeader icon={<BellRing />} title="طريقة استدعاء الزبون" subtitle="طريقة واحدة بس في الخدمة الذاتية" />
+            <Head icon={<BellRing />} title="طريقة استدعاء الزبون" help="طريقة واحدة بس في الخدمة الذاتية" />
             <Segmented label="طريقة الاستدعاء" value={mode ?? ("" as SelfMode)} onChange={(m) => !readOnly && m !== mode && setNextMode(m)} options={(["pager", "queue", "qr"] as SelfMode[]).map((v) => ({ value: v, label: SELF_MODE_LABEL[v] }))} />
             {!mode ? <p className="text-[13px] text-warn">لسه ما اخترتش طريقة.</p> : null}
           </Card>
@@ -65,7 +66,7 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
         </>
       ) : (
         <Card className="grid gap-2 p-4">
-          <CardHeader icon={<Utensils />} title="شاشات الصالة" subtitle="بتظهر في قائمة التشغيل للأدوار اللي ليها صلاحيتها (المستخدمين > الأدوار)" />
+          <Head icon={<Utensils />} title="شاشات الصالة" help="بتظهر في قائمة التشغيل للأدوار اللي ليها صلاحيتها (المستخدمين > الأدوار)" />
           <ul className="grid gap-1 text-[13px] text-muted">
             <li>• <b className="text-text">شاشة الويتر</b>: {hall.system === "semi" ? "يحدد مكان الزبون على شكل الصالة، ويوصله نداء الباس لما الطلب يجهز." : "طلبات الترابيزات وشيك كل ترابيزة ووقت التجهيز، ونداء الباس لما الطلب يجهز."}</li>
             {hall.system === "full" ? <li>• <b className="text-text">شاشة الهوست</b>: الترابيزات وحالتها والحجوزات والنداءات.</li> : null}
@@ -78,7 +79,7 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
       <Facilities hall={hall} set={set} readOnly={readOnly} />
 
       <Card className="grid gap-3 p-4">
-        <CardHeader icon={<LayoutGrid />} title="شكل الصالة" subtitle="الترابيزات وأماكنها وأرقامها (اتنقل هنا من الحسابات)" />
+        <Head icon={<LayoutGrid />} title="شكل الصالة" help="الترابيزات وأماكنها وأرقامها (اتنقل هنا من الحسابات)" />
         {can("floor.edit") ? (
           <Suspense fallback={<Skeleton className="h-64" />}><FloorPage embedded initialMode="design" /></Suspense>
         ) : (
@@ -135,7 +136,7 @@ function Pagers({ hall, set, readOnly }: PartProps) {
   };
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<BellRing />} title="أجهزة الاستدعاء (بيجر)" subtitle="الكاشير بيختار رقم الجهاز لطلب الصالة، والرقم بيظهر على طلبية المطبخ وشاشة الباس" />
+      <Head icon={<BellRing />} title="أجهزة الاستدعاء (بيجر)" help="الكاشير بيختار رقم الجهاز لطلب الصالة، والرقم بيظهر على طلبية المطبخ وشاشة الباس" />
       {hall.pagers.on ? (
         <>
           {readOnly ? null : (
@@ -168,7 +169,7 @@ function Queue({ hall, set, readOnly }: PartProps) {
   const put = (p: Partial<HallSetup["queue"]>) => set({ queue: { ...q, ...p } });
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<MonitorPlay />} title="شاشة الاستدعاء (كيو)" subtitle="شاشة سمارت بتعرض أرقام الطلبات اللي بتتحضر واللي جاهزة للاستلام، بصوت" action={q.on ? <Link to="/queue" target="_blank"><Button size="sm" variant="outline" icon={<ExternalLink />}>افتح الشاشة</Button></Link> : null} />
+      <Head icon={<MonitorPlay />} title="شاشة الاستدعاء (كيو)" help="شاشة سمارت بتعرض أرقام الطلبات اللي بتتحضر واللي جاهزة للاستلام، بصوت" action={q.on ? <Link to="/queue" target="_blank"><Button size="sm" variant="outline" icon={<ExternalLink />}>افتح الشاشة</Button></Link> : null} />
       {q.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -264,7 +265,7 @@ function QrCall({ hall, set, readOnly }: PartProps) {
   const questions = [0, 1, 2].map((i) => q.survey.questions[i] ?? DEFAULT_HALL.qr.survey.questions[i]);
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<QrCode />} title="الاستدعاء من غير بيجر (QR)" subtitle="QR على فاتورة طلب الصالة. الزبون بيفتحه، فتظهر على موبايله شاشة فيها طلبه ومراحله، وبتستدعيه لما يجهز" />
+      <Head icon={<QrCode />} title="الاستدعاء من غير بيجر (QR)" help="QR على فاتورة طلب الصالة. الزبون بيفتحه، فتظهر على موبايله شاشة فيها طلبه ومراحله، وبتستدعيه لما يجهز" />
       {q.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -281,7 +282,7 @@ function QrCall({ hall, set, readOnly }: PartProps) {
           <Input label="لينك تقييم جوجل" dir="ltr" placeholder="https://g.page/r/..." defaultValue={q.googleUrl} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== q.googleUrl && put({ googleUrl: e.target.value.trim() })}
             hint="زر التقييم بيظهر بعد الاستطلاع، ومن غير مكافأة (جوجل بتمنع المكافأة على التقييم)" />
           <div className="grid gap-2 rounded-xl border border-line p-3">
-            <Switch label="مكافأة على الاستطلاع" description="كود خصم للطلب الجاي، بيتستخدم مرة واحدة من الكاشير" checked={q.reward.on} disabled={readOnly} onChange={(on) => put({ reward: { ...q.reward, on } })} />
+            <Switch label={<HelpLabel label="مكافأة على الاستطلاع" help="كود خصم للطلب الجاي، بيتستخدم مرة واحدة من الكاشير" />} checked={q.reward.on} disabled={readOnly} onChange={(on) => put({ reward: { ...q.reward, on } })} />
             {q.reward.on ? (
               <div className="grid gap-3 sm:grid-cols-4">
                 <Select label="النوع" value={q.reward.kind} disabled={readOnly} onChange={(e) => put({ reward: { ...q.reward, kind: e.target.value as "pct" | "amount" } })} options={[{ value: "pct", label: "نسبة %" }, { value: "amount", label: "مبلغ" }]} />
@@ -301,7 +302,7 @@ function Facilities({ hall, set, readOnly }: PartProps) {
   const [text, setText] = useState(hall.facilities.join("، "));
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<Sparkles />} title="المرافق" subtitle="أماكن غير الترابيزات الويتر يقدر ينادي الخدمات ليها" />
+      <Head icon={<Sparkles />} title="المرافق" help="أماكن غير الترابيزات الويتر يقدر ينادي الخدمات ليها" />
       <Input label="المرافق" value={text} disabled={readOnly} onChange={(e) => setText(e.target.value)} hint="اكتبها بفواصل، زي: الحمامات، منطقة الأطفال، المدخل"
         onBlur={() => set({ facilities: [...new Set(text.split(/[,،\n]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 30) })} />
     </Card>

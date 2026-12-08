@@ -6,7 +6,7 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, Check, ChefHat, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, ChefHat, Factory, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
 import { hallOf } from "../hall/setup";
 import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
@@ -16,57 +16,111 @@ import { kioskOf } from "../kiosk/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
 import { useDraftGuard } from "../Drafts";
-import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
+import { Head, HelpLabel } from "../Help";
+import { DeviceList } from "../devices/DeviceList";
+import { PrinterList } from "../print/PrinterList";
+import { CASHIER_KINDS, HALL_KINDS } from "../devices/model";
+import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup } from "@/data/types";
 import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
-import { uuid } from "@/lib/id";
-import { cn } from "@/lib/cn";
 import { printNode } from "@/lib/receipt";
-import { Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
+import { Button, Card, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
 import { listsOf } from "../lib";
 import { Confirm } from "../finance/ui";
-import { DevicesCard } from "../devices/DevicesCard";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
-import { devicePrinter, isReceipt, printOf, setDevicePrinter, withPrintFor } from "../print/setup";
+import { allPrinters, devicePrinter, savedPrintOf, setDevicePrinter, withPrintAll } from "../print/setup";
 import { queuePrint } from "../print/station";
 import { StationLink, StationSetup } from "../print/StationSetup";
 import { useMay } from "../useAccess";
 import { useSession } from "@/auth/session";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 
-/** اعدادات الكول سنتر (Saqr 2026-12-04 19:03): تفعيله، وأجهزته */
-function CallCenterSettings({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
+const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
+
+type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
+const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
+type Sub = "devices" | "printers" | "settings";
+
+/**
+ * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
+ * فيهم مربوط بفرعه. كل خانة فيها قوائم فرعية: الأجهزة (والطابعات) والإعدادات.
+ */
+export default function OpsConstants({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
+  const [params] = useSearchParams();
+  const p0 = params.get("part") as Part | null;
+  const guard = useDraftGuard();
+  const [part, setPart] = useState<Part>(p0 && PARTS.includes(p0) ? p0 : "cashier");
+  const [sub, setSub] = useState<Sub>("devices");
   const db = useDb();
+  const { branches, branchId } = useSession();
   const lists = listsOf(settings);
-  const on = lists.callCenterOn !== false;
+  const ids = branches.map((b) => b.id);
+  // the general settings are shown from the working branch (they are the same in every branch once saved)
+  const ref = branchId && ids.includes(branchId) ? branchId : ids[0] ?? "";
+  const setup = savedPrintOf(lists, ref);
+  const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintAll(lists, ids.length ? ids : [ref], p) });
+  const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
+  const subs: { value: Sub; label: string }[] =
+    part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }]
+    : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
+    : part === "delivery" || part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
+    : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
+  const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
+  const P = { setup, save, readOnly };
   return (
     <div className="grid gap-5">
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="الكول سنتر" subtitle="شاشة بياخد منها موظف الكول سنتر طلبات التليفون ويبعتها لكاشير ومطبخ فرع العميل." />
-        <Switch checked={on} disabled={readOnly} onChange={(v) => void db.update("mfgSettings", settings.id, { lists: { ...lists, callCenterOn: v } })} label="تفعيل الكول سنتر" description="لما يتقفل، شاشة الكول سنتر بتختفي من القائمة" />
-      </Card>
-      {on ? <DevicesCard settings={settings} readOnly={readOnly} kinds={["callcenter"]} title="أجهزة الكول سنتر" subtitle="تسجيل جهاز الكول سنتر إجباري: الجهاز بيطلب التسجيل من شاشة الكول سنتر ويستنى موافقة الإدارة، وبعدها بيفتح شاشة الكول سنتر بس. اسم الجهاز بيتسجل على كل طلب." /> : null}
+      <Segmented label="التشغيل" value={part} onChange={go} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }, { value: "mfg", label: "التصنيع", icon: <Factory /> }]} />
+      {subs.length > 1 ? <div><Segmented size="sm" label="القائمة" value={s} onChange={(v) => guard(() => setSub(v))} options={subs} /></div> : null}
+      {part === "cashier" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={CASHIER_KINDS} report title="أجهزة الكاشير" help="كل جهاز ليه اسم وفرع ونوع (كاشير رئيسي أو مساعد إدخال طلبات) وطابعة فواتير بتاعته. اسم الجهاز بيتسجل على كل طلب. تسجيل جهاز الكاشير إجباري: الجهاز الجديد بيختار نفسه من القائمة أو بيطلب التسجيل ويستنى موافقة الإدارة." />
+        : <Cashier {...P} branchId={ref} />)
+        : part === "callcenter" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={["callcenter"]} title="أجهزة الكول سنتر" help="الجهاز بيفتح شاشة الكول سنتر بس، والطلب بيروح لكاشير ومطبخ فرع العميل. اسم الجهاز بيتسجل على كل طلب." />
+        : <CallCenterSettings settings={settings} readOnly={readOnly} />)
+        : part === "kitchen" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kitchen"]} title="أجهزة شاشة المطبخ" help={`${setup.kitchenPrint ? "المطبخ شغال بنظام الطابعات: شاشة المطبخ للعرض بس وبتفتح على أي جهاز. " : ""}في نظام شاشة KDS تسجيل أجهزة شاشة المطبخ إجباري. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ»، وباقي الأجهزة للعرض.`} />
+        : s === "printers" ? <KitchenPrinters settings={settings} readOnly={readOnly} setup={setup} />
+        : <Kitchen {...P} branchId={ref} />)
+        : part === "kiosk" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kiosk"]} title="أجهزة الكشك" help="الشاشة اللي الزبون بيطلب منها بنفسه. تسجيلها إجباري زي الكاشير، وكل جهاز ممكن يكون ليه طابعة إيصالات بتاعته. اسم الجهاز بيتسجل على كل طلب." />
+        : <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
+        : part === "hall" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={HALL_KINDS} title="أجهزة الصالة" help="أجهزة كابتن الأوردر (بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير، من غير دفع ولا فواتير مغلقة) وشاشات الهوست والخدمات. القائمة ظاهرة في كل أنظمة الصالة." />
+        : <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
+        : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
+        : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
+        : <Delivery {...P} />}
     </div>
   );
 }
 
-const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
-
-export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
-  const [params] = useSearchParams();
-  const p0 = params.get("part");
-  const guard = useDraftGuard();
-  const [part, setPart] = useState<"cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" || p0 === "kiosk" || p0 === "callcenter" ? p0 : "cashier");
+/** اعدادات الكول سنتر: تفعيله */
+function CallCenterSettings({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
   const db = useDb();
   const lists = listsOf(settings);
-  const setup = printOf(lists, branchId);
-  const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
+  return (
+    <Card className="grid gap-3 p-4">
+      <Head title="الكول سنتر" help="شاشة بياخد منها موظف الكول سنتر طلبات التليفون ويبعتها لكاشير ومطبخ فرع العميل." />
+      <Switch checked={lists.callCenterOn !== false} disabled={readOnly} onChange={(v) => void db.update("mfgSettings", settings.id, { lists: { ...lists, callCenterOn: v } })} label={<HelpLabel label="تفعيل الكول سنتر" help="لما يتقفل، شاشة الكول سنتر بتختفي من القائمة." />} />
+    </Card>
+  );
+}
+
+/** المطبخ ← الطابعات: طابعات المطبخ بفروعها وفئاتها، والجهاز ده متوصل بأنهي طابعة */
+function KitchenPrinters({ settings, readOnly, setup }: { settings: MfgSettings; readOnly: boolean; setup: PrintSetup }) {
+  const [mine, setMine] = useState(devicePrinter());
+  const { branches } = useSession();
+  const printers = allPrinters(listsOf(settings), branches.map((b) => b.id)).filter((p) => p.kind !== "label");
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={(v) => guard(() => setPart(v))} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
-      {part === "cashier" ? <><DevicesCard settings={settings} readOnly={readOnly} subtitle="تسجيل جهاز الكاشير إجباري: أي جهاز جديد بيطلب التسجيل من شاشة الكاشير ويستنى موافقة الإدارة. كل جهاز له اسم وفرع ونوع (كاشير رئيسي أو مساعد إدخال طلبات)، واسمه بيتسجل على كل طلب." /><Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></>
-        : part === "callcenter" ? <CallCenterSettings settings={settings} readOnly={readOnly} />
-        : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} devices={<DevicesCard settings={settings} readOnly={readOnly} kinds={["kitchen"]} report={false} title="أجهزة شاشة المطبخ" subtitle="تسجيل أجهزة شاشة المطبخ إجباري في نظام شاشة KDS: الجهاز بيطلب التسجيل من شاشة المطبخ ويستنى موافقة الإدارة. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ» في الأدوار، وباقي الأجهزة للعرض بس." />} />
-        : part === "kiosk" ? <><Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense><DevicesCard settings={settings} readOnly={readOnly} kinds={["kiosk"]} title="أجهزة الكشك" subtitle="تسجيل جهاز الكشك إجباري زي الكاشير: الجهاز بيطلب التسجيل من شاشة الكشك ويستنى موافقة الإدارة. اسم الجهاز بيتسجل على كل طلب." /></> : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} branchId={branchId} /></Suspense> : part === "hall" ? <><Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, branchId)} save={save} readOnly={readOnly} /></Suspense>{hallOf(lists, branchId).system === "full" ? <DevicesCard settings={settings} readOnly={readOnly} kinds={["captain"]} title="أجهزة كابتن الأوردر" subtitle="الجهاز اللي الكابتن بيدخل منه طلبات الصالة: بتروح للمطبخ وتتسجل عند الكاشير. بيشوف طلبات الصالة بس، من غير دفع ولا فواتير مغلقة. الجهاز بيطلب التسجيل من الكاشير وتختار له النوع ده." /> : null}</> : <Delivery setup={setup} save={save} readOnly={readOnly} />}
+      {!setup.kitchenPrint ? <p className="rounded-xl border border-line px-3 py-2 text-[13.5px] text-muted">المطبخ شغال بنظام شاشة KDS دلوقتي: طابعات المطبخ مش هتطبع غير لما تغير نظام العمل لـ «طابعات» من الإعدادات.</p> : null}
+      <PrinterList settings={settings} readOnly={readOnly} kind="kitchen" title="طابعات المطبخ" help="طلبيات المطبخ بتتطبع حسب فئة الصنف على طابعات فرعها. كل طابعة بفرعها والفئات اللي بتطبعها، والفئة اللي من غير طابعة بتطبع على الطابعة الافتراضية للفرع." />
+      {printers.length && !setup.stationOn ? (
+        <Card className="grid gap-3 p-4">
+          <Head title="الجهاز ده" help="لما محطة الطباعة مقفولة، المتصفح بيطبع على الطابعة المتعرفة على الجهاز (ويندوز). اختار الطابعة اللي الجهاز ده بيطبع عليها، وهو هيطبع لوحده طلبيات المطبخ بتاعتها. علشان يطبع من غير ما يسأل كل مرة: شغّل كروم بخيار الطباعة الصامتة (--kiosk-printing) وخلي الطابعة دي هي الافتراضية في ويندوز." />
+          <Select aria-label="الجهاز ده متوصل بـ" value={mine ?? ""} onChange={(e) => { const v = e.target.value || null; setDevicePrinter(v); setMine(v); window.dispatchEvent(new Event("westeros-printer")); }}
+            options={[{ value: "", label: "الجهاز ده مش متوصل بطابعة" }, ...printers.map((p) => ({ value: p.id, label: `${p.name}${p.ip ? ` (${p.ip})` : ""}` }))]} />
+        </Card>
+      ) : null}
     </div>
   );
 }
@@ -91,7 +145,7 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
   );
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" subtitle="المسافات بالمتر من لوكيشن الفرع ولوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة وبيتلون بيها المتأخر في شاشة المشرف." />
+      <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر من لوكيشن الفرع ولوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة وبيتلون بيها المتأخر في شاشة المشرف." />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {field("pickupM", "الاستلام مسموح في حدود", "متر", "من لوكيشن الفرع (لينك موقع الفرع في المخازن والفروع)")}
         {field("dropM", "التسليم مسموح في حدود", "متر", "من لوكيشن الزبون اللي اتسجل في الطلب")}
@@ -109,27 +163,10 @@ function ShiftCloseCard({ setup, save, readOnly }: Props) {
   const mode = setup.deliveryClose ?? "carry";
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader title="قفل العهدة مع تسليم الوردية" subtitle="المندوب بياخد الطلب من غير ما يحاسب، وبيحاسب قبل إقفال اليوم. اختار إزاي الفواتير المفتوحة تتعامل وقت تسليم الوردية." />
+      <Head title="قفل العهدة مع تسليم الوردية" help="المندوب بياخد الطلب من غير ما يحاسب، وبيحاسب قبل إقفال اليوم. اختار إزاي الفواتير المفتوحة تتعامل وقت تسليم الوردية." />
       <Segmented label="قفل العهدة" value={mode} onChange={(v) => !readOnly && void save({ deliveryClose: v })}
         options={[{ value: "close_all", label: "قفل كل الفواتير المفتوحة الأول" }, { value: "carry", label: "ترحيل الفواتير المفتوحة" }]} />
       <p className="text-[12.5px] text-muted">{mode === "close_all" ? "الوردية مش هتتقفل إلا لما كل الفواتير المفتوحة في الفرع تتقفل." : "الوردية تتقفل والفواتير المفتوحة تترحل للوردية اللي بعدها، وإجماليها بيظهر في تقرير Z."}</p>
-    </Card>
-  );
-}
-
-/** إقفال اليوم (Saqr 2026-12-05): ساعة الإقفال التلقائي لو محدش قفل، ومنع الإقفال مع فواتير مفتوحة */
-function DayCloseCard({ setup, save, readOnly }: Props) {
-  const hour = setup.dayAutoHour ?? null;
-  const label = (h: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h}:00 ${h < 12 ? "صباحاً" : "مساءً"}`;
-  return (
-    <Card className="grid gap-3 p-4">
-      <CardHeader title="إقفال اليوم" subtitle="اليوم بيبدأ من آخر إقفال وبيخلص لما حد بصلاحية «إقفال اليوم» يقفله من شاشة الوردية. كل التقارير بتتحسب بيوم الشغل ده." />
-      <Select label="إقفال تلقائي لو محدش قفل اليوم" value={hour == null ? "" : String(hour)} disabled={readOnly}
-        onChange={(e) => void save({ dayAutoHour: e.target.value === "" ? null : Number(e.target.value) })}
-        options={[{ value: "", label: "من غير إقفال تلقائي" }, ...Array.from({ length: 24 }, (_, i) => (i + 5) % 24).map((h) => ({ value: String(h), label: `الساعة ${label(h)}` }))]} />
-      <p className="text-[12.5px] text-muted">{hour == null ? "اليوم مش هيتقفل غير بإيد حد." : `لو اليوم ما اتقفلش، بيتقفل لوحده الساعة ${label(hour)} (من أي جهاز كاشير مفتوح)، والفواتير المفتوحة بتترحل لليوم اللي بعده.`}</p>
-      <Switch checked={!!setup.dayBlockOpen} disabled={readOnly} onChange={(v) => void save({ dayBlockOpen: v })} label="ممنوع إقفال اليوم لو فيه فواتير مفتوحة"
-        description={setup.dayBlockOpen ? "لازم كل الفواتير المفتوحة في الفرع تتقفل الأول." : "الفواتير المفتوحة بتترحل لليوم اللي بعده، وعددها وإجماليها بيظهر في تقرير الإقفال."} />
     </Card>
   );
 }
@@ -143,7 +180,7 @@ function DrawerReasonsCard({ setup, save, readOnly }: Props) {
   const put = (k: (typeof KINDS)[number][0], list: string[]) => void save({ drawerReasons: { ...r, [k]: list } });
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader title="أسباب حركات الدرج" subtitle="الكاشير بيختار السبب من القايمة دي لما يعمل إيداع أو صرف أو يفتح الصندوق من غير بيع" />
+      <Head title="أسباب حركات الدرج" help="الكاشير بيختار السبب من القايمة دي لما يعمل إيداع أو صرف أو يفتح الصندوق من غير بيع" />
       {KINDS.map(([k, label]) => (
         <div key={k} className="grid gap-2">
           <p className="text-[13.5px] font-semibold">{label}</p>
@@ -171,69 +208,19 @@ function DrawerReasonsCard({ setup, save, readOnly }: Props) {
 function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const { branches } = useSession();
   const posCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
-  const [del, setDel] = useState<PrinterDef | null>(null);
-  const [mine, setMine] = useState(devicePrinter());
   const [posOpen, setPosOpen] = useState(false);
-  const setPrinter = (id: string, p: Partial<PrinterDef>) => void save({ printers: setup.printers.map((x) => (x.id === id ? { ...x, ...p } : x)) });
-  const add = () => void save({ printers: [...setup.printers, { id: uuid(), name: `طابعة ${setup.printers.length + 1}`, paper: "80", ip: "" }] });
-  const remove = (id: string) => {
-    const categoryPrinters = Object.fromEntries(Object.entries(setup.categoryPrinters).map(([c, ids]) => [c, ids.filter((x) => x !== id)]));
-    void save({ printers: setup.printers.filter((x) => x.id !== id), categoryPrinters, receiptPrinterId: setup.receiptPrinterId === id ? null : setup.receiptPrinterId, kitchenDefaultPrinterId: setup.kitchenDefaultPrinterId === id ? null : setup.kitchenDefaultPrinterId });
-  };
-  const opts = [{ value: "", label: "بدون" }, ...setup.printers.filter((p) => isReceipt(p) || p.id === setup.receiptPrinterId).map((p) => ({ value: p.id, label: p.name }))];
   return (
     <div className="grid gap-5">
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="طابعات النظام" subtitle="كل طابعة باسمها وعنوانها على الشبكة (IP) ومقاس ورقها" action={readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={add}>طابعة جديدة</Button>} />
-        {!setup.printers.length ? <EmptyState compact icon={<Printer />} title="مفيش طابعات لسه" body="ضيف الطابعات الأول، وبعدين حدد طابعة الفواتير وطابعات فئات المنيو." /> : null}
-        {setup.printers.map((p) => (
-          <div key={p.id} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_9rem_8rem_auto]" data-printer={p.id}>
-            <Input label="الاسم" defaultValue={p.name} disabled={readOnly} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== p.name) setPrinter(p.id, { name: v }); }} />
-            <Input label="IP" dir="ltr" placeholder="192.168.1.50" defaultValue={p.ip ?? ""} disabled={readOnly} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (p.ip ?? "")) setPrinter(p.id, { ip: v }); }} />
-            <Select label="النوع" value={p.kind ?? "receipt"} disabled={readOnly} onChange={(e) => setPrinter(p.id, { kind: e.target.value as PrinterDef["kind"] })} options={[{ value: "receipt", label: "فواتير (الكاشير)" }, { value: "kitchen", label: "طلبيات (المطبخ)" }, { value: "label", label: "ستيكرات" }]} />
-            {p.kind === "label" ? <Input label="الورق" value="مقاس الستيكر" disabled hint="بيتحدد وقت طباعة الستيكر" /> : <Select label="الورق" value={p.paper} disabled={readOnly} onChange={(e) => setPrinter(p.id, { paper: e.target.value as PrinterDef["paper"] })} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} />}
-            {readOnly ? <span /> : <IconButton label="حذف الطابعة" onClick={() => setDel(p)}><Trash2 /></IconButton>}
-          </div>
-        ))}
-      </Card>
-
       <StationCard setup={setup} save={save} readOnly={readOnly} />
-
-      {setup.printers.length && !setup.stationOn ? (
-        <Card className="grid gap-3 p-4">
-          <CardHeader title="الجهاز ده" subtitle="المتصفح بيطبع على الطابعة المتعرفة على الجهاز (ويندوز). اختار الطابعة اللي الجهاز ده بيطبع عليها، وهو هيطبع لوحده طلبيات المطبخ بتاعتها." />
-          <Select aria-label="الجهاز ده متوصل بـ" value={mine ?? ""} onChange={(e) => { const v = e.target.value || null; setDevicePrinter(v); setMine(v); window.dispatchEvent(new Event("westeros-printer")); }}
-            options={[{ value: "", label: "الجهاز ده مش متوصل بطابعة" }, ...setup.printers.map((p) => ({ value: p.id, label: `${p.name}${p.ip ? ` (${p.ip})` : ""}` }))]} />
-          <p className="text-[12.5px] text-muted">علشان يطبع من غير ما يسأل كل مرة: شغّل كروم على الجهاز ده بخيار الطباعة الصامتة (--kiosk-printing) وخلي الطابعة دي هي الافتراضية في ويندوز.</p>
-        </Card>
-      ) : null}
-
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
-      <DayCloseCard setup={setup} save={save} readOnly={readOnly} />
       <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
-
       <Card className="grid gap-3 p-4">
-        <CardHeader title="ترتيب فئات الكاشير" subtitle="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />
+        <Head title="ترتيب فئات الكاشير" help="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />
         <Segmented label="ترتيب فئات الكاشير" value={setup.posCatOrder?.length ? "custom" : "menu"} onChange={(v) => !readOnly && (void save({ posCatOrder: v === "custom" ? posCats.map((c) => c.id) : [] }), setPosOpen(v === "custom"))}
           options={[{ value: "menu", label: "زي ترتيب المنيو" }, { value: "custom", label: "ترتيب خاص" }]} />
         {setup.posCatOrder?.length ? <CustomCatOrder cats={posCats} order={setup.posCatOrder} readOnly={readOnly} where="شاشة الكاشير" open={posOpen} setOpen={setPosOpen} onSave={(posCatOrder) => void save({ posCatOrder })} /> : null}
       </Card>
-
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="طابعة فواتير الكاشير" subtitle="الفاتورة بتطلع على مقاس ورق الطابعة دي" />
-        <Select aria-label="طابعة فواتير الكاشير" value={setup.receiptPrinterId ?? ""} disabled={readOnly} onChange={(e) => void save({ receiptPrinterId: e.target.value || null })} options={opts} />
-      </Card>
-
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="طابعة ستيكرات الصلاحية (التصنيع)" subtitle="ستيكرات التشغيلات بتطلع عليها لما محطة الطباعة تكون مفعلة" />
-        <Select aria-label="طابعة ستيكرات الصلاحية" value={setup.stickerPrinterId ?? ""} disabled={readOnly} onChange={(e) => void save({ stickerPrinterId: e.target.value || null })} options={[{ value: "", label: "بدون" }, ...setup.printers.filter((p) => p.kind === "label").map((p) => ({ value: p.id, label: p.name }))]} />
-        {!setup.printers.some((p) => p.kind === "label") ? <p className="text-[12.5px] text-muted">عرّف طابعة نوعها (ستيكرات) في طابعات النظام الأول.</p> : null}
-      </Card>
-
       <Suspense fallback={<Skeleton className="h-64" />}><InvoiceDesigner embedded /></Suspense>
-
-      <Confirm open={!!del} onClose={() => setDel(null)} danger confirmLabel="حذف" title={`حذف ${del?.name ?? ""}؟`} description="هتتشال من الفئات ومن طابعة الفواتير لو كانت متحددة."
-        onConfirm={() => { if (del) remove(del.id); setDel(null); }} />
     </div>
   );
 }
@@ -242,7 +229,7 @@ const FIELDS: [keyof KitchenTicketDesign, string][] = [
   ["appCode", "كود الطلب (تطبيق توصيل)"], ["channel", "قناة البيع"], ["table", "رقم الترابيزة"], ["customer", "اسم العميل"], ["modifiers", "الإضافات"], ["notes", "الملاحظات"], ["time", "الوقت"], ["cashier", "الموظف"],
 ];
 
-function Kitchen({ setup, save, readOnly, branchId, devices }: Props & { branchId: string; devices: React.ReactNode }) {
+function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const k = setup.kitchen;
   const [catOpen, setCatOpen] = useState(false);
   const [switchTo, setSwitchTo] = useState<"kds" | "print" | null>(null);
@@ -250,29 +237,20 @@ function Kitchen({ setup, save, readOnly, branchId, devices }: Props & { branchI
   const { branches } = useSession();
   const main = mainBranchOf(branches);
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, main));
-  // طابعات الطلبيات (Saqr 2026-11-25): only order printers; one already picked stays shown
-  const picked = new Set([setup.kitchenDefaultPrinterId, ...Object.values(setup.categoryPrinters).flat()]);
-  const kitchenPrinters = setup.printers.filter((p) => p.kind === "kitchen" || picked.has(p.id));
-  const toggleCat = (catId: string, pid: string) => {
-    const cur = setup.categoryPrinters[catId] ?? [];
-    void save({ categoryPrinters: { ...setup.categoryPrinters, [catId]: cur.includes(pid) ? cur.filter((x) => x !== pid) : [...cur, pid] } });
-  };
-
   const setK = (p: Partial<KitchenTicketDesign>) => void save({ kitchen: { ...k, ...p } });
   const paper = setup.printers.find((p) => p.id === setup.kitchenDefaultPrinterId)?.paper ?? "80";
   return (
     <div className="grid gap-5">
       {/* نظام العمل في المطبخ أولاً، والإعدادات تحته حسبه (Saqr 2026-12-04 19:34) */}
       <Card className="grid gap-3 p-4">
-        <CardHeader title="نظام العمل في المطبخ" subtitle={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
+        <Head title="نظام العمل في المطبخ" help={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
         <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && (v === "print") !== setup.kitchenPrint && setSwitchTo(v)} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
       </Card>
       <Confirm open={!!switchTo} onClose={() => setSwitchTo(null)} confirmLabel="غيّر النظام" title={`تغيير نظام العمل في المطبخ لـ «${switchTo === "print" ? "طابعات" : "شاشة KDS"}»؟`}
         description={switchTo === "print" ? "الطلبيات هتتطبع على طابعات الفئات، وشاشة المطبخ هتبقى للعرض بس، وكل أوردر هيبقى جاهز لوحده لما وقته يخلص." : "الشيفات هيضغطوا «بدأ» و«جاهز» على شاشة المطبخ، وأجهزة شاشة المطبخ لازم تتسجل وتتوافق عليها، وطابعات المطبخ هتقف."}
         onConfirm={() => { if (switchTo) void save({ kitchenPrint: switchTo === "print" }); setSwitchTo(null); }} />
-      {!setup.kitchenPrint ? devices : null}
       <Card className="grid gap-3 p-4">
-        <CardHeader title="ترتيب الأصناف" subtitle="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
+        <Head title="ترتيب الأصناف" help="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
         <Segmented label="ترتيب الأصناف" value={setup.kitchenSort ?? "entry"} onChange={(v) => !readOnly && (void save({ kitchenSort: v }), setCatOpen(v === "custom"))}
           options={[{ value: "entry", label: "زي ما الكاشير دخلها" }, { value: "category", label: "حسب فئة الصنف" }, { value: "custom", label: "ترتيب خاص" }]} />
         {setup.kitchenSort === "category" ? <p className="text-[13px] text-muted">الأصناف بتترتب بترتيب الفئات في المنيو (أول فئة فوق).</p> : null}
@@ -281,42 +259,9 @@ function Kitchen({ setup, save, readOnly, branchId, devices }: Props & { branchI
       <KitchenTimeEdit setup={setup} save={save} readOnly={readOnly} />
       {!setup.kitchenPrint ? <ReviewEdit setup={setup} save={save} readOnly={readOnly} /> : null}
       {setup.kitchenPrint ? <>
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="طابعة المطبخ" />
-        {(
-          <>
-            <Select label="طابعة المطبخ الافتراضية" value={setup.kitchenDefaultPrinterId ?? ""} disabled={readOnly} onChange={(e) => void save({ kitchenDefaultPrinterId: e.target.value || null })}
-              options={[{ value: "", label: "بدون" }, ...kitchenPrinters.map((p) => ({ value: p.id, label: p.name }))]} />
-            {!kitchenPrinters.length ? <p className="text-[13px] font-semibold text-warn">مفيش طابعات طلبيات: عرّفها بنوع (طلبيات) من تبويب الكاشير.</p> : null}
-          </>
-        )}
-      </Card>
-
-      <Card className="grid gap-3 p-4">
-        <CardHeader title="طابعات فئات المنيو" subtitle="طلبيات المطبخ بتتطبع حسب فئة الصنف. كل فئة تقدر تطبع على أكتر من طابعة، والفئة اللي من غير طابعة بتطبع على طابعة المطبخ الافتراضية." />
-        {!kitchenPrinters.length ? <p className="text-[13.5px] text-muted">عرّف طابعة نوعها (طلبيات) في طابعات النظام من تبويب الكاشير الأول.</p> : !cats.length ? <p className="text-[13.5px] text-muted">مفيش فئات في المنيو.</p> : (
-          <div className="divide-y divide-line">
-            {cats.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center gap-2 py-2.5" data-cat-printers={c.id}>
-                <p className="min-w-36 flex-1 text-[14.5px] font-semibold">{c.name.ar || c.name.en}</p>
-                {kitchenPrinters.map((p) => {
-                  const on = (setup.categoryPrinters[c.id] ?? []).includes(p.id);
-                  return (
-                    <button key={p.id} type="button" disabled={readOnly} onClick={() => toggleCat(c.id, p.id)}
-                      className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13.5px] font-semibold", on ? "border-brass bg-brass/15 text-brass-text" : "border-line text-muted hover:text-ink")}>
-                      {on ? <Check className="size-3.5" /> : null}{p.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card className="grid gap-3 p-4">
-          <CardHeader title="شكل طلبية المطبخ" />
+          <Head title="شكل طلبية المطبخ" />
           <Input label="العنوان فوق الطلبية" defaultValue={k.header} disabled={readOnly} onBlur={(e) => e.target.value !== k.header && setK({ header: e.target.value })} />
           <Select label="حجم الخط" value={String(k.fontSize)} disabled={readOnly} onChange={(e) => setK({ fontSize: Number(e.target.value) })} options={[12, 13, 14, 15, 16, 18, 20, 22].map((n) => ({ value: String(n), label: `${n}` }))} />
           <Select label="المسافة الفاضية فوق الطلبية" value={String(k.topMarginMm ?? 0)} disabled={readOnly} onChange={(e) => setK({ topMarginMm: Number(e.target.value) })} options={[0, 5, 10, 15, 20, 25, 30, 40, 50].map((n) => ({ value: String(n), label: n ? `${n} مم` : "بدون" }))} />
@@ -347,7 +292,7 @@ function KitchenTimeEdit({ setup, save, readOnly }: Props) {
   const ex = [1, 2, 3, 4, 5, 6].map((n) => `الأوردر ${n} = ${orderMinutes(n, 0, t)} د`).join("، ");
   return (
     <Card className="grid gap-3 p-4">
-      <CardHeader title="حساب الوقت المتوقع للتجهيز" subtitle="الوقت بيظهر للكاشير فوق زر الإرسال، وفي نظام الطابعات الأوردر بيبقى جاهز لوحده لما وقته يخلص" />
+      <Head title="حساب الوقت المتوقع للتجهيز" help="الوقت بيظهر للكاشير فوق زر الإرسال، وفي نظام الطابعات الأوردر بيبقى جاهز لوحده لما وقته يخلص" />
       <div className="grid gap-3 sm:grid-cols-2">
         {num("وقت الأوردر العادي", "baseMin", "دقيقة")}
         {num("لحد كام أوردر في المطبخ", "baseOrders", "أوردر")}
@@ -364,7 +309,7 @@ function ReviewEdit({ setup, save, readOnly }: Props) {
   const v = setup.kitchenReviewMin ?? DEFAULT_REVIEW_MIN;
   return (
     <Card className="grid gap-3 p-4" data-review-card>
-      <CardHeader title="مراجعة الطلبات المتأخرة" subtitle="الطلب اللي ما يتعملش جاهز بعد المدة دي من إرساله للمطبخ بيتحول لخانة «مراجعة» بعد «الباس»، وصاحب الصلاحية بيحدد عليه جاهز أو هدر أو خرج" />
+      <Head title="مراجعة الطلبات المتأخرة" help="الطلب اللي ما يتعملش جاهز بعد المدة دي من إرساله للمطبخ بيتحول لخانة «مراجعة» بعد «الباس»، وصاحب الصلاحية بيحدد عليه جاهز أو هدر أو خرج" />
       <Input label="الطلب يتحول للمراجعة بعد (دقيقة من الإرسال للمطبخ)" type="number" inputMode="numeric" min={0} dir="ltr" className="num" defaultValue={String(v)} disabled={readOnly}
         onBlur={(e) => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); if (n !== v) void save({ kitchenReviewMin: n }); }} />
       <p className="text-[13px] text-muted">{v ? `دلوقتي: بعد ${v} دقيقة. ` : "المراجعة مقفولة. "}اكتب 0 عشان تقفل المراجعة. التقرير بيوصل لأصحاب صلاحية «مراجعة طلبات المطبخ المتأخرة» مع إنهاء اليوم.</p>
@@ -379,9 +324,8 @@ function StationCard({ setup, save, readOnly }: Props) {
   const allowed = may("print.station", "view");
   return (
     <Card className="grid gap-3 p-4" data-station-card>
-      <CardHeader title="محطة الطباعة" subtitle="جهاز واحد في المطعم (كمبيوتر ويندوز أو تابلت أندرويد) بيطبع طلبات كل الأجهزة (أندرويد، آيفون، ويندوز) على الطابعات بالـ IP" />
-      <Switch checked={!!setup.stationOn} disabled={readOnly} onChange={(v) => void save({ stationOn: v })} label="تفعيل محطة الطباعة"
-        description={setup.stationOn ? "الفواتير والستيكرات من أي جهاز بتروح للمحطة، وطلبيات المطبخ بتطلع منها على طابعات الفئات." : "مقفولة: كل جهاز بيطبع من المتصفح على الطابعة المتعرفة عليه."} />
+      <Head title="محطة الطباعة" help="جهاز واحد في المطعم (كمبيوتر ويندوز أو تابلت أندرويد) بيطبع طلبات كل الأجهزة (أندرويد، آيفون، ويندوز) على الطابعات بالـ IP" />
+      <Switch checked={!!setup.stationOn} disabled={readOnly} onChange={(v) => void save({ stationOn: v })} label={<HelpLabel label="تفعيل محطة الطباعة" help={setup.stationOn ? "الفواتير والستيكرات من أي جهاز بتروح للمحطة، وطلبيات المطبخ بتطلع منها على طابعات الفئات." : "مقفولة: كل جهاز بيطبع من المتصفح على الطابعة المتعرفة عليه."} />} />
       {allowed ? (
         <div className="grid gap-2 rounded-xl bg-surface-2 p-3 text-[13.5px]">
           <p className="font-semibold">تشغيل المحطة على جهاز الطباعة:</p>

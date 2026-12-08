@@ -1,11 +1,12 @@
 /** اعدادات التشغيل > الكشك (Saqr 2026-12-03): the customer self-order screen of this branch. */
+import { Head, HelpLabel } from "../Help";
 import { useNavigate } from "react-router-dom";
 import { Check, MonitorSmartphone } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
 import type { KioskSetup, PrintSetup } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Button, Card, CardHeader, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Button, Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { useMenu } from "@/modules/pos/usePos";
 import { CARD_READY, setKioskMode } from "./setup";
 
@@ -25,7 +26,7 @@ export default function KioskSettings({ kiosk: k, save, readOnly }: { kiosk: Kio
   return (
     <div className="grid gap-4">
       <Card className="grid gap-3 p-4">
-        <CardHeader icon={<MonitorSmartphone />} title="الكشك" subtitle="شاشة تاتش في المطعم الزبون بيطلب منها بنفسه. قناة بيع زيادة مربوطة بالكاشير، مش بديل ليه." />
+        <Head icon={<MonitorSmartphone />} title="الكشك" help="شاشة تاتش في المطعم الزبون بيطلب منها بنفسه. قناة بيع زيادة مربوطة بالكاشير، مش بديل ليه." />
         <Switch label="الكشك شغال في الفرع ده" checked={k.on} disabled={readOnly} onChange={(on) => put({ on })} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Switch label="صالة" checked={k.dineIn} disabled={readOnly || (k.dineIn && !k.takeaway)} onChange={(dineIn) => put({ dineIn })} />
@@ -37,7 +38,7 @@ export default function KioskSettings({ kiosk: k, save, readOnly }: { kiosk: Kio
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <CardHeader title="الدفع ودخول المطبخ" />
+        <Head title="الدفع ودخول المطبخ" />
         <Segmented label="الدفع" value={k.pay} onChange={(pay) => put({ pay })} options={[{ value: "cashier", label: "عند الكاشير" }, { value: "card", label: "بالكارت على الكشك" }, { value: "both", label: "الاتنين والزبون يختار" }]} />
         {k.pay !== "cashier" && !CARD_READY ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[12.5px] font-semibold text-warn">الدفع بالكارت محتاج ربط بماكينة البنك أو شركة دفع. لحد ما يتربط، الزبون بيدفع عند الكاشير.</p> : null}
         <Segmented label="دخول المطبخ" value={k.kitchen} onChange={(kitchen) => put({ kitchen })} options={[{ value: "after_pay", label: "بعد الدفع" }, { value: "now", label: "على طول" }]} />
@@ -45,7 +46,7 @@ export default function KioskSettings({ kiosk: k, save, readOnly }: { kiosk: Kio
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <CardHeader title="المنيو على الكشك" subtitle="اختار الفئات اللي تظهر. لو مفيش ولا فئة متعلّمة، كل فئات الكاشير بتظهر." />
+        <Head title="المنيو على الكشك" help="اختار الفئات اللي تظهر. لو مفيش ولا فئة متعلّمة، كل فئات الكاشير بتظهر." />
         <div className="flex flex-wrap gap-2">
           {menu.cats.map((c) => {
             const on = k.catIds.includes(c.id);
@@ -61,18 +62,18 @@ export default function KioskSettings({ kiosk: k, save, readOnly }: { kiosk: Kio
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <CardHeader title="الشاشة" />
+        <Head title="الشاشة" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="جملة الترحيب" defaultValue={k.welcome} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== k.welcome && put({ welcome: e.target.value.trim() })} />
           <Input label="ترجع لشاشة البداية بعد (ثانية من غير لمس)" inputMode="numeric" dir="ltr" defaultValue={String(k.idleSec)} disabled={readOnly} onBlur={(e) => put({ idleSec: Math.max(30, Math.round(Number(e.target.value) || 90)) })} />
           <Segmented label="رقم موبايل الزبون" value={k.phone} onChange={(phone) => put({ phone })} options={[{ value: "optional", label: "اختياري" }, { value: "off", label: "ما يتطلبش" }]} />
-          <Switch label="اطبع للزبون ورقة برقم الطلب" description="على طابعة فواتير الكاشير (محطة الطباعة)" checked={k.printSlip} disabled={readOnly} onChange={(printSlip) => put({ printSlip })} />
+          <Switch label={<HelpLabel label="اطبع للزبون ورقة برقم الطلب" help="على طابعة فواتير الكاشير (محطة الطباعة)" />} checked={k.printSlip} disabled={readOnly} onChange={(printSlip) => put({ printSlip })} />
           <Input label="رقم سري للخروج من الكشك" inputMode="numeric" dir="ltr" maxLength={6} defaultValue={k.exitPin} disabled={readOnly} hint="4 لـ 6 أرقام. بيتطلب لما حد يقفل وضع الكشك على الجهاز." onBlur={(e) => put({ exitPin: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
         </div>
       </Card>
 
       <Card className="grid gap-2 p-4">
-        <CardHeader title="تشغيل الكشك على الجهاز ده" subtitle="افتح الصفحة دي من جهاز الكشك نفسه (متسجل دخول بمستخدم ليه صلاحية الكاشير) ودوس الزرار. الجهاز يفضل على شاشة الكشك لحد ما حد يكتب الرقم السري للخروج (اضغط مطولاً على اللوجو فوق)." />
+        <Head title="تشغيل الكشك على الجهاز ده" help="افتح الصفحة دي من جهاز الكشك نفسه (متسجل دخول بمستخدم ليه صلاحية الكاشير) ودوس الزرار. الجهاز يفضل على شاشة الكشك لحد ما حد يكتب الرقم السري للخروج (اضغط مطولاً على اللوجو فوق)." />
         <div><Button icon={<MonitorSmartphone />} disabled={!k.on} onClick={start}>شغّل الكشك على الجهاز ده</Button></div>
         {!k.on ? <p className="text-[12.5px] text-muted">فعّل الكشك فوق الأول.</p> : null}
       </Card>
