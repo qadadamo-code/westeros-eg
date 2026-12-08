@@ -95,7 +95,11 @@ export function PinLoginPage() {
         setCooldown(COOLDOWN_S);
         return false;
       }
-      toast({ tone: "error", title: lang === "ar" ? "النت بطيء أو مقطوع، جرّب تاني" : "Connection problem, try again" });
+      // the real reason, not always "no internet" (Saqr 2026-12-08: the owner's PIN said the net was down while it worked)
+      const msg = String((e as { message?: string }).message ?? "");
+      const net = !navigator.onLine || /fetch|network|timeout|offline/i.test(msg);
+      toast({ tone: "error", title: net ? (lang === "ar" ? "النت بطيء أو مقطوع، جرّب تاني" : "Connection problem, try again") : (lang === "ar" ? "تعذر الدخول" : "Sign-in failed"), description: net ? undefined : msg.slice(0, 160) });
+      console.error("pin sign-in", e);
       return false;
     }
     const n = tries + 1;

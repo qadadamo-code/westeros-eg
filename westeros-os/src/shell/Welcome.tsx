@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useSession } from "@/auth/session";
-import { ROLE_LABEL } from "@/auth/roles";
+import { useRoleTitle } from "@/auth/roleTitle";
 import { useLive } from "@/data/hooks";
-import { useT } from "@/i18n/i18n";
 import { PersonPhoto } from "@/modules/hr/ui";
 import { useReduced } from "@/ui";
 import { WELCOME_FLAG } from "@/auth/welcome";
@@ -12,7 +11,7 @@ import { WELCOME_FLAG } from "@/auth/welcome";
 /** "أهلاً وسهلاً" with the person's photo and job title, for a moment right after signing in (Mohammed 2026-11-24). */
 export function Welcome() {
   const s = useSession();
-  const { loc } = useT();
+  const roleTitle = useRoleTitle();
   const reduced = useReduced();
   const profiles = useLive("staffProfiles").data;
   const [show, setShow] = useState(false);
@@ -34,7 +33,7 @@ export function Welcome() {
 
   const m = s.staff;
   const p = m ? profiles?.find((x) => x.membershipId === m.id) : undefined;
-  const title = p?.position.ar?.trim() || (m ? loc(ROLE_LABEL[m.role]) : "");
+  const title = p?.position.ar?.trim() || roleTitle(m);
 
   return createPortal(
     <AnimatePresence>

@@ -3,7 +3,7 @@ import { Feather, KeyRound, Keyboard, Languages, Lock, LogOut, Monitor, Moon, Ro
 import { ChangePinDialog, LockTimeDialog } from "./AccountDialogs";
 import { liteChoice, setLiteChoice } from "@/lib/device";
 import { useSession } from "@/auth/session";
-import { ROLE_LABEL } from "@/auth/roles";
+import { useRoleTitle } from "@/auth/roleTitle";
 import { useRepo } from "@/data/hooks";
 import { useT } from "@/i18n/i18n";
 import { useTheme } from "@/theme/theme";
@@ -14,7 +14,8 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top" | "bottom"; align?: "start" | "end"; full?: boolean }) {
   const s = useSession();
   const repo = useRepo();
-  const { t, lang, loc, toggleLang } = useT();
+  const { t, lang, toggleLang } = useT();
+  const roleTitle = useRoleTitle();
   const theme = useTheme();
   const { toast } = useToast();
   const [shortcuts, setShortcuts] = useState(false);
@@ -39,7 +40,7 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
             {full ? (
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-semibold leading-tight">{staff.name}</span>
-                <span className="block truncate text-[12px] text-muted">{loc(ROLE_LABEL[staff.role])}</span>
+                <span className="block truncate text-[12px] text-muted">{roleTitle(staff)}</span>
               </span>
             ) : null}
           </button>
@@ -53,7 +54,7 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
                 <p className="truncate text-[15.5px] font-bold">{staff.name}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <Badge tone="primary" size="sm">
-                    {loc(ROLE_LABEL[staff.role])}
+                    {roleTitle(staff)}
                   </Badge>
                   <Badge size="sm">{s.method === "pin" ? t("shell.viaPin") : t("shell.viaEmail")}</Badge>
                 </div>

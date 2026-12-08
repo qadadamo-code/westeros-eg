@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Users } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { ROLE_LABEL } from "@/auth/roles";
+import { useRoleTitle } from "@/auth/roleTitle";
 import { useRepo } from "@/data/hooks";
 import { staffId } from "@/data/seedIds";
 import { WESTEROS_STAFF as DEMO_STAFF } from "@/data/westeros/staff";
@@ -20,7 +20,8 @@ const COOLDOWN_S = 30;
 export function LockOverlay() {
   const s = useSession();
   const repo = useRepo();
-  const { t, L, loc } = useT();
+  const { t, L } = useT();
+  const roleTitle = useRoleTitle();
   const [tries, setTries] = useState(0);
   const [cooldown, setCooldown] = useState(0);
   const on = s.resting && !!s.staff;
@@ -65,7 +66,7 @@ export function LockOverlay() {
           <Avatar name={staff.name} color={staff.color} size="xl" className="mb-3 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.45)]" />
           <h1 className="text-center text-[26px]">{t("pin.hello", { name: first })}</h1>
           <p className="mt-1 text-[14px] text-muted">
-            {loc(ROLE_LABEL[staff.role])} · {t("pin.enter")}
+            {roleTitle(staff)} · {t("pin.enter")}
           </p>
           <p className="mt-1 mb-6 text-center text-[13px] text-muted">{L("الشاشة مقفولة. شغلك محفوظ زي ما هو وهترجع لنفس المكان.", "Screen locked. Your work is kept and you return to the same place.")}</p>
           <PinPad onComplete={tryPin} disabled={cooldown > 0} error={cooldown ? t("pin.cooldown", { s: cooldown }) : null} />
