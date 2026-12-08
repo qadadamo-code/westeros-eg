@@ -16,6 +16,7 @@ import { ACTS, areas, type Act, type Area } from "../access";
 import { SCREENS } from "../lib";
 import { useCc, type Cc } from "../useCc";
 import { useArea } from "../useAccess";
+import { useDialogChanges } from "../Drafts";
 
 const BOX = "mt-0.5 size-4.5 shrink-0 cursor-pointer accent-[var(--color-brand,#F8BB18)]";
 
@@ -131,9 +132,19 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
       setBusy(false);
     }
   };
+  // اقفل من غير حفظ: رسالة بالتعديلات وتحتها حفظ أو إلغاء (Saqr 2026-12-08)
+  const startIds = useState(() => new Set(ids))[0];
+  const permName = (id: string) => {
+    const m = /^acc:(.+):([a-z]+)$/.exec(id);
+    if (m) return `${areas().find((a) => a.id === m[1])?.label ?? m[1]} (${ACTS.find((x) => x.id === m[2])?.label ?? m[2]})`;
+    return groups.flatMap((g) => g.items).find((i) => i.id === id)?.label ?? id;
+  };
+  const permChanges = [...[...ids].filter((id) => !startIds.has(id)).map((id) => `صلاحية جديدة: ${permName(id)}`), ...[...startIds].filter((id) => !ids.has(id)).map((id) => `شيل صلاحية: ${permName(id)}`)];
+  const guard = useDialogChanges({ "اسم الدور": name, "بداية الكود": from, "عدد المستخدمين": count, "مدة الرن عند المدير": ringSec, "لو محدش رد": onTimeout }, save, onClose, permChanges);
   return (
-    <Dialog open onClose={onClose} size="xl" title={role ? `تعديل دور ${role.name}` : "دور جديد"}
-      footer={<div className="flex items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : <span className="me-auto text-[13px] text-muted"><b className="num text-ink">{ids.size}</b> صلاحية متعلم عليها</span>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ</Button></div>}>
+    <Dialog open onClose={guard.close} size="xl" title={role ? `تعديل دور ${role.name}` : "دور جديد"}
+      footer={<div className="flex items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : <span className="me-auto text-[13px] text-muted"><b className="num text-ink">{ids.size}</b> صلاحية متعلم عليها</span>}<Button variant="ghost" onClick={guard.close}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ التعديلات</Button></div>}>
+      {guard.el}
       <div className="grid gap-5">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_130px_130px]">
           <Input label="اسم الدور" placeholder="مثلاً: شيف، أمين مخزن، مدير فرع" value={name} onChange={(e) => setName(e.target.value)} />

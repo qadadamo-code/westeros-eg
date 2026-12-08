@@ -73,11 +73,51 @@ export function makeDb(repo: Repo, restaurantId: string, branchId: string | null
   };
 }
 
-export function useDb(): Db {
+/**
+ * التعديلات المعلقة (Saqr 2026-12-08): inside a settings page (اعدادات التشغيل، ثوابت النظام) a write to the settings
+ * tables is held as a draft until «حفظ التعديلات». useDb answers with the draft applied, and useLive shows it.
+ */
+export interface DraftApi {
+  tables: ReadonlySet<CollectionName>;
+  version: number;
+  patchOf(c: CollectionName, id: string): Record<string, unknown> | null;
+  put(c: CollectionName, id: string, patch: Record<string, unknown>): void;
+}
+const DraftCtx = createContext<DraftApi | null>(null);
+export const DraftContext = DraftCtx;
+const withDraft = <T,>(draft: DraftApi | null, c: CollectionName, row: T): T => {
+  if (!draft || !row || !draft.tables.has(c)) return row;
+  const p = draft.patchOf(c, (row as unknown as { id: string }).id);
+  return p ? ({ ...row, ...p } as T) : row;
+};
+
+/** writes straight to the database, past any draft (actions that must happen now) */
+export function useDbNow(): Db {
   const repo = useRepo();
   const { restaurantId, branchId, actorId } = useScope();
   if (!restaurantId) throw new Error("useDb needs a restaurant in scope (inside the app shell)");
   return useMemo(() => makeDb(repo, restaurantId, branchId, actorId), [repo, restaurantId, branchId, actorId]);
+}
+
+export function useDb(): Db {
+  const base = useDbNow();
+  const draft = useContext(DraftCtx);
+  return useMemo(() => {
+    if (!draft) return base;
+    return {
+      ...base,
+      list: async (c, q) => (await base.list(c, q)).map((r) => withDraft(draft, c, r)),
+      get: async (c, id) => withDraft(draft, c, await base.get(c, id)),
+      update: async (c, id, patch) => {
+        if (!draft.tables.has(c)) return base.update(c, id, patch);
+        draft.put(c, id, patch as Record<string, unknown>);
+        const cur = await base.get(c, id);
+        return { ...(cur as object), ...(draft.patchOf(c, id) ?? {}) } as never;
+      },
+    } as Db;
+    // the draft's functions are stable; its version only changes what useLive shows
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, draft?.tables, draft?.put]);
 }
 
 export interface Live<T> {
@@ -164,7 +204,11 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
 
   // a query switched off (e.g. useRow with no id) answers nothing, never the rows of the query it ran before:
   // the register showed the last check's total on an empty new ticket because of that
-  return { data: enabled ? state.data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: fetchNow };
+  const draft = useContext(DraftCtx);
+  const drafted = draft?.tables.has(c) ? draft : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (drafted ? state.data.map((r) => withDraft(drafted, c, r)) : state.data), [state.data, drafted, drafted?.version]);
+  return { data: enabled ? data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: fetchNow };
 }
 const EMPTY: never[] = [];
 

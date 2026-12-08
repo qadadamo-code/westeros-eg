@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { Building2, Camera, Pencil, Plus, Power, Search, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
+import { useDialogChanges } from "../Drafts";
 import type { Membership, MfgUserType } from "@/data/types";
 import type { ContractType, StaffProfile } from "@/data/hrTypes";
 import { searchHit } from "@/lib/search";
@@ -204,9 +205,12 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
     }
   };
   const h3 = "text-[14.5px] font-bold";
+  // اقفل من غير حفظ: رسالة بالتعديلات وتحتها حفظ أو إلغاء (Saqr 2026-12-08)
+  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, "المسمى الوظيفي": position, "رقم الموبايل": phone, الإيميل: email, "الرقم القومي": nationalId, "تاريخ الميلاد": birthDate, العنوان: address, "تاريخ التعيين": hireDate, "نوع التعاقد": contract, "رقم البصمة": device, "اسم شخص للتواصل": emName, موبايله: emPhone, ملاحظات: notes, الصورة: photo, الفرع: branch, الدور: typeId, الكود: typed, PIN: pin, "كلمة السر": password, "الموظف نشط": active }, () => (valid ? save() : undefined), onClose);
   return (
-    <Dialog open onClose={onClose} size="xl" title={member ? `بيانات ${member.name}` : "موظف جديد"}
-      footer={<div className="flex items-center justify-end gap-2">{!type && !owner ? <span className="me-auto text-[13px] text-danger">اختر دور الموظف</span> : null}<Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button>}</div>}>
+    <Dialog open onClose={guard.close} size="xl" title={member ? `بيانات ${member.name}` : "موظف جديد"}
+      footer={<div className="flex items-center justify-end gap-2">{!type && !owner ? <span className="me-auto text-[13px] text-danger">اختر دور الموظف</span> : null}<Button variant="ghost" onClick={guard.close}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ التعديلات</Button>}</div>}>
+      {guard.el}
       <fieldset disabled={readOnly} className="grid gap-5">
         <section className="grid gap-3">
           <h3 className={h3}>البيانات الأساسية</h3>

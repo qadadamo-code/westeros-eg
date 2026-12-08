@@ -15,6 +15,7 @@ const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
 import { kioskOf } from "../kiosk/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
+import { useDraftGuard } from "../Drafts";
 import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup, PrinterDef } from "@/data/types";
 import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
 import { uuid } from "@/lib/id";
@@ -53,6 +54,7 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 export default function OpsConstants({ settings, branchId, readOnly }: { settings: MfgSettings; branchId: string; readOnly: boolean }) {
   const [params] = useSearchParams();
   const p0 = params.get("part");
+  const guard = useDraftGuard();
   const [part, setPart] = useState<"cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk">(p0 === "delivery" || p0 === "kitchen" || p0 === "hall" || p0 === "tasks" || p0 === "kiosk" || p0 === "callcenter" ? p0 : "cashier");
   const db = useDb();
   const lists = listsOf(settings);
@@ -60,7 +62,7 @@ export default function OpsConstants({ settings, branchId, readOnly }: { setting
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, branchId, p) });
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={setPart} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
+      <Segmented label="التشغيل" value={part} onChange={(v) => guard(() => setPart(v))} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }]} />
       {part === "cashier" ? <><DevicesCard settings={settings} readOnly={readOnly} subtitle="تسجيل جهاز الكاشير إجباري: أي جهاز جديد بيطلب التسجيل من شاشة الكاشير ويستنى موافقة الإدارة. كل جهاز له اسم وفرع ونوع (كاشير رئيسي أو مساعد إدخال طلبات)، واسمه بيتسجل على كل طلب." /><Cashier setup={setup} save={save} readOnly={readOnly} branchId={branchId} /></>
         : part === "callcenter" ? <CallCenterSettings settings={settings} readOnly={readOnly} />
         : part === "kitchen" ? <Kitchen setup={setup} save={save} readOnly={readOnly} branchId={branchId} devices={<DevicesCard settings={settings} readOnly={readOnly} kinds={["kitchen"]} report={false} title="أجهزة شاشة المطبخ" subtitle="تسجيل أجهزة شاشة المطبخ إجباري في نظام شاشة KDS: الجهاز بيطلب التسجيل من شاشة المطبخ ويستنى موافقة الإدارة. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ» في الأدوار، وباقي الأجهزة للعرض بس." />} />

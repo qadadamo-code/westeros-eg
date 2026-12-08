@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide-react";
 import { Navigate, useLocation } from "react-router-dom";
 import { RouteTabs } from "@/modules/marketing/ui";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useDbNow, useLive } from "@/data/hooks";
 import type { CodeRange, MfgCategoryDef, MfgLists, MfgSettings, MfgUnitDef, RawCatKind, StoreTypeDef } from "@/data/types";
 import { RAW_KIND_LABEL, rawKinds } from "@/modules/production/methodSetup";
 import { uuid } from "@/lib/id";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { codeRanges, rangeProblem, rawRanges, specOf, STORE_TYPES, type CodeKind } from "../lib";
 import { useCc } from "../useCc";
 import FinanceConstants from "./FinanceConstants";
+import { DraftScope, useDrafts } from "../Drafts";
 import { FINANCE_ON } from "../finance/flag";
 
 /** what each recipe kind is and where it is used (Saqr 2026-11-28), from the rules of the recipe lists (recipeItems) */
@@ -29,7 +30,8 @@ const BASE_LABEL: Record<MfgUnitDef["base"], string> = { g: "وزن (جرام)",
 export default function ConstantsPage() {
   // خدمة التوصيل moved to its own main menu (2026-11-23): an old link still lands there
   if (useLocation().pathname.replace(/\/+$/, "").endsWith("/constants/delivery")) return <Navigate to="/delivery" replace />;
-  return <AreaGate id="constants"><ConstantsPageBody /></AreaGate>;
+  // التعديلات بتتنفذ بعد «حفظ التعديلات» بس (Saqr 2026-12-08)
+  return <AreaGate id="constants"><DraftScope><ConstantsPageBody /></DraftScope></AreaGate>;
 }
 
 /** the main menus that have constants (المستخدمين keeps its roles on its own screen) */
@@ -50,6 +52,8 @@ function ConstantsPageBody() {
   const saleCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   const locations = useLive("storageLocations").data;
   const { toast } = useToast();
+  const drafts = useDrafts();
+  const dbNow = useDbNow();
   if (!s) return <EmptyState icon={<Settings2 />} title="لا توجد ثوابت لهذا المطعم" />;
   const lists = cc.lists;
   const patch = (p: Partial<MfgSettings>) => db.update("mfgSettings", s.id, p);
@@ -71,6 +75,8 @@ function ConstantsPageBody() {
   const renameRawCat = async (old: string, typed: string): Promise<boolean> => {
     const next = typed.trim();
     if (!next || next === old) return false;
+    // renaming moves raw materials now, so the changes held before it are saved first
+    if (drafts?.dirty && !(await drafts.save())) return false;
     if (lists.rawCategories.includes(next)) {
       toast({ tone: "error", title: "الاسم مستخدم", description: `فيه فئة خام تانية اسمها ${next}` });
       return false;
@@ -80,8 +86,8 @@ function ConstantsPageBody() {
     const meatCat = lists.meatCategory ?? lists.rawCategories.find((c) => c.includes("لحوم")) ?? "";
     const kinds: Record<string, RawCatKind> = Object.fromEntries(Object.entries(rawKinds(lists)).map(([k, v]) => [k === old ? next : k, v]));
     const moved = cc.raws.filter((i) => specOf(i, lists).category === old);
-    await patch({ lists: { ...lists, rawCategories: lists.rawCategories.map((c) => (c === old ? next : c)), codeRanges: { ...lists.codeRanges, raw }, rawCategoryKinds: kinds, ...(meatCat === old ? { meatCategory: next } : {}), ...(packCat === old ? { packagingCategory: next } : {}) } });
-    for (const i of moved) await db.update("stockItems", i.id, i.spec ? { spec: { ...i.spec, category: next } } : { note: next });
+    await dbNow.update("mfgSettings", s.id, { lists: { ...lists, rawCategories: lists.rawCategories.map((c) => (c === old ? next : c)), codeRanges: { ...lists.codeRanges, raw }, rawCategoryKinds: kinds, ...(meatCat === old ? { meatCategory: next } : {}), ...(packCat === old ? { packagingCategory: next } : {}) } });
+    for (const i of moved) await dbNow.update("stockItems", i.id, i.spec ? { spec: { ...i.spec, category: next } } : { note: next });
     toast({ tone: "success", title: "تم تعديل اسم الفئة", description: moved.length ? `اتنقل معاها ${moved.length} مادة خام` : undefined });
     return true;
   };
