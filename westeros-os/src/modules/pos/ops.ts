@@ -189,6 +189,7 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 const firedOnce = new Set<string>();
 
 export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null }): Promise<number> {
+  t = await mergeExtraOrders(db, t);
   // a line goes to the kitchen once: a second press (or the screen still showing it «new») never re-fires it (Saqr 2026-12-07: 3 copies)
   const list = (course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course)).filter((i) => !firedOnce.has(i.id));
   list.forEach((i) => firedOnce.add(i.id));
@@ -217,6 +218,24 @@ export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: {
     else await tail();
   }
   return list.length;
+}
+
+/** فاتورة تيك أواي / توصيل / تطبيقات = طلب واحد (Saqr 2026-12-08: فاتورة طلعت في المطبخ كطلبين 20 و21 بقناتين):
+ *  a second order that slipped into such a bill hands its unsent lines to the first one and is voided when it is left empty,
+ *  so the kitchen gets one ticket with one number */
+export async function mergeExtraOrders(db: Db, t: Ticket): Promise<Ticket> {
+  const main = t.orders[0];
+  if (!main || main.mode === "dine_in") return t;
+  const extra = t.orders.filter((o) => o.id !== main.id && o.status !== "void" && o.status !== "closed");
+  if (!extra.length) return t;
+  const ids = new Set(extra.map((o) => o.id));
+  const moving = new Set(t.items.filter((i) => ids.has(i.orderId) && i.status === "new").map((i) => i.id));
+  await Promise.all([...moving].map((id) => db.update("orderItems", id, { orderId: main.id })));
+  const emptied = extra.filter((o) => !t.items.some((i) => i.orderId === o.id && !moving.has(i.id) && i.status !== "void"));
+  await Promise.all(emptied.map((o) => db.update("orders", o.id, { status: "void" })));
+  if (moving.size || emptied.length) await db.audit("order.merge", "checks", t.check.id, { into: main.number, merged: extra.map((o) => o.number), lines: moving.size });
+  const gone = new Set(emptied.map((o) => o.id));
+  return { ...t, orders: t.orders.filter((o) => !gone.has(o.id)), items: t.items.map((i) => (moving.has(i.id) ? { ...i, orderId: main.id } : i)) };
 }
 
 /** إعادة الإرسال للمطبخ (Saqr 2026-11-25): what already went goes again (the kitchen ticket prints again); no stock moves twice */

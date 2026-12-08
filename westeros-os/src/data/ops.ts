@@ -73,7 +73,7 @@ export async function nextOrderNumber(db: Db, branchId: string) {
   return today.reduce((m, o) => Math.max(m, o.number), 0) + 1;
 }
 
-const ACTIVE_ORDER: Order["status"][] = ["open", "sent", "ready", "served"];
+export const ACTIVE_ORDER: Order["status"][] = ["open", "sent", "ready", "served"];
 
 /**
  * The order new lines go into for a check: its most recent still-active order (e.g. the empty dine-in order the floor
@@ -83,7 +83,7 @@ const ACTIVE_ORDER: Order["status"][] = ["open", "sent", "ready", "served"];
 export async function activeOrderFor(
   db: Db,
   check: Pick<Check, "id" | "branchId" | "tableIds" | "guests" | "customerId">,
-  init: { source: OrderSource; mode?: OrderMode; tableId?: string | null; status?: Order["status"] } = { source: "pos" },
+  init: { source: OrderSource; mode?: OrderMode; tableId?: string | null; status?: Order["status"]; /** an order of this check already known on this screen: a new one keeps its channel, device and delivery (Saqr 2026-12-08) */ like?: Order | null } = { source: "pos" },
 ): Promise<Order> {
   const all = await db.list("orders", { where: { checkId: check.id, status: ACTIVE_ORDER }, orderBy: [{ field: "openedAt", dir: "desc" }] });
   const hit = (init.tableId ? all.find((o) => o.tableIds.includes(init.tableId!)) : null) ?? all[0];
@@ -95,5 +95,9 @@ export async function activeOrderFor(
     tableIds: mode === "dine_in" ? (init.tableId ? [init.tableId] : check.tableIds) : [], checkId: check.id, customerId: check.customerId, guests: check.guests,
     openedBy: db.actorId, waiterId: init.source === "waiter" ? db.actorId : null, note: "", delivery: null, deliveryStatus: null, driverId: null, deliveryFee: 0,
     openedAt: t, closedAt: null,
+    ...(init.like && mode !== "dine_in"
+      ? { source: init.like.source, delivery: init.like.delivery ?? null, deliveryStatus: init.like.deliveryStatus ?? null, driverId: init.like.driverId ?? null,
+          ...(init.like.channelId ? { channelId: init.like.channelId } : {}), ...(init.like.device ? { device: init.like.device } : {}) }
+      : {}),
   });
 }

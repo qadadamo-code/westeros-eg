@@ -14,7 +14,7 @@ import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
-import { activeOrderFor, recomputeCheck } from "@/data/ops";
+import { ACTIVE_ORDER, activeOrderFor, recomputeCheck } from "@/data/ops";
 import type { Check, DeliveryInfo, Discount, MenuItem, Order, OrderItem, Payment, Receipt } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -350,16 +350,28 @@ export default function Register() {
   const orderRef = check ? order?.externalRef : draft.externalRef;
 
   // ضغطتين ورا بعض بسرعة (Saqr 2026-12-06): التانية بتستنى الفاتورة اللي الأولى بتفتحها بدل ما تفتح فاتورة تانية
-  const opening = useRef<{ p: Promise<{ checkId: string; orderId: string }>; id?: string } | null>(null);
+  const opening = useRef<{ p: Promise<{ checkId: string; orderId: string }>; id?: string; orderId?: string } | null>(null);
+  // the slot stays until this screen holds the bill AND its order (Saqr 2026-12-08: a bill loaded before its order made a second order)
+  const orderIds = orders.map((o) => o.id).join(",");
   useEffect(() => {
     const o = opening.current;
-    if (o?.id && (check?.id === o.id || (activeId && activeId !== o.id) || !activeId)) opening.current = null;
-  }, [check?.id, activeId]);
+    if (o?.id && ((check?.id === o.id && !!o.orderId && orderIds.split(",").includes(o.orderId)) || (activeId && activeId !== o.id) || !activeId)) opening.current = null;
+  }, [check?.id, activeId, orderIds]);
   /** Ensures a check exists (dine-in needs a table first). */
   const ensure = async (): Promise<{ checkId: string; orderId: string } | null> => {
     if (check && live) {
+      // the bill this screen is still opening: its order is on the way, never a second one (Saqr 2026-12-08: one bill printed
+      // in the kitchen as orders 20 and 21 when the server read didn't have the first order yet)
+      if (opening.current?.id === check.id) return opening.current.p;
+      // an order of this bill already on this screen (also one still being saved) is used as is
+      const tableId = check.tableIds[0] ?? null;
+      const known = orders.filter((o) => o.checkId === check.id && ACTIVE_ORDER.includes(o.status));
+      const hit = (tableId ? known.find((o) => o.tableIds.includes(tableId)) : null) ?? known[known.length - 1];
+      if (hit && (hit.mode !== "dine_in" || !tableId || hit.tableIds.includes(tableId))) return { checkId: check.id, orderId: hit.id };
+      // takeaway / delivery / apps: one order per bill, whatever the server read says
+      if (order && order.mode !== "dine_in") return { checkId: check.id, orderId: order.id };
       // the floor seats a table with an empty open order (and the waiter): lines go into that one, never a second order
-      const o = await activeOrderFor(db, check, { source: "pos", mode: order?.mode ?? "dine_in", tableId: check.tableIds[0] ?? null });
+      const o = await activeOrderFor(db, check, { source: "pos", mode: order?.mode ?? "dine_in", tableId, like: order });
       return { checkId: check.id, orderId: o.id };
     }
     // الكاشير بيفتح فاضي، وأول صنف بيسأل عن نوع الطلب (Saqr 2026-11-28)
@@ -372,9 +384,10 @@ export default function Register() {
       return null;
     }
     if (opening.current) return opening.current.p;
-    const slot: { p: Promise<{ checkId: string; orderId: string }>; id?: string } = {
+    const slot: { p: Promise<{ checkId: string; orderId: string }>; id?: string; orderId?: string } = {
       p: openTicket(db, draft).then(({ check: c, order: o }) => {
         slot.id = c.id;
+        slot.orderId = o.id;
         setActiveId(c.id);
         return { checkId: c.id, orderId: o.id };
       }),
