@@ -13,10 +13,15 @@ import type { Membership } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { Button, Dialog, Input, PinPad, useToast } from "@/ui";
 import { listsOf } from "@/modules/cc/lib";
+import { memberCan, type SupplyPerm } from "@/modules/cc/perms";
 import { notifyMembers } from "@/modules/cc/hall/staffPush";
 import { approvalOf, firstRing, ownersOf, ringOf, type ApprovalData } from "@/modules/cc/approvals/remote";
 import { authorize, approversFor, type Action, type Policy } from "./permissions";
 import { useSession } from "./session";
+
+/** the users-list permission that lets a user do the action alone (and approve it for others) */
+const permFor = (a: Action): SupplyPerm | null =>
+  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : null;
 
 type Request = { action: Action; label: string; resolve: (m: Membership | null) => void };
 const Ctx = createContext<((a: Action, label: string, policy?: Policy) => Promise<Membership | null>) | null>(null);
@@ -45,9 +50,14 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     async (action: Action, label: string, policy?: Policy) => {
       const staff = session.staff;
       if (!staff || !scope.restaurantId) return null;
+      // صلاحيات الدور من قائمة المستخدمين (Saqr 2026-12-08): a cashier without «إلغاء» / «الخصم» asks a manager, whatever the built-in level
+      const perm = permFor(action);
       const d = authorize(staff.role, action, policy);
-      if (d.ok) return staff;
-      if (d.needs === "denied") {
+      const denied = !d.ok && d.needs === "denied";
+      if (perm && staff.role !== "owner" && !denied) {
+        if (memberCan(staff, lists, perm)) return staff;
+      } else if (d.ok) return staff;
+      if (denied) {
         toast({ title: t("approval.denied"), tone: "error" });
         return null;
       }
@@ -66,7 +76,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
         setReq(r);
       });
     },
-    [repo, scope.restaurantId, session.staff, toast, t],
+    [repo, scope.restaurantId, session.staff, toast, t, lists],
   );
 
   const finish = (m: Membership | null) => {
@@ -88,6 +98,9 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     });
     if (!m && picked) m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
     if (!m || m.id === session.staff?.id || !approversFor(req.action).includes(m.role)) return false;
+    // the approver must hold that permission too (a cashier can't approve another cashier)
+    const perm = permFor(req.action);
+    if (perm && !memberCan(m, lists, perm)) return false;
     const db = makeDb(repo, scope.restaurantId, scope.branchId, scope.actorId);
     // the approval never waits on the log: a failed log write must not refuse a correct PIN (Saqr 2026-12-03)
     void db.audit(`approval.${req.action.kind}`, "approval", null, { action: req.action, label: req.label }, m.id).catch((e) => console.error("approval audit", e));
