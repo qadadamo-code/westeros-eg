@@ -7,7 +7,11 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-self.addEventListener("message", (e) => { if (e.data === "skip-waiting") self.skipWaiting(); });
+self.addEventListener("message", (e) => {
+  if (e.data === "skip-waiting") self.skipWaiting();
+  // موافقة من الإشعار (Saqr 2026-12-08 13:40): the open app hands its sign-in to the worker so a notification button can answer
+  if (e.data && e.data.type === "sb-auth") e.waitUntil(caches.open("sw-auth").then((c) => c.put("/__sb-auth", new Response(JSON.stringify(e.data)))));
+});
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -37,9 +41,48 @@ function trim() {
 }
 self.addEventListener("activate", () => trim());
 // اللاسلكي (2026-11-25): a tap on a radio notification opens the radio screen of the app
+function openUrl(url) {
+  return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) if (c.url.startsWith(self.registration.scope) && "focus" in c) return c.navigate(url).then((w) => (w || c).focus()).catch(() => c.focus());
+    return self.clients.openWindow(url);
+  });
+}
+/** زرار «موافقة» / «رفض» في الإشعار نفسه: answers the request with the app's sign-in; false = open the app instead */
+async function decide(d, action) {
+  const hit = await (await caches.open("sw-auth")).match("/__sb-auth");
+  if (!hit) return false;
+  const a = await hit.json();
+  if (!a.url || !a.key || !a.token) return false;
+  const h = { apikey: a.key, authorization: "Bearer " + a.token, "content-type": "application/json" };
+  const rows = await (await fetch(a.url + "/rest/v1/staff_requests?id=eq." + d.approval.id + "&select=id,status,data,restaurant_id", { headers: h })).json();
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) return false;
+  if (row.status !== "pending") {
+    await self.registration.showNotification("الطلب اتقفل قبل كده", { body: row.status === "approved" ? "حد وافق عليه" : row.status === "declined" ? "حد رفضه" : "اتلغى", tag: "approval-" + row.id, silent: true });
+    return true;
+  }
+  const ms = await (await fetch(a.url + "/rest/v1/memberships?id=eq." + d.approval.member + "&select=id,name,role", { headers: h })).json();
+  const m = Array.isArray(ms) ? ms[0] : null;
+  if (!m) return false;
+  const now = new Date().toISOString();
+  const data = action === "approve" ? Object.assign({}, row.data, { approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: now, fromNotification: true }) : Object.assign({}, row.data, { decidedBy: m.name, decidedAt: now, fromNotification: true });
+  const res = await fetch(a.url + "/rest/v1/staff_requests?id=eq." + row.id + "&status=eq.pending", { method: "PATCH", headers: Object.assign({ prefer: "return=representation" }, h), body: JSON.stringify({ status: action === "approve" ? "approved" : "declined", data }) });
+  if (!res.ok) return false;
+  const out = await res.json().catch(() => []);
+  if (!Array.isArray(out) || !out.length) return false;
+  const act = row.data && row.data.action && row.data.action.kind ? row.data.action.kind : "action";
+  fetch(a.url + "/rest/v1/audit_log", { method: "POST", headers: h, body: JSON.stringify({ restaurant_id: row.restaurant_id, actor_id: m.id, action: action === "approve" ? "approval." + act : "approval.declined", entity: "approval", data: { action: row.data.action, label: row.data.label, remote: true, notification: true, requestedBy: row.data.by, reason: row.data.reason } }) }).catch(() => undefined);
+  await self.registration.showNotification(action === "approve" ? "✅ اتوافق على الطلب" : "❌ اترفض الطلب", { body: (row.data && row.data.label) || "", tag: "approval-" + row.id, silent: true });
+  return true;
+}
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  const nd = e.notification.data || {};
+  if ((e.action === "approve" || e.action === "decline") && nd.approval) {
+    e.waitUntil(decide(nd, e.action).catch(() => false).then((ok) => (ok ? undefined : openUrl((nd.url || self.registration.scope) + (String(nd.url || "").includes("?") ? "&" : "?") + "act=" + e.action))));
+    return;
+  }
+  const url = nd.url || self.registration.scope;
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) if (c.url.startsWith(self.registration.scope) && "focus" in c) return c.navigate(url).then((w) => (w || c).focus()).catch(() => c.focus());
@@ -65,7 +108,8 @@ self.addEventListener("push", (e) => {
     vibrate: [500, 200, 500, 200, 800, 200, 500],
     icon: "/app/icons/icon-192.png",
     badge: "/app/icons/icon-192.png",
-    data: { url: d.url || self.registration.scope },
+    data: { url: d.url || self.registration.scope, approval: d.approval || null },
+    actions: d.approval ? [{ action: "approve", title: "✅ موافقة" }, { action: "decline", title: "❌ رفض" }] : [],
     });
   }));
 });

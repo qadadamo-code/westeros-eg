@@ -62,13 +62,13 @@ function ring() {
 }
 
 /** the screen is in the background or can't play yet: the phone's own notification sound (same tag re-alerts) */
-function notifyLocal(req: StaffRequest) {
+function notifyLocal(req: StaffRequest, me: string | null) {
   try {
     if (!("serviceWorker" in navigator) || Notification.permission !== "granted") return;
     if (document.visibilityState === "visible" && audio?.state === "running") return;
     const d = approvalOf(req);
     void navigator.serviceWorker.ready.then((reg) =>
-      reg.showNotification(`🔔 ${d.by} طالب موافقتك`, { body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, tag: `approval-${req.id}`, renotify: true, silent: false, requireInteraction: true, data: { url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${req.id}` } } as NotificationOptions),
+      reg.showNotification(`🔔 ${d.by} طالب موافقتك`, { body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, tag: `approval-${req.id}`, renotify: true, silent: false, requireInteraction: true, actions: [{ action: "approve", title: "✅ موافقة" }, { action: "decline", title: "❌ رفض" }], data: { url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${req.id}`, approval: me ? { id: req.id, member: me } : null } } as NotificationOptions),
     );
   } catch {
     /* no notification */
@@ -106,9 +106,24 @@ export function ApprovalInbox() {
     window.addEventListener("pointerdown", ask, { once: true });
     return () => window.removeEventListener("pointerdown", ask);
   }, [receives, staff, restaurant, branchId, repo]);
+  // hand the sign-in to the service worker so the notification's «موافقة» / «رفض» buttons work (Saqr 2026-12-08 13:40)
+  useEffect(() => {
+    if (!can || !("serviceWorker" in navigator)) return;
+    const url = import.meta.env.VITE_SUPABASE_URL;
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    const client = (repo as unknown as { client?: { auth: { getSession(): Promise<{ data: { session: { access_token: string } | null } }> } } }).client;
+    if (!url || !key || !client) return;
+    const send = () => void client.auth.getSession().then(({ data }) => {
+      const token = data.session?.access_token;
+      if (token) void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "sb-auth", url, key, token }));
+    }).catch(() => undefined);
+    send();
+    const t = setInterval(send, 5 * 60_000);
+    return () => clearInterval(t);
+  }, [can, repo]);
   useEffect(() => {
     if (!req) return;
-    const go = () => (ring(), notifyLocal(req));
+    const go = () => (ring(), notifyLocal(req, staff?.id ?? null));
     go();
     const t = setInterval(go, 3000);
     return () => clearInterval(t);

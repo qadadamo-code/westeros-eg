@@ -79,15 +79,17 @@ export async function notifyStaff(repo: Repo, restaurantId: string, branchId: st
 }
 
 /** لاسلكي والموبايل مقفول (Saqr 2026-12-03): a push to the phones of these members (radio subscriptions only) */
-export async function notifyMembers(repo: Repo, restaurantId: string, memberIds: string[], msg: { title: string; body: string; url: string; tag: string }): Promise<void> {
+export async function notifyMembers(repo: Repo, restaurantId: string, memberIds: string[], msg: { title: string; body: string; url: string; tag: string; approvalId?: string }): Promise<void> {
   const c = clientOf(repo);
   if (!c || !memberIds.length) return;
   try {
-    const [keys, session, subs] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession(), c.from("staff_push").select("id, sub").eq("kind", "radio").in("member_id", memberIds)]);
+    const [keys, session, subs] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession(), c.from("staff_push").select("id, sub, member_id").eq("kind", "radio").in("member_id", memberIds)]);
     if (!keys || !session.data.session) return;
     await Promise.all(
-      ((subs.data ?? []) as { id: string; sub: { endpoint: string; keys: { p256dh: string; auth: string } } }[]).map(async (r) => {
-        const req = await buildPush(r.sub, msg, keys, location.origin);
+      ((subs.data ?? []) as { id: string; member_id: string | null; sub: { endpoint: string; keys: { p256dh: string; auth: string } } }[]).map(async (r) => {
+        // زرار موافقة / رفض في الإشعار (Saqr 2026-12-08): the phone answers as the member it belongs to
+        const { approvalId, ...rest } = msg;
+        const req = await buildPush(r.sub, approvalId && r.member_id ? { ...rest, approval: { id: approvalId, member: r.member_id } } : rest, keys, location.origin);
         const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session!.access_token}` }, body: JSON.stringify(req) });
         const out = (await res.json().catch(() => null)) as { gone?: boolean } | null;
         if (out?.gone) await c.from("staff_push").delete().eq("id", r.id);

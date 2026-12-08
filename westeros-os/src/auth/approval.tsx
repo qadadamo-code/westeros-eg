@@ -131,7 +131,8 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
-  const targets = req && session.staff ? firstRing(everyone, lists, approversFor(req.action), session.staff.id) : [];
+  // the phones that ring: only people who may approve this action (Saqr 2026-12-08)
+  const targets = req && session.staff ? firstRing(everyone.filter((m) => { const p = permFor(req.action); return !p || memberCan(m, lists, p); }), lists, approversFor(req.action), session.staff.id) : [];
   const askRemote = async () => {
     const staff = session.staff;
     if (!req || !staff || !scope.restaurantId || !targets.length) return;
@@ -142,7 +143,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       const row = await db().insert("staffRequests", { kind: "approval", memberId: staff.id, checkId: null, branchId: scope.branchId, status: "pending", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: staff.id });
       setRemoteMsg(null);
       setRemoteId(row.id);
-      void notifyMembers(repo, scope.restaurantId, targets, { title: `🔔 ${staff.name} طالب موافقتك`, body: `${req.label}${data.reason ? ` · ${data.reason}` : ""}`, url: `${appUrl()}approvals?id=${row.id}`, tag: `approval-${row.id}` });
+      void notifyMembers(repo, scope.restaurantId, targets, { title: `🔔 ${staff.name} طالب موافقتك`, body: `${req.label}${data.reason ? ` · ${data.reason}` : ""}`, url: `${appUrl()}approvals?id=${row.id}`, tag: `approval-${row.id}`, approvalId: row.id });
     } catch (e) {
       toast({ title: lang === "ar" ? "تعذر إرسال الطلب" : "Could not send", description: e instanceof Error ? e.message : String(e), tone: "error" });
     }
@@ -180,7 +181,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     let n = 0;
     const t = setInterval(() => {
       if (Date.now() > until || ++n > 60) return clearInterval(t);
-      void notifyMembers(repo, scope.restaurantId!, d.to, { title: `🔔 ${d.by} طالب موافقتك${d.escalated ? " (المديرين ما ردوش)" : ""}`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}` });
+      void notifyMembers(repo, scope.restaurantId!, d.to, { title: `🔔 ${d.by} طالب موافقتك${d.escalated ? " (المديرين ما ردوش)" : ""}`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}`, approvalId: remote.id });
     }, 3000);
     return () => clearInterval(t);
   }, [remote?.id, remote?.status, (remote?.data as { ringFrom?: string } | undefined)?.ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,12 +198,11 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       const owners = ownersOf(everyone, session.staff?.id ?? "").filter((id) => !d.to.includes(id));
       if (d.onTimeout === "owner" && !d.escalated && owners.length) {
         void db().update("staffRequests", remote.id, { data: { ...remote.data, to: owners, escalated: true, ringFrom: new Date().toISOString() } });
-        void notifyMembers(repo, scope.restaurantId!, owners, { title: `🔔 ${d.by} طالب موافقة (المديرين ما ردوش)`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}` });
+        void notifyMembers(repo, scope.restaurantId!, owners, { title: `🔔 ${d.by} طالب موافقة (المديرين ما ردوش)`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}`, approvalId: remote.id });
         setRemoteMsg(lang === "ar" ? "المديرين ما ردوش، الطلب اتبعت للمالك" : "No answer, sent to the owner");
       } else {
-        void db().update("staffRequests", remote.id, { status: "cancelled" });
-        setRemoteMsg(lang === "ar" ? "محدش رد، الطلب اتلغى" : "No answer, the request was cancelled");
-        setRemoteId(null);
+        // جهاز الكاشير ما بيرفضش لوحده (Saqr 2026-12-08 13:40): بيقول إن الطلب لسه ما اتوافقش عليه، ولو حد وافق بعدها بيتنفذ
+        setRemoteMsg(lang === "ar" ? "طلبك غير موافق عليه لحد دلوقتي (محدش رد). لو حد وافق هيتنفذ على طول." : "Not approved yet (no answer). It goes through as soon as someone approves.");
       }
     }, Math.max(0, left));
     return () => clearTimeout(t);

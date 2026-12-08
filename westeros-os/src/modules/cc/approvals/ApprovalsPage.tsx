@@ -5,7 +5,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
-import type { Action } from "@/auth/permissions";
+import { approversFor, type Action } from "@/auth/permissions";
+import { permFor } from "@/auth/approval";
+import { memberCan } from "../perms";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import type { StaffRequest } from "@/data/types";
@@ -42,9 +44,15 @@ export default function ApprovalsPage() {
     if (!wanted) return;
     const r = rows.find((x) => x.id === wanted);
     if (!r) return;
-    if (r.status === "pending") setOpen(r);
+    const act = params.get("act");
+    // زرار الإشعار ومفيش تسجيل في الخلفية: الموافقة / الرفض باسم اللي فاتح الموبايل لو عنده الصلاحية (Saqr 2026-12-08)
+    if (r.status === "pending" && act && staff && staff.id !== approvalOf(r).byId && approversFor(approvalOf(r).action as unknown as Action).includes(staff.role as never) && (() => { const p = permFor(approvalOf(r).action as unknown as Action); return !p || memberCan(staff, lists, p); })()) {
+      if (act === "approve") void decideAs(r, staff);
+      else void decline(r);
+    } else if (r.status === "pending") setOpen(r);
     else toast({ tone: "warn", title: r.status === "approved" ? "الطلب ده اتوافق عليه" : r.status === "declined" ? "الطلب ده اترفض" : "الطلب ده اتلغى" });
     params.delete("id");
+    params.delete("act");
     setParams(params, { replace: true });
   }, [wanted, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,6 +80,14 @@ export default function ApprovalsPage() {
     toast({ tone: "success", title: `تمت الموافقة (${m.name})` });
     setOpen(null);
     return true;
+  };
+  const decideAs = async (req: StaffRequest, m: { id: string; name: string; role: string }) => {
+    const d = approvalOf(req);
+    const cur = await db.get("staffRequests", req.id);
+    if (!cur || cur.status !== "pending") return void toast({ title: "الطلب اتلغى أو حد تاني رد عليه", tone: "warn" });
+    await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
+    void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, notification: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
+    toast({ tone: "success", title: `تمت الموافقة (${m.name})` });
   };
   const decline = async (req: StaffRequest) => {
     const d = approvalOf(req);
