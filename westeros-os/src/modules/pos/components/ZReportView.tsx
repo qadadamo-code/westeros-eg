@@ -116,6 +116,17 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
         <>
           <R l={L("رصيد الكاش الحالي (المعدود)", "Counted cash")} v={z.cash.counted} />
           {!hideCash ? <R l={(z.cash.difference ?? 0) >= 0 ? L("النتيجة: فائض", "Result: over") : L("النتيجة: عجز", "Result: short")} v={z.cash.difference} big /> : null}
+          {/* الفواتير المفتوحة والعجز/الفائض الفعلي (Saqr 2026-12-08): the shift's final result */}
+          {!hideCash ? (() => {
+            const open = d ? d.openByType.reduce((a, g) => a + g.total, 0) : (z.carried?.total ?? 0);
+            const real = ((z.cash.difference ?? 0) + open) as Units;
+            return (
+              <>
+                <R l={L("إجمالي الفواتير المفتوحة", "Open bills total")} v={open as Units} />
+                <R l={real >= 0 ? L("الفائض الفعلي", "Actual over") : L("العجز الفعلي", "Actual short")} v={real} big />
+              </>
+            );
+          })() : null}
         </>
       ) : null}
       <h2>{L("الضريبة", "Tax")}</h2>
