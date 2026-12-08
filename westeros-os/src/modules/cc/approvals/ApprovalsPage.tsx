@@ -48,6 +48,10 @@ export default function ApprovalsPage() {
     setParams(params, { replace: true });
   }, [wanted, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // answered or cancelled elsewhere: close it
+  useEffect(() => {
+    if (open && rows.some((r) => r.id === open.id && r.status !== "pending")) setOpen(null);
+  }, [rows, open]);
   const approve = async (pin: string) => {
     const req = open;
     if (!req || !restaurant) return false;

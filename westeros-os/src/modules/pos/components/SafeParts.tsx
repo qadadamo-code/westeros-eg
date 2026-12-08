@@ -104,7 +104,7 @@ export function useSafeMoveFlow() {
   const { restaurant, staff, branchId: sessionBranch } = useSession();
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   return async (x: { dir: SafeDir; amount: Units; device: StaffRequest; shift: Shift | null; source: "shift" | "dayclose"; day?: string | null; counted?: Units | null; kept?: Units | null; note: string; kick?: boolean; approver?: { id: string; name: string } }): Promise<StaffRequest | null> => {
-    const who = x.approver ?? (await approve({ kind: "safe.move" }, `${SAFE_LABEL[x.dir]} ${formatMoney(x.amount, { lang })}`));
+    const who = x.approver ?? (await approve({ kind: "safe.move" }, `${SAFE_LABEL[x.dir]} ${formatMoney(x.amount, { lang })}`, undefined, x.note));
     if (!who) return null;
     const branchId = x.shift?.branchId ?? x.device.branchId ?? sessionBranch ?? null;
     try {

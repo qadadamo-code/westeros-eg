@@ -3,6 +3,7 @@
  * مين طلب، الطلب، السبب، والوقت، ويوافق بالرقم السري بتاعه أو يرفض.
  */
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { approversFor, type Action } from "@/auth/permissions";
@@ -112,7 +113,9 @@ export function ApprovalInbox() {
     const t = setInterval(go, 3000);
     return () => clearInterval(t);
   }, [req?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return req ? <Ask key={req.id} req={req} more={mine.length - 1} /> : null;
+  // صفحة «الموافقات المعلقة» بتعرض الطلب نفسه: ما نفتحش شاشتين فوق بعض (Saqr 2026-12-08 13:26)
+  const onPage = /\/approvals\/?$/.test(useLocation().pathname);
+  return req && !onPage ? <Ask key={req.id} req={req} more={mine.length - 1} /> : null;
 }
 
 function Ask({ req, more }: { req: StaffRequest; more: number }) {

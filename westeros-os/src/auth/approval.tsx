@@ -29,8 +29,8 @@ export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof 
   return everyone.filter((x) => !except.includes(x.id) && x.active !== false && approversFor(action).includes(x.role) && (!perm || memberCan(x, lists, perm))).sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : 0)).map((x) => x.id);
 };
 
-type Request = { action: Action; label: string; resolve: (m: Membership | null) => void };
-const Ctx = createContext<((a: Action, label: string, policy?: Policy) => Promise<Membership | null>) | null>(null);
+type Request = { action: Action; label: string; why?: string; resolve: (m: Membership | null) => void };
+const Ctx = createContext<((a: Action, label: string, policy?: Policy, why?: string) => Promise<Membership | null>) | null>(null);
 
 export function ApprovalProvider({ children }: { children: ReactNode }) {
   const repo = useRepo();
@@ -53,7 +53,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   const appUrl = () => `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 
   const request = useCallback(
-    async (action: Action, label: string, policy?: Policy) => {
+    async (action: Action, label: string, policy?: Policy, why?: string) => {
       const staff = session.staff;
       if (!staff || !scope.restaurantId) return null;
       // صلاحيات الدور من قائمة المستخدمين (Saqr 2026-12-08): a cashier without «إلغاء» / «الخصم» asks a manager, whatever the built-in level
@@ -77,7 +77,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       setReason("");
       setPicked(list.length === 1 ? list[0] : null);
       return new Promise<Membership | null>((resolve) => {
-        const r = { action, label, resolve };
+        const r = { action, label, why: why?.trim() || undefined, resolve };
         reqRef.current = r;
         setReq(r);
       });
@@ -109,9 +109,21 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       ? await repo.auth.verifyApproverPin(scope.restaurantId, pin, ids).catch((e: { code?: string; message?: string }) => (/verify_approver_pin|function/i.test(e?.message ?? "") ? repo.auth.verifyAnyPin(scope.restaurantId!, pin).catch(locked) : locked(e)))
       : await repo.auth.verifyAnyPin(scope.restaurantId, pin).catch(locked);
     if (!m && picked) m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
+    // not one of the approvers: say why instead of «الرقم غلط» (Saqr 2026-12-08 13:22)
+    if (!m && ids.length && repo.auth.verifyApproverPin) {
+      const any = await repo.auth.verifyAnyPin(scope.restaurantId, pin).catch((e: { code?: string; message?: string }) => {
+        if (e?.code === "pin_shared" || /pin_shared/.test(e?.message ?? "")) toast({ title: lang === "ar" ? "الرقم السري ده متسجل لأكتر من مستخدم" : "This PIN belongs to more than one user", description: lang === "ar" ? "غيّر الرقم السري من المستخدمين وجرب تاني." : "Change it in Users and try again.", tone: "warn" });
+        return null;
+      });
+      if (any && any.id !== session.staff?.id) toast({ title: lang === "ar" ? `${any.name}: مش عنده صلاحية الموافقة على ده` : `${any.name} can't approve this`, tone: "warn" });
+      return false;
+    }
     if (!m || m.id === session.staff?.id || !approversFor(req.action).includes(m.role)) return false;
     // the approver must hold that permission too (a cashier can't approve another cashier)
-    if (perm && !memberCan(m, lists, perm)) return false;
+    if (perm && !memberCan(m, lists, perm)) {
+      toast({ title: lang === "ar" ? `${m.name}: مش عنده صلاحية الموافقة على ده` : `${m.name} can't approve this`, tone: "warn" });
+      return false;
+    }
     const db = makeDb(repo, scope.restaurantId, scope.branchId, scope.actorId);
     // the approval never waits on the log: a failed log write must not refuse a correct PIN (Saqr 2026-12-03)
     void db.audit(`approval.${req.action.kind}`, "approval", null, { action: req.action, label: req.label }, m.id).catch((e) => console.error("approval audit", e));
@@ -124,7 +136,8 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     const staff = session.staff;
     if (!req || !staff || !scope.restaurantId || !targets.length) return;
     const ring = ringOf(lists, staff);
-    const data: ApprovalData = { label: req.label, reason: reason.trim(), by: staff.name, byId: staff.id, to: targets, escalated: false, action: req.action as unknown as Record<string, unknown>, ringSec: ring.ringSec, onTimeout: ring.onTimeout, ringFrom: new Date().toISOString() };
+    // السبب من الشاشة اللي قبلها، واللي الكاشير بيكتبه شرح إضافي (Saqr 2026-12-08 13:23)
+    const data: ApprovalData = { label: req.label, reason: [req.why, reason.trim()].filter(Boolean).join(" · "), by: staff.name, byId: staff.id, to: targets, escalated: false, action: req.action as unknown as Record<string, unknown>, ringSec: ring.ringSec, onTimeout: ring.onTimeout, ringFrom: new Date().toISOString() };
     try {
       const row = await db().insert("staffRequests", { kind: "approval", memberId: staff.id, checkId: null, branchId: scope.branchId, status: "pending", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: staff.id });
       setRemoteMsg(null);
@@ -134,18 +147,31 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       toast({ title: lang === "ar" ? "تعذر إرسال الطلب" : "Could not send", description: e instanceof Error ? e.message : String(e), tone: "error" });
     }
   };
-  // the manager answered on his phone
-  useEffect(() => {
-    if (!remote || !req) return;
-    const d = approvalOf(remote);
-    if (remote.status === "approved" && d.approvedBy) {
+  // the manager answered on his phone (live, and polled every 3 s in case the live update is late: Saqr 2026-12-08 13:21)
+  const settle = (row: { status: string; data: Record<string, unknown> } | null) => {
+    if (!row || !reqRef.current) return false;
+    const d = approvalOf(row);
+    if (row.status === "approved" && d.approvedBy) {
       const m = everyone.find((x) => x.id === d.approvedBy!.id) ?? ({ id: d.approvedBy.id, name: d.approvedBy.name, role: d.approvedBy.role } as Membership);
       finish(m);
-    } else if (remote.status === "declined") {
+      return true;
+    }
+    if (row.status === "declined") {
       setRemoteMsg(lang === "ar" ? `${d.decidedBy ?? "المدير"} رفض الطلب` : "The manager declined");
       setRemoteId(null);
+      return true;
     }
+    return false;
+  };
+  useEffect(() => {
+    if (!remote || !req) return;
+    settle(remote);
   }, [remote?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!remoteId || !scope.restaurantId) return;
+    const t = setInterval(() => void db().get("staffRequests", remoteId).then((row) => settle(row)).catch(() => undefined), 3000);
+    return () => clearInterval(t);
+  }, [remoteId]); // eslint-disable-line react-hooks/exhaustive-deps
   // الإشعار بيرن كل 3 ثواني على موبايل المدير لحد ما يرد (Saqr 2026-12-08 11:39): the same tag re-alerts (renotify)
   useEffect(() => {
     if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
@@ -162,8 +188,12 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
     const d = approvalOf(remote);
-    const left = Date.parse(d.ringFrom) + d.ringSec * 1000 - Date.now();
-    const t = setTimeout(() => {
+    // 20 s grace after the ring: an answer typed at the last second still counts (Saqr 2026-12-08 13:21)
+    const left = Date.parse(d.ringFrom) + d.ringSec * 1000 + 20_000 - Date.now();
+    const t = setTimeout(async () => {
+      // the answer may have arrived just now: never cancel an approved request
+      const cur = await db().get("staffRequests", remote.id).catch(() => null);
+      if (settle(cur) || (cur && cur.status !== "pending")) return;
       const owners = ownersOf(everyone, session.staff?.id ?? "").filter((id) => !d.to.includes(id));
       if (d.onTimeout === "owner" && !d.escalated && owners.length) {
         void db().update("staffRequests", remote.id, { data: { ...remote.data, to: owners, escalated: true, ringFrom: new Date().toISOString() } });
@@ -203,7 +233,8 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
                 </>
               ) : (
                 <>
-                  <Input label={lang === "ar" ? "السبب (بيظهر للمدير)" : "Reason (the manager sees it)"} value={reason} onChange={(e) => setReason(e.target.value)} />
+                  {req?.why ? <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13.5px]"><span className="text-muted">{lang === "ar" ? "السبب: " : "Reason: "}</span>{req.why}</p> : null}
+                  <Input label={req?.why ? (lang === "ar" ? "شرح إضافي (اختياري)" : "More detail (optional)") : lang === "ar" ? "السبب (بيظهر للمدير)" : "Reason (the manager sees it)"} value={reason} onChange={(e) => setReason(e.target.value)} />
                   <Button variant="secondary" icon={<BellRing />} onClick={() => void askRemote()}>{lang === "ar" ? "اطلب من المدير على موبايله" : "Ask the manager on their phone"}</Button>
                 </>
               )}

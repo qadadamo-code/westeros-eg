@@ -686,7 +686,7 @@ export default function Register() {
     if (!t || !reason.trim() || waste === null) return;
     const paidNow = payments.filter((p) => p.status === "captured");
     // a paid order is refunded as part of the cancel (Saqr 2026-11-26)
-    const who = await approve(paidNow.length ? { kind: "refund" } : { kind: "void", afterSend: true }, paidNow.length ? L("إلغاء طلب مدفوع وإرجاع المبلغ", "Cancel a paid order and refund") : L("إلغاء طلب دخل المطبخ", "Cancel an order sent to the kitchen"));
+    const who = await approve(paidNow.length ? { kind: "refund" } : { kind: "void", afterSend: true }, paidNow.length ? L("إلغاء طلب مدفوع وإرجاع المبلغ", "Cancel a paid order and refund") : L("إلغاء طلب دخل المطبخ", "Cancel an order sent to the kitchen"), undefined, reason);
     if (!who) return;
     setDlg(null);
     const r = reason.trim();
@@ -759,13 +759,13 @@ export default function Register() {
   // الخصم للمدير وضمن صلاحيات الدور (Saqr 2026-12-04): with «الخصم على الصنف أو الفاتورة» it applies at once,
   // without it a manager approves with their PIN, whatever the percentage
   const canDiscount = memberCan(session.staff, listsOf(mfgSettings), "pos.discount");
-  const approveDiscount = (pct: number, label: string) => (canDiscount ? Promise.resolve(session.staff) : approve({ kind: "discount", pct, force: true }, label, policy));
+  const approveDiscount = (pct: number, label: string, why?: string) => (canDiscount ? Promise.resolve(session.staff) : approve({ kind: "discount", pct, force: true }, label, policy, why));
   const preview = (d: Discount | null) => (settings && order ? priceItems(items, { mode: order.mode, tax: taxFor(settings, order), discount: d, deliveryFee: order.deliveryFee }).totals.total : 0);
   const applyDiscount = async (d: Discount | null, reason: string) => {
     if (!check) return;
     if (d) {
       const pct = discountPct(d, check.subtotal - items.reduce((a, i) => a + i.discount, 0));
-      const who = await approveDiscount(pct, L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`));
+      const who = await approveDiscount(pct, L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`), reason);
       if (!who) return;
       await run(() => setBillDiscount(db, check.id, d, reason, who.id));
     } else await run(() => setBillDiscount(db, check.id, null, null, null));
@@ -808,7 +808,7 @@ export default function Register() {
       return void discard(reason || L("حذف آخر صنف", "Last line removed"));
     }
     const afterSend = it.status !== "new";
-    const who = await approve({ kind: "void", afterSend }, L(`إلغاء ${loc(it.name)}`, `Void ${loc(it.name)}`));
+    const who = await approve({ kind: "void", afterSend }, L(`إلغاء ${loc(it.name)}`, `Void ${loc(it.name)}`), undefined, reason);
     if (!who) return;
     setLineItem(null);
     await run(() => voidLine(db, check.id, it, reason, afterSend ? who.id : null, waste));
@@ -819,7 +819,7 @@ export default function Register() {
       const units = lineDiscountUnits(it, d);
       const base = (it.unitPrice + it.modifiers.reduce((a, m) => a + m.price, 0)) * it.qty;
       const pct = base ? (units / base) * 100 : 0;
-      const who = await approveDiscount(pct, L(`خصم على ${loc(it.name)}`, `Discount on ${loc(it.name)}`));
+      const who = await approveDiscount(pct, L(`خصم على ${loc(it.name)}`, `Discount on ${loc(it.name)}`), reason);
       if (!who) return;
       setLineItem(null);
       await run(() => setLineDiscount(db, check.id, it, units, reason, who.id));

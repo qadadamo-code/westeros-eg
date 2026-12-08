@@ -219,7 +219,7 @@ export default function ShiftPage() {
     if (!shift) return;
     let approver: string | null = moveBy.current;
     if (kind === "no_sale" && owner.mine) {
-      const who = await approve({ kind: "drawer.open", noSale: true }, L("فتح الدرج بدون بيع", "No-sale drawer open"));
+      const who = await approve({ kind: "drawer.open", noSale: true }, L("فتح الدرج بدون بيع", "No-sale drawer open"), undefined, reason);
       if (!who) return;
       approver = who.id;
     }
