@@ -36,9 +36,9 @@ export async function saveVoucher(db: Db, v: VoucherInput, actor: Actor): Promis
 
 const PARENT_KEY: Record<string, string> = { cash: "cash.branches", bank: "banks", wallet: "wallets" };
 /** Opens a till, a bank account or a wallet under its place in the tree. */
-export async function addMoneyAccount(db: Db, f: { kind: "cash" | "bank" | "wallet"; name: string; branchId: string | null; note?: string; link?: { type: string; id: string } }): Promise<FinAccount> {
+export async function addMoneyAccount(db: Db, f: { kind: "cash" | "bank" | "wallet"; name: string; branchId: string | null; note?: string; link?: { type: string; id: string }; parentKey?: string }): Promise<FinAccount> {
   const j = await journalContext(db);
-  const parent = j.accounts.find((a) => a.code === j.settings.links[PARENT_KEY[f.kind]]);
+  const parent = (f.parentKey ? j.accounts.find((a) => a.code === j.settings.links[f.parentKey!]) : null) ?? j.accounts.find((a) => a.code === j.settings.links[PARENT_KEY[f.kind]]);
   if (!parent) throw new JournalError("الحساب الرئيسي غير موجود في ربط الحسابات. راجع الإعدادات.");
   const made = await saveAccount(db, null, {
     code: nextCode(parent.code, j.accounts), name: { ar: f.name.trim(), en: "" }, parentCode: parent.code, postable: true, kind: f.kind, cashflow: parent.cashflow, branchId: f.branchId,

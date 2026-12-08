@@ -20,7 +20,7 @@ const fromPounds = (v: string): Units | null => (v.trim() && Number(v) > 0 ? maj
 export async function openBoxAccount(db: ReturnType<typeof useDb>, r: StaffRequest) {
   const { addMoneyAccount } = await import("../finance/treasuryOps");
   const d = boxOf(r)!;
-  const acc = await addMoneyAccount(db, { kind: "cash", name: `صندوق كاشير ${d.name}`, branchId: r.branchId, note: "صندوق جهاز الكاشير (اعدادات التشغيل > الكاشير)", link: { type: BOX_LINK, id: r.id } });
+  const acc = await addMoneyAccount(db, { kind: "cash", name: `صندوق كاشير ${d.name}`, branchId: r.branchId, note: "صندوق جهاز الكاشير (اعدادات التشغيل > الكاشير)", link: { type: BOX_LINK, id: r.id }, parentKey: "cash.floats" });
   await setDevice(db, r, { boxAccountId: acc.id } as never);
   return acc;
 }
@@ -36,7 +36,7 @@ export function AskBoxAccount({ row, onDone }: { row: StaffRequest | null; onDon
       onClose={onDone}
       confirmLabel="اعمل الحساب"
       title={`نعمل حساب صندوق كاشير لـ «${d?.name ?? ""}» في شجرة الحسابات؟`}
-      description="الحساب بيتعمل تحت خزائن الفرع باسم الجهاز، وكاش كل وردية على الجهاز ده بيتقيد عليه. الترحيل للخزينة والاستلام منها بيبقى بين الصندوق ده وخزينة الفرع."
+      description="الحساب بيتعمل تحت «عهد الكاشير» باسم الجهاز، وكاش كل وردية على الجهاز ده بيتقيد عليه. الترحيل للخزينة والاستلام منها بيبقى بين الصندوق ده وخزينة الفرع."
       onConfirm={() => {
         if (row)
           void openBoxAccount(db, row).then(
