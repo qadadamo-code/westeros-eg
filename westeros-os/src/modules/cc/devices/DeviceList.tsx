@@ -4,7 +4,7 @@
  * الجهاز اللي بيتعمل من هنا بيستنى الجهاز الحقيقي يختاره من القائمة أول ما يتفتح.
  */
 import { useMemo, useState } from "react";
-import { Check, Link2, MonitorSmartphone, Plus, Printer, Trash2, X } from "lucide-react";
+import { Check, Copy, Link2, MonitorSmartphone, Plus, Printer, Trash2, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDbNow, useLive } from "@/data/hooks";
 import type { MfgSettings, PrinterDef, StaffRequest } from "@/data/types";
@@ -18,9 +18,21 @@ import { useDialogChanges, useDrafts } from "../Drafts";
 import { Head, Help, HelpLabel } from "../Help";
 import { allPrinters, savedPrintOf, withoutPrinter, withPrinter, withPrintFor } from "../print/setup";
 import { BOX_LINK } from "../finance/posSync";
+import { IssuesBadge, IssuesBox, TestPrintButton } from "../print/TestPrint";
 import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
 import { DeviceReport } from "./DevicesCard";
 import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
+
+/** الإعدادات المطلوبة عشان الجهاز يشتغل صح (Saqr 2026-12-08: علامة حمرا مع السبب) */
+function deviceIssues(x: { kind: DeviceKind; branchId: string | null; code: string | null; printer: { ip?: string } | null; stationOn: boolean; hasBox: boolean | null }): string[] {
+  const out: string[] = [];
+  if (!x.branchId) out.push("مالوش فرع");
+  if (x.kind === "main" && !x.code) out.push("مالوش كود (بادئة أرقام الفواتير والوردية)");
+  if ((x.kind === "main" || x.kind === "kiosk") && !x.printer) out.push("مالوش طابعة فواتير، فالفاتورة مش هتطلع");
+  if (x.printer && x.stationOn && !x.printer.ip?.trim()) out.push("طابعة الفواتير مالهاش IP ومحطة الطباعة شغالة، فمش هتطبع");
+  if (x.kind === "main" && x.hasBox === false) out.push("مالوش حساب صندوق في الحسابات، فنقدية الوردية مش هتترحل عليه");
+  return out;
+}
 
 type LockKey = "posDevicesOnly" | "kitchenDevicesOnly" | "ccDevicesOnly";
 const ALL = "__all";
@@ -56,6 +68,12 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
   const unbound = mineRows.filter((r) => r.status === "active" && deviceOf(r).unbound);
   const printers = useMemo(() => allPrinters(lists, branches.map((b) => b.id)), [lists, branches]);
   const printerName = (r: StaffRequest) => printers.find((p) => p.id === deviceOf(r).printerId)?.name ?? null;
+  const issuesOf = (r: StaffRequest) => {
+    const d = deviceOf(r);
+    const s = savedPrintOf(lists, r.branchId);
+    const printer = printers.find((p) => p.id === d.printerId) ?? s.printers.find((p) => p.id === s.receiptPrinterId) ?? null;
+    return deviceIssues({ kind: d.deviceKind, branchId: r.branchId, code: d.code ?? null, printer, stationOn: !!s.stationOn, hasBox: finAccounts.length ? finAccounts.some((a) => a.linkType === BOX_LINK && a.linkId === r.id) : null });
+  };
 
   const offerBox = (r: StaffRequest) => {
     if (readOnly || deviceOf(r).deviceKind !== "main" || finAccounts.some((a) => a.linkType === BOX_LINK && a.linkId === r.id)) return;
@@ -90,6 +108,7 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
           <b>{deviceOf(r).name}</b>
           {r.id === me ? <Badge size="sm" tone="info">الجهاز ده</Badge> : null}
           {deviceOf(r).unbound ? <Badge size="sm" tone="warn">مستني الجهاز يختاره</Badge> : null}
+          {r.status === "active" ? <IssuesBadge issues={issuesOf(r)} /> : null}
         </span>
       ),
     },
@@ -196,6 +215,13 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   const prints = PRINTS_RECEIPTS.includes(kind);
   const main = kind === "main";
   const bName = branches.find((b) => b.id === branch)?.name.ar ?? "";
+  const finAccounts = useLive("finAccounts").data;
+  const [copying, setCopying] = useState(false);
+  const formPrinter: PrinterDef | null = prints && hasPrinter ? { id: own?.id ?? "test", name: pName.trim() || `طابعة ${name.trim()}`, ip: pIp.trim(), paper, kind: "receipt" } : null;
+  const issues = deviceIssues({
+    kind, branchId: branch || null, code: main ? (code.trim() || (row ? null : "auto")) : null, printer: formPrinter, stationOn: !!bset.stationOn,
+    hasBox: row && main && finAccounts.length ? finAccounts.some((a) => a.linkType === BOX_LINK && a.linkId === row.id) : null,
+  });
 
   const save = async () => {
     if (!name.trim()) return void toast({ tone: "warn", title: "اكتب اسم الجهاز" });
@@ -232,6 +258,28 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
       setBusy(false);
     }
   };
+  // «نسخ الجهاز»: جهاز جديد بنفس النوع والفرع والإعدادات، وطابعة فواتير جديدة بنفس الورق (الـ IP بيتكتب للطابعة الجديدة)
+  const copy = async () => {
+    if (!row || !d) return;
+    setCopying(true);
+    try {
+      if (drafts?.dirty && !(await drafts.save())) return;
+      const newName = `${d.name} (نسخة)`;
+      let printerId: string | null = null;
+      if (own) {
+        printerId = uuid();
+        await db.update("mfgSettings", settings.id, { lists: withPrinter(lists, { id: printerId, name: `طابعة ${newName}`, ip: "", paper: own.paper, kind: "receipt", branchId: row.branchId ?? branch }) });
+      }
+      const r = await defineDevice(db, { name: newName, kind: d.deviceKind, branchId: row.branchId ?? branch, who: staff?.name ?? "", rows: all, extra: { interactive: !!d.interactive, printerId } });
+      toast({ tone: "success", title: `اتعمل «${newName}»`, description: "غيّر اسمه واكتب IP طابعته، وأول ما الجهاز الحقيقي يتفتح يختاره من القائمة." });
+      onClose();
+      onCreated(r);
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر النسخ", description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setCopying(false);
+    }
+  };
   const remove = async () => {
     if (!row) return;
     if (drafts?.dirty && !(await drafts.save())) return;
@@ -248,12 +296,15 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {row && !readOnly ? <Button variant="ghost" icon={<Trash2 />} className="me-auto text-danger" onClick={() => setDel(true)}>حذف الجهاز</Button> : null}
+          {formPrinter && branch ? <TestPrintButton lists={lists} branchId={branch} printer={formPrinter} /> : null}
+          {row && !readOnly ? <Button variant="outline" size="sm" icon={<Copy />} loading={copying} onClick={() => void copy()}>نسخ الجهاز</Button> : null}
           <Button variant="ghost" onClick={guard.close}>{readOnly ? "إغلاق" : "إلغاء"}</Button>
           {readOnly ? null : <Button loading={busy} onClick={() => void save()}>حفظ التعديلات</Button>}
         </div>
       }>
       {guard.el}
-      <fieldset disabled={readOnly} className="grid gap-5">
+      <IssuesBox issues={issues} />
+      <fieldset disabled={readOnly} className="mt-3 grid gap-5">
         <section className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="اسم الجهاز" placeholder="مثلاً: كاشير 1" value={name} onChange={(e) => setName(e.target.value)} />

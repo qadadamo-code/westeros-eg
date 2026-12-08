@@ -30,6 +30,7 @@ import { rangeClash, rangeOf, suggestRange } from "./codes";
 import { useAutoCodes } from "./useAutoCodes";
 import { PriceTable } from "./PriceTable";
 import { listsOf } from "../lib";
+import { Help } from "../Help";
 import { memberCan } from "../perms";
 import { useFame, FAME_LABEL } from "@/modules/menu/useFame";
 import type { Fame } from "@/modules/menu/sold";
@@ -176,9 +177,9 @@ function Body() {
       <PageHeader icon={<BookOpen />} title="المنيو" subtitle="الأصناف والإضافات والملاحظات وأسعارها زي ما الكاشير بيشوفها"
         actions={tills.length > 1 ? <div className="w-48"><Select aria-label="منيو الفرع" value={mb ?? ""} onChange={(e) => setPicked(e.target.value)} options={tills.map((b) => ({ value: b.id, label: `منيو ${b.name.ar}` }))} /></div> : null} />
       {manage && others.length ? (
-        <Card className="flex flex-wrap items-end gap-2 p-3">
-          <p className="min-w-0 flex-1 text-[13.5px] text-muted">تحديث المنيو من فرع تاني: الأصناف الجديدة بتتضاف بكل إضافاتها وبياناتها، والأصناف الموجودة هنا (نفس الكود أو الاسم) بتتحدث بياناتها بس، من غير تكرار. الأصناف اللي في الفرع ده بس بتفضل زي ما هي.</p>
-          <div className="w-48"><Select aria-label="حدّث من" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} options={[{ value: "", label: "حدّث المنيو من فرع…" }, ...others.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
+        <Card className="flex flex-wrap items-center gap-2 p-3">
+          <span className="flex basis-full items-center gap-1.5 text-[14px] font-semibold sm:basis-auto sm:flex-1">تحديث المنيو من فرع تاني<Help>الأصناف الجديدة بتتضاف بكل إضافاتها وبياناتها، والأصناف الموجودة هنا (نفس الكود أو الاسم) بتتحدث بياناتها بس، من غير تكرار. الأصناف اللي في الفرع ده بس بتفضل زي ما هي.</Help></span>
+          <div className="min-w-0 flex-1 sm:w-48 sm:flex-none"><Select aria-label="حدّث من" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} options={[{ value: "", label: "حدّث المنيو من فرع…" }, ...others.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
           <Button size="sm" variant="brass" disabled={!copyFrom} loading={copying} onClick={() => void doCopy()}>تحديث المنيو</Button>
         </Card>
       ) : null}
@@ -186,7 +187,7 @@ function Body() {
       {manage && codes.fix.length ? (
         <Card className="grid gap-2 border-brass/50 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 text-[13.5px]"><b className="num">{codes.fix.length}</b> صنف كودهم مش في نطاق أكواد فئتهم. راجع الأكواد الجديدة قبل ما تتغير.</span>
+            <span className="min-w-0 basis-full text-[13.5px] sm:basis-auto sm:flex-1"><b className="num">{codes.fix.length}</b> صنف كودهم مش في نطاق أكواد فئتهم. راجع الأكواد الجديدة قبل ما تتغير.</span>
             <Button size="sm" variant="ghost" onClick={() => setShowFix((v) => !v)}>{showFix ? "إخفاء" : "عرض التغييرات"}</Button>
             <Button size="sm" variant="brass" loading={fixing} onClick={applyFix}>غيّر الأكواد</Button>
           </div>

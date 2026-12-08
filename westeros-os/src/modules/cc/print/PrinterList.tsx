@@ -16,6 +16,7 @@ import { useDialogChanges, useDrafts } from "../Drafts";
 import { Head, HelpLabel } from "../Help";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 import { allPrinters, savedPrintOf, withoutPrinter, withPrinter, type BranchPrinter } from "./setup";
+import { IssuesBadge, IssuesBox, printerIssues, TestPrintButton } from "./TestPrint";
 
 type Kind = "kitchen" | "label";
 const ALL = "__all";
@@ -38,7 +39,7 @@ export function PrinterList({ settings, readOnly, kind, title, help }: { setting
     return cats.filter((c) => (s.categoryPrinters[c.id] ?? []).includes(p.id)).map((c) => c.name.ar || c.name.en);
   };
   const cols: Column<BranchPrinter>[] = [
-    { key: "name", header: "الطابعة", cell: (p) => <span className="flex flex-wrap items-center gap-1.5"><b>{p.name}</b>{isDefault(p) ? <Badge size="sm" tone="info"><Star className="size-3" />{kind === "label" ? "الأساسية" : "الافتراضية"}</Badge> : null}</span> },
+    { key: "name", header: "الطابعة", cell: (p) => <span className="flex flex-wrap items-center gap-1.5"><b>{p.name}</b>{isDefault(p) ? <Badge size="sm" tone="info"><Star className="size-3" />{kind === "label" ? "الأساسية" : "الافتراضية"}</Badge> : null}<IssuesBadge issues={printerIssues(lists, p, kind === "kitchen" ? catNames(p).length : undefined)} /></span> },
     { key: "branch", header: "الفرع", cell: (p) => bName(p.branchId) },
     { key: "ip", header: "IP", cell: (p) => <span className="num" dir="ltr">{p.ip || "—"}</span> },
     ...(kind === "kitchen" ? [
@@ -103,12 +104,14 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {printer && !readOnly ? <Button variant="ghost" icon={<Trash2 />} className="me-auto text-danger" onClick={() => setDel(true)}>حذف الطابعة</Button> : null}
+          <TestPrintButton lists={lists} branchId={branch} printer={{ id: printer?.id ?? "test", name: name.trim(), ip: ip.trim(), paper, kind }} />
           <Button variant="ghost" onClick={guard.close}>{readOnly ? "إغلاق" : "إلغاء"}</Button>
           {readOnly ? null : <Button loading={busy} onClick={() => void save()}>حفظ التعديلات</Button>}
         </div>
       }>
       {guard.el}
-      <fieldset disabled={readOnly} className="grid gap-4">
+      <IssuesBox issues={printerIssues(lists, { id: "", name, ip, paper, kind, branchId: branch }, kind === "kitchen" ? (def ? 1 : picked.length) : undefined)} />
+      <fieldset disabled={readOnly} className="mt-3 grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم الطابعة" placeholder={kind === "label" ? "مثلاً: ستيكرات المطبخ المركزي" : "مثلاً: طابعة الجريل"} value={name} onChange={(e) => setName(e.target.value)} />
           <Select label={<HelpLabel label="الفرع" help={kind === "label" ? "الفرع اللي التشغيلات بتطبع ستيكراتها على الطابعة دي (عادة المطبخ المركزي)." : "الطابعة بتطبع طلبيات الفرع ده بس."} />} value={branch} onChange={(e) => setBranch(e.target.value)} options={okBranches.map((b) => ({ value: b.id, label: b.isCentral ? `${b.name.ar} (مطبخ مركزي)` : b.name.ar }))} />
