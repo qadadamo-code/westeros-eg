@@ -13,6 +13,8 @@ import { Badge, Button, Card, CardHeader, IconButton, Input, Segmented, Select, 
 import { deviceCode } from "@/modules/pos/sale";
 import { Confirm } from "../finance/ui";
 import { listsOf } from "../lib";
+import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
+import { BOX_LINK } from "../finance/posSync";
 import { askRegister, CASHIER_KINDS, DEVICE_KINDS, deviceOf, kindLabel, nextCode, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
 
 const dayStart = (daysBack: number) => {
@@ -58,15 +60,26 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
     if (on && !rows.some((r) => r.status === "active")) toast({ tone: "warn", title: "سجّل الأجهزة الأول", description: "أي جهاز مش متسجل هيطلب التسجيل وهيستنى موافقتك." });
     void db.update("mfgSettings", settings.id, { lists: { ...lists, [lock.key]: on } });
   };
+  const finAccounts = useLive("finAccounts").data;
+  const [askBox, setAskBox] = useState<StaffRequest | null>(null);
+  /** a main cashier device without a box account: ask to open one (Saqr 2026-12-08) */
+  const offerBox = (r: StaffRequest) => {
+    if (readOnly || finAccounts.some((a) => a.linkType === BOX_LINK && a.linkId === r.id)) return;
+    setAskBox(r);
+  };
   const approve = (r: StaffRequest) => {
     const d = deviceOf(r);
     void setDevice(db, r, { approvedBy: staff?.name ?? "", approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(all, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
+    if (d.deviceKind === "main") offerBox(r);
   };
   const changeKind = (r: StaffRequest, k: DeviceKind) => {
     if (!kinds.includes(k)) toast({ tone: "success", title: `الجهاز بقى ${kindLabel(k)}`, description: `اتنقل لقسم ${SECTION_OF[k]} في اعدادات التشغيل.` });
     changeKindNow(r, k);
   };
-  const changeKindNow = (r: StaffRequest, k: DeviceKind) => void setDevice(db, r, { deviceKind: k, code: k === "main" ? nextCode(all, deviceOf(r).code ?? deviceOf(r).currentCode, r.id) : null });
+  const changeKindNow = (r: StaffRequest, k: DeviceKind) => {
+    void setDevice(db, r, { deviceKind: k, code: k === "main" ? nextCode(all, deviceOf(r).code ?? deviceOf(r).currentCode, r.id) : null });
+    if (k === "main") offerBox(r);
+  };
   const registerMe = async () => {
     if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
     setBusy(true);
@@ -74,6 +87,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
       await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows: all, currentCode: deviceCode() });
       setName("");
       toast({ tone: "success", title: "الجهاز ده اتسجل" });
+      if (kind === "main") { const row = await db.get("staffRequests", me).catch(() => null); if (row) offerBox(row); }
     } finally {
       setBusy(false);
     }
@@ -127,6 +141,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
                 ) : <span />}
                 <Switch checked={r.status === "active"} disabled={readOnly} onChange={(on) => void db.update("staffRequests", r.id, { status: on ? "active" : "off" })} label="شغال" />
                 {!readOnly ? <IconButton label={`حذف ${d.name}`} onClick={() => setDel(r)}><Trash2 /></IconButton> : <span />}
+                {d.deviceKind === "main" && r.status !== "pending" ? <div className="sm:col-span-6"><BoxSettingsRow row={r} readOnly={readOnly} /></div> : null}
               </div>
             );
           })}
@@ -135,6 +150,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
 
       {listed.length && report ? <DeviceReport names={listed.map((r) => deviceOf(r).name)} /> : null}
 
+      <AskBoxAccount row={askBox} onDone={() => setAskBox(null)} />
       <Confirm open={!!del} onClose={() => setDel(null)} danger confirmLabel="حذف" title={`حذف ${del ? deviceOf(del).name : ""}؟`}
         description="الجهاز هيتشال من القائمة؛ لو القفل شغال هيطلب التسجيل تاني. الطلبات القديمة بتفضل باسمه."
         onConfirm={() => { if (del) void db.update("staffRequests", del.id, { status: "cancelled" }); setDel(null); }} />

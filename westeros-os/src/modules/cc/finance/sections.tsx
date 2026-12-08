@@ -66,6 +66,7 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/channels", label: "قنوات البيع", icon: <Split />, area: "finance.sales" },
       { to: "/orders", label: "الطلبات", icon: <ClipboardList />, area: "orders" },
       { to: "/finance/pos-audit", label: "تدقيق البيع والورديات", icon: <ScanSearch />, area: "finance.sales" },
+      { to: "/finance/safe-moves", label: "حركة الصناديق والخزائن", icon: <Landmark />, area: "finance.sales", simple: true },
       { to: "/finance/customers", label: "الزبائن", icon: <ContactRound />, area: "finance.sales" },
     ]),
     sec("staff", "الموظفين", Users, [

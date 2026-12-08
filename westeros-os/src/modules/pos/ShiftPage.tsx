@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Inbox, Lock, PackageOpen, Printer, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Inbox, Lock, PackageOpen, Printer, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -33,6 +33,9 @@ import { useShiftOwner } from "./shiftOwner";
 import { DayClosePanel } from "./components/DayCloseParts";
 import { zChannelOf, zDetail } from "./zDetail";
 import { openDayStart, useDayCloses } from "./workDays";
+import { SafeMoveDialog, useSafeMoveFlow } from "./components/SafeParts";
+import { boxOf, boxWarn, type SafeDir } from "./safeMoves";
+import { useDevices } from "@/modules/cc/devices/model";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -140,6 +143,7 @@ export default function ShiftPage() {
   const seeSales = memberCan(staff, listsOf(mfgSettings), "pos.shiftSales");
   // خانة إقفال اليوم في الوردية بصلاحية «إقفال اليوم» بس، والكاشير يقفل من زرار القفل بالرقم السري (Saqr 2026-12-06)
   const seeDayClose = memberCan(staff, listsOf(mfgSettings), "pos.dayClose");
+  const seeBoxes = memberCan(staff, listsOf(mfgSettings), "pos.boxView");
   const owner = useShiftOwner(shift);
   const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
   const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;
@@ -192,6 +196,18 @@ export default function ShiftPage() {
   }, [shiftPays, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
   const catName = (id: string) => (stations.find((s) => s.id === id) ? loc(stations.find((s) => s.id === id)!.name) : id === "food" ? L("أكل", "Food") : id);
 
+  // ترحيل نقود للخزينة / استلام من الخزينة (Saqr 2026-12-08): من جهاز الكاشير الرئيسي، والترحيل مش أكتر من الكاش في الصندوق
+  const devices = useDevices();
+  const deviceRow = devices.find((r) => boxOf(r)?.deviceKind === "main" && String(boxOf(r)?.code ?? "").toUpperCase() === String(device ?? "").toUpperCase()) ?? null;
+  const box = boxOf(deviceRow);
+  const warn = xr ? boxWarn(xr.cash.expected, box) : null;
+  const [safeDlg, setSafeDlg] = useState<SafeDir | null>(null);
+  const safeFlow = useSafeMoveFlow();
+  const doSafe = async (dir: SafeDir, amount: Units, note: string) => {
+    if (!shift || !deviceRow) return;
+    setSafeDlg(null);
+    await safeFlow({ dir, amount, device: deviceRow, shift, source: "shift", note });
+  };
   const moveBy = useRef<string | null>(null);
   const askMove = async (kind: CashMoveKind) => {
     const who = await owner.guard(kind === "in" ? "إيداع في الدرج" : kind === "out" ? "صرف من الدرج" : "فتح الصندوق");
@@ -257,6 +273,7 @@ export default function ShiftPage() {
               {seeSales ? <Button variant="secondary" icon={<FileBarChart2 className="size-4" />} disabled={!xr} onClick={() => xr && setReport({ z: xr, kind: "X", zNumber: null, cashier: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null })}>
                 {L("تقرير X", "X report")}
               </Button> : null}
+              {seeBoxes ? <Link to="/pos/safe"><Button variant="secondary" icon={<Vault className="size-4" />}>{L("حركة الصناديق", "Box moves")}</Button></Link> : null}
               <Button variant="danger" icon={<Lock className="size-4" />} onClick={() => void askClose()}>
                 {L("اقفل الوردية (Z)", "Close shift (Z)")}
               </Button>
@@ -274,6 +291,13 @@ export default function ShiftPage() {
 
       {shift && xr ? (
         <>
+          {warn ? (
+            <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 font-semibold", warn === "max" ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn")}>
+              <AlertTriangle className="size-5" />
+              <span className="flex-1">{warn === "max" ? L("الكاش في الصندوق وصل الحد الأقصى: لازم يترحّل للخزينة", "Cash hit the maximum: transfer to the safe") : L("الكاش في الصندوق كتير: رحّل للخزينة", "Cash is high: transfer to the safe")}</span>
+              {deviceRow ? <Button size="sm" variant={warn === "max" ? "danger" : "secondary"} icon={<Vault className="size-4" />} onClick={() => setSafeDlg("toSafe")}>{L("ترحيل للخزينة", "To safe")}</Button> : null}
+            </div>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {seeCash ? <StatTile index={0} icon={<Banknote />} label={L("المتوقع في الدرج", "Expected in drawer")} value={<AnimatedMoney value={xr.cash.expected} />} sub={`${L("فكة", "float")} ${formatMoney(xr.cash.opening, { lang })}`} /> : null}
             {seeSales ? <StatTile index={1} icon={<FileBarChart2 />} tone="brass" label={L("مبيعات الوردية", "Shift sales")} value={<AnimatedMoney value={xr.sales.total} />} sub={`${xr.sales.count} ${L("إيصال", "receipts")}`} /> : null}
@@ -299,6 +323,16 @@ export default function ShiftPage() {
                     <Button size="sm" variant="secondary" icon={<PackageOpen className="size-4" />} onClick={() => void askMove("no_sale")}>
                       {L("بدون بيع", "No sale")}
                     </Button>
+                    {deviceRow ? (
+                      <>
+                        <Button size="sm" variant="secondary" icon={<Vault className="size-4" />} onClick={() => setSafeDlg("toSafe")}>
+                          {L("ترحيل للخزينة", "To safe")}
+                        </Button>
+                        <Button size="sm" variant="secondary" icon={<Vault className="size-4" />} onClick={() => setSafeDlg("fromSafe")}>
+                          {L("استلام من الخزينة", "From safe")}
+                        </Button>
+                      </>
+                    ) : null}
                   </div>
                 }
               />
@@ -375,6 +409,7 @@ export default function ShiftPage() {
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
+      <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
       <Dialog
         open={dlg === "device"}

@@ -1,5 +1,5 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1"; // v2 2026-11-29: push; v3 2026-12-03: radio push
+const VERSION = "sufra-os-v1"; // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -60,6 +60,7 @@ self.addEventListener("push", (e) => {
     body: d.body || "",
     tag: d.tag || "pickup",
     renotify: true,
+    silent: false,
     requireInteraction: true,
     vibrate: [500, 200, 500, 200, 800, 200, 500],
     icon: "/app/icons/icon-192.png",

@@ -27,10 +27,15 @@ const CHANNEL_OF: Record<string, string> = { "dine-in": "sales.dinein", takeaway
 
 type Ctx = Awaited<ReturnType<typeof journalContext>>;
 
-/** the branch's till: a cash account of the branch under خزائن الفروع, else the linked one */
+/** حساب صندوق جهاز كاشير في الشجرة (Saqr 2026-12-08) */
+export const BOX_LINK = "posDevice";
+export const boxAccount = (j: Pick<Ctx, "accounts">, deviceId: string | null | undefined): FinAccount | null =>
+  (deviceId && j.accounts.find((a) => a.linkType === BOX_LINK && a.linkId === deviceId && a.active && a.postable)) || null;
+
+/** the branch's till (خزينة الفرع): a cash account of the branch under خزائن الفروع that is not a device's box, else the linked one */
 export function tillAccount(j: Ctx, branchId: string | null): FinAccount {
   const parent = j.accounts.find((a) => a.code === j.settings.links["cash.branches"]);
-  const own = j.accounts.filter((a) => a.postable && a.active && a.kind === "cash" && a.branchId && a.branchId === branchId && (!parent || a.code.startsWith(parent.code))).sort((a, b) => a.code.localeCompare(b.code))[0];
+  const own = j.accounts.filter((a) => a.postable && a.active && a.kind === "cash" && a.linkType !== BOX_LINK && a.branchId && a.branchId === branchId && (!parent || a.code.startsWith(parent.code))).sort((a, b) => a.code.localeCompare(b.code))[0];
   if (own) return own;
   const id = linkedAccount(j, "cash.branches");
   return j.accounts.find((a) => a.id === id)!;
@@ -101,11 +106,14 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const members = new Map((await db.list("memberships")).map((m) => [m.id, m.name]));
   /** the provider chosen at the till for the order of a receipt, and its driver when he is one of خدمة التوصيل's drivers */
   const orderOfCheck = async (checkId: string) => (await db.list("orders", { where: { checkId } })).find((o) => o.delivery?.providerId) ?? null;
+  // كاش كل وردية على صندوق الجهاز اللي اشتغلت عليه (Saqr 2026-12-08), else the branch's till as before
+  const devices = (await db.list("staffRequests", { where: { kind: "device" } })).filter((r) => r.status !== "cancelled");
+  const deviceIdOf = (code: string) => devices.find((r) => String((r.data as { code?: string }).code ?? "").toUpperCase() === code.toUpperCase())?.id ?? null;
   for (const s of shifts) {
     try {
       const receipts = await db.list("receipts", { where: { shiftId: s.id } });
       if (!receipts.some((r) => r.kind === "SC")) continue;
-      const till = tillAccount(j, s.branchId).id;
+      const till = (boxAccount(j, deviceIdOf(s.device)) ?? tillAccount(j, s.branchId)).id;
       // على حساب موظف (Saqr 2026-12-04): على حساب الموظف (سلف الموظفين) زي فاتورة مبيعات الموظفين، فبيتخصم من مرتبه
       const staffAcc = new Map<string, string>();
       for (const r of receipts) if (r.payments.some((p) => p.method === "employee") && !staffAcc.has(r.checkId)) {
@@ -132,7 +140,47 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
     }
   }
+  try {
+    out.posted += await postSafeMoves(db, j);
+  } catch (e) {
+    out.problems.push(`ترحيلات الصناديق: ${e instanceof Error ? e.message : String(e)}`);
+  }
   return out;
+}
+
+/**
+ * ترحيل نقود للخزينة / استلام من الخزينة (Saqr 2026-12-08): every move received at the safe (and approved by an
+ * accountant when its device posts by hand) becomes one entry between the device's box and the branch's till.
+ * A gap the safe keeper found on receipt goes to فروق خزينة. Safe to run again: a move is posted once.
+ */
+export async function postSafeMoves(db: Db, j: Ctx): Promise<number> {
+  const { readyToPost, safeMoveOf, SAFE_LABEL } = await import("@/modules/pos/safeMoves");
+  const rows = (await db.list("staffRequests", { where: { kind: "safemove", status: "approved" } })).filter(readyToPost);
+  let n = 0;
+  for (const r of rows) {
+    const d = safeMoveOf(r);
+    const box = boxAccount(j, d.deviceId);
+    const safe = tillAccount(j, r.branchId);
+    if (!box || !safe || box.id === safe.id) {
+      if (d.postProblem !== "no-box") await db.update("staffRequests", r.id, { data: { ...r.data, postProblem: "no-box" } });
+      continue;
+    }
+    const b = { branchId: r.branchId };
+    const sent = d.amount;
+    const got = d.dir === "toSafe" && d.receivedAmount != null ? d.receivedAmount : sent;
+    const memo = `${SAFE_LABEL[d.dir]} وصل ${d.no} · ${d.deviceName} · بموافقة ${d.approvedByName}`;
+    const lines = d.dir === "toSafe"
+      ? [{ account: safe.id, debit: got, credit: 0 as Units, memo, ...b }, { account: box.id, debit: 0 as Units, credit: sent, memo, ...b }]
+      : [{ account: box.id, debit: sent, credit: 0 as Units, memo, ...b }, { account: safe.id, debit: 0 as Units, credit: sent, memo, ...b }];
+    if (got !== sent) {
+      const diff = linkedAccount(j, "cash.diff");
+      lines.push(got < sent ? { account: diff, debit: (sent - got) as Units, credit: 0 as Units, memo: "عجز استلام في الخزينة", ...b } : { account: diff, debit: 0 as Units, credit: (got - sent) as Units, memo: "زيادة استلام في الخزينة", ...b });
+    }
+    const e = await postSystem(db, { date: cairoDay(d.receivedAt ?? d.at), memo, lines, branchId: r.branchId, kind: "transfer", sourceType: "safemove", sourceId: r.id, meta: { voucherNo: `T${d.no}` } }, j);
+    await db.update("staffRequests", r.id, { status: "used", data: { ...r.data, entryId: e?.id ?? null, postProblem: null } });
+    n++;
+  }
+  return n;
 }
 
 /**

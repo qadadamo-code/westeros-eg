@@ -524,6 +524,11 @@ export class SupabaseAdapter implements Repo {
     },
     verifyAnyPin: async (restaurantId, pin) => {
       const { data, error } = await this.client.rpc("verify_any_pin", { p_restaurant_id: restaurantId, p_pin: pin });
+      if (error) throw /pin_locked/.test(error.message) ? Object.assign(new Error("pin_locked"), { code: "pin_locked" }) : /pin_shared/.test(error.message) ? Object.assign(new Error("pin_shared"), { code: "pin_shared" }) : error;
+      return data ? rowFromDb<Membership>(data as Record<string, unknown>) : null;
+    },
+    verifyApproverPin: async (restaurantId, pin, ids) => {
+      const { data, error } = await this.client.rpc("verify_approver_pin", { p_restaurant_id: restaurantId, p_pin: pin, p_ids: ids });
       if (error) throw /pin_locked/.test(error.message) ? Object.assign(new Error("pin_locked"), { code: "pin_locked" }) : error;
       return data ? rowFromDb<Membership>(data as Record<string, unknown>) : null;
     },

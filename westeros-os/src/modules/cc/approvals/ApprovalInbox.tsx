@@ -13,25 +13,64 @@ import { pushSupported, subscribeStaff } from "../hall/staffPush";
 import { listsOf } from "../lib";
 import { memberCan } from "../perms";
 import { approvalOf, fresh } from "./remote";
+import type { Repo } from "@/data/repo";
+import type { Membership, MfgLists } from "@/data/types";
+import { approverIdsFor, permFor } from "@/auth/approval";
+
+/** the PIN of anyone allowed to approve this action (not the one who asked) */
+export async function verifyApprover(repo: Repo, restaurantId: string, lists: MfgLists | null | undefined, action: Action, requesterId: string | null, selfId: string | null, pin: string): Promise<Membership | null> {
+  const everyone = await repo.auth.pinRoster(restaurantId).catch(() => [] as Membership[]);
+  const ids = approverIdsFor(everyone, lists ?? null, action, [requesterId]);
+  let m: Membership | null = null;
+  if (repo.auth.verifyApproverPin && ids.length) m = await repo.auth.verifyApproverPin(restaurantId, pin, ids).catch(() => null);
+  if (!m && selfId && ids.includes(selfId)) m = await repo.auth.verifyPin(restaurantId, selfId, pin).catch(() => null);
+  if (!m || m.id === requesterId || !approversFor(action).includes(m.role as never)) return null;
+  const perm = permFor(action);
+  if (perm && !memberCan(m, lists ?? null, perm)) return null;
+  return m;
+}
+
+// one shared sound context, resumed on the first touch (a fresh page can't play before that)
+let audio: AudioContext | null = null;
+function ctxOf() {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  audio ??= new Ctx();
+  return audio;
+}
+if (typeof window !== "undefined") window.addEventListener("pointerdown", () => { try { void ctxOf().resume(); } catch { /* */ } }, { passive: true });
 
 function ring() {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    [1175, 880, 1175, 880].forEach((f, i) => {
+    const ctx = ctxOf();
+    void ctx.resume();
+    [1175, 880, 1175, 880, 1568].forEach((f, i) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
+      o.type = "square";
       o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.15);
-      g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + i * 0.15 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + i * 0.15 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.15 + 0.13);
       o.connect(g).connect(ctx.destination);
       o.start(ctx.currentTime + i * 0.15);
       o.stop(ctx.currentTime + i * 0.15 + 0.14);
     });
-    setTimeout(() => void ctx.close(), 900);
   } catch {
     /* no sound */
+  }
+}
+
+/** the screen is in the background or can't play yet: the phone's own notification sound (same tag re-alerts) */
+function notifyLocal(req: StaffRequest) {
+  try {
+    if (!("serviceWorker" in navigator) || Notification.permission !== "granted") return;
+    if (document.visibilityState === "visible" && audio?.state === "running") return;
+    const d = approvalOf(req);
+    void navigator.serviceWorker.ready.then((reg) =>
+      reg.showNotification(`🔔 ${d.by} طالب موافقتك`, { body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, tag: `approval-${req.id}`, renotify: true, silent: false, requireInteraction: true, data: { url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${req.id}` } } as NotificationOptions),
+    );
+  } catch {
+    /* no notification */
   }
 }
 
@@ -68,14 +107,16 @@ export function ApprovalInbox() {
   }, [receives, staff, restaurant, branchId, repo]);
   useEffect(() => {
     if (!req) return;
-    ring();
-    const t = setInterval(ring, 3000);
+    const go = () => (ring(), notifyLocal(req));
+    go();
+    const t = setInterval(go, 3000);
     return () => clearInterval(t);
   }, [req?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return req ? <Ask key={req.id} req={req} more={mine.length - 1} /> : null;
 }
 
 function Ask({ req, more }: { req: StaffRequest; more: number }) {
+  const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const db = useDb();
   const repo = useRepo();
   const { staff, restaurant } = useSession();
@@ -85,9 +126,10 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
   const [busy, setBusy] = useState(false);
   const approve = async (pin: string) => {
     if (!staff || !restaurant) return false;
-    const m = await repo.auth.verifyPin(restaurant.id, staff.id, pin).catch(() => null);
+    // أي مدير عنده الصلاحية يقدر يوافق برقمه السري من الموبايل ده (Saqr 2026-12-08)
+    const m = await verifyApprover(repo, restaurant.id, lists, d.action as unknown as Action, d.byId, staff.id, pin);
     if (!m) {
-      setErr("الرقم السري غلط");
+      setErr("الرقم السري غلط أو صاحبه مش عنده الصلاحية");
       return false;
     }
     const cur = await db.get("staffRequests", req.id);
@@ -95,8 +137,8 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
       toast({ title: "الطلب اتلغى أو حد تاني رد عليه", tone: "warn" });
       return true;
     }
-    await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: staff.id, name: staff.name, role: staff.role }, decidedBy: staff.name, decidedAt: new Date().toISOString() } });
-    void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, staff.id).catch(() => undefined);
+    await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
+    void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
     toast({ tone: "success", title: "تمت الموافقة" });
     return true;
   };

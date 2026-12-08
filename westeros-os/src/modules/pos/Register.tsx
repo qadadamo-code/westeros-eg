@@ -2,6 +2,7 @@
  * The register: menu on one side, the current check on the other (bottom sheet on phones).
  * Keyboard: S search · N new · K send · H hold · P pay · D discount · X split · T transfer · O open checks.
  */
+import { useBoxCashWarn } from "./safeMoves";
 import { channelFor, channelsOf, levelPrice, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef } from "@/data/channels";
 import { DayCloseLock } from "./components/DayCloseParts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -85,6 +86,8 @@ export default function Register() {
   const menu = useMenu();
   const settings = useSettings();
   const { device, shift } = useShift();
+  // تنبيه «رحّل للخزينة» لما الكاش يعدي حد اعدادات الجهاز (Saqr 2026-12-08)
+  const cashWarn = useBoxCashWarn(shift, device);
   // مساعد إدخال طلبات (Saqr 2026-12-04): بيدخل الطلبات ويبعتها للمطبخ بس، من غير دفع ولا وردية ولا فواتير
   const thisDev = useThisDevice();
   // كابتن الأوردر (Saqr 2026-12-04 19:03): زي مساعد الإدخال، بس طلبات الصالة بس ومن غير فواتير مغلقة ولا توصيل
@@ -1085,6 +1088,11 @@ export default function Register() {
   return (
     <div className="-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8">
       <KitchenPrintAlerts issues={kitchenIssues.issues} retry={kitchenIssues.retry} dismiss={kitchenIssues.dismiss} />
+      {cashWarn ? (
+        <Link to="/pos/shift" className={cn("block shrink-0 px-4 py-1.5 text-center text-[13px] font-semibold", cashWarn === "max" ? "bg-danger text-white" : "bg-warn-soft text-warn")}>
+          {cashWarn === "max" ? L("⚠ الكاش في الصندوق وصل الحد الأقصى: لازم يترحّل للخزينة", "⚠ Cash hit the maximum: transfer to the safe") : L("الكاش في الصندوق كتير: رحّل للخزينة", "Cash is high: transfer to the safe")}
+        </Link>
+      ) : null}
       {/* toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
         <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>

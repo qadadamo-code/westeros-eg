@@ -45,6 +45,10 @@ export const POS_PERMS = [
   { id: "pos.ordersRange", label: "عرض الطلبات لأكتر من يوم", help: "في التشغيل > الطلبات يختار فترة أكبر من يوم (آخر 30 يوم، الشهر، من تاريخ لتاريخ). من غيرها يشوف طلبات يوم واحد بس (Saqr 2026-12-03)." },
   { id: "pos.discount", label: "الخصم على الصنف أو الفاتورة", help: "يعمل خصم على صنف أو على الفاتورة كلها في الكاشير على طول. من غيرها الخصم محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.void", label: "إلغاء صنف أو طلب دخل المطبخ", help: "يلغي صنف أو الطلب كله بعد ما دخل المطبخ، أو طلب مدفوع، على طول. من غيرها الإلغاء محتاج موافقة مدير بالرقم السري على جهاز الكاشير أو من موبايل المدير (Saqr 2026-12-08)." },
+  { id: "pos.safeMove", label: "ترحيل نقود بين الصندوق والخزينة", help: "يوافق على «ترحيل نقود للخزينة» و«استلام نقود من الخزينة» بين صندوق جهاز الكاشير وخزينة نفس الفرع، والحركة بتتسجل باسمه ويطلع وصل. من غيرها الحركة محتاجة رقم سري لمدير عنده الصلاحية (Saqr 2026-12-08)." },
+  { id: "pos.safeReceive", label: "استلام النقود في الخزينة", help: "لو «تأكيد الاستلام في الخزينة» شغال في إعدادات جهاز الكاشير، الترحيل بيفضل «في الطريق» لحد ما اللي عنده الصلاحية دي يأكد المبلغ اللي استلمه برقمه السري (Saqr 2026-12-08)." },
+  { id: "pos.safePost", label: "اعتماد ترحيلات الصناديق للحسابات", help: "للأجهزة اللي الترحيل فيها يدوي: يعتمد حركات الصندوق والخزينة عشان تتقيد في الحسابات (Saqr 2026-12-08)." },
+  { id: "pos.boxView", label: "عرض حركة الصناديق والخزائن", help: "يشوف «حركة الصناديق والخزائن» (وصولات الترحيل، اللي في الطريق، ملخص كل يوم لكل جهاز) من زرار في شاشة الوردية، وكمان في الحسابات > المبيعات لمن عنده الحسابات (Saqr 2026-12-08)." },
   { id: "pos.closedPay", label: "تعديل طريقة الدفع لفاتورة مقفولة", help: "من «فواتير مغلقة» يغير طريقة دفع الفاتورة (مثلاً كاش ← فيزا)، والوردية بتتعدل. من غيرها التعديل محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.closedRefund", label: "إرجاع فاتورة مقفولة", help: "من «فواتير مغلقة» يعمل مرتجع للفاتورة كلها أو أصناف منها ويختار طريقة دفع المرتجع. من غيرها المرتجع محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.shiftSales", label: "رؤية مبيعات الوردية", help: "في شاشة الوردية يشوف مبيعات الوردية وطرق الدفع وتقرير X. من غيرها الكاشير مش بيشوف المبيعات (Saqr 2026-12-06)." },
@@ -112,8 +116,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],

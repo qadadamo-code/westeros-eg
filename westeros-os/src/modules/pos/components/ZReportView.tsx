@@ -4,6 +4,7 @@ import type { Localized } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { formatStamp, METHOD_LABEL } from "@/lib/receipt/model";
 import type { ZReportU } from "../sale";
+import { isSafeReason } from "../safeMoves";
 
 const CSS = `
 .sfz{background:#fff;color:#000;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:10.5px;line-height:1.25;width:80mm;padding:1.5mm 1mm;box-sizing:border-box}
@@ -108,6 +109,17 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       {!hideCash ? <R l={L("رصيد أول الوردية", "Opening float")} v={z.cash.opening} /> : null}
       {!hideCash ? <R l={L("إجمالي إيداع", "Total in")} v={z.cash.sales - (z.driverFees ?? 0) + z.cash.moveIn} /> : <R l={L("إيداع يدوي", "Paid in")} v={z.cash.moveIn} />}
       {!hideCash ? <R l={L("إجمالي صرف", "Total out")} v={-(z.cash.refunds + z.cash.moveOut)} /> : <R l={L("صرف يدوي", "Paid out")} v={-z.cash.moveOut} />}
+      {/* الترحيل للخزينة بالتفصيل تحت الصرف (Saqr 2026-12-08) */}
+      {(() => {
+        const safe = ((z as { moves?: { kind: string; amount: Units; reason: string }[] }).moves ?? []).filter((m) => m.kind === "out" && isSafeReason(m.reason));
+        if (!safe.length) return null;
+        return (
+          <>
+            <R l={L("منها ترحيل للخزينة", "of which to the safe")} v={-safe.reduce((a, m) => a + m.amount, 0) as Units} />
+            {safe.map((m, i) => <T key={i} l={`  ${m.reason.replace(/ · .*$/, "")}`} v={formatMoney(m.amount, { lang, bare: true })} />)}
+          </>
+        );
+      })()}
       {d ? <R l={L("رسوم توصيل محصّلة", "Delivery fees collected")} v={d.deliveryCollected} /> : null}
       <R l={L("رسوم توصيل مصروفة (للمناديب)", "Delivery fees paid to drivers")} v={-(z.driverFees ?? 0) as Units} />
       <h2>{L("النتائج", "Results")}</h2>

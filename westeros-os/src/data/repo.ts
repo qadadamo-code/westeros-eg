@@ -78,6 +78,8 @@ export interface AuthApi {
   onRecovery?(cb: () => void): Unsubscribe;
   /** PIN-only sign-in: finds the one active person with this PIN (throws code "pin_locked" after repeated misses) */
   verifyAnyPin(restaurantId: string, pin: string): Promise<Membership | null>;
+  /** the PIN of one of these people (the ones allowed to approve), first match in order (Saqr 2026-12-08) */
+  verifyApproverPin?(restaurantId: string, pin: string, ids: string[]): Promise<Membership | null>;
   /** top management sets the password of a member who signs in by email */
   setMemberPassword?(restaurantId: string, membershipId: string, password: string): Promise<void>;
   /** top management changes the sign-in email of a member who signs in by email */

@@ -19,6 +19,13 @@ import { dayCloseOf, openDayStart, useDayCloses, type DayCloseData } from "../wo
 import { useStaffNames } from "../usePos";
 import { ZReportView } from "./ZReportView";
 import { zMethodNames } from "@/modules/cc/finance/payMethods";
+import { major, UNITS_PER_MAJOR, type Units } from "@/lib/money";
+import { useDevices } from "@/modules/cc/devices/model";
+import { boxOf } from "../safeMoves";
+import { useSafeMoveFlow } from "./SafeParts";
+
+/** ترحيل إقفال اليوم لكل جهاز رئيسي (Saqr 2026-12-08): المعدود في آخر وردية، واللي يفضل في الصندوق (افتراضي من اعدادات الجهاز) */
+type BoxPlan = { row: StaffRequest; name: string; counted: Units; kept: string };
 
 const dayLabel = (day: string) => day.split("-").reverse().join("/");
 
@@ -83,8 +90,25 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const prevDay = addDay(openDay.day, -1);
   const canPrev = !closes.some((r) => dayCloseOf(r).day >= prevDay);
   const [pick, setPick] = useState<string | null>(null);
+  const devices = useDevices();
+  const safeFlow = useSafeMoveFlow();
+  const [plans, setPlans] = useState<BoxPlan[]>([]);
+  const loadPlans = async () => {
+    const mains = devices.filter((r) => r.status === "active" && r.branchId === branchId && boxOf(r)?.deviceKind === "main" && boxOf(r)?.code);
+    const out: BoxPlan[] = [];
+    for (const r of mains) {
+      const d = boxOf(r)!;
+      const [last] = await db.list("shifts", { where: { device: d.code!, status: "closed", ...(branchId ? { branchId } : {}) }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 1 });
+      if (!last || last.countedCash == null || (lastToAt && (last.closedAt ?? "") < lastToAt)) continue;
+      const counted = last.countedCash;
+      const kept = Math.min(counted, d.keepInBox ?? 0);
+      out.push({ row: r, name: d.name, counted, kept: String(kept / UNITS_PER_MAJOR) });
+    }
+    setPlans(out);
+  };
   const closeAs = pick && (pick === openDay.day || (pick === prevDay && canPrev)) ? pick : openDay.day;
   const lastTo = closes.length ? dayCloseOf(closes[0]).toAt : null;
+  const lastToAt = lastTo;
   const closeFrom = closeAs === openDay.day ? openDay.fromAt : (lastTo ?? fixedRange(closeAs).from);
 
   // الزرار ظاهر للكل، ومن غير صلاحية «إقفال اليوم» بيفتح بالرقم السري للمدير (Saqr 2026-12-06)
@@ -95,6 +119,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     const open = await openChecksOf(db, branchId);
     if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
     setPick(null);
+    await loadPlans().catch(() => setPlans([]));
     setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) });
   };
   const confirm = async () => {
@@ -103,6 +128,14 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     try {
       const row = await closeDay(db, { branchId, closes, blockOpen: !!setup.dayBlockOpen, day: closeAs });
       setAsk(null);
+      // الترحيل للخزينة بعد الإقفال، بموافقة واحدة لكل الأجهزة
+      const moves = plans.map((p) => ({ p, kept: Math.min(p.counted, major(Number(p.kept) || 0)) })).map((x) => ({ ...x, amount: (x.p.counted - x.kept) as Units })).filter((x) => x.amount > 0);
+      if (moves.length) {
+        const who = await approve({ kind: "safe.move" }, `ترحيل إقفال يوم ${dayLabel(dayCloseOf(row).day)} للخزينة`);
+        if (who) for (const [i, m] of moves.entries())
+          await safeFlow({ dir: "toSafe", amount: m.amount, device: m.p.row, shift: null, source: "dayclose", day: dayCloseOf(row).day, counted: m.p.counted, kept: m.kept as Units, note: "", kick: i === 0, approver: { id: who.id, name: who.name } });
+        else toast({ tone: "warn", title: "الترحيل للخزينة ما اتسجلش", description: "تقدر تسجله من زرار «ترحيل للخزينة» في الوردية الجاية أو من شاشة حركة الصناديق." });
+      }
       setView(dayCloseOf(row));
       toast({ tone: "success", title: `اتقفل يوم ${dayLabel(dayCloseOf(row).day)}`, description: "اليوم الجديد بدأ من دلوقتي." });
     } catch (e) {
@@ -135,6 +168,23 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
                 <Button key={d} size="sm" variant={closeAs === d ? "primary" : "outline"} onClick={() => setPick(d)}>{dayLabel(d)}</Button>
               ))}
             </div>
+          </div>
+        ) : null}
+        {plans.length ? (
+          <div className="mb-3 grid gap-2 rounded-xl bg-surface-2 p-3">
+            <p className="text-[13px] font-semibold">الترحيل للخزينة</p>
+            {plans.map((p, i) => {
+              const kept = Math.min(p.counted, major(Number(p.kept) || 0));
+              return (
+                <div key={p.row.id} className="grid grid-cols-[1fr_auto] items-center gap-2 text-[13px]">
+                  <span><b>{p.name}</b> · المعدود {formatMoney(p.counted, { lang: "ar" })}<br /><span className="text-muted">يترحّل {formatMoney(p.counted - kept, { lang: "ar" })}</span></span>
+                  <label className="grid gap-0.5 text-[12px] text-muted">يفضل في الصندوق
+                    <input type="number" inputMode="decimal" dir="ltr" className="num w-28 rounded-lg border border-line bg-surface px-2 py-1 text-ink" value={p.kept}
+                      onChange={(e) => setPlans((xs) => xs.map((x, j) => (j === i ? { ...x, kept: e.target.value } : x)))} />
+                  </label>
+                </div>
+              );
+            })}
           </div>
         ) : null}
         {ask?.open ? <p className="text-[14px]">فيه {ask.open} فاتورة مفتوحة ({formatMoney(ask.total, { lang: "ar" })}) هتترحل لليوم الجديد.</p> : <p className="text-[14px] text-muted">مفيش فواتير مفتوحة.</p>}

@@ -68,12 +68,14 @@ export function useShiftSync() {
   const on = FINANCE_ON && (!role || WRITERS.has(role));
   const start = useLive("finSettings").data[0]?.data?.startDate ?? null;
   const closed = useLive("shifts", { where: { status: "closed" } }).data.length;
+  // ترحيلات الصناديق المستنية القيد (Saqr 2026-12-08)
+  const safe = useLive("staffRequests", { where: { kind: "safemove", status: "approved" } }).data.filter((r) => r.kind === "safemove").map((r) => `${r.id}:${(r.data as { postApprovedBy?: string }).postApprovedBy ?? ""}`).join(",");
   const accounts = useLive("finAccounts").data.length;
   const name = actor.name;
   useEffect(() => {
-    if (!on || !start || !closed || !accounts) return;
+    if (!on || !start || (!closed && !safe) || !accounts) return;
     const t = setTimeout(() => void runShiftSync(db, { id: actor.id, name, canApprove: actor.canApprove }), 1500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, start, closed, accounts, db, name]);
+  }, [on, start, closed, safe, accounts, db, name]);
 }

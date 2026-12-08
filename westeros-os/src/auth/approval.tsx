@@ -20,8 +20,14 @@ import { authorize, approversFor, type Action, type Policy } from "./permissions
 import { useSession } from "./session";
 
 /** the users-list permission that lets a user do the action alone (and approve it for others) */
-const permFor = (a: Action): SupplyPerm | null =>
-  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : null;
+export const permFor = (a: Action): SupplyPerm | null =>
+  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : a.kind === "safe.move" ? "pos.safeMove" : a.kind === "safe.receive" ? "pos.safeReceive" : null;
+
+/** who may approve the action with their PIN: allowed level + the users-list permission, owner first (Saqr 2026-12-08) */
+export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof memberCan>[1], action: Action, except: (string | null | undefined)[]) => {
+  const perm = permFor(action);
+  return everyone.filter((x) => !except.includes(x.id) && x.active !== false && approversFor(action).includes(x.role) && (!perm || memberCan(x, lists, perm))).sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : 0)).map((x) => x.id);
+};
 
 type Request = { action: Action; label: string; resolve: (m: Membership | null) => void };
 const Ctx = createContext<((a: Action, label: string, policy?: Policy) => Promise<Membership | null>) | null>(null);
@@ -92,14 +98,19 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     if (!scope.restaurantId || !req) return false;
     // the PIN says who approves (Saqr 2026-12-04): no need to pick the name first; a picked name is only a fallback
     // for an old short PIN two people share
-    let m = await repo.auth.verifyAnyPin(scope.restaurantId, pin).catch((e: { code?: string }) => {
+    // only the people allowed to approve this action are checked (a PIN another employee shares can't block it) (Saqr 2026-12-08)
+    const perm = permFor(req.action);
+    const ids = approverIdsFor(everyone, lists, req.action, [session.staff?.id]);
+    const locked = (e: { code?: string }) => {
       if (e?.code === "pin_locked") toast({ title: lang === "ar" ? "محاولات كتير غلط، استنى 30 ثانية" : "Too many wrong tries, wait 30 seconds", tone: "warn" });
       return null;
-    });
+    };
+    let m = repo.auth.verifyApproverPin && ids.length
+      ? await repo.auth.verifyApproverPin(scope.restaurantId, pin, ids).catch((e: { code?: string; message?: string }) => (/verify_approver_pin|function/i.test(e?.message ?? "") ? repo.auth.verifyAnyPin(scope.restaurantId!, pin).catch(locked) : locked(e)))
+      : await repo.auth.verifyAnyPin(scope.restaurantId, pin).catch(locked);
     if (!m && picked) m = await repo.auth.verifyPin(scope.restaurantId, picked.id, pin);
     if (!m || m.id === session.staff?.id || !approversFor(req.action).includes(m.role)) return false;
     // the approver must hold that permission too (a cashier can't approve another cashier)
-    const perm = permFor(req.action);
     if (perm && !memberCan(m, lists, perm)) return false;
     const db = makeDb(repo, scope.restaurantId, scope.branchId, scope.actorId);
     // the approval never waits on the log: a failed log write must not refuse a correct PIN (Saqr 2026-12-03)
@@ -118,7 +129,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       const row = await db().insert("staffRequests", { kind: "approval", memberId: staff.id, checkId: null, branchId: scope.branchId, status: "pending", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: staff.id });
       setRemoteMsg(null);
       setRemoteId(row.id);
-      void notifyMembers(repo, scope.restaurantId, targets, { title: `🔔 ${staff.name} طالب موافقتك`, body: `${req.label}${data.reason ? ` · ${data.reason}` : ""}`, url: appUrl(), tag: `approval-${row.id}` });
+      void notifyMembers(repo, scope.restaurantId, targets, { title: `🔔 ${staff.name} طالب موافقتك`, body: `${req.label}${data.reason ? ` · ${data.reason}` : ""}`, url: `${appUrl()}approvals?id=${row.id}`, tag: `approval-${row.id}` });
     } catch (e) {
       toast({ title: lang === "ar" ? "تعذر إرسال الطلب" : "Could not send", description: e instanceof Error ? e.message : String(e), tone: "error" });
     }
@@ -135,6 +146,18 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       setRemoteId(null);
     }
   }, [remote?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // الإشعار بيرن كل 3 ثواني على موبايل المدير لحد ما يرد (Saqr 2026-12-08 11:39): the same tag re-alerts (renotify)
+  useEffect(() => {
+    if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
+    const d = approvalOf(remote);
+    const until = Date.parse(d.ringFrom) + d.ringSec * 1000;
+    let n = 0;
+    const t = setInterval(() => {
+      if (Date.now() > until || ++n > 60) return clearInterval(t);
+      void notifyMembers(repo, scope.restaurantId!, d.to, { title: `🔔 ${d.by} طالب موافقتك${d.escalated ? " (المديرين ما ردوش)" : ""}`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}` });
+    }, 3000);
+    return () => clearInterval(t);
+  }, [remote?.id, remote?.status, (remote?.data as { ringFrom?: string } | undefined)?.ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
   // nobody answered within the role's ring time: on to the owner, or cancelled
   useEffect(() => {
     if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
@@ -144,7 +167,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       const owners = ownersOf(everyone, session.staff?.id ?? "").filter((id) => !d.to.includes(id));
       if (d.onTimeout === "owner" && !d.escalated && owners.length) {
         void db().update("staffRequests", remote.id, { data: { ...remote.data, to: owners, escalated: true, ringFrom: new Date().toISOString() } });
-        void notifyMembers(repo, scope.restaurantId!, owners, { title: `🔔 ${d.by} طالب موافقة (المديرين ما ردوش)`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: appUrl(), tag: `approval-${remote.id}` });
+        void notifyMembers(repo, scope.restaurantId!, owners, { title: `🔔 ${d.by} طالب موافقة (المديرين ما ردوش)`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}` });
         setRemoteMsg(lang === "ar" ? "المديرين ما ردوش، الطلب اتبعت للمالك" : "No answer, sent to the owner");
       } else {
         void db().update("staffRequests", remote.id, { status: "cancelled" });

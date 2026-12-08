@@ -95,6 +95,10 @@ export function PinLoginPage() {
         setCooldown(COOLDOWN_S);
         return false;
       }
+      if ((e as { code?: string }).code === "pin_shared") {
+        toast({ tone: "error", title: lang === "ar" ? "الرقم السري ده متسجل لأكتر من مستخدم" : "This PIN belongs to more than one user", description: lang === "ar" ? "ادخل بالإيميل وكلمة السر، وغيّر الرقم السري من قائمة المستخدمين." : "Sign in with email and change the PIN in the users list." });
+        return false;
+      }
       // the real reason, not always "no internet" (Saqr 2026-12-08: the owner's PIN said the net was down while it worked)
       const msg = String((e as { message?: string }).message ?? "");
       const net = !navigator.onLine || /fetch|network|timeout|offline/i.test(msg);
