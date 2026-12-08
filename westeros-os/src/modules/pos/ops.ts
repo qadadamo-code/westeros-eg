@@ -389,9 +389,13 @@ export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approv
   else await tail();
 }
 
-export async function discardTicket(db: Db, t: Ticket) {
+export async function discardTicket(db: Db, t: Ticket, reason?: string) {
   if (t.items.some((i) => i.status !== "new" && i.status !== "void")) throw new Error("sent items need a void first");
   const at = nowIso();
+  // حذف فاتورة ما دخلتش المطبخ: السبب بيتسجل بس، من غير موافقة (Saqr 2026-12-08)
+  const live = t.items.filter((x) => x.status === "new");
+  if (reason?.trim() && live.length)
+    void db.audit("check.discard", "checks", t.check.id, { reason: reason.trim(), items: live.map((i) => ({ name: i.name.ar || i.name.en, qty: i.qty })) }).catch((e) => console.error("discard audit", e));
   await Promise.all([
     ...t.items.filter((x) => x.status === "new").map((i) => db.remove("orderItems", i.id)), // voided lines stay as the record of what was cancelled
     ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),

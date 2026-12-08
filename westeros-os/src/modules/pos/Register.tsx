@@ -192,7 +192,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "closed" | "deliveries" | "pager" | "staffPay">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -663,12 +663,19 @@ export default function Register() {
   const [cancelReason, setCancelReason] = useState("");
   const [cancelWaste, setCancelWaste] = useState<boolean | null>(null);
   const paidOpen = payments.filter((p) => p.status === "captured");
-  const discard = async () => {
+  const discard = async (reason?: string) => {
     const t = await ticket();
     if (!t) return;
     if (t.items.some((i) => i.status !== "new" && i.status !== "void")) return (setCancelReason(L("العميل لغى", "Customer cancelled")), setCancelWaste(null), setDlg("cancel"));
-    await run(() => discardTicket(db, t));
+    // ما دخلتش المطبخ: سبب الإلغاء بس، من غير موافقة (Saqr 2026-12-08)
+    if (t.items.some((i) => i.status === "new") && reason == null) return (setCancelReason(""), setCancelWaste(false), setDlg("discard"));
+    await run(() => discardTicket(db, t, reason));
     newTicket(kind);
+  };
+  const discardWithReason = async () => {
+    if (!cancelReason.trim()) return;
+    setDlg(null);
+    await discard(cancelReason.trim());
   };
   /** the order already went to the kitchen: one approval and a reason void every line, then the check is cancelled (Saqr 2026-11-26) */
   const cancelSent = async (reason = cancelReason, waste = cancelWaste) => {
@@ -795,7 +802,7 @@ export default function Register() {
     if (isLastLine(it)) {
       setLineItem(null);
       if (items.some((i) => i.status !== "new" && i.status !== "void")) return void cancelSent(reason, waste);
-      return void discard();
+      return void discard(reason || L("حذف آخر صنف", "Last line removed"));
     }
     const afterSend = it.status !== "new";
     const who = await approve({ kind: "void", afterSend }, L(`إلغاء ${loc(it.name)}`, `Void ${loc(it.name)}`));
@@ -1232,6 +1239,18 @@ export default function Register() {
           <Input label={L("السبب", "Reason")} autoFocus value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
           <WasteChoice value={cancelWaste} onChange={setCancelWaste} />
           {paidOpen.length ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] font-semibold text-warn">{L(`الطلب عليه دفعات بـ ${formatMoney(paidOpen.reduce((a, p) => a + p.amount, 0) as Units, { lang })}: هتترجع للعميل مع الإلغاء.`, "Its payments are refunded with the cancel.")}</p> : null}
+        </form>
+      </Dialog>
+      <Dialog open={dlg === "discard"} onClose={() => setDlg(null)} size="sm" title={L("حذف الفاتورة", "Delete the bill")}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setDlg(null)}>{L("رجوع", "Back")}</Button><Button variant="danger" disabled={!cancelReason.trim()} onClick={() => void discardWithReason()}>{L("احذف", "Delete")}</Button></div>}>
+        <form onSubmit={(e) => { e.preventDefault(); void discardWithReason(); }} className="grid gap-3">
+          <p className="text-[13.5px] text-muted">{L("الفاتورة ما دخلتش المطبخ. اكتب سبب الحذف وهيتسجل في السجل.", "The kitchen hasn't got it. Write why; it is logged.")}</p>
+          <div className="flex flex-wrap gap-2">
+            {[L("العميل لغى", "Customer cancelled"), L("طلب غلط", "Wrong order"), L("تجربة", "Test")].map((r) => (
+              <button key={r} type="button" onClick={() => setCancelReason(r)} className={cn("rounded-full border px-3 py-1.5 text-[13px] font-semibold", cancelReason === r ? "border-primary bg-primary/10 text-primary" : "border-line")}>{r}</button>
+            ))}
+          </div>
+          <Input label={L("سبب الحذف", "Reason")} autoFocus value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
         </form>
       </Dialog>
       <Dialog open={dlg === "code"} onClose={() => setDlg(null)} size="sm" title={L("كود الطلب في التطبيق", "The app's order code")}
