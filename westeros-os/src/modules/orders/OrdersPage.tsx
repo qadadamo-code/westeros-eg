@@ -250,7 +250,8 @@ export default function OrdersPage() {
             rowClassName={(o) => o.status === "void" && "bg-danger-soft text-danger [&_td]:text-danger"}
             columns={[
               { key: "n", header: "#", width: "64px", cell: (o) => <span className="num font-bold">{o.number}</span> },
-              { key: "t", header: L("الوقت", "Time"), cell: (o) => <span className="num text-[13px] text-muted">{oneDay ? "" : `${new Date(o.openedAt).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "numeric" })} · `}{clock(o.openedAt, lang)}</span>, hideOnMobile: true },
+              { key: "d", header: L("التاريخ", "Date"), cell: (o) => <span className="num text-[13px] text-muted" dir="ltr">{new Date(o.openedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>, hideOnMobile: true },
+              { key: "t", header: L("الوقت", "Time"), cell: (o) => <span className="num text-[13px] text-muted">{clock(o.openedAt, lang)}</span>, hideOnMobile: true },
               {
                 key: "k",
                 header: L("النوع", "Type"),
