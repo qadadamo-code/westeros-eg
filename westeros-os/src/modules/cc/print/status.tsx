@@ -57,7 +57,7 @@ export function usePrintHealth() {
       const isHost = setup.stationHostId ? me.id === setup.stationHostId : me.data?.deviceKind === "main";
       if (mineS && !mineS.some(stationAlive) && isHost && me.data && !linking.current) {
         const info = await helperInfo();
-        if (info?.ok && !info.linked) {
+        if (info?.ok && (!info.linked || !mineS.length)) {
           linking.current = true;
           // المحطة بتتنقل: بعد ما الجديدة تتربط، القديمة في نفس الفرع بتتشال فما تطبعش تاني (ولا يحصل تكرار)
           const ok = await linkStation(db, branchId, me.data.name || "الكاشير الرئيسي", info.os ?? "windows").then(() => true, () => false);

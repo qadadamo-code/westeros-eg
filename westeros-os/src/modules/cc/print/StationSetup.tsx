@@ -72,7 +72,7 @@ export function StationLink() {
   const { branchId, branches } = useSession();
   const { toast } = useToast();
   const [info, setInfo] = useState<HelperInfo | null | undefined>(undefined);
-  const [rows, setRows] = useState<StationRow[]>([]);
+  const [rows, setRows] = useState<StationRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => {
     void helperInfo().then(setInfo);
@@ -97,20 +97,23 @@ export function StationLink() {
       setBusy(false);
     }
   };
-  const mine = rows.filter((r) => r.branchId === branchId);
+  const mine = (rows ?? []).filter((r) => r.branchId === branchId);
+  // The program keeps its old link after the station is deleted from the system: treat it as not linked.
+  const linked = !!info?.linked && (rows === null || mine.length > 0);
   return (
     <div className="grid gap-2 text-[13.5px]" data-station-link>
       <div className="flex flex-wrap items-center gap-2">
         {info === undefined ? <Badge>بيدور على برنامج المحطة على الجهاز ده…</Badge>
           : !info ? <Badge>برنامج المحطة مش على الجهاز ده</Badge>
-          : info.linked ? <Badge tone="ok" icon={<CheckCircle2 className="size-3.5" />}>الجهاز ده محطة مربوطة وشغالة في الخلفية</Badge>
+          : linked ? <Badge tone="ok" icon={<CheckCircle2 className="size-3.5" />}>الجهاز ده محطة مربوطة وشغالة في الخلفية</Badge>
+          : info.linked ? <Badge tone="warn">المحطة اتحذفت من النظام: اربط الجهاز ده من جديد</Badge>
           : <Badge tone="warn">برنامج المحطة شغال على الجهاز ده ومستني الربط</Badge>}
         {info && (info.v ?? 1) < 2 ? <Badge tone="warn">نسخة قديمة من البرنامج: نزّل الجديدة وشغلها</Badge> : null}
       </div>
-      {info && !info.linked && (info.v ?? 1) >= 2 ? (
+      {info && !linked && (info.v ?? 1) >= 2 ? (
         <Button className="w-fit" icon={<Link2 />} loading={busy} onClick={() => void link()}>ربط الجهاز ده كمحطة {branchName ? `لفرع ${branchName}` : "للفرع"}</Button>
       ) : null}
-      {info?.linked ? <p className="text-muted">تقدر تقفل الشاشة دي. البرنامج بيطبع لوحده في الخلفية، وبيشتغل لوحده كل ما الجهاز يفتح.</p> : null}
+      {linked ? <p className="text-muted">تقدر تقفل الشاشة دي. البرنامج بيطبع لوحده في الخلفية، وبيشتغل لوحده كل ما الجهاز يفتح.</p> : null}
       {mine.length ? (
         <div className="grid gap-1.5">
           <p className="font-semibold">محطات الفرع:</p>

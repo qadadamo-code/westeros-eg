@@ -20,6 +20,7 @@ import { allPrinters, savedPrintOf, withoutPrinter, withPrinter, withPrintFor } 
 import { BOX_LINK } from "../finance/posSync";
 import { IssuesBadge, IssuesBox, TestPrintButton } from "../print/TestPrint";
 import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
+import { StationPanel } from "../print/StationPanel";
 import { DeviceReport } from "./DevicesCard";
 import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
 
@@ -382,6 +383,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
             </Dialog>
             {host ? (
               <div className="grid gap-3 rounded-xl bg-surface-2 p-3">
+                <StationPanel branchId={branch} readOnly={readOnly} />
                 <Switch checked={alertOn} onChange={setAlertOn} label={<HelpLabel label="تنبيه لو المحطة وقفت" help="لو المحطة وقفت المدة دي، بيوصل إشعار على موبايل المستخدمين اللي تختارهم (لازم يكونوا مفعلين إشعارات اللاسلكي على موبايلاتهم). التنبيه بيتبعت من أي شاشة كاشير أو مطبخ مفتوحة في الفرع." />} />
                 {alertOn ? (
                   <>
