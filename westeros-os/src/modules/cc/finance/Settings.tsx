@@ -8,7 +8,7 @@ import { allStoreTypes, lineUnit, listsOf } from "../lib";
 import { DEFAULT_TREE } from "./chart";
 import { saveSettings } from "./ops";
 import { useFinPerms } from "./perms";
-import { STOCK_KEYS } from "./posting";
+import { STOCK_KEYS, stockKeyOf, type StockKey } from "./posting";
 import { STOCK_SOURCE } from "./sync";
 import { AccountSelect, fromText, toText } from "./ui";
 import { useFinance } from "./useFinance";
@@ -61,11 +61,14 @@ export default function Settings() {
     return [...out, { title: "أخرى", keys: [...left] }].filter((g) => g.keys.length);
   }, [keys]);
   const idOf = (code: string | undefined) => fin.ix.byCode.get(code ?? "")?.id ?? "";
-  const scopeOptions = (scope: FinLinkRule["scope"]) =>
+  // الأصناف حسب نوع الحركة (Saqr 12-09): مخزون المصنعات يعرض المصنعات بس، التعبئة يعرض التغليف، وهكذا
+  const kindOfKey = (key: string): StockKey | null => ((STOCK_KEYS as readonly string[]).includes(key) ? (key as StockKey) : key === "cogs.packaging" ? "stock.packaging" : key === "cogs.raw" ? "stock.raw" : null);
+  const fitsKey = (i: (typeof items)[number], key: string) => { const k = kindOfKey(key); return !k || stockKeyOf(i, lists) === k; };
+  const scopeOptions = (scope: FinLinkRule["scope"], key?: string) =>
     scope === "storeType" ? allStoreTypes().map((t) => ({ value: t.id, label: t.name }))
-      : scope === "category" ? lists.rawCategories.map((c) => ({ value: c, label: c }))
+      : scope === "category" ? lists.rawCategories.filter((c) => !key || !kindOfKey(key) || kindOfKey(key) === "stock.product" || items.some((i) => (i.spec?.category ?? i.note) === c && fitsKey(i, key))).map((c) => ({ value: c, label: c }))
         : scope === "location" ? locations.map((l) => ({ value: l.id, label: l.name.ar }))
-          : items.map((i) => ({ value: i.id, label: `${i.sku} · ${i.name.ar}` }));
+          : items.filter((i) => !key || fitsKey(i, key)).map((i) => ({ value: i.id, label: `${i.sku} · ${i.name.ar}` }));
   const scopeName = (r: FinLinkRule) => scopeOptions(r.scope).find((o) => o.value === r.id)?.label ?? "—";
   const stdRows = useMemo(() => items.filter((i) => i.active && (!q.trim() || i.name.ar.includes(q.trim()) || i.sku.includes(q.trim()))).slice(0, 60), [items, q]);
 
@@ -177,9 +180,9 @@ export default function Settings() {
         ) : null}
         {can ? (
           <div className="flex flex-wrap items-end gap-2">
-            <Select label="الحركة" className="w-56" value={rule.key} options={RULE_KEYS.map((k) => ({ value: k, label: KEY_LABEL[k] ?? k }))} onChange={(e) => setRule({ ...rule, key: e.target.value })} />
+            <Select label="الحركة" className="w-56" value={rule.key} options={RULE_KEYS.map((k) => ({ value: k, label: KEY_LABEL[k] ?? k }))} onChange={(e) => setRule({ ...rule, key: e.target.value, id: "" })} />
             <Select label="على" className="w-40" value={rule.scope} options={SCOPES.map((x) => ({ value: x.id, label: x.label }))} onChange={(e) => setRule({ ...rule, scope: e.target.value as FinLinkRule["scope"], id: "" })} />
-            <Select label="اختر" className="w-60" value={rule.id} options={[{ value: "", label: "اختر" }, ...scopeOptions(rule.scope)]} onChange={(e) => setRule({ ...rule, id: e.target.value })} />
+            <Select label="اختر" className="w-60" value={rule.id} options={[{ value: "", label: "اختر" }, ...scopeOptions(rule.scope, rule.key)]} onChange={(e) => setRule({ ...rule, id: e.target.value })} />
             <AccountSelect fin={fin} label="الحساب" className="w-72" value={idOf(rule.account)} onChange={(id) => setRule({ ...rule, account: fin.byId.get(id)?.code ?? "" })} />
             <Button icon={<Plus />} disabled={!rule.id || !rule.account} onClick={async () => { await save({ rules: [...s.rules.filter((r) => !(r.key === rule.key && r.scope === rule.scope && r.id === rule.id)), rule] }, "تم إضافة الربط"); setRule({ ...rule, id: "", account: "" }); }}>إضافة ربط</Button>
           </div>
