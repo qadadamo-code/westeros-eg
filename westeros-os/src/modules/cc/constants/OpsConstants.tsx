@@ -28,9 +28,6 @@ import { listsOf } from "../lib";
 import { Confirm } from "../finance/ui";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
 import { allPrinters, devicePrinter, savedPrintOf, setDevicePrinter, withPrintAll } from "../print/setup";
-import { queuePrint } from "../print/station";
-import { StationLink, StationSetup } from "../print/StationSetup";
-import { useMay } from "../useAccess";
 import { useSession } from "@/auth/session";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 
@@ -211,7 +208,6 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
   const [posOpen, setPosOpen] = useState(false);
   return (
     <div className="grid gap-5">
-      <StationCard setup={setup} save={save} readOnly={readOnly} />
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
       <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
       <Card className="grid gap-3 p-4">
@@ -313,33 +309,6 @@ function ReviewEdit({ setup, save, readOnly }: Props) {
       <Input label="الطلب يتحول للمراجعة بعد (دقيقة من الإرسال للمطبخ)" type="number" inputMode="numeric" min={0} dir="ltr" className="num" defaultValue={String(v)} disabled={readOnly}
         onBlur={(e) => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); if (n !== v) void save({ kitchenReviewMin: n }); }} />
       <p className="text-[13px] text-muted">{v ? `دلوقتي: بعد ${v} دقيقة. ` : "المراجعة مقفولة. "}اكتب 0 عشان تقفل المراجعة. التقرير بيوصل لأصحاب صلاحية «مراجعة طلبات المطبخ المتأخرة» مع إنهاء اليوم.</p>
-    </Card>
-  );
-}
-
-function StationCard({ setup, save, readOnly }: Props) {
-  const may = useMay();
-  const db = useDb();
-  const { staff } = useSession();
-  const allowed = may("print.station", "view");
-  return (
-    <Card className="grid gap-3 p-4" data-station-card>
-      <Head title="محطة الطباعة" help="جهاز واحد في المطعم (كمبيوتر ويندوز أو تابلت أندرويد) بيطبع طلبات كل الأجهزة (أندرويد، آيفون، ويندوز) على الطابعات بالـ IP" />
-      <Switch checked={!!setup.stationOn} disabled={readOnly} onChange={(v) => void save({ stationOn: v })} label={<HelpLabel label="تفعيل محطة الطباعة" help={setup.stationOn ? "الفواتير والستيكرات من أي جهاز بتروح للمحطة، وطلبيات المطبخ بتطلع منها على طابعات الفئات." : "مقفولة: كل جهاز بيطبع من المتصفح على الطابعة المتعرفة عليه."} />} />
-      {allowed ? (
-        <div className="grid gap-2 rounded-xl bg-surface-2 p-3 text-[13.5px]">
-          <p className="font-semibold">تشغيل المحطة على جهاز الطباعة:</p>
-          <StationSetup />
-          <StationLink />
-          {setup.stationOn ? (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {setup.printers.filter((p) => p.ip && p.kind !== "label").map((p) => (
-                <Button key={p.id} size="sm" variant="outline" icon={<Printer />} onClick={() => void queuePrint(db, { printer: p, kind: "test", payload: {} }, staff?.id ?? null, setup)}>تجربة {p.name}</Button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : <p className="text-[12.5px] text-muted">تنزيل البرنامج محتاج صلاحية (محطة الطباعة) من الأدوار.</p>}
     </Card>
   );
 }
