@@ -5,6 +5,7 @@
  * keeper documents the receipt (the day and the quantities received). The received quantities wait in
  * الحسابات > المشتريات and enter the warehouse only with the purchase invoice (see ./purchase.ts).
  */
+import { useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -246,7 +247,9 @@ function PurchaseView({ cc, row, onClose, onEdit }: { cc: Cc; row: StockRequest;
 function ReceiptDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
-  const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); return it ? cc.warehouses.filter((l) => cc.fits(l, it)) : []; };
+  const tiedOf = useLinkedStores();
+  // الربط الخاص: a raw material tied to a warehouse enters it only
+  const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); if (!it) return []; const tied = tiedOf(it); return tied ? cc.warehouses.filter((l) => tied.includes(l.id)) : cc.warehouses.filter((l) => cc.fits(l, it)); };
   const [day, setDay] = useState(nowLocal().slice(0, 10));
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(row.lines.map((l) => [l.itemId, String(l.qty)])));
   const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(row.lines.map((l) => [l.itemId, toFor(l.itemId)[0]?.id ?? ""])));

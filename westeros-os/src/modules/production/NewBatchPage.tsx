@@ -3,6 +3,7 @@
  * method, types what went in and what came out, and sees the figures of the document live; saving signs the batch with the
  * chef, moves the stock and opens the sticker.
  */
+import { useLinkedStores } from "@/modules/cc/finance/linkedStores";
 import { useArea } from "@/modules/cc/useAccess";
 import { searchHit } from "@/lib/search";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -167,7 +168,9 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
   }, [JSON.stringify(draft), prod.productById]); // eslint-disable-line react-hooks/exhaustive-deps
   // the warehouses that suit a product: of a branch marked مطبخ مركزي, and of the product's warehouse type (same temperature)
   const central = useMemo(() => new Set(branches.filter((b) => b.isCentral).map((b) => b.id)), [branches]);
-  const suits = (p: MfgProduct) => locations.filter((l) => l.active && central.has(l.branchId) && storeType(l.type)?.id === productStoreType(p));
+  // الربط الخاص (Saqr 12-09): a product tied to a warehouse is stored there only
+  const tiedOf = useLinkedStores();
+  const suits = (p: MfgProduct) => { const tied = tiedOf({ id: p.stockItemId, spec: null, note: "" }); return tied ? locations.filter((l) => l.active && tied.includes(l.id)) : locations.filter((l) => l.active && central.has(l.branchId) && storeType(l.type)?.id === productStoreType(p)); };
   const chosen = (p: MfgProduct) => { const ok = suits(p); return ok.find((l) => l.id === where[p.stockItemId])?.id ?? ok[0]?.id ?? ""; };
   // a chef signs their own batches; a manager may record one on behalf of the chef who made it
   // Cost Control: the batch always belongs to the signed-in user; only management may put it under another chef

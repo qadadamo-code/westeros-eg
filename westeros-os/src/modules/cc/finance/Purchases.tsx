@@ -13,6 +13,7 @@ import { fmtDay, lineUnit } from "../lib";
 import { ExportButton } from "../ui";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
+import { useLinkedStores } from "./linkedStores";
 import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseProblem, purchaseTotals, supplierOf, NO_CREDIT_WHY, type PurchaseLine } from "./purchases";
 import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
@@ -242,8 +243,13 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   // المخزن التلقائي (Saqr 12-09): the raw material's own warehouse comes first and stays editable; without one the
   // list shows the warehouses of its نوع التخزين
   const storeTypeOf = (it?: StockItem) => it?.spec?.storeType || "";
-  const homeOf = (it?: StockItem) => (it ? it.defaultLocationIds.find((id) => locs.some((l) => l.id === id && l.active)) ?? "" : "");
+  // الربط الخاص: a raw material tied to a warehouse goes there only
+  const tiedOf = useLinkedStores();
+  const tiedLocs = (it?: StockItem) => { const t = tiedOf(it); return t ? locs.filter((l) => l.active && t.includes(l.id)) : null; };
+  const homeOf = (it?: StockItem) => (it ? tiedLocs(it)?.[0]?.id ?? it.defaultLocationIds.find((id) => locs.some((l) => l.id === id && l.active)) ?? "" : "");
   const locOptionsFor = (it: StockItem | undefined, current: string) => {
+    const tied = tiedLocs(it);
+    if (tied?.length) return tied.map((l) => ({ value: l.id, label: `${l.name.ar} (مربوط)` }));
     const t = storeTypeOf(it), home = homeOf(it);
     if (!it || (!t && !home)) return locOptions;
     const fit = locs.filter((l) => l.active && (l.id === home || l.id === current || (t && l.type === t)));

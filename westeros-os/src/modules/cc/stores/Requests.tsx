@@ -2,6 +2,7 @@
  * طلب توريد: the list of requests; a new request (the branch is the employee's workplace unless their role may pick it);
  * the responsible employee's screen (status, quantity sent, raw material stickers); and the receipt by scanning.
  */
+import { onlyLinked, useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { SourceEntry } from "../finance/SourceEntry";
 import { useEffect, useMemo, useState } from "react";
@@ -383,7 +384,9 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const [got, setGot] = useState<Record<string, number>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [log, setLog] = useState<{ ok: boolean; text: string }[]>([]);
-  const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); return it ? cc.warehouses.filter((l) => l.branchId === row.branchId && cc.fits(l, it)) : []; };
+  const tiedOf = useLinkedStores();
+  // الربط الخاص: the item's tied warehouse in this branch, else the ones that suit it
+  const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); return it ? onlyLinked(cc.warehouses.filter((l) => l.branchId === row.branchId && (cc.fits(l, it) || !!tiedOf(it)?.includes(l.id))), tiedOf(it)) : []; };
   const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(lines.map((l) => [l.itemId, toFor(l.itemId)[0]?.id ?? ""])));
   const [busy, setBusy] = useState(false);
   const ctx = useMemo(() => ({

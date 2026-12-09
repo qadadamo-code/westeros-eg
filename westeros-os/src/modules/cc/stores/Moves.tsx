@@ -1,4 +1,5 @@
 /** 2.2 الحركات المخزنية: the list of movements and adding one (opening balance, damage, transfer). */
+import { useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, X } from "lucide-react";
@@ -107,7 +108,11 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   const items = useMemo(() => (loc ? cc.all.filter((i) => i.active && cc.fits(loc, i)) : []), [cc, loc]);
   const good = lines.filter((l) => l.qty > 0);
   const short = type !== "opening" ? good.find((l) => { const it = cc.itemById.get(l.itemId); return it && toBaseQty(l.qty, it) > cc.onHand(l.itemId, from) + 1e-6; }) : undefined;
-  const valid = !!loc && good.length > 0 && !short && (type !== "transfer" || (!!to && to !== from));
+  // الربط الخاص (Saqr 12-09): a tied item enters (رصيد أول / تحويل) only its own warehouse
+  const tiedOf = useLinkedStores();
+  const target = type === "transfer" ? to : type === "opening" ? from : "";
+  const misplaced = target ? good.find((l) => { const t = tiedOf(cc.itemById.get(l.itemId)); return t && !t.includes(target); }) : undefined;
+  const valid = !!loc && good.length > 0 && !short && !misplaced && (type !== "transfer" || (!!to && to !== from));
   const save = async () => {
     if (!loc) return;
     setBusy(true);
@@ -134,7 +139,7 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   };
   return (
     <Dialog open onClose={onClose} size="xl" title="اضافة حركة مخزنية"
-      footer={<div className="flex items-center justify-end gap-2">{short ? <span className="me-auto text-[13px] text-danger">الكمية أكبر من المتوفر في المخزن</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button></div>}>
+      footer={<div className="flex items-center justify-end gap-2">{short ? <span className="me-auto text-[13px] text-danger">الكمية أكبر من المتوفر في المخزن</span> : misplaced ? <span className="me-auto text-[13px] text-danger">«{cc.itemById.get(misplaced.itemId)?.name.ar}» مربوط بمخزن تاني في الربط الخاص (الحسابات)</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="التاريخ والوقت" type="datetime-local" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
