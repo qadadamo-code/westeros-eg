@@ -31,8 +31,9 @@ import { DiscountDialog } from "./components/DiscountDialog";
 import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
-import { StaffPayDialog } from "./components/StaffPayDialog";
-import { hasPhone, profileOf } from "@/modules/cc/staffbuy/model";
+import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
+import { hasPhone, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
+import { lineUnitPrice } from "@/data/pricing";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
@@ -596,6 +597,27 @@ export default function Register() {
     if ((order.note ?? "").includes(tag)) return;
     void ticket().then((t) => t && setTicketMeta(db, t, { note: [tag, order.note ?? ""].filter(Boolean).join(" · ") })).catch(() => undefined);
   }, [check?.id, buyer?.memberId, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // خصم الموظف بيتطبق على الدفع بكل الطرق، مش على حسابه بس (Saqr 2026-12-09): يتحط تلقائي أول ما شاشة الدفع تفتح، والكاشير يقدر يشيله
+  const staffOffRemoved = useRef<Set<string>>(new Set());
+  const staffOffAmt = useMemo(() => {
+    if (!buyer || !(buyer.profile.pct > 0)) return 0;
+    const cats = new Map(menu.items.map((m) => [m.id, m.categoryId]));
+    return staffPrice(items.filter((i) => i.status !== "void").map((i) => ({ catId: cats.get(i.itemId) ?? null, gross: lineUnitPrice(i) * i.qty - (i.discount || 0) })), buyer.profile, 0).discount;
+  }, [buyer, items, menu.items]);
+  const staffOffOn = isStaffDiscount(check ?? null);
+  const staffOffName = buyer ? `${STAFF_REASON}: ${buyer.profile.name}` : "";
+  const applyStaffOff = (on: boolean) => {
+    if (!check) return Promise.resolve(null);
+    return on ? setBillDiscount(db, check.id, { kind: "amount", value: staffOffAmt }, staffOffName, null) : setBillDiscount(db, check.id, null, null, null);
+  };
+  useEffect(() => {
+    if (dlg !== "pay" || !check || !buyer || staffOffAmt <= 0 || payments.some((p) => p.status === "captured")) return;
+    if (staffOffRemoved.current.has(check.id)) return;
+    if (check.discount && !staffOffOn) return; // a manager's discount stays
+    const cur = staffOffOn && check.discount?.kind === "amount" ? check.discount.value : -1;
+    if (cur === staffOffAmt && check.discountReason === staffOffName) return;
+    void applyStaffOff(true).catch(() => undefined);
+  }, [dlg, check?.id, check?.discount, staffOffAmt, buyer?.memberId]); // eslint-disable-line react-hooks/exhaustive-deps
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
@@ -1420,6 +1442,14 @@ export default function Register() {
         busy={busy}
         onTender={tender}
         staff={buyer && !payments.some((p) => p.status === "captured") ? { name: buyer.profile.name, onAsk: () => setDlg("staffPay") } : null}
+        staffOff={buyer && staffOffAmt > 0 && (!check?.discount || staffOffOn) ? {
+          name: buyer.profile.name, pct: buyer.profile.pct, amount: staffOffAmt, on: staffOffOn,
+          onToggle: () => {
+            if (!check) return;
+            if (staffOffOn) staffOffRemoved.current.add(check.id); else staffOffRemoved.current.delete(check.id);
+            void run(() => applyStaffOff(!staffOffOn));
+          },
+        } : null}
         credit={customer?.creditOn ? { name: customer.name, onAsk: () => void askCustomerCredit() } : null}
         onVoid={(p) => void voidTender(p)}
         onComplete={() => void finish()}

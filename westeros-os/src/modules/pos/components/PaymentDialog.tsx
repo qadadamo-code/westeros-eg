@@ -50,7 +50,7 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null): Tender
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
 export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, channelId = null }: {
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, staffOff, channelId = null }: {
   /** قناة البيع: طرق الدفع بتاعتها بس، والافتراضية متحددة */
   channelId?: string | null;
   delivery?: PayDelivery | null;
@@ -58,6 +58,8 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   staff?: { name: string; onAsk: () => void } | null;
   /** الزبون يقبل حساب آجل: «آجل على حساب الزبون» بموافقة المدير (Saqr 2026-12-09) */
   credit?: { name: string; onAsk: () => void } | null;
+  /** خصم الموظف على الدفع بأي طريقة (Saqr 2026-12-09): on = متطبق على الفاتورة */
+  staffOff?: { name: string; pct: number; amount: Units; on: boolean; onToggle: () => void } | null;
   open: boolean;
   onClose: () => void;
   check: Check | null;
@@ -139,6 +141,13 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             <div className="mt-3 text-[13px] font-semibold opacity-80">{due ? L("الباقي", "Remaining") : L("اتدفع بالكامل", "Fully paid")}</div>
             <AnimatedMoney value={due} className="text-[40px] font-semibold leading-tight tracking-tight" />
           </div>
+
+          {staffOff ? (
+            <div className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] font-semibold ${staffOff.on ? "bg-ok-soft text-ok" : "bg-surface-2 text-muted"}`}>
+              <span>{staffOff.on ? `خصم الموظف ${staffOff.pct}% متطبق (− ${formatMoney(staffOff.amount, { lang })})` : `خصم الموظف ${staffOff.pct}% مش متطبق`} · {staffOff.name}</span>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={staffOff.onToggle}>{staffOff.on ? "شيل الخصم" : "طبّق الخصم"}</Button>
+            </div>
+          ) : null}
 
           {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
