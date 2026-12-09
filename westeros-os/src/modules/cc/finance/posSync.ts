@@ -29,6 +29,15 @@ const CHANNEL_OF: Record<string, string> = { "dine-in": "sales.dinein", takeaway
 type Ctx = Awaited<ReturnType<typeof journalContext>>;
 
 /** حساب صندوق جهاز كاشير في الشجرة (Saqr 2026-12-08) */
+/** موظف الرواتب المربوط بالمستخدم: ملف الموظف أولاً، وبعده ملف الشراء على الحساب */
+export async function finEmployeeOf(db: Db, memberId: string): Promise<string | null> {
+  const [file] = await db.list("hrDocs", { where: { kind: "file", memberId }, limit: 1 }).catch(() => []);
+  const a = (file?.data as { finEmployeeId?: string | null } | undefined)?.finEmployeeId;
+  if (a) return a;
+  const [p] = await db.list("staffRequests", { where: { kind: "profile", memberId }, limit: 1 });
+  return ((p?.data as { finEmployeeId?: string | null } | undefined)?.finEmployeeId) || null;
+}
+
 export const BOX_LINK = "posDevice";
 export const boxAccount = (j: Pick<Ctx, "accounts">, deviceId: string | null | undefined): FinAccount | null =>
   (deviceId && j.accounts.find((a) => a.linkType === BOX_LINK && a.linkId === deviceId && a.active && a.postable)) || null;
@@ -121,7 +130,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
         const [q] = await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "used" }, limit: 1 });
         if (!q) throw new JournalError(`فاتورة ${r.receiptNo} على حساب موظف من غير موافقته`);
         const d = q.data as { name?: string; finEmployeeId?: string | null };
-        const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: d.finEmployeeId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
+        // the payroll employee as linked now (Saqr 12-09: linked in ملف الموظف after the bill, or never copied to the buy profile)
+        const finId = d.finEmployeeId || (q.memberId ? await finEmployeeOf(db, q.memberId) : null);
+        const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: finId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
         staffAcc.set(r.checkId, acc.id);
       }
       // آجل على حساب زبون (Saqr 2026-12-09): على حساب الزبون تحت العملاء
