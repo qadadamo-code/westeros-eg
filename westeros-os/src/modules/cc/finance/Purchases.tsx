@@ -1,5 +1,5 @@
 /** المشتريات والموردون: الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Banknote, FileText, PackageCheck, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -13,7 +13,7 @@ import { fmtDay, lineUnit } from "../lib";
 import { ExportButton } from "../ui";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
-import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseProblem, purchaseTotals, supplierOf, type PurchaseLine } from "./purchases";
+import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseProblem, purchaseTotals, supplierOf, NO_CREDIT_WHY, type PurchaseLine } from "./purchases";
 import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect } from "./PayMethods";
@@ -68,7 +68,7 @@ export default function Purchases() {
               <tr key={s.doc.id} className="border-t border-line/60">
                 <td className="px-3 py-2 font-semibold">{s.doc.name}{s.doc.status !== "active" ? <Badge size="sm" tone="neutral" className="ms-2">موقوف</Badge> : null}</td>
                 <td className="num px-3 py-2 text-muted" dir="ltr">{s.data.phone || "—"}</td>
-                <td className="px-3 py-2">{s.data.termsDays ? `${s.data.termsDays} يوم` : "نقدي"}</td>
+                <td className="px-3 py-2">{s.data.credit === false ? "نقدي بس (لا يقبل آجل)" : s.data.termsDays ? `${s.data.termsDays} يوم` : "نقدي"}</td>
                 <td className={cn("num px-3 py-2 text-end font-semibold", s.open.balance < 0 && "text-ok")} dir="ltr">{fmt(s.open.balance, "—")}</td>
                 <td className={cn("num px-3 py-2 text-end", s.overdue && "text-danger")} dir="ltr">{fmt(s.overdue, "—")}</td>
                 <td className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1">
@@ -179,11 +179,11 @@ function SupplierDialog({ row, onClose }: { row: FinDoc | null; onClose: () => v
   const db = useDb();
   const { toast } = useToast();
   const x = row ? supplierOf(row) : null;
-  const [d, setD] = useState({ name: row?.name ?? "", phone: x?.phone ?? "", contact: x?.contact ?? "", taxId: x?.taxId ?? "", address: x?.address ?? "", note: x?.note ?? "", terms: String(x?.termsDays ?? 0), withhold: x?.withholdBp ? String(x.withholdBp / 100) : "", active: row ? row.status === "active" : true });
+  const [d, setD] = useState({ name: row?.name ?? "", phone: x?.phone ?? "", contact: x?.contact ?? "", taxId: x?.taxId ?? "", address: x?.address ?? "", note: x?.note ?? "", terms: String(x?.termsDays ?? 0), withhold: x?.withholdBp ? String(x.withholdBp / 100) : "", credit: x ? x.credit !== false : true, active: row ? row.status === "active" : true });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await saveSupplier(db, row, { name: d.name, active: d.active, data: { phone: d.phone.trim(), contact: d.contact.trim(), taxId: d.taxId.trim(), address: d.address.trim(), note: d.note.trim(), termsDays: Math.max(0, Math.round(Number(d.terms) || 0)), withholdBp: Math.max(0, Math.round((Number(d.withhold) || 0) * 100)) } }); toast({ tone: "success", title: "تم الحفظ" }); onClose(); }
+    try { await saveSupplier(db, row, { name: d.name, active: d.active, data: { phone: d.phone.trim(), contact: d.contact.trim(), taxId: d.taxId.trim(), address: d.address.trim(), note: d.note.trim(), termsDays: d.credit ? Math.max(0, Math.round(Number(d.terms) || 0)) : 0, credit: d.credit, withholdBp: Math.max(0, Math.round((Number(d.withhold) || 0) * 100)) } }); toast({ tone: "success", title: "تم الحفظ" }); onClose(); }
     catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
@@ -193,7 +193,8 @@ function SupplierDialog({ row, onClose }: { row: FinDoc | null; onClose: () => v
         <Input label="التليفون" dir="ltr" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} />
         <Input label="اسم المسؤول" value={d.contact} onChange={(e) => setD({ ...d, contact: e.target.value })} />
         <Input label="الرقم الضريبي" dir="ltr" value={d.taxId} onChange={(e) => setD({ ...d, taxId: e.target.value })} />
-        <Input label="مدة السداد (يوم)" dir="ltr" inputMode="numeric" value={d.terms} onChange={(e) => setD({ ...d, terms: e.target.value })} hint="صفر يعني نقدي. منها يتحسب ميعاد استحقاق الفاتورة." />
+        <div className="sm:col-span-2"><Switch checked={d.credit} onChange={(v) => setD({ ...d, credit: v })} label="يقبل آجل" description={d.credit ? "فواتيره ممكن تتسجل آجل على حسابه." : "نقدي بس: خانة الآجل في فواتير الشراء والمصروفات على حسابه تتقفل."} /></div>
+        <Input label="مدة السداد (يوم)" disabled={!d.credit} dir="ltr" inputMode="numeric" value={d.credit ? d.terms : "0"} onChange={(e) => setD({ ...d, terms: e.target.value })} hint="صفر يعني نقدي. منها يتحسب ميعاد استحقاق الفاتورة." />
         <Input label="خصم من المنبع %" dir="ltr" inputMode="decimal" placeholder="بدون" value={d.withhold} onChange={(e) => setD({ ...d, withhold: e.target.value })} hint="1% للتوريدات و3% للخدمات، يخصم عند السداد." />
         <div className="sm:col-span-2"><Input label="العنوان" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} /></div>
         <div className="sm:col-span-2"><Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} /></div>
@@ -226,12 +227,15 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   const file = useRef<HTMLInputElement>(null);
   const supplier = suppliers.find((s) => s.id === d.supplierId);
   const terms = supplier ? supplierOf(supplier).termsDays : 0;
+  const noCredit = mode === "invoice" && !!supplier && supplierOf(supplier).credit === false;
+  // a cash-only supplier: the invoice switches to نقدي by itself
+  useEffect(() => { if (noCredit && d.payment === "credit") setD((x) => ({ ...x, payment: "cash" })); }, [noCredit, d.payment]);
   const due = d.due || addDays(d.date, terms);
   const lines: PurchaseLine[] = rows.map((r) => ({ type: r.type, ...(r.type === "item" ? { itemId: r.itemId, locationId: r.locationId } : { accountId: r.accountId, centreId: r.centreId || null, memo: r.memo.trim() }), qty: r.type === "account" ? 1 : Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) }));
   const filled = lines.filter((l) => l.itemId || l.accountId || l.price);
   const discount = fromText(d.discount);
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
-  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount }, fin.settings);
+  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit }, fin.settings);
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
   const locOptions = useMemo(() => [{ value: "", label: "اختر المخزن" }, ...locs.filter((l) => l.active).map((l) => ({ value: l.id, label: l.name.ar }))], [locs]);
@@ -257,7 +261,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
           <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
           {mode === "invoice" ? <Input label="رقم فاتورة المورد" dir="ltr" value={d.invoiceNo} onChange={(e) => setD({ ...d, invoiceNo: e.target.value })} /> : null}
           <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
-          <div className="grid gap-1"><span className="text-[13px] font-semibold text-muted">{mode === "invoice" ? "الدفع" : "قيمة المرتجع"}</span><Segmented label="الدفع" value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "credit", label: "آجل" }, { value: "cash", label: "نقدي" }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} /></div>
+          <div className="grid gap-1"><span className="text-[13px] font-semibold text-muted">{mode === "invoice" ? "الدفع" : "قيمة المرتجع"}</span><Segmented label="الدفع" value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }, { value: "cash", label: "نقدي" }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />{noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}</div>
           {d.payment === "cash" && mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
           {d.payment === "cash" ? <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} /> : mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
         </div>

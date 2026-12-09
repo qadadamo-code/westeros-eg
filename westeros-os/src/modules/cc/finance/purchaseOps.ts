@@ -3,10 +3,10 @@ import type { Db } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import { applyMoves, levelId } from "@/modules/inventory/stock";
 import { toBaseQty } from "../lib";
-import { cairoDay, fiscalYear, JournalError } from "./journal";
+import { cairoDay, cashProblem, fiscalYear, JournalError } from "./journal";
 import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
 import { partyAccount } from "./parties";
-import { payLines, paySplit, PURCHASE, PURCHASE_REF, PURCHASE_RETURN, purchaseLines, purchaseProblem, purchaseTotals, RETURN_REF, returnLines, SUPPLIER, SUPPLIER_LINK, supplierOf, type PayInput, type PurchaseData, type PurchaseLine, type SupplierData } from "./purchases";
+import { payLines, paySplit, PURCHASE, PURCHASE_REF, PURCHASE_RETURN, purchaseLines, purchaseProblem, purchaseTotals, NO_CREDIT_WHY, RETURN_REF, returnLines, SUPPLIER, SUPPLIER_LINK, supplierOf, type PayInput, type PurchaseData, type PurchaseLine, type SupplierData } from "./purchases";
 import { STOCK_SOURCE, syncStock } from "./sync";
 import { nextVoucherNo } from "./treasury";
 import { linkInvoice } from "../stores/purchase";
@@ -40,8 +40,11 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
   if (problem) throw new JournalError(problem);
   const supplier = await db.get("finDocs", v.supplierId);
   if (!supplier || supplier.kind !== SUPPLIER) throw new JournalError("المورد غير موجود");
+  if (v.payment === "credit" && supplierOf(supplier).credit === false) throw new JournalError(NO_CREDIT_WHY);
   const lines = v.lines.filter((l) => l.itemId || l.accountId);
   const t = purchaseTotals(lines, v.discount);
+  // نقدي: the till or bank must hold the invoice total (النقدية لا تمشي بالسالب)
+  if (v.payment === "cash") { const short = cashProblem([{ account: v.moneyId!, debit: 0, credit: t.total }], j.entries, j.byId); if (short) throw new JournalError(short); }
   const acc = await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: supplier.id, name: supplier.name, kind: "supplier" });
   const items = new Map((await db.list("stockItems")).map((i) => [i.id, i]));
   const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l]));

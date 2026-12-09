@@ -2,7 +2,7 @@
 import type { Db } from "@/data/hooks";
 import type { FinDoc, FinEntry, FinEntryKind, FinLine } from "@/data/financeTypes";
 import { nowIso } from "@/lib/time";
-import { amountOf, cleanLines, entryProblem, fiscalYear, JournalError, monthOf, nextNo, reversed } from "./journal";
+import { amountOf, cashProblem, cleanLines, entryProblem, fiscalYear, JournalError, monthOf, nextNo, reversed } from "./journal";
 import { settingsOf } from "./ops";
 
 export interface EntryInput {
@@ -44,6 +44,8 @@ export async function submitEntry(db: Db, row: FinEntry | null, input: EntryInpu
   const f = base(input, actor);
   const problem = entryProblem(f, c.byId, c.settings, { manual: true });
   if (problem) throw new JournalError(problem);
+  const short = cashProblem(f.lines, c.entries, c.byId);
+  if (short) throw new JournalError(short);
   const year = fiscalYear(f.date, c.settings.yearStartMonth);
   const wait = c.settings.approvalLimit != null && amountOf(f) > c.settings.approvalLimit && !actor.canApprove;
   const state = wait
@@ -57,7 +59,7 @@ export async function approveEntry(db: Db, id: string, actor: Actor): Promise<Fi
   const e = c.entries.find((x) => x.id === id);
   if (!e || e.status !== "pending") throw new JournalError("القيد ليس في انتظار الاعتماد");
   if (!actor.canApprove) throw new JournalError("ليس لديك صلاحية اعتماد القيود");
-  const problem = entryProblem(e, c.byId, c.settings, { manual: true });
+  const problem = entryProblem(e, c.byId, c.settings, { manual: true }) || cashProblem(e.lines, c.entries, c.byId);
   if (problem) throw new JournalError(problem);
   return db.update("finEntries", id, { status: "posted", no: nextNo(c.entries, e.year), postedAt: nowIso(), approvedBy: actor.id });
 }
@@ -86,7 +88,7 @@ export async function reverseEntry(db: Db, id: string, opts: { date: string; mem
   if (e.sourceType?.startsWith("stock:") && e.sourceType !== "stock:revalue") throw new JournalError("قيد تلقائي من حركة مخزنية، يتصحح من مصدره وليس بقيد عكسي");
   if (!actor.canApprove) throw new JournalError("ليس لديك صلاحية عكس القيود");
   const lines = reversed(e.lines);
-  const problem = entryProblem({ date: opts.date, lines }, c.byId, c.settings);
+  const problem = entryProblem({ date: opts.date, lines }, c.byId, c.settings) || cashProblem(lines, c.entries, c.byId);
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(opts.date, c.settings.yearStartMonth);
   const rev = await db.insert("finEntries", {
@@ -101,13 +103,13 @@ export async function reverseEntry(db: Db, id: string, opts: { date: string; mem
  * An entry the system makes for a movement in another section. One entry per (sourceType, sourceId): asking again
  * returns the one that exists, unless it was reversed. Returns null when the lines come to nothing.
  */
-export async function postSystem(db: Db, input: EntryInput & { sourceType: string; sourceId: string }, ctx?: Awaited<ReturnType<typeof context>>): Promise<FinEntry | null> {
+export async function postSystem(db: Db, input: EntryInput & { sourceType: string; sourceId: string }, ctx?: Awaited<ReturnType<typeof context>>, opts?: { guardCash?: boolean }): Promise<FinEntry | null> {
   const c = ctx ?? (await context(db));
   const lines = cleanLines(input.lines);
   if (!lines.length) return null;
   const dup = c.entries.find((e) => e.sourceType === input.sourceType && e.sourceId === input.sourceId && !e.reversedBy);
   if (dup) return dup;
-  const problem = entryProblem({ date: input.date, lines }, c.byId, c.settings);
+  const problem = entryProblem({ date: input.date, lines }, c.byId, c.settings) || (opts?.guardCash ? cashProblem(lines, c.entries, c.byId) : "");
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(input.date, c.settings.yearStartMonth);
   const row = await db.insert("finEntries", {

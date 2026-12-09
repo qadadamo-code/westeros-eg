@@ -11,7 +11,7 @@ describe("the journal on the database", async () => {
   await loadDefaultChart(db);
   const acc = Object.fromEntries((await db.list("finAccounts")).map((a) => [a.code, a.id]));
   const L = (code: string, debit: number, credit: number) => ({ account: acc[code], debit, credit });
-  const rent = (amount: number, date = "2026-11-10") => ({ date, memo: "إيجار", lines: [L("6201", amount, 0), L("110101", 0, amount)], branchId: null });
+  const rent = (amount: number, date = "2026-11-10") => ({ date, memo: "إيجار", lines: [L("6201", amount, 0), L("3102", 0, amount)], branchId: null });
 
   it("posts with the next number of the year", async () => {
     const a = await submitEntry(db, null, rent(100_000), boss);
@@ -41,6 +41,13 @@ describe("the journal on the database", async () => {
     expect((await db.get("finEntries", e.id))!.reversedBy).toBe(rev.id);
     await expect(reverseEntry(db, e.id, { date: "2026-11-12" }, boss)).rejects.toThrow("معكوس");
     await expect(reverseEntry(db, rev.id, { date: "2026-11-12" }, boss)).rejects.toThrow("لا يعكس");
+  });
+  it("a treasury can't be paid below zero (النقدية لا تمشي عكس طبيعتها)", async () => {
+    const pay = (amount: number) => ({ date: "2026-11-11", memo: "صرف", lines: [L("6201", amount, 0), L("110101", 0, amount)], branchId: null });
+    await expect(submitEntry(db, null, pay(1000), boss)).rejects.toThrow("مش كفاية");
+    await submitEntry(db, null, { date: "2026-11-11", memo: "إيداع", lines: [L("110101", 1500, 0), L("3101", 0, 1500)], branchId: null }, boss);
+    expect((await submitEntry(db, null, pay(1000), boss)).status).toBe("posted");
+    await expect(submitEntry(db, null, pay(600), boss)).rejects.toThrow("مش كفاية");
   });
   it("a closed month refuses entries", async () => {
     await saveSettings(db, { periods: { "2026-10": "closed" } });

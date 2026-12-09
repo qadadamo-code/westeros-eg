@@ -13,7 +13,8 @@ import { ExcelImport, type ImportPlan } from "../catalog/Import";
 import { fmtDay } from "../lib";
 import { ExportButton } from "../ui";
 import { sheetNumber } from "../xlsx";
-import { amountOf, entryRef, STATUS_LABEL } from "./journal";
+import { amountOf, cashProblem, entryRef, STATUS_LABEL } from "./journal";
+import { NO_CREDIT_WHY, SUPPLIER, SUPPLIER_LINK, supplierOf } from "./purchases";
 import { EntryView, ToolsDialog } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { BuyMethodSelect } from "./PayMethods";
@@ -52,6 +53,8 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
   const { toast } = useToast();
   const perms = useFinPerms();
   const can = perms.has("vouchers");
+  // سندات القبض والصرف live only on /finance/vouchers (Saqr 12-09); the treasury page keeps transfers, counts, prepaid and bank recon
+  const onVouchers = start === "vouchers";
   const [tab, setTab] = useState<Tab>(start);
   const [voucher, setVoucher] = useState<{ type: VoucherType; moneyId?: string } | null>(null);
   const [add, setAdd] = useState(false);
@@ -88,7 +91,7 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
 
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "vouchers", label: "السندات والمصروفات" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? VOUCHER_KINDS.map((t) => <Button key={t} variant={t === "receipt" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
+      <Toolbar lead={onVouchers ? <span className="text-[16px] font-bold">السندات والمصروفات</span> : <Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? (onVouchers ? VOUCHER_KINDS : (["transfer"] as VoucherType[])).map((t) => <Button key={t} variant={t === "receipt" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
 
       {tab === "accounts" ? (
         <>
@@ -123,8 +126,6 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
                     {low ? <p className="text-[13px] font-semibold text-danger">{s.balance < 0 ? "الرصيد بالسالب" : "الرصيد أقل من الحد"}</p> : high ? <p className="text-[13px] font-semibold text-danger">الرصيد أعلى من الحد، ورّد للبنك</p> : null}
                     {can ? (
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        <Button size="sm" variant="soft" onClick={() => setVoucher({ type: "receipt", moneyId: a.id })}>قبض</Button>
-                        <Button size="sm" variant="soft" onClick={() => setVoucher({ type: "payment", moneyId: a.id })}>صرف</Button>
                         <Button size="sm" variant="soft" onClick={() => setVoucher({ type: "transfer", moneyId: a.id })}>تحويل</Button>
                         {a.kind === "cash" ? <Button size="sm" variant="outline" icon={<Calculator />} onClick={() => setCount(a)}>جرد</Button> : null}
                       </div>
@@ -158,6 +159,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const { toast } = useToast();
   const actor = useActor();
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
+  const suppliers = useLive("finDocs").data;
   const [d, setD] = useState({ date: today(), moneyId: moneyId ?? money[0]?.id ?? "", otherId: "", amount: "", vat: "", creditId: "", onCredit: false, party: "", memo: "", branchId: fin.branchId ?? "", centreId: "", method: METHODS[0], ref: "", rate: "", fromBase: "" });
   const moneyHint = useBalanceHint(fin, d.moneyId);
   const otherHint = useBalanceHint(fin, d.otherId);
@@ -197,7 +199,9 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const value = lines.reduce((sum, l) => sum + l.debit, 0);
   const received = cross ? Math.round(input.amount * rate) : 0;
   const sym = (c: string) => (c === base ? currencySymbol(c) : c);
-  const problem = (fromText(d.amount) > 0 && ac.problem) || voucherProblem(input);
+  const creditAcc = input.creditId ? fin.byId.get(input.creditId) : undefined;
+  const cashOnly = !!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((s) => s.kind === SUPPLIER && s.id === creditAcc.linkId && supplierOf(s).credit === false);
+  const problem = (fromText(d.amount) > 0 && ac.problem) || voucherProblem(input) || (cashOnly ? NO_CREDIT_WHY : "") || (input.amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
   const limit = fin.settings.approvalLimit;
   const waits = limit != null && input.amount + (input.vat ?? 0) > limit && !actor.canApprove;
   const centres = fin.centres.filter((c) => c.active);

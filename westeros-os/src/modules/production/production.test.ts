@@ -8,7 +8,7 @@ import { makeDb } from "@/data/hooks";
 import { staffId } from "@/data/seed";
 import { buildWesterosSeed, WESTEROS_BRANCH_ID, WESTEROS_RESTAURANT_ID } from "@/data/westeros/seed";
 import { DEFAULT_CATEGORIES } from "./defaults";
-import { buildTestKitchen, T } from "./testKitchen";
+import { buildStockedKitchen, T } from "./testKitchen";
 import { WESTEROS_MENU } from "@/data/westeros/menu";
 import { major } from "@/lib/money";
 import { levelId } from "@/modules/inventory/stock";
@@ -48,7 +48,7 @@ describe("Westeros seed", () => {
 });
 
 describe("batch flow", async () => {
-  const repo = new LocalAdapter({ name: `mfg-test-${Math.random()}`, memory: true, buildSeed: buildTestKitchen, now: () => NOW });
+  const repo = new LocalAdapter({ name: `mfg-test-${Math.random()}`, memory: true, buildSeed: buildStockedKitchen, now: () => NOW });
   await repo.ready();
   const chef = { id: staffId("chef3"), name: "شيف 3" };
   const db = makeDb(repo, R, B, chef.id);

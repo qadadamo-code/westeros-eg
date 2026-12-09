@@ -5,7 +5,7 @@ import { makeDb } from "@/data/hooks";
 import { staffId } from "@/data/seed";
 import type { MfgProduct, StockItem, StockMove } from "@/data/types";
 import { WESTEROS_BRANCH_ID, WESTEROS_RESTAURANT_ID } from "@/data/westeros/seed";
-import { buildTestKitchen, T } from "./testKitchen";
+import { buildStockedKitchen, buildTestKitchen, T } from "./testKitchen";
 import { saveBatch } from "./ops";
 import { buildPlan, roundUp } from "./plan";
 import { batchVariance, varianceReport } from "./variance";
@@ -79,7 +79,7 @@ describe("daily production plan", () => {
 });
 
 describe("recipe against actual", () => {
-  const repo = new LocalAdapter({ memory: true, now: () => new Date(NOW), buildSeed: buildTestKitchen });
+  const repo = new LocalAdapter({ memory: true, now: () => new Date(NOW), buildSeed: buildStockedKitchen });
   const db = makeDb(repo, R, B, staffId("chef3"));
   const chef = { id: staffId("chef3"), name: "شيف 3" };
   const { mayo, bag } = T;

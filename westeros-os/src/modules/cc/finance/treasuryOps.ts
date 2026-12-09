@@ -6,12 +6,19 @@ import { fiscalYear, JournalError, openDate } from "./journal";
 import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
 import { saveAccount, saveSettings } from "./ops";
 import { nextCode } from "./tree";
+import { NO_CREDIT_WHY, SUPPLIER_LINK, supplierOf } from "./purchases";
 import { BANK_RECON, CASH_COUNT, monthEnd, nextVoucherNo, PREPAID, prepaidDue, VOUCHER_LABEL, voucherLines, voucherProblem, type BankReconData, type PrepaidData, type VoucherInput } from "./treasury";
 
 /** Posts a receipt, a payment, a transfer or an expense as one entry carrying its voucher number. */
 export async function saveVoucher(db: Db, v: VoucherInput, actor: Actor): Promise<FinEntry> {
   const problem = voucherProblem(v);
   if (problem) throw new JournalError(problem);
+  // مصروف آجل على حساب مورد نقدي بس: ممنوع (Saqr 12-09)
+  if (v.type === "expense" && v.creditId) {
+    const a = await db.get("finAccounts", v.creditId);
+    const s = a?.linkType === SUPPLIER_LINK && a.linkId ? await db.get("finDocs", a.linkId) : null;
+    if (s && supplierOf(s).credit === false) throw new JournalError(NO_CREDIT_WHY);
+  }
   const j = await journalContext(db);
   const year = fiscalYear(v.date, j.settings.yearStartMonth);
   const voucherNo = nextVoucherNo(j.entries, v.type, year);

@@ -18,8 +18,11 @@ export interface SupplierData {
   withholdBp: number;
   /** the supplier's own account under الموردون */
   accountId: string;
+  /** يقبل آجل: false = cash only, purchase invoices and expenses on its account can't be on credit (Saqr 12-09) */
+  credit?: boolean;
 }
-export const supplierOf = (d: FinDoc): SupplierData => ({ phone: "", taxId: "", address: "", contact: "", note: "", termsDays: 0, withholdBp: 0, accountId: "", ...(d.data as Partial<SupplierData>) });
+export const NO_CREDIT_WHY = "المورد ده مش بيقبل آجل (من تعريف المورد)، الدفع نقدي بس";
+export const supplierOf = (d: FinDoc): SupplierData => ({ phone: "", taxId: "", address: "", contact: "", note: "", termsDays: 0, withholdBp: 0, accountId: "", credit: true, ...(d.data as Partial<SupplierData>) });
 
 export interface PurchaseLine {
   type: "item" | "account";
@@ -66,8 +69,9 @@ export function purchaseTotals(lines: PurchaseLine[], discount: Units = 0) {
   const net = nets.reduce((a, b) => a + b, 0), vat = vats.reduce((a, b) => a + b, 0);
   return { gross: sum, nets, vats, net, vat, total: net + vat };
 }
-export function purchaseProblem(v: { supplierId: string; date: string; payment: "credit" | "cash"; moneyId?: string | null; lines: PurchaseLine[]; discount?: Units }, opts: { startDate: string | null }): string {
+export function purchaseProblem(v: { supplierId: string; date: string; payment: "credit" | "cash"; moneyId?: string | null; lines: PurchaseLine[]; discount?: Units; noCredit?: boolean }, opts: { startDate: string | null }): string {
   if (!v.supplierId) return "اختر المورد";
+  if (v.payment === "credit" && v.noCredit) return NO_CREDIT_WHY;
   if (!v.date) return "اختر تاريخ الفاتورة";
   if (v.payment === "cash" && !v.moneyId) return "اختر الخزينة أو البنك";
   const lines = v.lines.filter((l) => l.itemId || l.accountId || l.qty || l.price);

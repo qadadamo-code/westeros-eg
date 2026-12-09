@@ -133,3 +133,20 @@ export function openDate(settings: Pick<FinSettingsData, "periods">, date: strin
   }
   return d;
 }
+
+/** النقدية لا تمشي عكس طبيعتها (Saqr 12-09): a treasury, bank or wallet the entry pays out of can't end below zero. */
+export const CASH_KINDS = new Set(["cash", "bank", "wallet"]);
+export function cashProblem(lines: Pick<FinLine, "account" | "debit" | "credit">[], entries: Pick<FinEntry, "status" | "lines">[], byId: Map<string, FinAccount>): string {
+  const net = new Map<string, number>();
+  for (const l of lines) if (CASH_KINDS.has(byId.get(l.account)?.kind ?? "")) net.set(l.account, (net.get(l.account) ?? 0) + l.debit - l.credit);
+  for (const [id, move] of net) {
+    if (move >= 0) continue;
+    let bal = 0;
+    for (const e of entries) if (e.status === "posted") for (const l of e.lines) if (l.account === id) bal += l.debit - l.credit;
+    if (bal + move < 0) {
+      const f = (u: number) => (u / 100000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `رصيد «${byId.get(id)?.name.ar ?? "الخزينة"}» مش كفاية: المتاح ${f(Math.max(0, bal))} والمطلوب ${f(-move)}. النقدية ما ينفعش تبقى بالسالب (عكس طبيعة الحساب).`;
+    }
+  }
+  return "";
+}

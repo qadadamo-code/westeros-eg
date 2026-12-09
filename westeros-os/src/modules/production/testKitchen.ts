@@ -5,7 +5,8 @@
 import { seedId } from "@/lib/id";
 import { major } from "@/lib/money";
 import type { MfgProduct, StockItem } from "@/data/types";
-import { buildWesterosSeed, WESTEROS_RESTAURANT_ID } from "@/data/westeros/seed";
+import { buildWesterosSeed, WESTEROS_BRANCH_ID, WESTEROS_RESTAURANT_ID } from "@/data/westeros/seed";
+import { levelId } from "@/modules/inventory/stock";
 
 const id = (k: string) => seedId(`test-kitchen:${k}`);
 export const T = {
@@ -42,5 +43,15 @@ export function buildTestKitchen(now: Date = new Date()) {
   const s = seed.data.mfgSettings[0];
   s.meatTypes = [{ id: T.cut, name: L("قطعية"), stockItemId: T.meat, fatGramsPerKg: 300 }];
   s.rawFatItemId = T.fat;
+  return seed;
+}
+
+/** the test kitchen with its raw materials on the shelf: warehouse moves can't take stock below zero */
+export function buildStockedKitchen(now: Date = new Date()) {
+  const seed = buildTestKitchen(now);
+  const created = now.toISOString();
+  const base = { restaurantId: WESTEROS_RESTAURANT_ID, createdAt: created, updatedAt: created };
+  for (const [id, qty, cost] of [[T.mayo, 1_000_000, Math.round(major(100) / 1000)], [T.bag, 10_000, major(2)], [T.meat, 1_000_000, Math.round(major(328) / 1000)], [T.fat, 1_000_000, Math.round(major(100) / 1000)]] as const)
+    seed.data.stockLevels.push({ ...base, id: levelId(WESTEROS_RESTAURANT_ID, T.fridge, id), branchId: WESTEROS_BRANCH_ID, locationId: T.fridge, itemId: id, qty, value: qty * cost, lastCountAt: null, lastMoveAt: null });
   return seed;
 }
