@@ -240,3 +240,29 @@ export function BranchChips({ off, onChange, disabled }: { off?: string[]; onCha
     </div>
   );
 }
+
+/** أكتر من طريقة دفع (Saqr 2026-12-09): extra tills/banks that pay part; the main way pays what is left */
+export interface SplitRow { moneyId: string; amount: string }
+export function SplitPays({ rows, onChange, total, mainLabel, accounts }: { rows: SplitRow[]; onChange: (rows: SplitRow[]) => void; total: Units; mainLabel: string; accounts: Fin["accounts"] }) {
+  const sum = rows.reduce((a, r) => a + fromText(r.amount), 0);
+  const rest = total - sum;
+  const opts = [{ value: "", label: "اختر" }, ...accounts.map((a) => ({ value: a.id, label: a.name.ar }))];
+  const put = (i: number, p: Partial<SplitRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <div className="grid gap-2 sm:col-span-2">
+      {rows.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-end gap-2 rounded-xl bg-surface-2 p-2">
+          <Select label={`طريقة دفع ${i + 2}: من خزينة أو بنك`} className="min-w-44 flex-1" value={r.moneyId} onChange={(e) => put(i, { moneyId: e.target.value })} options={opts} />
+          <Input label="المبلغ" dir="ltr" inputMode="decimal" className="w-36" value={r.amount} onChange={(e) => put(i, { amount: e.target.value })} />
+          <Button type="button" variant="ghost" size="sm" className="h-11 text-danger" onClick={() => onChange(rows.filter((_, j) => j !== i))}>شيل</Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { moneyId: "", amount: "" }])}>+ طريقة دفع تانية</Button>
+        {rows.length ? <span className={cn("text-[13px] font-semibold", rest < 0 ? "text-danger" : "text-muted")}>{rest < 0 ? `مجموع الطرق أكبر من الإجمالي بـ ${fmt(-rest)}` : `الباقي ${fmt(rest)} ${mainLabel}`}</span> : null}
+      </div>
+    </div>
+  );
+}
+export const splitsOf = (rows: SplitRow[]) => rows.filter((r) => r.moneyId || r.amount.trim()).map((r) => ({ moneyId: r.moneyId, amount: fromText(r.amount) }));
+

@@ -45,6 +45,8 @@ export interface PurchaseData {
   payment: "credit" | "cash";
   /** cash purchase: the till or bank that paid */
   moneyId: string | null;
+  /** أكتر من طريقة دفع (Saqr 2026-12-09): these tills/banks pay part; the main way (the till above, or the supplier on credit) the rest */
+  splits?: PaySplit[];
   lines: PurchaseLine[];
   /** off the whole invoice, before VAT */
   discount: Units;
@@ -57,6 +59,8 @@ export interface PurchaseData {
   requestId?: string | null;
 }
 export const purchaseOf = (d: FinDoc) => d.data as unknown as PurchaseData;
+export interface PaySplit { moneyId: string; amount: Units; method?: string }
+export const splitsTotal = (s: PaySplit[] | undefined) => (s ?? []).reduce((a, x) => a + (x.amount > 0 ? x.amount : 0), 0);
 
 export const lineNet = (l: Pick<PurchaseLine, "qty" | "price">) => Math.round(l.qty * l.price);
 /** Each line after its share of the invoice discount, its VAT, and the invoice totals. */
@@ -69,7 +73,7 @@ export function purchaseTotals(lines: PurchaseLine[], discount: Units = 0) {
   const net = nets.reduce((a, b) => a + b, 0), vat = vats.reduce((a, b) => a + b, 0);
   return { gross: sum, nets, vats, net, vat, total: net + vat };
 }
-export function purchaseProblem(v: { supplierId: string; date: string; payment: "credit" | "cash"; moneyId?: string | null; lines: PurchaseLine[]; discount?: Units; noCredit?: boolean }, opts: { startDate: string | null }): string {
+export function purchaseProblem(v: { supplierId: string; date: string; payment: "credit" | "cash"; moneyId?: string | null; lines: PurchaseLine[]; discount?: Units; noCredit?: boolean; splits?: PaySplit[] }, opts: { startDate: string | null }): string {
   if (!v.supplierId) return "اختر المورد";
   if (v.payment === "credit" && v.noCredit) return NO_CREDIT_WHY;
   if (!v.date) return "اختر تاريخ الفاتورة";
@@ -86,6 +90,10 @@ export function purchaseProblem(v: { supplierId: string; date: string; payment: 
     if (l.vatBp < 0) return `${n}: الضريبة لا تكون بالسالب`;
   }
   if ((v.discount ?? 0) < 0) return "الخصم لا يكون بالسالب";
+  const split = (v.splits ?? []).filter((x) => x.moneyId || x.amount);
+  if (split.some((x) => !x.moneyId)) return "اختر الخزينة أو البنك لكل طريقة دفع";
+  if (split.some((x) => !(x.amount > 0))) return "اكتب مبلغ كل طريقة دفع";
+  if (split.length && splitsTotal(split) > purchaseTotals(lines, v.discount ?? 0).total) return "مجموع طرق الدفع أكبر من الفاتورة";
   if (lines.some((l) => l.type === "item")) {
     if (!opts.startDate) return "حدد تاريخ بداية القيود التلقائية من الإعدادات أولا، حتى تدخل البضاعة المخزن بقيدها";
     if (v.date < opts.startDate) return "تاريخ الفاتورة قبل تاريخ بداية القيود التلقائية";
@@ -96,14 +104,17 @@ export function purchaseProblem(v: { supplierId: string; date: string; payment: 
  * The invoice's own entry. What entered the warehouses was already debited to stock by its movement against
  * بضاعة مستلمة لم تصل فاتورتها, so the invoice debits that account and it comes back to zero.
  */
-export function purchaseLines(a: { lines: PurchaseLine[]; discount: Units; accruedId: string; vatInputId: string; creditId: string; branchId: string | null }): FinLine[] {
+export function purchaseLines(a: { lines: PurchaseLine[]; discount: Units; accruedId: string; vatInputId: string; creditId: string; branchId: string | null; splits?: PaySplit[] }): FinLine[] {
   const t = purchaseTotals(a.lines, a.discount);
+  const split = (a.splits ?? []).filter((x) => x.amount > 0);
+  const rest = t.total - splitsTotal(split);
   const stock = a.lines.reduce((s, l, i) => s + (l.type === "item" ? t.nets[i] : 0), 0);
   return [
     ...(stock ? [{ account: a.accruedId, debit: stock, credit: 0 }] : []),
     ...a.lines.flatMap((l, i) => (l.type === "account" && t.nets[i] ? [{ account: l.accountId!, debit: t.nets[i], credit: 0, ...(l.memo ? { memo: l.memo } : {}), ...(l.centreId ? { centreId: l.centreId } : {}), branchId: a.branchId }] : [])),
     ...(t.vat ? [{ account: a.vatInputId, debit: t.vat, credit: 0 }] : []),
-    { account: a.creditId, debit: 0, credit: t.total },
+    ...split.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount, ...(x.method ? { memo: x.method } : {}) })),
+    ...(rest || !split.length ? [{ account: a.creditId, debit: 0, credit: rest }] : []),
   ];
 }
 /** مرتجع مشتريات: the supplier (or the till) is debited; what left stock was credited by its movement at `cost`. */

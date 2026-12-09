@@ -18,7 +18,7 @@ import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETUR
 import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect } from "./PayMethods";
-import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
+import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
 import { baseOf } from "./currency";
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
@@ -236,7 +236,9 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   const filled = lines.filter((l) => l.itemId || l.accountId || l.price);
   const discount = fromText(d.discount);
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
-  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit }, fin.settings);
+  const [splits, setSplits] = useState<SplitRow[]>([]);
+  const paySplits = mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
+  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings);
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
   const locOptions = useMemo(() => [{ value: "", label: "اختر المخزن" }, ...locs.filter((l) => l.active).map((l) => ({ value: l.id, label: l.name.ar }))], [locs]);
@@ -267,7 +269,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
     setBusy(true);
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: d.payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
-      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, lines: filled, discount, attachments: files, requestId: request?.id ?? null }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
@@ -287,6 +289,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
           <div className="grid gap-1"><span className="text-[13px] font-semibold text-muted">{mode === "invoice" ? "الدفع" : "قيمة المرتجع"}</span><Segmented label="الدفع" value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }, { value: "cash", label: "نقدي" }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />{noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}</div>
           {d.payment === "cash" && mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
           {d.payment === "cash" ? <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} /> : mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
+          {mode === "invoice" ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
         </div>
         <div className="grid gap-2">
           {rows.map((r, i) => {
@@ -360,7 +363,7 @@ function DocView({ fin, doc, onClose, onEntry, onReturn }: { fin: Fin; doc: FinD
     <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2">{onReturn ? <Button variant="outline" icon={<Undo2 />} onClick={onReturn}>مرتجع من الفاتورة</Button> : null}<PrintButton onClick={print} />{p.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-3 text-[14px]">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-          {[["المورد", doc.name], ["التاريخ", fmtDay(doc.date ?? "")], ["فاتورة المورد", p.invoiceNo || "—"], ["الدفع", p.payment === "cash" ? `نقدي: ${fin.byId.get(p.moneyId ?? "")?.name.ar ?? ""}` : isReturn ? "من رصيد المورد" : `آجل، يستحق ${fmtDay(p.due)}`], ["الفرع", fin.branchName(doc.branchId)], ["سجلها", p.by || "—"]].map(([k, v]) => <div key={k}><dt className="text-[12.5px] text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
+          {[["المورد", doc.name], ["التاريخ", fmtDay(doc.date ?? "")], ["فاتورة المورد", p.invoiceNo || "—"], ["الدفع", `${p.payment === "cash" ? `نقدي: ${fin.byId.get(p.moneyId ?? "")?.name.ar ?? ""}` : isReturn ? "من رصيد المورد" : `آجل، يستحق ${fmtDay(p.due)}`}${p.splits?.length ? ` + ${p.splits.map((x) => `${fin.byId.get(x.moneyId)?.name.ar ?? ""} ${fmt(x.amount)}`).join(" + ")}` : ""}`], ["الفرع", fin.branchName(doc.branchId)], ["سجلها", p.by || "—"]].map(([k, v]) => <div key={k}><dt className="text-[12.5px] text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
         </dl>
         <div className="overflow-x-auto thin-scrollbar rounded-xl border border-line"><table className="w-full">
           <thead><tr className="text-[12.5px] text-muted">{["البند", "المخزن", "الكمية", "السعر", "القيمة", "الضريبة"].map((h) => <th key={h} className="border-b border-line px-3 py-2 text-start font-semibold">{h}</th>)}</tr></thead>

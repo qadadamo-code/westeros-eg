@@ -21,7 +21,7 @@ import { useActor, useFinPerms } from "./perms";
 import { BuyMethodSelect } from "./PayMethods";
 import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MONEY_LABEL, moneyAccounts, PREPAID, prepaidSchedule, tafqeet, VOUCHER_LABEL, voucherLines, voucherProblem, needsFx, crossCurrency, type BankReconData, type PrepaidData, type StatementLine, type VoucherInput, type VoucherType } from "./treasury";
 import { addMoneyAccount, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
-import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
+import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { useAmountCurrency } from "./AmountCurrency";
 import { baseOf, denomsOf, currencyName, currencyOf, currencySymbol, foreignBalance, isForeign, parseRate, rateOf, rateText } from "./currency";
@@ -170,6 +170,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const moneyHint = useBalanceHint(fin, d.moneyId);
   const otherHint = useBalanceHint(fin, d.otherId);
   const [files, setFiles] = useState<FinEntry["attachments"]>([]);
+  const [splits, setSplits] = useState<SplitRow[]>([]);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
@@ -201,6 +202,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   input.vat = type === "expense" ? ac.convert(fromText(d.vat), mcRate) : 0;
   input.paidIn = ac.paidIn(fromText(d.amount));
   if (fxOn) input.fx = { ...fxBase, rate, ...(neither ? { fromBase: parseRate(d.fromBase) } : {}) };
+  if (type === "expense" && splits.length) input.splits = splitsOf(splits);
   const lines = fxOn ? voucherLines(input, "vat") : [];
   const value = lines.reduce((sum, l) => sum + l.debit, 0);
   const received = cross ? Math.round(input.amount * rate) : 0;
@@ -234,6 +236,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
         {type === "expense" && d.onCredit
           ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />
           : <Select label={type === "receipt" ? "إلى خزينة أو بنك" : type === "transfer" ? "من خزينة أو بنك" : "من خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={moneyOptions()} />}
+        {type === "expense" && !fxOn ? <SplitPays rows={splits} onChange={setSplits} total={input.amount + (input.vat ?? 0)} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /> : null}
         {type === "transfer"
           ? <Select label="إلى خزينة أو بنك" value={d.otherId} hint={otherHint} onChange={(e) => set({ otherId: e.target.value })} options={moneyOptions(d.moneyId)} />
           : <div className="grid gap-1.5">

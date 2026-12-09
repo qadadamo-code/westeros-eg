@@ -36,6 +36,8 @@ export interface VoucherInput {
    * Then `amount` and `vat` are typed in the money account's currency.
    */
   fx?: VoucherFx;
+  /** مصروف بأكتر من طريقة دفع (Saqr 2026-12-09): these tills/banks pay part of it; the main one (or the credit account) pays the rest */
+  splits?: { moneyId: string; amount: Units; method?: string }[];
   /** عملة المبلغ: the amount was typed in another currency and turned into `amount` at this rate */
   paidIn?: { currency: string; amount: Units; rate: number };
 }
@@ -65,11 +67,16 @@ export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
     case "receipt": return [{ account: v.moneyId, debit: v.amount, credit: 0 }, { account: v.otherId, debit: 0, credit: v.amount, ...c }];
     case "payment": return [{ account: v.otherId, debit: v.amount, credit: 0, ...c }, { account: v.moneyId, debit: 0, credit: v.amount }];
     case "transfer": return [{ account: v.otherId, debit: v.amount, credit: 0 }, { account: v.moneyId, debit: 0, credit: v.amount }];
-    case "expense": return [
-      { account: v.otherId, debit: v.amount, credit: 0, ...c },
-      ...(v.vat && vatInputId ? [{ account: vatInputId, debit: v.vat, credit: 0 }] : []),
-      { account: v.creditId || v.moneyId, debit: 0, credit: total },
-    ];
+    case "expense": {
+      const split = (v.splits ?? []).filter((x) => x.amount > 0);
+      const rest = total - split.reduce((a, x) => a + x.amount, 0);
+      return [
+        { account: v.otherId, debit: v.amount, credit: 0, ...c },
+        ...(v.vat && vatInputId ? [{ account: vatInputId, debit: v.vat, credit: 0 }] : []),
+        ...split.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount, ...(x.method ? { memo: x.method } : {}) })),
+        ...(rest ? [{ account: v.creditId || v.moneyId, debit: 0, credit: rest }] : []),
+      ];
+    }
   }
 }
 function fxLines(v: VoucherInput, f: VoucherFx, vatInputId?: string): FinLine[] {
@@ -112,6 +119,14 @@ export function voucherProblem(v: VoucherInput): string {
   if (!v.otherId) return v.type === "transfer" ? "اختر الخزينة أو البنك المستلم" : v.type === "expense" ? "اختر حساب المصروف" : "اختر الحساب المقابل";
   if (v.type === "transfer" && v.otherId === v.moneyId) return "التحويل بين خزينتين مختلفتين";
   if ((v.vat ?? 0) < 0) return "الضريبة لا تكون بالسالب";
+  const split = (v.splits ?? []).filter((x) => x.moneyId || x.amount);
+  if (split.length) {
+    if (v.type !== "expense") return "أكتر من طريقة دفع للمصروف بس";
+    if (v.fx && needsFx(v.fx, v.type)) return "أكتر من طريقة دفع مش متاح مع عملة تانية";
+    if (split.some((x) => !x.moneyId)) return "اختر الخزينة أو البنك لكل طريقة دفع";
+    if (split.some((x) => !(x.amount > 0))) return "اكتب مبلغ كل طريقة دفع";
+    if (split.reduce((a, x) => a + x.amount, 0) > v.amount + (v.vat ?? 0)) return "مجموع طرق الدفع أكبر من المصروف";
+  }
   if (v.fx && needsFx(v.fx, v.type)) {
     if (!(v.fx.rate > 0)) return "اكتب سعر الصرف";
     if (crossCurrency(v.fx, v.type) && v.fx.money !== v.fx.base && v.fx.other !== v.fx.base && !(v.fx.fromBase && v.fx.fromBase > 0)) return `اكتب سعر ${v.fx.money} بالعملة الأساسية`;

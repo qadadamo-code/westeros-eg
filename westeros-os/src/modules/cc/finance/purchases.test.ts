@@ -86,3 +86,19 @@ describe("purchases", async () => {
     expect(ageing(open.items, "2027-01-20")).toEqual([0, 0, 1_400_000, 0, 0]);
   });
 });
+
+import { purchaseLines as pl2, purchaseProblem as pp2 } from "./purchases";
+import { voucherLines as vl2, voucherProblem as vp2 } from "./treasury";
+describe("أكتر من طريقة دفع", () => {
+  const line = { type: "account" as const, accountId: "exp", itemId: null, locationId: null, qty: 1, price: 1000, vatBp: 0 } as never;
+  it("a purchase paid by two tills, the rest on credit", () => {
+    const lines = pl2({ lines: [line], discount: 0, accruedId: "acc", vatInputId: "vat", creditId: "sup", branchId: null, splits: [{ moneyId: "bank", amount: 300 }, { moneyId: "cash", amount: 200 }] });
+    expect(lines.filter((l) => l.credit).map((l) => [l.account, l.credit])).toEqual([["bank", 300], ["cash", 200], ["sup", 500]]);
+    expect(pp2({ supplierId: "s", date: "2026-12-09", payment: "credit", lines: [line], splits: [{ moneyId: "bank", amount: 2000 }] }, { startDate: null })).toBe("مجموع طرق الدفع أكبر من الفاتورة");
+  });
+  it("an expense split between a bank and the main till", () => {
+    const v = { type: "expense" as const, date: "2026-12-09", moneyId: "cash", otherId: "rent", amount: 1000, vat: 0, party: "", memo: "", branchId: null, splits: [{ moneyId: "bank", amount: 400 }] };
+    expect(vp2(v)).toBe("");
+    expect(vl2(v).filter((l) => l.credit).map((l) => [l.account, l.credit])).toEqual([["bank", 400], ["cash", 600]]);
+  });
+});
