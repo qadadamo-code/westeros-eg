@@ -10,6 +10,7 @@ import { Badge, Button, useToast } from "@/ui";
 import { helperInfo, linkStation, listStations, removeStation, stationAlive, STATION_FILE, type HelperInfo, type StationRow } from "./station";
 
 export const ANDROID_FILE = "westeros-station.sh";
+export const APK_FILE = "westeros-station.apk";
 const TERMUX = "https://f-droid.org/packages/com.termux/";
 const TERMUX_BOOT = "https://f-droid.org/packages/com.termux.boot/";
 
@@ -43,19 +44,26 @@ export function StationSetup({ showOpen = true, autoLink = false }: { showOpen?:
         </>
       ) : (
         <>
+          {/* برنامج أندرويد بدل Termux (Saqr 2026-12-09 19:32) */}
           <ol className="list-decimal space-y-1 ps-5">
-            <li>نزّل تطبيق <a href={TERMUX} target="_blank" rel="noreferrer" className="font-semibold underline">Termux</a> (مجاني).</li>
-            <li>افتحه، والصق الأمر ده واضغط Enter، واستنى لحد ما يكتب Done:</li>
+            <li>نزّل برنامج المحطة على التابلت، وافتح الملف واضغط «تثبيت» (لو طلب السماح بالتثبيت من كروم وافق).</li>
+            <li>افتح «محطة وستروس» مرة واحدة، ووافق على الإشعارات، واضغط زرار البطارية عشان ما يتقفلش.</li>
+            <li>{autoLink ? "ارجع للصفحة دي، والمحطة هتتربط بالفرع لوحدها خلال ثواني. سيب الجهاز على الشاحن." : "افتح الكاشير على نفس التابلت (لازم يكون هو الجهاز المتحدد عليه محطة الطباعة) وهيتربط لوحده، أو اضغط «ربط الجهاز ده كمحطة»."}</li>
           </ol>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
-            <code dir="ltr" className="flex-1 break-all text-[12px]">{cmd}</code>
-            <button type="button" onClick={copy} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-bg"><Copy className="size-3.5" />نسخ</button>
+          <div className="flex flex-wrap gap-2">
+            <a href={`${base}${APK_FILE}`} download className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 font-semibold text-bg"><Download className="size-4" />تنزيل برنامج المحطة لأندرويد</a>
+            {open}
           </div>
-          <ol start={3} className="list-decimal space-y-1 ps-5">
-            <li>{autoLink ? "ارجع للصفحة دي، والمحطة هتتربط بالفرع لوحدها. سيب الجهاز على الشاحن." : "افتح شاشة المحطة في كروم على نفس الجهاز واضغط «ربط الجهاز ده كمحطة». بعدها البرنامج بيطبع لوحده في الخلفية، وسيب الجهاز على الشاحن."}</li>
-          </ol>
-          <div className="flex flex-wrap gap-2">{open}</div>
-          <p className="text-[12.5px] text-muted">عشان المحطة تشتغل لوحدها لما الجهاز يقفل ويفتح، نزّل كمان <a href={TERMUX_BOOT} target="_blank" rel="noreferrer" className="underline">Termux:Boot</a> وافتحه مرة واحدة. ولو مش منزّله، افتح Termux مرة بعد كل تشغيل للجهاز.</p>
+          <p className="text-[12.5px] text-muted">البرنامج بيشتغل لوحده في الخلفية ومع تشغيل الجهاز. في أجهزة هونر وهواوي: من الإعدادات &gt; البطارية &gt; تشغيل التطبيقات، خلي «محطة وستروس» يدوي وفعّل كل الاختيارات.</p>
+          <details className="text-[12.5px] text-muted">
+            <summary className="cursor-pointer">طريقة تانية بتطبيق Termux</summary>
+            <p className="mt-1">نزّل <a href={TERMUX} target="_blank" rel="noreferrer" className="underline">Termux من F-Droid</a> (مش من متجر تاني)، والصق الأمر ده واضغط Enter:</p>
+            <div className="mt-1 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+              <code dir="ltr" className="flex-1 break-all text-[12px]">{cmd}</code>
+              <button type="button" onClick={copy} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-bg"><Copy className="size-3.5" />نسخ</button>
+            </div>
+            <p className="mt-1">ولتشغيله مع الجهاز نزّل <a href={TERMUX_BOOT} target="_blank" rel="noreferrer" className="underline">Termux:Boot</a>.</p>
+          </details>
         </>
       )}
       <p className="text-[12.5px] text-muted">المحطة والطابعات لازم يكونوا على نفس شبكة المطعم. باقي الأجهزة (أندرويد، آيفون، ويندوز) تطبع من خلال المحطة من أي مكان عن طريق الإنترنت. الآيفون مينفعش يبقى محطة.</p>
