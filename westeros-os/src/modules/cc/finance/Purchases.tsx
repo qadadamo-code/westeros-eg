@@ -239,6 +239,23 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
   const locOptions = useMemo(() => [{ value: "", label: "اختر المخزن" }, ...locs.filter((l) => l.active).map((l) => ({ value: l.id, label: l.name.ar }))], [locs]);
+  // المخزن التلقائي (Saqr 12-09): the raw material's own warehouse comes first and stays editable; without one the
+  // list shows the warehouses of its نوع التخزين
+  const storeTypeOf = (it?: StockItem) => it?.spec?.storeType || "";
+  const homeOf = (it?: StockItem) => (it ? it.defaultLocationIds.find((id) => locs.some((l) => l.id === id && l.active)) ?? "" : "");
+  const locOptionsFor = (it: StockItem | undefined, current: string) => {
+    const t = storeTypeOf(it), home = homeOf(it);
+    if (!it || (!t && !home)) return locOptions;
+    const fit = locs.filter((l) => l.active && (l.id === home || l.id === current || (t && l.type === t)));
+    return fit.length ? [{ value: "", label: "اختر المخزن" }, ...fit.map((l) => ({ value: l.id, label: `${l.name.ar}${l.id === home ? " (تلقائي)" : ""}` }))] : locOptions;
+  };
+  const autoLoc = (it: StockItem | undefined, current: string) => {
+    const home = homeOf(it);
+    if (home) return home;
+    const t = storeTypeOf(it);
+    const fit = t ? locs.filter((l) => l.active && l.type === t) : [];
+    return fit.length === 1 ? fit[0].id : fit.some((l) => l.id === current) ? current : t ? "" : current;
+  };
   const centres = fin.centres.filter((c) => c.active);
   const save = async () => {
     setBusy(true);
@@ -271,8 +288,8 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
             return (
               <div key={r.key} className="grid gap-2 rounded-xl border border-line p-2.5 sm:grid-cols-[1.6fr_1.2fr_90px_110px_80px_110px_36px] sm:items-end">
                 {r.type === "item" ? <>
-                  <Select label={i ? undefined : "الصنف"} aria-label="الصنف" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, price: r.price || (it && mode === "return" ? toText(Math.round(it.lastCost * lineUnit(it).factor)) : r.price) }); }} options={itemOptions} />
-                  <Select label={i ? undefined : "المخزن"} aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptions} />
+                  <Select label={i ? undefined : "الصنف"} aria-label="الصنف" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, locationId: it ? autoLoc(it, r.locationId) : r.locationId, price: r.price || (it && mode === "return" ? toText(Math.round(it.lastCost * lineUnit(it).factor)) : r.price) }); }} options={itemOptions} />
+                  <Select label={i ? undefined : "المخزن"} aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptionsFor(item, r.locationId)} />
                   <Input label={i ? undefined : "الكمية"} aria-label="الكمية" dir="ltr" inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} placeholder={item ? lineUnit(item).label : undefined} />
                 </> : <>
                   <AccountSelect fin={fin} manualOnly label={i ? undefined : "الحساب"} placeholder="حساب مصروف أو أصل" value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} filter={(a) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset"} />

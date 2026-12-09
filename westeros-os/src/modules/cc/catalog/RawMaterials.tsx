@@ -192,6 +192,11 @@ function RawDialog({ item, cc, cats, readOnly, onClose }: { item: StockItem | nu
   const [s, setS] = useState<RawSpec>(() => (item ? specOf(item, cc.lists) : { image: null, category: cats[0] ?? "", storageUnit: cc.lists.storageUnits[0] ?? "كيلو", mfgUnit: cc.lists.mfgUnits[0]?.name ?? "كيلو", perStorage: 1, lastPrice: 0, lastPurchaseDate: null, expiryDate: null }));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<RawSpec>) => setS((x) => ({ ...x, ...p }));
+  // المخزن التلقائي (Saqr 12-09): offered first on purchase invoices, still editable there; chosen from the warehouses of its نوع التخزين
+  const [home, setHome] = useState(() => item?.defaultLocationIds.find((id) => cc.warehouses.some((l) => l.id === id)) ?? "");
+  const homeChoices = cc.warehouses.filter((l) => !s.storeType || l.type === s.storeType || l.id === home);
+  const many = cc.branches.length > 1;
+  const homeIds = (old: string[]) => { const b = cc.warehouses.find((l) => l.id === home)?.branchId; return home ? [home, ...old.filter((id) => id !== home && cc.warehouses.find((l) => l.id === id)?.branchId !== b)] : old.filter((id) => !cc.warehouses.some((l) => l.id === id && l.branchId === cc.branchId)); };
   // once stock exists, the manufacturing unit cannot switch between weight, volume and pieces
   const moved = !!item && cc.levels.some((l) => l.itemId === item.id);
   const units = cc.lists.mfgUnits.filter((u) => !moved || u.base === item!.baseUnit);
@@ -205,8 +210,8 @@ function RawDialog({ item, cc, cats, readOnly, onClose }: { item: StockItem | nu
     setBusy(true);
     try {
       const n = name.trim();
-      if (item) await db.update("stockItems", item.id, { name: { ar: n, en: item.name.en && item.name.en !== item.name.ar ? item.name.en : n }, sku: sku.trim(), note: s.category, mfg, spec: s, ...stockFieldsOf(s, cc.lists) });
-      else await db.insert("stockItems", newRaw(cc, n, sku.trim(), s, mfg));
+      if (item) await db.update("stockItems", item.id, { name: { ar: n, en: item.name.en && item.name.en !== item.name.ar ? item.name.en : n }, sku: sku.trim(), note: s.category, mfg, spec: s, defaultLocationIds: homeIds(item.defaultLocationIds), ...stockFieldsOf(s, cc.lists) });
+      else await db.insert("stockItems", { ...newRaw(cc, n, sku.trim(), s, mfg), defaultLocationIds: home ? [home] : [] });
       toast({ tone: "success", title: "تم حفظ مادة الخام" });
       onClose();
     } catch (e) {
@@ -227,6 +232,7 @@ function RawDialog({ item, cc, cats, readOnly, onClose }: { item: StockItem | nu
         <div className="grid gap-3 sm:grid-cols-2">
           <Select label="فئة الخام" value={s.category} onChange={(e) => set({ category: e.target.value })} options={[...(cats.includes(s.category) ? [] : [{ value: s.category, label: s.category || "—" }]), ...cats.map((c) => ({ value: c, label: c }))]} />
           <Select label="نوع التخزين" value={s.storeType ?? ""} onChange={(e) => set({ storeType: e.target.value || undefined })} options={[{ value: "", label: "اختر نوع المخزن" }, ...storeTypeOptions()]} />
+          <Select label="المخزن التلقائي" value={home} onChange={(e) => setHome(e.target.value)} hint="يظهر تلقائي في فواتير المشتريات وتقدر تغيره هناك" options={[{ value: "", label: s.storeType ? "بدون (الفاتورة تعرض مخازن نوع التخزين)" : "بدون" }, ...homeChoices.map((l) => ({ value: l.id, label: many ? `${l.name.ar} · ${cc.branchName(l.branchId)}` : l.name.ar }))]} />
           <Select label="وحدة التخزين" value={s.storageUnit} onChange={(e) => set({ storageUnit: e.target.value })} options={[...new Set([...cc.lists.storageUnits, s.storageUnit])].map((u) => ({ value: u, label: u }))} />
           <MoneyInput label="اخر سعر شراء" value={s.lastPrice} onChange={(lastPrice) => set({ lastPrice })} hint={`لكل ${s.storageUnit}`} />
           <Input label="تاريخ اخر عملية شراء" type="date" dir="ltr" value={s.lastPurchaseDate ?? ""} onChange={(e) => set({ lastPurchaseDate: e.target.value || null })} />
