@@ -1,13 +1,13 @@
 /**
- * ترحيل ورديات الكاشير: every shift closed at the till (from the accounts' start date on) becomes one ملخص مبيعات
- * with its entry: sales per channel, discounts, returns, delivery fees, tax, service and tips, and what was collected
- * per payment method. Saqr 2026-12-09: bills on an employee's or customer's account and the drawer's paid in / paid out
- * post right away; the shift's short goes on its owner's account, its over on فائض الورديات.
+ * ترحيل الكاشير للحسابات. Saqr 2026-12-09: bills on an employee's or customer's account and the drawer's paid in / paid out
+ * post right away; the shift's short goes on its owner's account, its over on فائض الورديات; every other closed bill
+ * posts after «إقفال اليوم», each bill its own entry (sales, discount, delivery fee, tax, service) against the account
+ * of how it was paid, dated the work day. Shifts posted before as one ملخص مبيعات stay as they are.
  * The cashier cannot write the journal, so a manager's or accountant's open app posts the waiting shifts (like the
  * warehouses' sync). Safe to run again: a shift is posted once.
  */
 import type { Db } from "@/data/hooks";
-import type { FinAccount } from "@/data/financeTypes";
+import type { FinAccount, FinEntry } from "@/data/financeTypes";
 import type { PaymentMethod, Receipt, Shift } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
@@ -17,7 +17,7 @@ import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
 import { payMethodsOf } from "./payMethods";
 import { EMPLOYEE_LINK } from "./payroll";
-import { deliveryParties, linkedAccount, postSalesDay, SALES_DAY, salesIds, salesLines, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
+import { deliveryParties, linkedAccount, SALES_DAY, salesIds, salesLines, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
 import { ensureKeyAccounts } from "./keyAccounts";
 
 /** shifts closed before the till joined الحسابات stay out (the backup system booked those in its own ledger) */
@@ -104,6 +104,14 @@ export function syncShifts(db: Db, actor: Actor): Promise<PosSyncResult> {
 export const CREDIT_SRC = "pos-credit";
 export const SHIFT_DIFF_SRC = "pos-shift-diff";
 export const DRAWER_SRC = "pos-drawer";
+/** فاتورة بيع مقفولة بتترحّل لوحدها بعد إقفال اليوم (Saqr 2026-12-09) */
+export const SALE_SRC = "pos-sale";
+/** the shifts whose sales are in الحسابات: per-receipt entries (meta.shiftId) or the older shift summary */
+export const postedShiftEntries = (entries: Pick<FinEntry, "id" | "sourceType" | "reversedBy" | "meta">[]) => {
+  const m = new Map<string, string>();
+  for (const e of entries) if ((e.sourceType === SALE_SRC || e.sourceType === CREDIT_SRC) && !e.reversedBy && typeof e.meta?.shiftId === "string" && !m.has(e.meta.shiftId)) m.set(e.meta.shiftId, e.id);
+  return m;
+};
 const CREDIT_METHODS: PaymentMethod[] = ["employee", "customer"];
 const isCredit = (r: Pick<Receipt, "payments">) => r.payments.some((p) => CREDIT_METHODS.includes(p.method));
 
@@ -200,23 +208,42 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   }
   j = await journalContext(db);
 
-  // ٣) باقي البيع بيترحّل عند إقفال الوردية، والعجز على صاحب الوردية والفائض لحساب فائض الورديات
-  const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from && !done.has(s.id)).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
+  // ٣) العجز والفائض عند إقفال الوردية: العجز على صاحب الوردية والفائض لحساب فائض الورديات
+  const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
   const diffs = posted(SHIFT_DIFF_SRC);
   for (const s of shifts) {
+    if (!s.difference || diffs.has(s.id) || done.has(s.id)) continue;
     try {
-      if (s.difference && !diffs.has(s.id)) {
-        await postShiftDiff(db, s, tillOf(s), memberRows.find((m) => m.id === s.openedBy) ?? null);
-        out.posted++;
-      }
-      const receipts = (await db.list("receipts", { where: { shiftId: s.id } })).filter((r) => !credit.has(r.id));
-      if (!receipts.some((r) => r.kind === "SC")) continue;
-      const { accountOf, deliveryOf } = await receiptAccounts(s, receipts);
-      const input = shiftSales({ ...s, difference: 0 }, receipts, accountOf, deliveryOf);
-      await postSalesDay(db, { ...input, date: cairoDay(s.openedAt), branchId: s.branchId }, actor);
+      await postShiftDiff(db, s, tillOf(s), memberRows.find((m) => m.id === s.openedBy) ?? null);
       out.posted++;
     } catch (e) {
       out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  j = await journalContext(db);
+
+  // ٤) فواتير البيع المقفولة بتترحّل بعد إقفال اليوم (Saqr 2026-12-09)، كل فاتورة بقيد لوحدها على حساب طريقة الدفع بتاعتها، بتاريخ يوم الشغل
+  const sold = posted(SALE_SRC);
+  const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
+  for (const c of closes.sort((a, b) => a.toAt.localeCompare(b.toAt))) {
+    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId));
+    for (const r of rows) {
+      if (sold.has(r.id) || credit.has(r.id) || (r.shiftId && done.has(r.shiftId))) continue;
+      try {
+        if (r.shiftId && !shiftCache.has(r.shiftId)) shiftCache.set(r.shiftId, await db.get("shifts", r.shiftId));
+        const s = (r.shiftId ? shiftCache.get(r.shiftId) : null) ?? { id: "", device: "", zNumber: null, branchId: r.branchId, difference: 0 };
+        const { accountOf, deliveryOf } = await receiptAccounts(s, [r]);
+        const input = shiftSales({ ...s, difference: 0 }, [r], accountOf, deliveryOf);
+        const { partyIds } = await deliveryParties(db, { ...input, shiftId: s.id || undefined }, methods);
+        if (partyIds.some((id) => id && !j.byId.has(id))) j = await journalContext(db);
+        const lines = salesLines(input, salesIds(j, partyIds), r.branchId, methods);
+        const how = [...new Set(r.payments.map((p) => METHOD_LABEL[p.method]))].join(" + ");
+        await postSystem(db, { date: c.day, memo: `${r.kind === "RC" ? "مرتجع" : "فاتورة"} ${r.receiptNo} · ${how}`, lines, branchId: r.branchId, kind: "auto", sourceType: SALE_SRC, sourceId: r.id, meta: { shiftId: s.id || null, receiptNo: r.receiptNo, day: c.day } }, j);
+        sold.add(r.id);
+        out.posted++;
+      } catch (e) {
+        out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
   try {

@@ -73,12 +73,14 @@ export function useShiftSync() {
   // البيع على حساب موظف/زبون وإيداع وصرف الدرج بيترحّلوا فوراً (Saqr 2026-12-09): the newest of each starts a run
   const credit = useLive("payments", { where: { method: ["employee", "customer"] }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 1 }).data[0]?.id ?? "";
   const drawer = useLive("cashMovements", { orderBy: [{ field: "createdAt", dir: "desc" }], limit: 1 }).data[0]?.id ?? "";
+  // فواتير البيع بتترحّل بعد إقفال اليوم (Saqr 2026-12-09)
+  const closes = useLive("staffRequests", { where: { kind: "dayclose" } }).data.length;
   const accounts = useLive("finAccounts").data.length;
   const name = actor.name;
   useEffect(() => {
-    if (!on || !start || (!closed && !safe && !credit && !drawer) || !accounts) return;
+    if (!on || !start || (!closed && !safe && !credit && !drawer && !closes) || !accounts) return;
     const t = setTimeout(() => void runShiftSync(db, { id: actor.id, name, canApprove: actor.canApprove }), 1500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, start, closed, safe, credit, drawer, accounts, db, name]);
+  }, [on, start, closed, safe, credit, drawer, closes, accounts, db, name]);
 }

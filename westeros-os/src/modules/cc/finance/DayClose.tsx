@@ -13,7 +13,7 @@ import type { ZReportU } from "@/modules/pos/sale";
 import { Badge, Button, Card, EmptyState, Input } from "@/ui";
 import { cairoDay } from "./journal";
 import { useActor } from "./perms";
-import { METHOD_LABEL, POS_FROM } from "./posSync";
+import { CREDIT_SRC, METHOD_LABEL, POS_FROM, postedShiftEntries, SALE_SRC } from "./posSync";
 import { SALES_DAY, salesOf } from "./sales";
 import { Tiles } from "./Summaries";
 import { BranchSelect, fmt, GroupTitle, Toolbar } from "./ui";
@@ -45,6 +45,7 @@ export default function DayClose() {
   const [busy, setBusy] = useState(false);
   const shifts = useLive("shifts").data;
   const docs = useLive("finDocs", { where: { kind: SALES_DAY } }).data;
+  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC] }, gte: { date: day } }).data;
   const members = useLive("memberships").data;
   const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"] } }).data;
   // مراجعة شاشة المطبخ (Saqr 2026-11-27): orders still waiting in «مراجعة»
@@ -55,7 +56,8 @@ export default function DayClose() {
 
   const d = useMemo(() => {
     const mine = shifts.filter((s) => cairoDay(s.openedAt) === day && (!branch || s.branchId === branch)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
-    const posted = new Map(docs.filter((x) => x.status === "posted").map((x) => [salesOf(x).shiftId, x]));
+    const posted = new Map<string | undefined, unknown>(docs.filter((x) => x.status === "posted").map((x) => [salesOf(x).shiftId, x]));
+    for (const [id, e] of postedShiftEntries(saleEntries)) if (!posted.has(id)) posted.set(id, e);
     const z = (s: (typeof mine)[number]) => (s.zReport as unknown as ZReportU | null) ?? null;
     const closed = mine.filter((s) => s.status === "closed" && z(s));
     const sum = (g: (r: ZReportU) => number) => closed.reduce((a, s) => a + g(z(s)!), 0);
@@ -73,7 +75,7 @@ export default function DayClose() {
       counted: sum((r) => r.cash.counted ?? r.cash.expected),
       floats: sum((r) => r.cash.opening),
     };
-  }, [shifts, docs, day, branch]);
+  }, [shifts, docs, saleEntries, day, branch]);
   const unpaid = openChecks.filter((c) => (!branch || c.branchId === branch) && cairoDay(c.openedAt) <= day);
   const deposit = Math.max(0, d.counted - d.floats);
 

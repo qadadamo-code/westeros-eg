@@ -12,7 +12,7 @@ import { ExportButton } from "../ui";
 import type { ZReportU } from "@/modules/pos/sale";
 import { cairoDay } from "./journal";
 import { useActor } from "./perms";
-import { POS_FROM } from "./posSync";
+import { CREDIT_SRC, POS_FROM, postedShiftEntries, SALE_SRC } from "./posSync";
 import { SALES_DAY, salesOf } from "./sales";
 import { useFilter, Tiles } from "./Summaries";
 import { fmt, GroupTitle } from "./ui";
@@ -35,6 +35,7 @@ export default function PosAudit() {
   const [busy, setBusy] = useState(false);
   const shifts = useLive("shifts").data;
   const docs = useLive("finDocs", { where: { kind: SALES_DAY } }).data;
+  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC] }, ...(f.from ? { gte: { date: f.from } } : {}) }).data;
   const members = useLive("memberships").data;
   const checks = useLive("checks").data;
   const items = useLive("orderItems", { where: { status: "void" } }).data;
@@ -43,11 +44,13 @@ export default function PosAudit() {
 
   const rows = useMemo<Row[]>(() => {
     const byShift = new Map(docs.filter((d) => d.status === "posted").map((d) => [salesOf(d).shiftId, d]));
+    // فواتير البيع بقيد لكل فاتورة بعد إقفال اليوم (Saqr 2026-12-09)
+    const perBill = postedShiftEntries(saleEntries);
     return shifts
       .filter((s) => inF(cairoDay(s.openedAt), s.branchId, f))
       .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
-      .map((s) => { const d = byShift.get(s.id); return { s, z: (s.zReport as unknown as ZReportU | null) ?? null, docId: d?.id ?? null, entryId: d ? salesOf(d).entryId : null }; });
-  }, [shifts, docs, f]);
+      .map((s) => { const d = byShift.get(s.id); const e = perBill.get(s.id) ?? null; return { s, z: (s.zReport as unknown as ZReportU | null) ?? null, docId: d?.id ?? e, entryId: d ? salesOf(d).entryId : e }; });
+  }, [shifts, docs, saleEntries, f]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const review = useMemo<Check[]>(() => {
     const out: Check[] = [];
@@ -77,7 +80,7 @@ export default function PosAudit() {
     { key: "diff", header: "عجز / زيادة", align: "end", cell: (r) => { const d = r.z?.cash.difference ?? 0; return r.z ? <span className={`num font-semibold ${d < 0 ? "text-danger" : d > 0 ? "text-ok" : "text-muted"}`} dir="ltr">{fmt(d, "—")}</span> : "—"; } },
     { key: "st", header: "الحسابات", cell: (r) => r.s.status === "open" ? <Badge size="sm" tone="primary">مفتوحة</Badge>
       : r.entryId ? <Link to={`/finance/journal?entry=${r.entryId}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline"><BookOpen className="size-3.5" />اترحلت</Link>
-      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : <Badge size="sm" tone="warn">مستنية الترحيل</Badge> },
+      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : <Badge size="sm" tone="warn">مستنية إقفال اليوم</Badge> },
   ];
   const ccols: Column<Check>[] = [
     { key: "k", header: "النوع", cell: (c) => <Badge size="sm" tone={KIND[c.kind].tone}>{KIND[c.kind].label}</Badge> },
