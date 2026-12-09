@@ -127,8 +127,11 @@ export async function askRegister(db: Db, x: { id: string; name: string; kind: D
   return { renewed: id !== x.id };
 }
 
-export const setDevice = (db: Db, r: StaffRequest, patch: Partial<DeviceData>, extra: Partial<Pick<StaffRequest, "status" | "branchId">> = {}) =>
-  db.update("staffRequests", r.id, { ...extra, data: { ...r.data, ...patch } });
+/** merges onto the row as it is now, so a screen holding an older copy never undoes another change (Saqr 2026-12-09) */
+export const setDevice = async (db: Db, r: StaffRequest, patch: Partial<DeviceData>, extra: Partial<Pick<StaffRequest, "status" | "branchId">> = {}) => {
+  const now = (await db.get("staffRequests", r.id).catch(() => null)) ?? r;
+  return db.update("staffRequests", r.id, { ...extra, data: { ...now.data, ...patch } });
+};
 
 /** a device defined from اعدادات التشغيل (Saqr 2026-12-08): the real machine picks it from the list when it first opens */
 export async function defineDevice(db: Db, x: { name: string; kind: DeviceKind; branchId: string | null; who: string; rows: StaffRequest[]; extra?: Partial<DeviceData> }) {

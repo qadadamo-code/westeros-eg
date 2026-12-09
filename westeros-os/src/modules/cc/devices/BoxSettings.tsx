@@ -5,7 +5,7 @@
 import { HelpLabel } from "../Help";
 import { useState } from "react";
 import { Wallet } from "lucide-react";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useRow } from "@/data/hooks";
 import type { StaffRequest } from "@/data/types";
 import { major, UNITS_PER_MAJOR, type Units } from "@/lib/money";
 import { Button, Input, Segmented, Switch, useToast } from "@/ui";
@@ -50,9 +50,12 @@ export function AskBoxAccount({ row, onDone }: { row: StaffRequest | null; onDon
   );
 }
 
-export function BoxSettingsRow({ row, readOnly }: { row: StaffRequest; readOnly: boolean }) {
+export function BoxSettingsRow({ row: first, readOnly }: { row: StaffRequest; readOnly: boolean }) {
   const db = useDb();
   const { toast } = useToast();
+  // the live row: the switches show what was just saved (Saqr 12-09: «الزر معلق»)
+  const live = useRow("staffRequests", first.id).data;
+  const row = live && live.id === first.id ? live : first;
   const d = boxOf(row)!;
   const accounts = useLive("finAccounts").data;
   const acc = accounts.find((a) => a.linkType === BOX_LINK && a.linkId === row.id) ?? null;
