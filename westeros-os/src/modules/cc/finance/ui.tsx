@@ -1,6 +1,6 @@
 /** Shared pieces of the finance screens: amounts, the period picker, the account picker, printing a table. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, ListFilter, Printer } from "lucide-react";
+import { ChevronDown, Ellipsis, ExternalLink, ListFilter, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/data/hooks";
 import { major, MONEY_MASK, moneyHidden, UNITS_PER_MAJOR, type Units } from "@/lib/money";
@@ -131,15 +131,24 @@ export function BranchSelect({ fin, value, onChange, label = "الفرع", all =
 }
 
 /** اختيار حساب: by code or name; the list floats over the page. `leaf` shows only the accounts that take entries. */
-export function AccountSelect({ fin, value, onChange, label, leaf = true, filter, placeholder = "اختر الحساب", className, manualOnly }: {
-  fin: Fin; value: string; onChange: (id: string) => void; label?: ReactNode; leaf?: boolean; filter?: (a: Fin["accounts"][number]) => boolean; placeholder?: string; className?: string; manualOnly?: boolean;
+export function AccountSelect({ fin, value, onChange, label, leaf = true, filter, placeholder = "اختر الحساب", className, manualOnly, noOpen }: {
+  fin: Fin; value: string; onChange: (id: string) => void; label?: ReactNode; leaf?: boolean; filter?: (a: Fin["accounts"][number]) => boolean; placeholder?: string; className?: string; manualOnly?: boolean; noOpen?: boolean;
 }) {
   const options = useMemo(() => [
     { value: "", label: placeholder },
     ...fin.ix.ordered().filter((a) => (a.active || a.id === value) && (!leaf || a.postable) && (!manualOnly || a.allowManual || a.id === value) && (!filter || filter(a))).map((a) => ({ value: a.id, label: `${a.code} · ${a.name.ar}` })),
   ], [fin.ix, value, leaf, filter, placeholder, manualOnly]);
   const hint = useBalanceHint(fin, leaf ? value : null);
-  return <Select label={label} aria-label={typeof label === "string" ? label : placeholder} className={className} value={value} onChange={(e) => onChange(e.target.value)} options={options} hint={hint} />;
+  const select = <Select label={label} aria-label={typeof label === "string" ? label : placeholder} className={cn(!noOpen && value ? "min-w-0 flex-1" : className)} value={value} onChange={(e) => onChange(e.target.value)} options={options} hint={hint} />;
+  if (noOpen || !value) return select;
+  // فتح الحساب (Saqr 2026-12-09): كشف الحساب في شاشة منفصلة، والشاشة اللي شغال عليها تفضل زي ما هي
+  const open = () => window.open(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/finance/reports/ledger?account=${encodeURIComponent(value)}`, "_blank", "noopener");
+  return (
+    <div className={cn("flex items-end gap-1.5", className)}>
+      {select}
+      <Button type="button" variant="outline" size="sm" icon={<ExternalLink />} aria-label="فتح كشف الحساب" title="فتح كشف الحساب في شاشة منفصلة" className={cn("h-11 shrink-0", hint ? "mb-6" : "")} onClick={open} />
+    </div>
+  );
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
