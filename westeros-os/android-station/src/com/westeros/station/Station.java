@@ -149,16 +149,42 @@ final class Station {
                 server = new ServerSocket();
                 server.setReuseAddress(true);
                 server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT));
+                lastLog = "";
                 while (true) {
                     final Socket s = server.accept();
                     new Thread(() -> handle(s)).start();
                 }
             } catch (Exception e) {
-                log("المنفذ: " + e.getMessage());
                 try { if (server != null) server.close(); } catch (IOException ignored) {}
+                String m = String.valueOf(e.getMessage());
+                // المنفذ مشغول: غالباً نسخة Termux القديمة شغالة. نقفلها ونكمل احنا
+                if (m.contains("EADDRINUSE") || m.contains("in use")) {
+                    String who = localGet("/ping");
+                    if (who != null && !who.contains("\"app\":true")) {
+                        localGet("/quit");
+                        logOnce("قفلت محطة Termux القديمة، البرنامج ده هو اللي شغال دلوقتي");
+                    } else logOnce("المنفذ مشغول، بحاول تاني…");
+                } else logOnce("المنفذ: " + m);
                 sleep(3000);
             }
         }
+    }
+
+    private String lastLog = "";
+
+    private void logOnce(String m) {
+        if (m.equals(lastLog)) return;
+        lastLog = m;
+        log(m);
+    }
+
+    private static String localGet(String path) {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + path).openConnection();
+            h.setConnectTimeout(2000);
+            h.setReadTimeout(2000);
+            return readAll(h.getInputStream());
+        } catch (Exception e) { return null; }
     }
 
     private void handle(Socket s) {
