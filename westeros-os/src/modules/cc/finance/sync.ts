@@ -10,7 +10,7 @@ import type { MfgLists } from "@/data/productionTypes";
 import { cairoDay, dayBefore, JournalError, openDate } from "./journal";
 import { journalContext, postSystem } from "./journalOps";
 import { saveAccount, settingsOf } from "./ops";
-import { netLines, planEntries, STOCK_KEYS, stockKeyOf, type Plan, type Target } from "./posting";
+import { netLines, planEntries, STOCK_KEYS, stockKeyOf, type MealShare, type Plan, type Target } from "./posting";
 import { indexChart, MAX_LEVEL, nextCode } from "./tree";
 import { valueMoves } from "./valuation";
 
@@ -26,9 +26,9 @@ export const WAREHOUSE_LINK = "warehouse";
 export function linkedCode(settings: Pick<FinSettingsData, "links" | "rules">, t: Target, item?: Pick<StockItem, "spec" | "note"> | null, loc?: Pick<StorageLocation, "type"> | null): { code: string | undefined; specific: boolean } {
   const rules = (settings.rules ?? []).filter((r) => r.key === t.key);
   const pick = (scope: string, id: string | null | undefined) => (id ? rules.find((r) => r.scope === scope && r.id === id)?.account : undefined);
-  const exact = pick("item", t.itemId) ?? pick("location", t.locationId);
+  const exact = pick("item", t.itemId) ?? pick("item", t.menuItemId) ?? pick("location", t.locationId);
   if (exact) return { code: exact, specific: true };
-  return { code: pick("category", item?.spec?.category ?? item?.note) ?? pick("storeType", loc?.type) ?? settings.links[t.key], specific: false };
+  return { code: pick("category", t.menuCatId) ?? pick("category", item?.spec?.category ?? item?.note) ?? pick("storeType", loc?.type) ?? settings.links[t.key], specific: false };
 }
 
 interface Ctx {
@@ -149,7 +149,7 @@ async function run(db: Db): Promise<SyncResult> {
   const pending = moves.filter((m) => !done.has(m.id) && cairoDay(m.at) >= start);
   if (!pending.length) return out;
   const memoOf = await labels(db, locations);
-  for (const p of planEntries(pending, valued.byId, items, lists)) {
+  for (const p of planEntries(pending, valued.byId, items, lists, await mealShares(db, pending))) {
     try {
       const sourceType = `${STOCK_SOURCE}${p.refType}`;
       // a later movement of an action that already has an entry (the arrival of a transfer …) gets an entry of its own
@@ -161,6 +161,25 @@ async function run(db: Db): Promise<SyncResult> {
       if (!out.problems.includes(msg)) out.problems.push(msg);
     }
   }
+  return out;
+}
+
+/** order line → share of its cost the free shift meal covered (meal ÷ gross of the employee's used request on that bill) */
+async function mealShares(db: Db, moves: StockMove[]): Promise<Map<string, MealShare>> {
+  const out = new Map<string, MealShare>();
+  const lineIds = [...new Set(moves.filter((m) => (m.kind === "sale" || m.kind === "sale_reversal") && m.refId && (m.refType === "order_item" || m.refType === "order_item_void")).map((m) => m.refId!))];
+  if (!lineIds.length) return out;
+  const reqs = (await db.list("staffRequests", { where: { kind: "request", status: "used" } })).filter((r) => r.checkId && Number(r.data?.meal) > 0 && Number(r.data?.gross) > 0);
+  if (!reqs.length) return out;
+  const share = new Map<string, number>();
+  for (const r of reqs) share.set(r.checkId!, Math.min(1, (share.get(r.checkId!) ?? 0) + Number(r.data.meal) / Number(r.data.gross)));
+  const orders = (await db.list("orders", { where: { checkId: [...share.keys()] } })).filter((o) => o.checkId);
+  if (!orders.length) return out;
+  const checkOf = new Map(orders.map((o) => [o.id, o.checkId!]));
+  const lines = await db.list("orderItems", { where: { orderId: [...checkOf.keys()] } });
+  const catOf = new Map((await db.list("menuItems")).map((i) => [i.id, i.categoryId]));
+  const wanted = new Set(lineIds);
+  for (const l of lines) if (wanted.has(l.id)) out.set(l.id, { share: share.get(checkOf.get(l.orderId)!) ?? 0, menuItemId: l.itemId, menuCatId: catOf.get(l.itemId) ?? null });
   return out;
 }
 

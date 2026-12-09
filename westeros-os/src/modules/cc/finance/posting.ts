@@ -6,7 +6,7 @@
  *   stock in  → مدين مخزون المخزن        stock out → دائن مخزون المخزن
  *   and the other side by the kind of the movement:
  *   opening → أرصدة افتتاحية · receive → بضاعة مستلمة لم تصل فاتورتها · waste → هالك وتالف المخازن
- *   staff meal → وجبات الموظفين · count → فروق الجرد / فروق جرد بالزيادة · sale → تكلفة المبيعات
+ *   staff meal → وجبات الموظفين (also the free shift meal's share of a staff bill's cost of sales) · count → فروق الجرد / فروق جرد بالزيادة · sale → تكلفة المبيعات
  *   transfer → بضاعة بالطريق (comes to nothing once both sides of the transfer are in)
  *   production → إنتاج تحت التشغيل; what is left there after the products come in is هالك التصنيع (or فروق تصنيع)
  */
@@ -31,7 +31,9 @@ export function stockKeyOf(item: Pick<StockItem, "kind" | "spec" | "note"> | und
   return "stock.raw";
 }
 
-export interface Target { key: string; itemId?: string; locationId?: string }
+export interface Target { key: string; itemId?: string; locationId?: string; /** وجبة الوردية: the menu item and its category, for the ربط خاص of وجبات الموظفين */ menuItemId?: string; menuCatId?: string | null }
+/** order line → share of its cost the free shift meal covered, with the menu item it was */
+export interface MealShare { share: number; menuItemId?: string; menuCatId?: string | null }
 export interface PlanLine { target: Target; debit: number; credit: number; branchId: string | null }
 export interface Plan {
   /** refType|refId: one action */
@@ -64,7 +66,7 @@ const side = (amount: number) => (amount >= 0 ? { debit: amount, credit: 0 } : {
 export const groupOf = (m: Pick<Move, "id" | "kind" | "refType" | "refId" | "groupId">) => ({ refType: m.refType ?? m.kind, refId: m.refId ?? m.groupId ?? m.id });
 
 /** One plan per action, oldest first. `valued` says what each movement is worth under the costing method. */
-export function planEntries(moves: Move[], valued: Map<string, Valued>, items: Map<string, StockItem>, lists: MfgLists | null | undefined): Plan[] {
+export function planEntries(moves: Move[], valued: Map<string, Valued>, items: Map<string, StockItem>, lists: MfgLists | null | undefined, mealShare?: Map<string, MealShare>): Plan[] {
   const plans = new Map<string, Plan>();
   for (const m of [...moves].sort((a, b) => a.at.localeCompare(b.at))) {
     const v = valued.get(m.id) ?? { stock: m.value, counter: m.value };
@@ -75,8 +77,12 @@ export function planEntries(moves: Move[], valued: Map<string, Valued>, items: M
     const key = stockKeyOf(items.get(m.itemId), lists);
     if (v.stock) plan.lines.push({ target: { key, itemId: m.itemId, locationId: m.locationId }, ...side(v.stock), branchId: m.branchId });
     const other = counterKey(m, v.stock, key);
+    // وجبة الوردية (Saqr 2026-12-09): the part of a staff bill the free shift meal covered costs وجبات الموظفين, not تكلفة المبيعات
+    const ms = (m.kind === "sale" || m.kind === "sale_reversal") && m.refId ? mealShare?.get(m.refId) : undefined;
+    const meal = ms ? Math.round(v.counter * Math.min(1, Math.max(0, ms.share))) : 0;
+    if (meal) plan.lines.push({ target: { key: "staff.meals", menuItemId: ms!.menuItemId, menuCatId: ms!.menuCatId }, ...side(-meal), branchId: m.branchId });
     // transit and work in progress carry no branch, so the two sides of one action cancel out
-    if (v.counter) plan.lines.push({ target: { key: other }, ...side(-v.counter), branchId: other === "stock.transit" || other === "stock.wip" ? null : m.branchId });
+    if (v.counter - meal) plan.lines.push({ target: { key: other }, ...side(-(v.counter - meal)), branchId: other === "stock.transit" || other === "stock.wip" ? null : m.branchId });
     const diff = v.stock - v.counter;
     if (diff) plan.lines.push({ target: { key: "price.variance" }, ...side(-diff), branchId: m.branchId });
   }
