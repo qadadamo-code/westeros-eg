@@ -71,6 +71,7 @@ export const DEFAULT_TREE: SeedAccount[] = [
   a("2107", "أرصدة عملاء مقدمة", "Customer deposits", { kind: "customer", key: "customer.deposits" }),
   a("2108", "بضاعة مستلمة لم تصل فاتورتها", "Goods received not invoiced", { key: "purchases.accrued", auto: true }),
   a("2109", "رسوم توصيل مستحقة للغير", "Delivery fees payable", { key: "delivery.fees.payable" }),
+  a("2110", "إيداعات درج الكاشير تحت التسوية", "Cash drawer deposits pending", { key: "drawer.in" }),
   a("22", "التزامات طويلة الأجل", "Long-term liabilities", { cashflow: "financing" }),
   a("2201", "قروض", "Loans", { cashflow: "financing", key: "loans" }),
 
@@ -99,6 +100,7 @@ export const DEFAULT_TREE: SeedAccount[] = [
   a("4202", "فروق جرد بالزيادة", "Stock count surplus", { key: "count.gain", auto: true }),
   a("4203", "خصم مكتسب", "Discounts received", { key: "discount.received" }),
   a("4204", "أرباح بيع أصول", "Gain on disposal of assets", { key: "asset.gain" }),
+  a("4205", "فائض الورديات", "Shift cash surplus", { key: "shift.surplus" }),
 
   a("5", "تكلفة المبيعات", "Cost of sales"),
   a("51", "تكلفة المبيعات", "Cost of sales"),
@@ -134,6 +136,7 @@ export const DEFAULT_TREE: SeedAccount[] = [
   a("6403", "رسوم حكومية وتراخيص", "Government fees and licences", { key: "exp.licences" }),
   a("6404", "أتعاب محاسبة واستشارات", "Accounting and professional fees", { key: "exp.professional" }),
   a("6405", "مصروفات متنوعة", "Sundry expenses", { key: "exp.other" }),
+  a("6406", "مصروفات من درج الكاشير", "Cash drawer expenses", { key: "drawer.out" }),
   a("65", "إهلاك", "Depreciation"),
   a("6501", "مصروف الإهلاك", "Depreciation expense", { key: "exp.depreciation", auto: true }),
   a("66", "فروق وخسائر", "Differences and losses"),

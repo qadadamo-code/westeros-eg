@@ -1,7 +1,8 @@
 /**
  * ترحيل ورديات الكاشير: every shift closed at the till (from the accounts' start date on) becomes one ملخص مبيعات
  * with its entry: sales per channel, discounts, returns, delivery fees, tax, service and tips, and what was collected
- * per payment method. The drawer's over or short at the count closes it on فروق خزينة.
+ * per payment method. Saqr 2026-12-09: bills on an employee's or customer's account and the drawer's paid in / paid out
+ * post right away; the shift's short goes on its owner's account, its over on فائض الورديات.
  * The cashier cannot write the journal, so a manager's or accountant's open app posts the waiting shifts (like the
  * warehouses' sync). Safe to run again: a shift is posted once.
  */
@@ -16,7 +17,8 @@ import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
 import { payMethodsOf } from "./payMethods";
 import { EMPLOYEE_LINK } from "./payroll";
-import { linkedAccount, postSalesDay, SALES_DAY, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
+import { deliveryParties, linkedAccount, postSalesDay, SALES_DAY, salesIds, salesLines, salesOf, type SalesDeliveryFee, type SalesInput } from "./sales";
+import { ensureKeyAccounts } from "./keyAccounts";
 
 /** shifts closed before the till joined الحسابات stay out (the backup system booked those in its own ledger) */
 export const POS_FROM = "2026-11-23";
@@ -99,61 +101,118 @@ export function syncShifts(db: Db, actor: Actor): Promise<PosSyncResult> {
   return running;
 }
 
+export const CREDIT_SRC = "pos-credit";
+export const SHIFT_DIFF_SRC = "pos-shift-diff";
+export const DRAWER_SRC = "pos-drawer";
+const CREDIT_METHODS: PaymentMethod[] = ["employee", "customer"];
+const isCredit = (r: Pick<Receipt, "payments">) => r.payments.some((p) => CREDIT_METHODS.includes(p.method));
+
 async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const out: PosSyncResult = { posted: 0, problems: [] };
-  const j = await journalContext(db);
+  let j = await journalContext(db);
   const start = j.settings.startDate;
   if (!j.accounts.length) return { posted: 0, problems: ["شجرة الحسابات لسه ما اتعملتش"] };
   if (!start) return { posted: 0, problems: ["اختار تاريخ بداية القيود التلقائية من إعدادات الحسابات الأول"] };
   const from = start > POS_FROM ? start : POS_FROM;
   const done = new Set((await db.list("finDocs", { where: { kind: SALES_DAY } })).filter((d) => d.status === "posted").map((d) => salesOf(d).shiftId).filter(Boolean));
-  const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from && !done.has(s.id)).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
   const finData = (await db.list("finSettings"))[0]?.data ?? {};
   const methods = methodsOf(finData);
   /** طرق الدفع للبيع (Saqr 2026-12-04): a non-cash method posts to its own account (طلبات تحت التسوية، بنك…) */
   const pmAccount = new Map(payMethodsOf(finData as never, "sales").map((m) => [m.id, m.accountId]));
   const drivers = await db.list("finDocs", { where: { kind: DRIVER } });
-  const members = new Map((await db.list("memberships")).map((m) => [m.id, m.name]));
+  const memberRows = await db.list("memberships");
+  const members = new Map(memberRows.map((m) => [m.id, m.name]));
   /** the provider chosen at the till for the order of a receipt, and its driver when he is one of خدمة التوصيل's drivers */
   const orderOfCheck = async (checkId: string) => (await db.list("orders", { where: { checkId } })).find((o) => o.delivery?.providerId) ?? null;
   // كاش كل وردية على صندوق الجهاز اللي اشتغلت عليه (Saqr 2026-12-08), else the branch's till as before
   const devices = (await db.list("staffRequests", { where: { kind: "device" } })).filter((r) => r.status !== "cancelled");
   const deviceIdOf = (code: string) => devices.find((r) => String((r.data as { code?: string }).code ?? "").toUpperCase() === code.toUpperCase())?.id ?? null;
+  const tillOf = (s: Pick<Shift, "device" | "branchId">) => (boxAccount(j, deviceIdOf(s.device)) ?? tillAccount(j, s.branchId)).id;
+  const posted = (src: string) => new Set(j.entries.filter((e) => e.sourceType === src && !e.reversedBy).map((e) => e.sourceId));
+
+  /** the accounts the money of these receipts goes to, and the delivery provider of each */
+  const receiptAccounts = async (s: Pick<Shift, "device" | "branchId">, receipts: Receipt[]) => {
+    const till = tillOf(s);
+    // على حساب موظف (Saqr 2026-12-04): على حساب الموظف (سلف الموظفين) زي فاتورة مبيعات الموظفين، فبيتخصم من مرتبه
+    const staffAcc = new Map<string, string>();
+    for (const r of receipts) if (r.payments.some((p) => p.method === "employee") && !staffAcc.has(r.checkId)) {
+      const [q] = await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "used" }, limit: 1 });
+      if (!q) throw new JournalError(`فاتورة ${r.receiptNo} على حساب موظف من غير موافقته`);
+      const d = q.data as { name?: string; finEmployeeId?: string | null };
+      // the payroll employee as linked now (Saqr 12-09: linked in ملف الموظف after the bill, or never copied to the buy profile)
+      const finId = d.finEmployeeId || (q.memberId ? await finEmployeeOf(db, q.memberId) : null);
+      const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: finId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
+      staffAcc.set(r.checkId, acc.id);
+    }
+    // آجل على حساب زبون (Saqr 2026-12-09): على حساب الزبون تحت العملاء
+    const custAcc = new Map<string, string>();
+    for (const r of receipts) if (r.payments.some((p) => p.method === "customer") && !custAcc.has(r.checkId)) {
+      const [p] = await db.list("payments", { where: { checkId: r.checkId, method: "customer" }, limit: 1 });
+      const c = p?.reference ? await db.get("customers", p.reference) : null;
+      if (!c) throw new JournalError(`فاتورة ${r.receiptNo} آجل على زبون مش موجود`);
+      custAcc.set(r.checkId, (await openCustomerAccount(db, c)).id);
+    }
+    const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => m === "customer" && r && custAcc.has(r.checkId) ? custAcc.get(r.checkId)! : (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
+    const who = new Map<string, { methodId: string; driverId: string | null } | null>();
+    for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
+      const o = await orderOfCheck(r.checkId);
+      const m = methods.find((x) => x.id === o?.delivery?.providerId);
+      if (!o || !m || !onInvoice(m)) { who.set(r.id, null); continue; }
+      const name = o.driverId ? members.get(o.driverId) : null;
+      const drv = drivers.find((d) => d.id === o.driverId) ?? (name ? drivers.find((d) => d.name.trim() === name.trim()) : undefined);
+      who.set(r.id, { methodId: m.id, driverId: m.beneficiary === "driver" ? drv?.id ?? null : null });
+    }
+    return { accountOf, deliveryOf: (r: Receipt) => who.get(r.id) ?? null };
+  };
+
+  // ١) البيع على حساب موظف أو آجل على زبون بيترحّل فوراً (Saqr 2026-12-09)، مش مستني إقفال الوردية
+  const credit = posted(CREDIT_SRC);
+  const recent = (await db.list("receipts", { gte: { issuedAt: `${from}T00:00:00.000Z` } })).filter((r) => cairoDay(r.issuedAt) >= from).sort((x, y) => x.issuedAt.localeCompare(y.issuedAt));
+  const creditSc = new Set(recent.filter((r) => r.kind === "SC" && isCredit(r)).map((r) => r.id));
+  const shiftCache = new Map<string, Shift | null>();
+  for (const r of recent) {
+    if (credit.has(r.id) || !r.shiftId || done.has(r.shiftId)) continue;
+    if (!(isCredit(r) || (r.kind === "RC" && r.refundOf && (creditSc.has(r.refundOf) || credit.has(r.refundOf))))) continue;
+    try {
+      if (!shiftCache.has(r.shiftId)) shiftCache.set(r.shiftId, await db.get("shifts", r.shiftId));
+      const s = shiftCache.get(r.shiftId);
+      if (!s) continue;
+      const { accountOf, deliveryOf } = await receiptAccounts(s, [r]);
+      const input = shiftSales({ ...s, difference: 0 }, [r], accountOf, deliveryOf);
+      const { partyIds } = await deliveryParties(db, { ...input, shiftId: s.id }, methods);
+      // accounts opened just now (the customer's, the employee's) are in a fresh read of the chart
+      j = await journalContext(db);
+      const lines = salesLines(input, salesIds(j, partyIds), s.branchId, methods);
+      const how = [...new Set(r.payments.map((p) => METHOD_LABEL[p.method]))].join(" + ");
+      await postSystem(db, { date: cairoDay(r.issuedAt), memo: `${r.kind === "RC" ? "مرتجع" : "فاتورة"} ${r.receiptNo} · ${how}`, lines, branchId: s.branchId, kind: "auto", sourceType: CREDIT_SRC, sourceId: r.id, meta: { shiftId: s.id, receiptNo: r.receiptNo } }, j);
+      credit.add(r.id);
+      out.posted++;
+    } catch (e) {
+      out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  // ٢) إيداع وصرف الدرج بيترحّلوا فوراً (ترحيل وإستلام الخزينة ليهم قيدهم في postSafeMoves)
+  try {
+    out.posted += await postDrawerMoves(db, from, tillOf);
+  } catch (e) {
+    out.problems.push(`إيداع وصرف الدرج: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  j = await journalContext(db);
+
+  // ٣) باقي البيع بيترحّل عند إقفال الوردية، والعجز على صاحب الوردية والفائض لحساب فائض الورديات
+  const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from && !done.has(s.id)).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
+  const diffs = posted(SHIFT_DIFF_SRC);
   for (const s of shifts) {
     try {
-      const receipts = await db.list("receipts", { where: { shiftId: s.id } });
+      if (s.difference && !diffs.has(s.id)) {
+        await postShiftDiff(db, s, tillOf(s), memberRows.find((m) => m.id === s.openedBy) ?? null);
+        out.posted++;
+      }
+      const receipts = (await db.list("receipts", { where: { shiftId: s.id } })).filter((r) => !credit.has(r.id));
       if (!receipts.some((r) => r.kind === "SC")) continue;
-      const till = (boxAccount(j, deviceIdOf(s.device)) ?? tillAccount(j, s.branchId)).id;
-      // على حساب موظف (Saqr 2026-12-04): على حساب الموظف (سلف الموظفين) زي فاتورة مبيعات الموظفين، فبيتخصم من مرتبه
-      const staffAcc = new Map<string, string>();
-      for (const r of receipts) if (r.payments.some((p) => p.method === "employee") && !staffAcc.has(r.checkId)) {
-        const [q] = await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "used" }, limit: 1 });
-        if (!q) throw new JournalError(`فاتورة ${r.receiptNo} على حساب موظف من غير موافقته`);
-        const d = q.data as { name?: string; finEmployeeId?: string | null };
-        // the payroll employee as linked now (Saqr 12-09: linked in ملف الموظف after the bill, or never copied to the buy profile)
-        const finId = d.finEmployeeId || (q.memberId ? await finEmployeeOf(db, q.memberId) : null);
-        const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: finId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
-        staffAcc.set(r.checkId, acc.id);
-      }
-      // آجل على حساب زبون (Saqr 2026-12-09): على حساب الزبون تحت العملاء
-      const custAcc = new Map<string, string>();
-      for (const r of receipts) if (r.payments.some((p) => p.method === "customer") && !custAcc.has(r.checkId)) {
-        const [p] = await db.list("payments", { where: { checkId: r.checkId, method: "customer" }, limit: 1 });
-        const c = p?.reference ? await db.get("customers", p.reference) : null;
-        if (!c) throw new JournalError(`فاتورة ${r.receiptNo} آجل على زبون مش موجود`);
-        custAcc.set(r.checkId, (await openCustomerAccount(db, c)).id);
-      }
-      const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => m === "customer" && r && custAcc.has(r.checkId) ? custAcc.get(r.checkId)! : (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
-      const who = new Map<string, { methodId: string; driverId: string | null } | null>();
-      for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
-        const o = await orderOfCheck(r.checkId);
-        const m = methods.find((x) => x.id === o?.delivery?.providerId);
-        if (!o || !m || !onInvoice(m)) { who.set(r.id, null); continue; }
-        const name = o.driverId ? members.get(o.driverId) : null;
-        const drv = drivers.find((d) => d.id === o.driverId) ?? (name ? drivers.find((d) => d.name.trim() === name.trim()) : undefined);
-        who.set(r.id, { methodId: m.id, driverId: m.beneficiary === "driver" ? drv?.id ?? null : null });
-      }
-      const input = shiftSales(s, receipts, accountOf, (r) => who.get(r.id) ?? null);
+      const { accountOf, deliveryOf } = await receiptAccounts(s, receipts);
+      const input = shiftSales({ ...s, difference: 0 }, receipts, accountOf, deliveryOf);
       await postSalesDay(db, { ...input, date: cairoDay(s.openedAt), branchId: s.branchId }, actor);
       out.posted++;
     } catch (e) {
@@ -166,6 +225,61 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     out.problems.push(`ترحيلات الصناديق: ${e instanceof Error ? e.message : String(e)}`);
   }
   return out;
+}
+
+/**
+ * عجز وفائض الوردية (Saqr 2026-12-09): العجز بيتقيد على حساب صاحب الوردية (سلف وعهد الموظفين، فبيتخصم من مرتبه)،
+ * والفائض على «فائض الورديات» في الإيرادات الأخرى. Safe to run again: one entry per shift.
+ */
+async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string; name: string } | null): Promise<void> {
+  const d = s.difference ?? 0;
+  if (!d) return;
+  const b = { branchId: s.branchId };
+  const label = `وردية ${s.device} Z${s.zNumber ?? ""}`.trim();
+  let other: string;
+  if (d < 0) {
+    const finId = owner ? await finEmployeeOf(db, owner.id) : null;
+    other = owner
+      ? (await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: finId || `member:${owner.id}`, name: owner.name, kind: "employee" })).id
+      : linkedAccount(await journalContext(db), "cash.diff");
+  } else {
+    await ensureKeyAccounts(db, ["shift.surplus"]);
+    other = linkedAccount(await journalContext(db), "shift.surplus");
+  }
+  const memo = d < 0 ? `عجز ${label}${owner ? ` على ${owner.name}` : ""}` : `فائض ${label}`;
+  const lines = d < 0
+    ? [{ account: other, debit: -d as Units, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: -d as Units, memo, ...b }]
+    : [{ account: till, debit: d as Units, credit: 0 as Units, memo, ...b }, { account: other, debit: 0 as Units, credit: d as Units, memo, ...b }];
+  await postSystem(db, { date: cairoDay(s.closedAt ?? s.openedAt), memo, lines, branchId: s.branchId, kind: "auto", sourceType: SHIFT_DIFF_SRC, sourceId: s.id }, await journalContext(db));
+}
+
+/** إيداع وصرف درج الكاشير بيترحّلوا فوراً (Saqr 2026-12-09): الصرف على «مصروفات من درج الكاشير»، والإيداع على «إيداعات درج الكاشير تحت التسوية». */
+async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "device" | "branchId">) => string): Promise<number> {
+  const { isSafeReason } = await import("@/modules/pos/safeMoves");
+  let j = await journalContext(db);
+  const done = new Set(j.entries.filter((e) => e.sourceType === DRAWER_SRC && !e.reversedBy).map((e) => e.sourceId));
+  const moves = (await db.list("cashMovements", { gte: { createdAt: `${from}T00:00:00.000Z` } }))
+    .filter((m) => (m.kind === "in" || m.kind === "out") && m.amount > 0 && !done.has(m.id) && !isSafeReason(m.reason) && cairoDay(m.createdAt) >= from);
+  if (!moves.length) return 0;
+  await ensureKeyAccounts(db, ["drawer.in", "drawer.out"]);
+  j = await journalContext(db);
+  const shifts = new Map<string, Shift | null>();
+  let n = 0;
+  for (const m of moves) {
+    if (!shifts.has(m.shiftId)) shifts.set(m.shiftId, await db.get("shifts", m.shiftId));
+    const s = shifts.get(m.shiftId);
+    if (!s) continue;
+    const till = tillOf(s);
+    const other = linkedAccount(j, m.kind === "out" ? "drawer.out" : "drawer.in");
+    const memo = `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
+    const b = { branchId: m.branchId };
+    const lines = m.kind === "out"
+      ? [{ account: other, debit: m.amount, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: m.amount, memo, ...b }]
+      : [{ account: till, debit: m.amount, credit: 0 as Units, memo, ...b }, { account: other, debit: 0 as Units, credit: m.amount, memo, ...b }];
+    await postSystem(db, { date: cairoDay(m.createdAt), memo, lines, branchId: m.branchId, kind: "auto", sourceType: DRAWER_SRC, sourceId: m.id, meta: { shiftId: s.id } }, j);
+    n++;
+  }
+  return n;
 }
 
 /**

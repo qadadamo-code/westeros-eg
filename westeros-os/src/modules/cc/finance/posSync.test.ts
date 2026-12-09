@@ -5,10 +5,10 @@ import { makeDb } from "@/data/hooks";
 import { DEMO_BRANCH_ID, DEMO_RESTAURANT_ID, staffId } from "@/data/seed";
 import { major } from "@/lib/money";
 import { addLine, loadTicket, openTicket } from "@/modules/pos/ops";
-import { closeCheck, closeShift, openShift, refundSale, takePayment } from "@/modules/pos/sale";
+import { cashMove, closeCheck, closeShift, openShift, refundSale, takePayment } from "@/modules/pos/sale";
 import { newMethod, saveMethod } from "./delivery";
 import { loadDefaultChart, saveSettings } from "./ops";
-import { shiftSales, syncShifts } from "./posSync";
+import { CREDIT_SRC, DRAWER_SRC, SHIFT_DIFF_SRC, shiftSales, syncShifts } from "./posSync";
 import { SALES_DAY, salesOf } from "./sales";
 
 const repo = new LocalAdapter({ name: "pos-sync-test", memory: true, sessionKey: "pos-sync-test.session" });
@@ -29,7 +29,7 @@ async function sell(mode: "dine_in" | "takeaway" | "delivery", lines: [number, n
 }
 
 describe("till shifts in الحسابات", () => {
-  it("posts a closed shift once, balanced, with the drawer's short on فروق خزينة", async () => {
+  it("posts a closed shift once, balanced, and the drawer's short on the shift owner", async () => {
     await repo.ready();
     await loadDefaultChart(db);
     await saveSettings(db, { startDate: "2026-11-01", costing: "average" });
@@ -45,7 +45,8 @@ describe("till shifts in الحسابات", () => {
 
     const r1 = await syncShifts(db, boss);
     expect(r1.problems).toEqual([]);
-    expect(r1.posted).toBe(1);
+    // the sales summary and the short, each its own entry
+    expect(r1.posted).toBe(2);
     expect((await syncShifts(db, boss)).posted).toBe(0);
 
     const [doc] = await db.list("finDocs", { where: { kind: SALES_DAY } });
@@ -59,9 +60,37 @@ describe("till shifts in الحسابات", () => {
     // the tax as the receipts worked it out
     expect(s.vat).toBe(z.sales.vat - z.returns.vat);
     expect(s.net).toBe(z.sales.net - z.returns.net);
-    // the drawer was 5 short
+    // the drawer was 5 short: on the account of the cashier who opened the shift (under سلف وعهد الموظفين), not فروق خزينة
     const diff = accounts.find((x) => x.code === "6601")!;
-    expect(entry.lines.find((l) => l.account === diff.id)?.debit).toBe(major(5));
+    expect(entry.lines.some((l) => l.account === diff.id)).toBe(false);
+    const short = (await db.list("finEntries")).find((e) => e.sourceType === SHIFT_DIFF_SRC && e.sourceId === shift.id)!;
+    const staff = accounts.find((x) => x.linkType === "employee" && x.linkId === `member:${shift.openedBy}`)!;
+    expect(short.lines.find((l) => l.account === staff.id)?.debit).toBe(major(5));
+  });
+
+  it("posts drawer moves and customer credit sales right away, and the shift's surplus on فائض الورديات", async () => {
+    const shift = await openShift(db, "SYNC3", major(100));
+    await cashMove(db, shift, "out", major(30), "ثلج", null);
+    await cashMove(db, shift, "in", major(50), "فكة", null);
+    const cust = await db.insert("customers", { name: "شركة", phone: "0100", addresses: [], notes: "", tags: [], creditOn: true, creditLimit: null } as never);
+    const c = await sell("takeaway", [[0, 1]]);
+    await takePayment(db, c, { method: "customer", amount: c.total, tip: 0, tendered: null, reference: cust.id });
+    const rc = await closeCheck(db, c.id, { shift, device: "SYNC3" });
+    const r = await syncShifts(db, boss);
+    expect(r.problems).toEqual([]);
+    const entries = await db.list("finEntries");
+    expect(entries.filter((e) => e.sourceType === DRAWER_SRC)).toHaveLength(2);
+    const sale = entries.find((e) => e.sourceType === CREDIT_SRC && e.sourceId === rc.receipt.id)!;
+    expect(sale.lines.reduce((t, l) => t + l.debit, 0)).toBe(sale.lines.reduce((t, l) => t + l.credit, 0));
+    // closing the shift 10 over: the credit sale is not in the summary again, the surplus goes to فائض الورديات
+    await closeShift(db, shift, major(100) - major(30) + major(50) + major(10));
+    const r2 = await syncShifts(db, boss);
+    expect(r2.problems).toEqual([]);
+    const accounts = await db.list("finAccounts");
+    const surplus = accounts.find((x) => x.name.ar === "فائض الورديات")!;
+    const over = (await db.list("finEntries")).find((e) => e.sourceType === SHIFT_DIFF_SRC && e.sourceId === shift.id)!;
+    expect(over.lines.find((l) => l.account === surplus.id)?.credit).toBe(major(10));
+    expect((await db.list("finDocs", { where: { kind: SALES_DAY } })).some((d) => salesOf(d).shiftId === shift.id)).toBe(false);
   });
 
   it("splits the delivery fee by the provider chosen at the till", async () => {

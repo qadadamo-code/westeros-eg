@@ -126,17 +126,13 @@ const idOf = (j: Ctx, key: string) => {
 export { idOf as linkedAccount };
 const nextNo = (docs: FinDoc[]) => String(Math.max(0, ...docs.map((d) => Number(d.code) || 0)) + 1);
 
-/** ملخص مبيعات: one document and one entry for a branch's day (or one shift of it). */
-export async function postSalesDay(db: Db, v: { date: string; branchId: string | null } & SalesInput, actor: Actor): Promise<FinDoc> {
-  const [settingsRow] = await db.list("finSettings");
-  const methods = methodsOf(settingsRow?.data ?? {});
-  const problem = salesProblem(v, methods);
-  if (problem) throw new JournalError(problem);
-  // the accounts the shares of the delivery fees go to, opened before the entry is built
+/** the accounts the shares of the delivery fees go to, opened before the entry is built */
+export async function deliveryParties(db: Db, v: Pick<SalesInput, "delivery" | "shiftId">, methods: DeliveryMethod[]): Promise<{ delivery: SalesDeliveryFee[]; partyIds: string[] }> {
   const delivery = (v.delivery ?? []).filter((l) => l.amount);
   const partyIds: string[] = [];
   for (const l of delivery) {
-    const m = methods.find((x) => x.id === l.methodId)!;
+    const m = methods.find((x) => x.id === l.methodId);
+    if (!m) throw new JournalError("طريقة التوصيل غير موجودة");
     if (!shareOf(m)) { partyIds.push(""); continue; }
     if (m.beneficiary === "driver" && !l.driverId && v.shiftId) { partyIds.push((await methodPayableAccount(db, m)).id); continue; }
     if (m.beneficiary === "driver") {
@@ -145,6 +141,17 @@ export async function postSalesDay(db: Db, v: { date: string; branchId: string |
       partyIds.push((await driverAccount(db, drv)).id);
     } else partyIds.push((await methodPayableAccount(db, m)).id);
   }
+  return { delivery, partyIds };
+}
+export const salesIds = (j: Ctx, partyIds: string[]): SalesAccounts => ({ channel: (k) => idOf(j, k), fees: idOf(j, "sales.fees"), discounts: idOf(j, "sales.discounts"), returns: idOf(j, "sales.returns"), vat: idOf(j, "vat.output"), tips: idOf(j, "tips.payable"), diff: idOf(j, "cash.diff"), feeParty: (i) => partyIds[i] });
+
+/** ملخص مبيعات: one document and one entry for a branch's day (or one shift of it). */
+export async function postSalesDay(db: Db, v: { date: string; branchId: string | null } & SalesInput, actor: Actor): Promise<FinDoc> {
+  const [settingsRow] = await db.list("finSettings");
+  const methods = methodsOf(settingsRow?.data ?? {});
+  const problem = salesProblem(v, methods);
+  if (problem) throw new JournalError(problem);
+  const { delivery, partyIds } = await deliveryParties(db, v, methods);
   v = { ...v, delivery };
   const j = await journalContext(db);
   const docs = await db.list("finDocs", { where: { kind: SALES_DAY } });
@@ -157,7 +164,7 @@ export async function postSalesDay(db: Db, v: { date: string; branchId: string |
   const doc = await db.insert("finDocs", { kind: SALES_DAY, code: nextNo(docs), name: shift || "اليوم كله", branchId: v.branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
   const e = await postSystem(db, {
     date: v.date, memo: `مبيعات ${v.date.split("-").reverse().join("/")}${shift ? ` (${shift})` : ""}`, branchId: v.branchId, kind: "auto", sourceType: SALES_DAY, sourceId: doc.id, meta: { orders: v.orders, shift },
-    lines: salesLines(input, { channel: (k) => idOf(j, k), fees: idOf(j, "sales.fees"), discounts: idOf(j, "sales.discounts"), returns: idOf(j, "sales.returns"), vat: idOf(j, "vat.output"), tips: idOf(j, "tips.payable"), diff: idOf(j, "cash.diff"), feeParty: (i) => partyIds[i] }, v.branchId, methods),
+    lines: salesLines(input, salesIds(j, partyIds), v.branchId, methods),
   }, j);
   return db.update("finDocs", doc.id, { data: { ...data, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
 }

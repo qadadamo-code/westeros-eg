@@ -67,7 +67,17 @@ export function StaffBuyCard({ hrx, member, file, edit }: { hrx: Hrx; member: Me
                 })}
               </div>
             ) : null}
-            <p className="text-[12.5px] text-muted">{phones.length ? `الكاشير هيتعرف عليه من: ${phones.join(" أو ")}` : "مفيش رقم موبايل للموظف: حطه في المستخدمين أو «تليفون إضافي» فوق."}{file.finEmployeeId ? "" : " · الموظف مش مربوط بالرواتب لسه، اربطه من تبويب الراتب علشان المبلغ يتخصم من مرتبه."}</p>
+            <p className="text-[12.5px] text-muted">{phones.length ? `الكاشير هيتعرف عليه من: ${phones.join(" أو ")}` : "مفيش رقم موبايل للموظف: حطه في المستخدمين أو «تليفون إضافي» فوق."}</p>
+            {/* Saqr 2026-12-09: يبان في بياناته إن فواتيره على حساب الراتب */}
+            {file.finEmployeeId ? (
+              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13px] font-semibold text-primary">
+                الفواتير اللي على حسابه بتتسجل فوراً على حساب الراتب بتاعه «{hrx.finById.get(file.finEmployeeId)?.name ?? member.name}» (سلف وعهد الموظفين) وبتتخصم من مرتبه، وكمان العجز في وردياته.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">
+                الموظف مش مربوط بموظف في الرواتب: اربطه من تبويب الراتب («ربط بموظف في الرواتب») علشان فواتيره تتسجل على حساب راتبه وتتخصم من مرتبه.
+              </p>
+            )}
           </>
         ) : null}
       </div>
