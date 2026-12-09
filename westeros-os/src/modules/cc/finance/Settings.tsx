@@ -63,10 +63,11 @@ export default function Settings() {
   const idOf = (code: string | undefined) => fin.ix.byCode.get(code ?? "")?.id ?? "";
   // الأصناف حسب نوع الحركة (Saqr 12-09): مخزون المصنعات يعرض المصنعات بس، التعبئة يعرض التغليف، وهكذا
   const kindOfKey = (key: string): StockKey | null => ((STOCK_KEYS as readonly string[]).includes(key) ? (key as StockKey) : key === "cogs.packaging" ? "stock.packaging" : key === "cogs.raw" ? "stock.raw" : null);
-  const fitsKey = (i: (typeof items)[number], key: string) => { const k = kindOfKey(key); return !k || stockKeyOf(i, lists) === k; };
+  // تكلفة الخامات بتتحسب على كل صنف بيتصرف في البيع ماعدا التغليف (خامات ومصنعات)
+  const fitsKey = (i: (typeof items)[number], key: string) => { if (key === "cogs.raw") return stockKeyOf(i, lists) !== "stock.packaging"; const k = kindOfKey(key); return !k || stockKeyOf(i, lists) === k; };
   const scopeOptions = (scope: FinLinkRule["scope"], key?: string) =>
     scope === "storeType" ? allStoreTypes().map((t) => ({ value: t.id, label: t.name }))
-      : scope === "category" ? lists.rawCategories.filter((c) => !key || !kindOfKey(key) || kindOfKey(key) === "stock.product" || items.some((i) => (i.spec?.category ?? i.note) === c && fitsKey(i, key))).map((c) => ({ value: c, label: c }))
+      : scope === "category" ? lists.rawCategories.filter((c) => !key || !kindOfKey(key) || kindOfKey(key) === "stock.product" || key === "cogs.raw" || items.some((i) => (i.spec?.category ?? i.note) === c && fitsKey(i, key))).map((c) => ({ value: c, label: c }))
         : scope === "location" ? locations.map((l) => ({ value: l.id, label: l.name.ar }))
           : items.filter((i) => !key || fitsKey(i, key)).map((i) => ({ value: i.id, label: `${i.sku} · ${i.name.ar}` }));
   const scopeName = (r: FinLinkRule) => scopeOptions(r.scope).find((o) => o.value === r.id)?.label ?? "—";
