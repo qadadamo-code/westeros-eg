@@ -1,4 +1,5 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
+import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { useWorkDaysSync } from "@/modules/pos/workDays";
 import { deviceLockMinutes } from "./AccountDialogs";
 import { Suspense, useEffect, useState } from "react";
@@ -146,6 +147,8 @@ export function AppShell() {
       {COST_CONTROL_ONLY ? <SupplyAlerts /> : null}
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
       <ReviewAlerts />
+      {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}
+      <StationInstallPrompt />
     </div>
   );
 }
@@ -159,6 +162,7 @@ export function BareLayout() {
     <div className="min-h-dvh bg-bg">
       <ShellCommands />
       <StockSync />
+      <StationInstallPrompt />
       <ErrorBoundary lang={lang} resetKey={loc.pathname}>
         <Suspense fallback={<div className="p-6"><PageFallback /></div>}>
           <Outlet />

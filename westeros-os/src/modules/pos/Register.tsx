@@ -36,7 +36,7 @@ import { hasPhone, profileOf } from "@/modules/cc/staffbuy/model";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
-import { PrintStatusChip, StationInstallPrompt } from "@/modules/cc/print/status";
+import { PrintStatusChip } from "@/modules/cc/print/status";
 import { useMay } from "@/modules/cc/useAccess";
 import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
@@ -1102,7 +1102,6 @@ export default function Register() {
   return (
     <div className="-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8">
       <KitchenPrintAlerts issues={kitchenIssues.issues} retry={kitchenIssues.retry} dismiss={kitchenIssues.dismiss} />
-      <StationInstallPrompt />
       {cashWarn ? (
         <Link to="/pos/shift" className={cn("block shrink-0 px-4 py-1.5 text-center text-[13px] font-semibold", cashWarn === "max" ? "bg-danger text-white" : "bg-warn-soft text-warn")}>
           {cashWarn === "max" ? L("⚠ الكاش في الصندوق وصل الحد الأقصى: لازم يترحّل للخزينة", "⚠ Cash hit the maximum: transfer to the safe") : L("الكاش في الصندوق كتير: رحّل للخزينة", "Cash is high: transfer to the safe")}

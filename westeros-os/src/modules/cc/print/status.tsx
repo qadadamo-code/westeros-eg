@@ -15,7 +15,7 @@ import { listsOf } from "../lib";
 import { useThisDevice } from "../devices/model";
 import { printOf } from "./setup";
 import { notifyMembers } from "../hall/staffPush";
-import { drawJob, helperInfo, linkStation, listStations, stationAlive, type StationRow } from "./station";
+import { drawJob, helperInfo, linkStation, listStations, removeStation, stationAlive, type StationRow } from "./station";
 
 type Level = "ok" | "warn" | "bad";
 interface Row { label: string; level: Level; note: string }
@@ -59,7 +59,12 @@ export function usePrintHealth() {
         const info = await helperInfo();
         if (info?.ok && !info.linked) {
           linking.current = true;
-          await linkStation(db, branchId, me.data.name || "الكاشير الرئيسي", info.os ?? "windows").catch(() => undefined);
+          // المحطة بتتنقل: بعد ما الجديدة تتربط، القديمة في نفس الفرع بتتشال فما تطبعش تاني (ولا يحصل تكرار)
+          const ok = await linkStation(db, branchId, me.data.name || "الكاشير الرئيسي", info.os ?? "windows").then(() => true, () => false);
+          if (ok) {
+            const now = await listStations(db).catch(() => [] as StationRow[]);
+            for (const x of now) if (x.branchId === branchId && x.name !== (me.data.name || "الكاشير الرئيسي")) await removeStation(db, x.id).catch(() => undefined);
+          }
           linking.current = false;
         }
       }
