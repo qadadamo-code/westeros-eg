@@ -610,14 +610,20 @@ export default function Register() {
     if (!check) return Promise.resolve(null);
     return on ? setBillDiscount(db, check.id, { kind: "amount", value: staffOffAmt }, staffOffName, null) : setBillDiscount(db, check.id, null, null, null);
   };
+  // Saqr 12-09 15:55: الخصم يتطبق على الفاتورة أول ما الموظف يتختار، ويتغير لو اتغير الموظف أو اتشال
+  const staffOffKey = check && buyer ? `${check.id}:${buyer.memberId}` : "";
   useEffect(() => {
-    if (dlg !== "pay" || !check || !buyer || staffOffAmt <= 0 || payments.some((p) => p.status === "captured")) return;
-    if (staffOffRemoved.current.has(check.id)) return;
+    if (!check || dlg === "staffPay" || check.status === "paid" || check.status === "void" || payments.some((p) => p.status === "captured")) return;
+    if (!buyer || staffOffAmt <= 0) {
+      if (staffOffOn) void applyStaffOff(false).catch(() => undefined); // the customer is not this employee any more
+      return;
+    }
+    if (staffOffRemoved.current.has(staffOffKey)) return;
     if (check.discount && !staffOffOn) return; // a manager's discount stays
     const cur = staffOffOn && check.discount?.kind === "amount" ? check.discount.value : -1;
     if (cur === staffOffAmt && check.discountReason === staffOffName) return;
     void applyStaffOff(true).catch(() => undefined);
-  }, [dlg, check?.id, check?.discount, staffOffAmt, buyer?.memberId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dlg, check?.id, check?.status, check?.discount, check?.discountReason, staffOffAmt, buyer?.memberId, payments.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
@@ -1446,7 +1452,7 @@ export default function Register() {
           name: buyer.profile.name, pct: buyer.profile.pct, amount: staffOffAmt, on: staffOffOn,
           onToggle: () => {
             if (!check) return;
-            if (staffOffOn) staffOffRemoved.current.add(check.id); else staffOffRemoved.current.delete(check.id);
+            if (staffOffOn) staffOffRemoved.current.add(staffOffKey); else staffOffRemoved.current.delete(staffOffKey);
             void run(() => applyStaffOff(!staffOffOn));
           },
         } : null}
