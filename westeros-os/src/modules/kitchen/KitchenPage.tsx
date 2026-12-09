@@ -22,6 +22,7 @@ import { useSession } from "@/auth/session";
 import { listsOf } from "@/modules/cc/lib";
 import { categoryRank, printOf } from "@/modules/cc/print/setup";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
+import { PrintStatusChip } from "@/modules/cc/print/status";
 import { inReview, reviewMinOf, stampChef } from "./review";
 import { ReviewView } from "./ReviewView";
 import { hallOf } from "@/modules/cc/hall/setup";
@@ -244,6 +245,7 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
         ) : null}
         <Segmented label={k("k.title")} value={view} onChange={setView} options={viewOptions} />
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          <PrintStatusChip />
           <Stat label={k("k.openTickets")} value={tickets.length} />
           <Stat label={k("k.itemsLeft")} value={itemsLeft} />
           <Stat label={k("k.avgTicket")} value={data.avgTicket === null ? "—" : k("k.min", { n: data.avgTicket })} />

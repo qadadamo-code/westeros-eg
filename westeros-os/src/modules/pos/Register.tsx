@@ -36,6 +36,7 @@ import { hasPhone, profileOf } from "@/modules/cc/staffbuy/model";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
+import { PrintStatusChip } from "@/modules/cc/print/status";
 import { useMay } from "@/modules/cc/useAccess";
 import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
@@ -1125,6 +1126,7 @@ export default function Register() {
         </Button>}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
+        <PrintStatusChip />
         <ShiftBranch />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
         {entryOnly ? null : <DayCloseLock branchId={session.branchId} />}

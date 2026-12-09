@@ -38,9 +38,10 @@ const why = (j: PrintJob, now: number): string | null => {
 
 export function useKitchenPrintIssues() {
   const db = useDb();
-  const { branchId } = useSession();
+  const { branchId, staff } = useSession();
+  const staffId = staff?.id ?? null;
   const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
-  const on = !!setup.stationOn && !!setup.kitchenPrint;
+  const on = !!setup.stationOn;
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -48,13 +49,14 @@ export function useKitchenPrintIssues() {
     const since = () => new Date(Date.now() - 3 * 3600_000).toISOString();
     const look = () =>
       void db
-        .list("printJobs", { where: { branchId, kind: "kitchen", status: ["failed", "queued", "rendering", "printing"] }, gte: { createdAt: since() } })
-        .then((l) => (setJobs(l), setNow(Date.now())))
+        .list("printJobs", { where: { branchId, kind: ["kitchen", "receipt"], status: ["failed", "queued", "rendering", "printing"] }, gte: { createdAt: since() } })
+        // فواتير الجهاز ده بس (Saqr 2026-12-09: جهاز الإدخال يعرف إن اللي بعته ما وصلش)، وطلبيات المطبخ كلها
+        .then((l) => (setJobs(l.filter((j) => j.kind === "kitchen" || (!!staffId && j.createdBy === staffId))), setNow(Date.now())))
         .catch(() => undefined);
     look();
     const t = setInterval(look, 6_000);
     return () => clearInterval(t);
-  }, [db, branchId, on]);
+  }, [db, branchId, on, staffId]);
   const issues = useMemo<PrintIssue[]>(
     () =>
       jobs.flatMap((j) => {
@@ -73,6 +75,11 @@ export function useKitchenPrintIssues() {
   };
   const retry = async (i: PrintIssue) => {
     const p = setup.printers.find((x) => x.id === i.job.printerId);
+    if (i.job.kind === "receipt" && i.job.data) {
+      drop(i.job.id);
+      await db.update("printJobs", i.job.id, { status: "queued", error: null });
+      return;
+    }
     if (!p || !Array.isArray((i.job.payload as { lines?: unknown }).lines)) return dismiss(i); // a ticket from before 26-11 has no copy to print again
     drop(i.job.id);
     const chunks = await drawJob("kitchen", i.job.payload, p, setup);
@@ -91,7 +98,7 @@ export function KitchenPrintAlerts({ issues, retry, dismiss }: Pick<ReturnType<t
           <div className="flex items-start gap-2">
             <Printer className="mt-0.5 size-4 shrink-0 text-danger" />
             <div className="min-w-0 flex-1 text-[13.5px]">
-              <p className="font-bold">طلبية المطبخ #{i.number} ما اتطبعتش ({i.printer})</p>
+              <p className="font-bold">{i.job.kind === "receipt" ? `الفاتورة ما اتطبعتش على طابعة الكاشير (${i.printer})` : `طلبية المطبخ #${i.number} ما وصلتش للمطبخ (${i.printer})`}</p>
               <p className="text-muted">{i.reason}</p>
             </div>
             <button type="button" aria-label="تجاهل" onClick={() => void dismiss(i)} className="rounded-lg p-1 text-muted hover:bg-surface-2"><X className="size-4" /></button>
