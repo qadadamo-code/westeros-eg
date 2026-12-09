@@ -16,6 +16,9 @@ import { Badge, Button, Card, Dialog, EmptyState, PinPad, useToast } from "@/ui"
 import { listsOf } from "../lib";
 import { verifyApprover } from "./ApprovalInbox";
 import { approvalOf, fresh } from "./remote";
+import { requestOf } from "../staffbuy/model";
+import { answerRequest } from "../staffbuy/ops";
+import { formatMoney } from "@/lib/money";
 
 const hm = (iso: string) => new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 const since = () => new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -28,6 +31,34 @@ export default function ApprovalsPage() {
   const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const [from] = useState(since);
   const rows = useLive("staffRequests", { where: { kind: "approval" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 100 }).data.filter((r) => r.kind === "approval");
+  // طلبات الشراء على حساب الموظفين (Saqr 2026-12-09): الموظف يوافق على طلبه هنا بالرقم السري، والمدير يشوف المستني
+  const buys = useLive("staffRequests", { where: { kind: "request" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 100 }).data.filter((r) => r.kind === "request");
+  const isManager = !!staff && ["owner", "admin", "manager"].includes(staff.role);
+  const buyPending = buys.filter((r) => r.status === "pending" && (r.memberId === staff?.id || isManager));
+  const [buyOpen, setBuyOpen] = useState<StaffRequest | null>(null);
+  const [buyErr, setBuyErr] = useState<string | null>(null);
+  const approveBuy = async (pin: string) => {
+    const r = buyOpen;
+    if (!r || !restaurant || !r.memberId) return false;
+    const m = await repo.auth.verifyPin(restaurant.id, r.memberId, pin).catch(() => null);
+    if (!m) {
+      setBuyErr("الرقم السري غلط (لازم الموظف صاحب الحساب)");
+      return false;
+    }
+    const cur = await db.get("staffRequests", r.id);
+    if (!cur || cur.status !== "pending") {
+      toast({ title: "الطلب اتلغى أو اترد عليه", tone: "warn" });
+      setBuyOpen(null);
+      return true;
+    }
+    await answerRequest(db, cur, true);
+    toast({ tone: "success", title: "تمت الموافقة", description: `${formatMoney(cur.amount, { lang: "ar" })} على حساب ${requestOf(cur).name}` });
+    setBuyOpen(null);
+    return true;
+  };
+  useEffect(() => {
+    if (buyOpen && buys.some((r) => r.id === buyOpen.id && r.status !== "pending")) setBuyOpen(null);
+  }, [buys, buyOpen]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 10_000);
@@ -42,6 +73,18 @@ export default function ApprovalsPage() {
   const wanted = params.get("id");
   useEffect(() => {
     if (!wanted) return;
+    const b = buys.find((x) => x.id === wanted);
+    if (b) {
+      const act = params.get("act");
+      if (b.status !== "pending") toast({ tone: "warn", title: b.status === "approved" || b.status === "used" ? "الطلب ده اتوافق عليه" : b.status === "declined" ? "الطلب ده اترفض" : "الطلب ده اتلغى" });
+      else if (b.memberId === staff?.id && act === "approve") void answerRequest(db, b, true).then(() => toast({ tone: "success", title: "تمت الموافقة" }));
+      else if (b.memberId === staff?.id && act === "decline") void answerRequest(db, b, false);
+      else { setBuyErr(null); setBuyOpen(b); }
+      params.delete("id");
+      params.delete("act");
+      setParams(params, { replace: true });
+      return;
+    }
     const r = rows.find((x) => x.id === wanted);
     if (!r) return;
     const act = params.get("act");
@@ -54,7 +97,7 @@ export default function ApprovalsPage() {
     params.delete("id");
     params.delete("act");
     setParams(params, { replace: true });
-  }, [wanted, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wanted, rows.length, buys.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // answered or cancelled elsewhere: close it
   useEffect(() => {
@@ -124,6 +167,26 @@ export default function ApprovalsPage() {
         <h3 className="text-[15px] font-bold">مستنية الموافقة ({pending.length})</h3>
         {pending.length ? pending.map((r) => <Item key={r.id} r={r} />) : <EmptyState compact icon={<ShieldCheck />} title="مفيش طلبات مستنية" body="لما كاشير يطلب موافقة على موبايل المدير، الطلب بيظهر هنا وبيرن." />}
       </Card>
+      {buyPending.length || buys.some((r) => r.memberId === staff?.id) ? (
+        <Card className="grid gap-3 p-4">
+          <h3 className="text-[15px] font-bold">شراء على حساب موظف ({buyPending.length})</h3>
+          {buyPending.length ? buyPending.map((r) => {
+            const d = requestOf(r);
+            const mine = r.memberId === staff?.id;
+            return (
+              <div key={r.id} className="grid gap-1 rounded-2xl border border-line bg-surface p-3 text-[14px]">
+                <div className="flex flex-wrap items-center gap-2"><b className="flex-1">{mine ? "على حسابك" : `على حساب ${d.name}`}: <span className="num">{formatMoney(r.amount, { lang: "ar" })}</span></b><Badge tone="warn">مستني</Badge></div>
+                <div className="text-muted">الكاشير <b className="text-ink">{d.cashier || "—"}</b> · <span className="num">{hm(r.createdAt)}</span></div>
+                <div className="text-[13px] text-muted">{d.lines.map((l) => `${l.qty} × ${l.name}`).join("، ")}</div>
+                <div className="mt-1 flex gap-2">
+                  <Button size="sm" onClick={() => (setBuyErr(null), setBuyOpen(r))}>{mine ? "وافق بالرقم السري" : "الموظف يكتب رقمه"}</Button>
+                  {mine ? <Button size="sm" variant="ghost" onClick={() => void answerRequest(db, r, false)}>رفض</Button> : null}
+                </div>
+              </div>
+            );
+          }) : <EmptyState compact icon={<ShieldCheck />} title="مفيش طلبات شراء مستنية" body="لما الكاشير يبعت فاتورة على حساب موظف، بتظهر هنا لحد ما يوافق." />}
+        </Card>
+      ) : null}
       {done.length ? (
         <Card className="grid gap-3 p-4">
           <h3 className="text-[15px] font-bold">آخر 24 ساعة</h3>
@@ -136,6 +199,13 @@ export default function ApprovalsPage() {
           <p className="text-center text-[13.5px] font-semibold">أي مدير عنده الصلاحية يكتب الرقم السري بتاعه</p>
           <PinPad key={open?.id ?? "-"} onComplete={approve} error={err} size="md" />
           {open ? <Button variant="secondary" block onClick={() => void decline(open)}>رفض</Button> : null}
+        </div>
+      </Dialog>
+      <Dialog open={!!buyOpen} onClose={() => setBuyOpen(null)} size="sm" title="موافقة على الشراء على الحساب" description={buyOpen ? `${requestOf(buyOpen).name} · ${formatMoney(buyOpen.amount, { lang: "ar" })}` : undefined}>
+        <div className="grid gap-4">
+          <p className="text-center text-[13.5px] font-semibold">الموظف صاحب الحساب يكتب الرقم السري بتاعه (المبلغ بيتخصم من مرتبه)</p>
+          <PinPad key={buyOpen?.id ?? "-"} onComplete={approveBuy} error={buyErr} size="md" />
+          {buyOpen && buyOpen.memberId === staff?.id ? <Button variant="secondary" block onClick={() => { void answerRequest(db, buyOpen, false); setBuyOpen(null); }}>رفض</Button> : null}
         </div>
       </Dialog>
     </div>

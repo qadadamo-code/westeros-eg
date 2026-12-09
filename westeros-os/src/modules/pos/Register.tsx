@@ -600,6 +600,7 @@ export default function Register() {
   }, [check?.id, buyer?.memberId, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // خصم الموظف بيتطبق على الدفع بكل الطرق، مش على حسابه بس (Saqr 2026-12-09): يتحط تلقائي أول ما شاشة الدفع تفتح، والكاشير يقدر يشيله
   const staffOffRemoved = useRef<Set<string>>(new Set());
+  const [staffPart, setStaffPart] = useState<Units | null>(null);
   // وجبة الوردية بتتحسب مع الخصم قبل طريقة الدفع (Saqr 12-09 15:56): what the employee already took today
   const [staffUsed, setStaffUsed] = useState<{ memberId: string; today: StaffRequest[] } | null>(null);
   useEffect(() => {
@@ -914,16 +915,20 @@ export default function Register() {
     if (!(await owner.guard("الدفع"))) return;
     {
       setDlg("pay");
-      // paid before it went to the kitchen: the kitchen ticket goes now (Mohammed 2026-11-23)
-      if (items.some((i) => i.status === "new"))
-        void Promise.all([sendingRef.current, adding.current])
-          .then(() => ticket())
-          .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
-          .then((n) => n && toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" }));
+      // فتح الدفع ما بيبعتش للمطبخ (Saqr 2026-12-09 16:11): الأصناف الجديدة بتدخل المطبخ لما الفاتورة تتدفع بالكامل (finish)
     }
   };
   const finish = async () => {
     if (!check) return;
+    // paid before it went to the kitchen: the kitchen ticket goes now that the bill is paid (Mohammed 2026-11-23, Saqr 2026-12-09)
+    // (awaited: the bill closes with its lines already in the kitchen, so its order stays open while they cook)
+    if (items.some((i) => i.status === "new")) {
+      const n = await Promise.all([sendingRef.current, adding.current])
+        .then(() => ticket())
+        .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
+        .catch(() => 0);
+      if (n) toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" });
+    }
     // the receipt prints as soon as it is issued; orders, tables, stock and bookkeeping finish in the background (Saqr 2026-11-25)
     const res = await run(() => closeCheck(db, check.id, { shift, device, background: true }));
     // paid by any other method with the staff price on: the day's meal and discount are kept on the employee (Saqr 12-09)
@@ -970,11 +975,13 @@ export default function Register() {
     }
   };
   // آجل على حساب الزبون (Saqr 2026-12-09): نفس خطوات الموظف، بس الموافقة من مدير عنده «البيع الآجل للزبائن»
-  const askCustomerCredit = async () => {
+  const askCustomerCredit = async (part?: Units) => {
     if (!check || !customer) return;
     const fresh = (await db.get("customers", customer.id)) ?? customer;
     const now = await db.get("checks", check.id);
-    const due = Math.max(0, (now?.total ?? check.total) - (now?.paid ?? 0));
+    const left = Math.max(0, (now?.total ?? check.total) - (now?.paid ?? 0));
+    // جزء آجل والباقي بطريقة تانية (Saqr 2026-12-09)
+    const due = part && part > 0 ? Math.min(part, left) : left;
     if (!due) return;
     const owed = await owedBy(db, customer.id).catch(() => 0);
     const problem = creditProblem(fresh, owed, due);
@@ -985,7 +992,14 @@ export default function Register() {
     if (!(await run(() => takePayment(db, check, { method: "customer", amount: due, tip: 0, tendered: null, reference: customer.id })))) return;
     void db.audit("check.customer_credit", "checks", check.id, { customerId: customer.id, name: fresh.name, amount: due, owedBefore: owed }, who.id).catch(() => undefined);
     toast({ tone: "success", title: L(`اتسجل آجل على ${fresh.name}`, "On the customer's account"), description: formatMoney(due as Units, { lang }) });
-    await finish();
+    if (due >= left) await finish();
+  };
+  /** after a part on an account: close the bill when it is paid, else back to the payment for the rest */
+  const finishOrRest = async () => {
+    if (!check) return;
+    const now = await db.get("checks", check.id);
+    if (now && now.paid >= now.total) await finish();
+    else setDlg("pay");
   };
   const reopenDrawer = () => void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
   const voidTender = async (p: Payment) => {
@@ -1461,7 +1475,7 @@ export default function Register() {
         delivery={payDelivery}
         busy={busy}
         onTender={tender}
-        staff={buyer && !payments.some((p) => p.status === "captured") ? { name: buyer.profile.name, onAsk: () => setDlg("staffPay") } : null}
+        staff={buyer ? { name: buyer.profile.name, onAsk: (a) => { setStaffPart(a); setDlg("staffPay"); } } : null}
         staffOff={buyer && staffOffAmt > 0 && (!check?.discount || staffOffOn) ? {
           name: buyer.profile.name, pct: buyer.profile.pct, meal: staffCalc?.meal ?? 0, amount: staffOffAmt, on: staffOffOn,
           onToggle: () => {
@@ -1470,7 +1484,7 @@ export default function Register() {
             void run(() => applyStaffOff(!staffOffOn));
           },
         } : null}
-        credit={customer?.creditOn ? { name: customer.name, onAsk: () => void askCustomerCredit() } : null}
+        credit={customer?.creditOn ? { name: customer.name, onAsk: (a) => void askCustomerCredit(a) } : null}
         onVoid={(p) => void voidTender(p)}
         onComplete={() => void finish()}
         onLinkPaid={async () => {
@@ -1480,7 +1494,7 @@ export default function Register() {
           if (fresh && fresh.status !== "paid" && fresh.paid >= fresh.total) await finish();
         }}
       />
-      <StaffPayDialog open={dlg === "staffPay"} onClose={() => setDlg("pay")} check={check} items={items} menu={menu.items} buyer={buyer} onPaid={finish} />
+      <StaffPayDialog open={dlg === "staffPay"} onClose={() => setDlg("pay")} check={check} items={items} menu={menu.items} buyer={buyer} part={staffPart} onPaid={finishOrRest} />
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
       ) : null}

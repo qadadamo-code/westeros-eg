@@ -49,7 +49,9 @@ export function useNav() {
   const ccOff = navLists.callCenterOn === false;
   // الموافقات المعلقة لصاحب صلاحية موافقة بس (Saqr 2026-12-08)
   const { staff } = useSession();
-  const approver = !!staff && (staff.role === "owner" || (["admin", "manager"].includes(staff.role) && (["approve.remote", "pos.void", "pos.discount", "pos.closedRefund", "pos.safeMove"] as const).some((p) => memberCan(staff, navLists, p))));
+  // والموظف اللي بيشتري على حسابه بيشوف طلباته فيها (Saqr 2026-12-09)
+  const buyer = useLive("staffRequests", { where: { kind: "profile", memberId: staff?.id ?? "-", status: "active" } }, { enabled: !!staff }).data.some((r) => r.memberId === staff?.id && r.status === "active");
+  const approver = buyer || !!staff && (staff.role === "owner" || (["admin", "manager"].includes(staff.role) && (["approve.remote", "pos.void", "pos.discount", "pos.closedRefund", "pos.safeMove"] as const).some((p) => memberCan(staff, navLists, p))));
   return useMemo(() => {
     const all = visibleModules(role).filter((m) => (!central || !TILL_MODULES.has(m.id)) && (!m.hall || m.hall.includes(system)) && !(ccOff && m.id === "cc-callcenter") && !(m.id === "cc-approvals" && !approver));
     const ops = OPS_MODULES.map((id) => all.find((m) => m.id === id)).filter((m): m is ModuleDef => !!m);

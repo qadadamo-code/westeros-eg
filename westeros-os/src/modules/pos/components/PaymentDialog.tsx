@@ -55,9 +55,9 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   channelId?: string | null;
   delivery?: PayDelivery | null;
   /** الزبون موظف: «على حساب موظف» بيبعت للموظف يوافق من جهازه (Saqr 2026-12-04) */
-  staff?: { name: string; onAsk: () => void } | null;
+  staff?: { name: string; onAsk: (amount: Units) => void } | null;
   /** الزبون يقبل حساب آجل: «آجل على حساب الزبون» بموافقة المدير (Saqr 2026-12-09) */
-  credit?: { name: string; onAsk: () => void } | null;
+  credit?: { name: string; onAsk: (amount: Units) => void } | null;
   /** خصم الموظف على الدفع بأي طريقة (Saqr 2026-12-09): on = متطبق على الفاتورة */
   staffOff?: { name: string; pct: number; meal: Units; amount: Units; on: boolean; onToggle: () => void } | null;
   open: boolean;
@@ -279,13 +279,16 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {method === "customer" && credit ? (
             <div className="grid gap-3">
-              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">الباقي من الفاتورة بيتسجل آجل على حساب {credit.name} في الحسابات، بعد موافقة المدير.</p>
-              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy} onClick={credit.onAsk}>اطلب موافقة المدير</Button>
+              {/* جزء على الحساب والباقي بطريقة تانية (Saqr 2026-12-09) */}
+              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">المبلغ ده بيتسجل آجل على حساب {credit.name} في الحسابات بعد موافقة المدير، والباقي (لو فيه) تدفعه بطريقة تانية.</p>
+              <MoneyKeypad value={amount} onChange={setAmount} />
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || apply <= 0 || amount > due} onClick={() => credit.onAsk(apply as Units)}>آجل {formatMoney(apply, { lang })} · اطلب موافقة المدير</Button>
             </div>
           ) : method === "employee" && staff ? (
             <div className="grid gap-3">
-              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">الفاتورة بخصم الموظف ووجبة الوردية بتروح على حساب {staff.name} وتتخصم من مرتبه، بعد ما يوافق ويكتب الرقم السري من جهازه.</p>
-              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy} onClick={staff.onAsk}>اطلب موافقة {staff.name}</Button>
+              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">المبلغ ده بيروح على حساب {staff.name} ويتخصم من مرتبه بعد موافقته، والباقي (لو فيه) تدفعه بطريقة تانية.</p>
+              <MoneyKeypad value={amount} onChange={setAmount} />
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || apply <= 0 || amount > due} onClick={() => staff.onAsk(apply as Units)}>على حسابه {formatMoney(apply, { lang })} · اطلب موافقة {staff.name}</Button>
             </div>
           ) : (
           <>
