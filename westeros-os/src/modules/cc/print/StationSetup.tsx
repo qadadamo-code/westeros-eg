@@ -13,7 +13,7 @@ export const ANDROID_FILE = "westeros-station.sh";
 const TERMUX = "https://f-droid.org/packages/com.termux/";
 const TERMUX_BOOT = "https://f-droid.org/packages/com.termux.boot/";
 
-export function StationSetup({ showOpen = true }: { showOpen?: boolean }) {
+export function StationSetup({ showOpen = true, autoLink = false }: { showOpen?: boolean; /** جهاز المحطة بيربط نفسه لوحده (Saqr 2026-12-09) */ autoLink?: boolean }) {
   const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
   const { toast } = useToast();
   const [os, setOs] = useState<"windows" | "android">(isAndroid ? "android" : "windows");
@@ -34,7 +34,7 @@ export function StationSetup({ showOpen = true }: { showOpen?: boolean }) {
         <>
           <ol className="list-decimal space-y-1 ps-5">
             <li>نزّل برنامج المحطة وافتحه مرة واحدة (بيشتغل لوحده بعد كده كل ما الكمبيوتر يفتح).</li>
-            <li>افتح شاشة المحطة في كروم على نفس الكمبيوتر واضغط «ربط الجهاز ده كمحطة». بعدها البرنامج بيطبع لوحده في الخلفية من غير أي شاشة.</li>
+            <li>{autoLink ? "خلاص: الصفحة دي هتربط المحطة بالفرع لوحدها خلال ثواني، والرسالة دي هتختفي." : "افتح شاشة المحطة في كروم على نفس الكمبيوتر واضغط «ربط الجهاز ده كمحطة». بعدها البرنامج بيطبع لوحده في الخلفية من غير أي شاشة."}</li>
           </ol>
           <div className="flex flex-wrap gap-2">
             <a href={`${base}${STATION_FILE}`} download className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 font-semibold text-bg"><Download className="size-4" />تنزيل برنامج المحطة</a>
@@ -52,7 +52,7 @@ export function StationSetup({ showOpen = true }: { showOpen?: boolean }) {
             <button type="button" onClick={copy} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-bg"><Copy className="size-3.5" />نسخ</button>
           </div>
           <ol start={3} className="list-decimal space-y-1 ps-5">
-            <li>افتح شاشة المحطة في كروم على نفس الجهاز واضغط «ربط الجهاز ده كمحطة». بعدها البرنامج بيطبع لوحده في الخلفية، وسيب الجهاز على الشاحن.</li>
+            <li>{autoLink ? "ارجع للصفحة دي، والمحطة هتتربط بالفرع لوحدها. سيب الجهاز على الشاحن." : "افتح شاشة المحطة في كروم على نفس الجهاز واضغط «ربط الجهاز ده كمحطة». بعدها البرنامج بيطبع لوحده في الخلفية، وسيب الجهاز على الشاحن."}</li>
           </ol>
           <div className="flex flex-wrap gap-2">{open}</div>
           <p className="text-[12.5px] text-muted">عشان المحطة تشتغل لوحدها لما الجهاز يقفل ويفتح، نزّل كمان <a href={TERMUX_BOOT} target="_blank" rel="noreferrer" className="underline">Termux:Boot</a> وافتحه مرة واحدة. ولو مش منزّله، افتح Termux مرة بعد كل تشغيل للجهاز.</p>

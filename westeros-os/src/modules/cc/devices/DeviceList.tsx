@@ -210,6 +210,15 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   const bset = savedPrintOf(lists, branch);
   const [dayHour, setDayHour] = useState<string>(bset.dayAutoHour == null ? "" : String(bset.dayAutoHour));
   const [dayBlock, setDayBlock] = useState(!!bset.dayBlockOpen);
+  // محطة الطباعة على الجهاز ده + تنبيه وقوفها (Saqr 2026-12-09)
+  const [host, setHost] = useState(!!row && bset.stationHostId === row.id);
+  const [alertOn, setAlertOn] = useState(!!bset.stationAlert?.on);
+  const [alertMin, setAlertMin] = useState(String(bset.stationAlert?.minutes ?? 2));
+  const [alertTo, setAlertTo] = useState<string[]>(bset.stationAlert?.to ?? []);
+  const members = useLive("memberships").data.filter((m) => m.active);
+  // طابعة احتياطية لطابعة الفواتير
+  const [backup, setBackup] = useState(start?.backupId ?? "");
+  const [backupSec, setBackupSec] = useState(String(start?.backupAfterSec ?? 30));
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState(false);
   const prints = PRINTS_RECEIPTS.includes(kind);
@@ -236,12 +245,19 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
       let printerId: string | null = own?.id ?? null;
       if (prints && hasPrinter) {
         printerId = own?.id ?? uuid();
-        l = withPrinter(l, { id: printerId, name: pName.trim() || `طابعة ${name.trim()}`, ip: pIp.trim(), paper, kind: "receipt", branchId: branch });
+        l = withPrinter(l, { id: printerId, name: pName.trim() || `طابعة ${name.trim()}`, ip: pIp.trim(), paper, kind: "receipt", branchId: branch, backupId: backup || null, backupAfterSec: Math.max(10, Number(backupSec) || 30) });
       } else if (own) {
         l = withoutPrinter(l, printers.find((p) => p.id === own.id)!.branchId, own.id);
         printerId = null;
       }
       if (main) l = withPrintFor(l, branch, { dayAutoHour: dayHour === "" ? null : Number(dayHour), dayBlockOpen: dayBlock });
+      if (row && (kind === "main" || kind === "entry")) {
+        const cur = savedPrintOf(l, branch).stationHostId ?? null;
+        l = withPrintFor(l, branch, {
+          stationHostId: host ? row.id : cur === row.id ? null : cur,
+          ...(host ? { stationAlert: { on: alertOn, minutes: Math.max(1, Number(alertMin) || 2), to: alertTo } } : {}),
+        });
+      }
       if (l !== lists) await db.update("mfgSettings", settings.id, { lists: l });
       if (row) {
         await setDevice(db, row, { name: name.trim(), deviceKind: kind, code: main ? cleanCode || nextCode(all, d?.code ?? d?.currentCode, row.id) : null, interactive, printerId }, { status: on ? "active" : "off", branchId: branch });
@@ -288,7 +304,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
     toast({ tone: "success", title: `اتشال ${d?.name ?? "الجهاز"}` });
     onClose();
   };
-  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, النوع: kind, الفرع: branch, "شغال": on, الكود: code, "تفاعلي": interactive, "طابعة الفواتير": hasPrinter, "اسم الطابعة": pName, "IP الطابعة": pIp, "ورق الطابعة": paper, "إقفال تلقائي": dayHour, "منع الإقفال مع فواتير مفتوحة": dayBlock }, save, onClose);
+  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, النوع: kind, الفرع: branch, "شغال": on, الكود: code, "تفاعلي": interactive, "طابعة الفواتير": hasPrinter, "اسم الطابعة": pName, "IP الطابعة": pIp, "ورق الطابعة": paper, "إقفال تلقائي": dayHour, "منع الإقفال مع فواتير مفتوحة": dayBlock, "محطة الطباعة على الجهاز ده": host, "تنبيه وقوف المحطة": alertOn, "مدة التنبيه": alertMin, "مين يوصله التنبيه": [...alertTo].sort(), "الطابعة الاحتياطية": backup, "التحويل للاحتياطية بعد": backupSec }, save, onClose);
   const kOpts = DEVICE_KINDS.filter((k) => kinds.includes(k.value));
 
   return (
@@ -334,6 +350,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
                 <Select label="الورق" value={paper} onChange={(e) => setPaper(e.target.value as PrinterDef["paper"])} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} />
               </div>
             ) : null}
+            {hasPrinter ? <BackupPicker printers={printers.filter((p) => p.branchId === branch && p.id !== own?.id)} value={backup} onChange={setBackup} sec={backupSec} onSec={setBackupSec} /> : null}
             {legacy && !own ? <p className="text-[12.5px] text-muted">البيانات دي من طابعة فواتير الفرع القديمة، ولما تحفظ هتبقى طابعة الجهاز ده لوحده.</p> : null}
           </section>
         ) : null}
@@ -344,6 +361,37 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
             <Select label={<HelpLabel label="إقفال تلقائي لو محدش قفل اليوم" help="لو اليوم ما اتقفلش، بيتقفل لوحده في الساعة دي من أي جهاز كاشير مفتوح، والفواتير المفتوحة بتترحل لليوم اللي بعده." />} value={dayHour} onChange={(e) => setDayHour(e.target.value)}
               options={[{ value: "", label: "من غير إقفال تلقائي" }, ...Array.from({ length: 24 }, (_, i) => (i + 5) % 24).map((h) => ({ value: String(h), label: `الساعة ${hourLabel(h)}` }))]} />
             <Switch checked={dayBlock} onChange={setDayBlock} label={<HelpLabel label="ممنوع إقفال اليوم لو فيه فواتير مفتوحة" help="شغال: لازم كل الفواتير المفتوحة في الفرع تتقفل الأول. مقفول: الفواتير المفتوحة بتترحل لليوم اللي بعده، وعددها وإجماليها بيظهر في تقرير الإقفال." />} />
+          </section>
+        ) : null}
+
+        {row && (kind === "main" || kind === "entry") ? (
+          <section className="grid gap-3 rounded-2xl border border-line p-3">
+            <Head title="محطة الطباعة" help={`جهاز واحد في الفرع عليه محطة الطباعة، وهو اللي بيطبع شغل كل الأجهزة على الطابعات بالـ IP. أول ما الجهاز ده يتفتح بيطلب تنزيل المحطة لو مش متثبتة عليه، والأجهزة التانية ما بتطلبش. لو غيرت الجهاز، فعّلها على الجهاز الجديد وهو اللي هيطلب التنزيل.${bset.stationHostId && bset.stationHostId !== row.id ? " المحطة دلوقتي متحددة على جهاز تاني في الفرع، ولو فعلتها هنا هتتنقل للجهاز ده." : ""}`} />
+            <Switch checked={host} onChange={setHost} label="محطة الطباعة على الجهاز ده" />
+            {host ? (
+              <div className="grid gap-3 rounded-xl bg-surface-2 p-3">
+                <Switch checked={alertOn} onChange={setAlertOn} label={<HelpLabel label="تنبيه لو المحطة وقفت" help="لو المحطة وقفت المدة دي، بيوصل إشعار على موبايل المستخدمين اللي تختارهم (لازم يكونوا مفعلين إشعارات اللاسلكي على موبايلاتهم). التنبيه بيتبعت من أي شاشة كاشير أو مطبخ مفتوحة في الفرع." />} />
+                {alertOn ? (
+                  <>
+                    <Select label="بعد" value={alertMin} onChange={(e) => setAlertMin(e.target.value)} options={[1, 2, 3, 5, 10, 15].map((m) => ({ value: String(m), label: `${m} دقيقة` }))} />
+                    <div className="grid gap-1.5">
+                      <span className="text-[13px] font-semibold text-ink-2">التنبيه يوصل لـ</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {members.map((m) => {
+                          const on = alertTo.includes(m.id);
+                          return (
+                            <button key={m.id} type="button" onClick={() => setAlertTo(on ? alertTo.filter((x) => x !== m.id) : [...alertTo, m.id])}
+                              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[13px] font-semibold ${on ? "border-brass bg-brass/15 text-brass-text" : "border-line text-muted"}`}>
+                              {on ? <Check className="size-3.5" /> : null}{m.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         ) : null}
       </fieldset>
@@ -361,5 +409,16 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
         description="الجهاز وطابعته هيتشالوا من القائمة؛ لو القفل شغال الجهاز هيطلب التسجيل تاني. الطلبات القديمة بتفضل باسمه."
         onConfirm={() => { setDel(false); void remove(); }} />
     </Dialog>
+  );
+}
+
+/** طابعة احتياطية (Saqr 2026-12-09): لو الطابعة دي ما طبعتش في المدة دي، الشغل بيتحول للاحتياطية لوحده */
+export function BackupPicker({ printers, value, onChange, sec, onSec }: { printers: { id: string; name: string }[]; value: string; onChange: (v: string) => void; sec: string; onSec: (v: string) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Select label={<HelpLabel label="طابعة احتياطية" help="لو الطابعة دي ما طبعتش (مقفولة أو مش متوصلة)، الطلبية أو الفاتورة بتتحول لوحدها للطابعة الاحتياطية بعد المدة اللي تحددها. محتاجة محطة الطباعة." />} value={value} onChange={(e) => onChange(e.target.value)}
+        options={[{ value: "", label: "من غير احتياطية" }, ...printers.map((p) => ({ value: p.id, label: p.name }))]} />
+      {value ? <Select label="التحويل بعد" value={sec} onChange={(e) => onSec(e.target.value)} options={[15, 30, 45, 60, 90, 120].map((x) => ({ value: String(x), label: x < 60 ? `${x} ثانية` : `${x / 60} دقيقة` }))} /> : null}
+    </div>
   );
 }

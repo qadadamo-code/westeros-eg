@@ -6,13 +6,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Printer, WifiOff, XCircle } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive, useSync } from "@/data/hooks";
+import { useDb, useLive, useRepo, useSync } from "@/data/hooks";
 import type { PrintJob } from "@/data/types";
 import { cn } from "@/lib/cn";
+import { Button, Dialog } from "@/ui";
+import { StationSetup } from "./StationSetup";
 import { listsOf } from "../lib";
 import { useThisDevice } from "../devices/model";
 import { printOf } from "./setup";
-import { helperInfo, linkStation, listStations, stationAlive, type StationRow } from "./station";
+import { notifyMembers } from "../hall/staffPush";
+import { drawJob, helperInfo, linkStation, listStations, stationAlive, type StationRow } from "./station";
 
 type Level = "ok" | "warn" | "bad";
 interface Row { label: string; level: Level; note: string }
@@ -32,7 +35,8 @@ const jobProblem = (j: PrintJob): string | null => {
 export function usePrintHealth() {
   const db = useDb();
   const sync = useSync();
-  const { branchId } = useSession();
+  const repo = useRepo();
+  const { branchId, branches } = useSession();
   const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
   const me = useThisDevice();
   const [stations, setStations] = useState<StationRow[] | null>(null);
@@ -46,10 +50,12 @@ export function usePrintHealth() {
       const since = new Date(Date.now() - 3 * 3600_000).toISOString();
       const [s, j] = await Promise.all([listStations(db).catch(() => null), db.list("printJobs", { where: { branchId }, gte: { createdAt: since } }).catch(() => null)]);
       if (off) return;
-      if (s) setStations(s.filter((x) => !x.branchId || !branchId || x.branchId === branchId));
+      const mineS = s ? s.filter((x) => !x.branchId || !branchId || x.branchId === branchId) : null;
+      if (mineS) setStations(mineS);
       if (j) setJobs(j);
-      // الكاشير الرئيسي: المحطة شغالة على الجهاز ده ومش مربوطة؟ تتربط لوحدها
-      if (s && !s.some(stationAlive) && me.data?.deviceKind === "main" && !linking.current) {
+      // جهاز المحطة (أو الكاشير الرئيسي لو مفيش جهاز متحدد): المحطة شغالة عليه ومش مربوطة؟ تتربط لوحدها
+      const isHost = setup.stationHostId ? me.id === setup.stationHostId : me.data?.deviceKind === "main";
+      if (mineS && !mineS.some(stationAlive) && isHost && me.data && !linking.current) {
         const info = await helperInfo();
         if (info?.ok && !info.linked) {
           linking.current = true;
@@ -57,11 +63,43 @@ export function usePrintHealth() {
           linking.current = false;
         }
       }
+      // تنبيه وقوف المحطة على موبايلات اللي اتحددوا (مرة واحدة لكل وقفة، من أي شاشة مفتوحة)
+      const al = setup.stationAlert;
+      if (mineS && mineS.length && al?.on && al.to.length && !mineS.some(stationAlive)) {
+        const last = mineS.map((x) => x.lastSeen).filter(Boolean).sort().pop() ?? null;
+        const down = last ? Date.now() - Date.parse(last) : Infinity;
+        const key = `westeros.stationAlert.${branchId}`;
+        let sent: string | null = null;
+        try { sent = localStorage.getItem(key); } catch { /* private mode */ }
+        if (down >= al.minutes * 60_000 && sent !== (last ?? "never")) {
+          try { localStorage.setItem(key, last ?? "never"); } catch { /* private mode */ }
+          const bn = branches.find((b) => b.id === branchId)?.name.ar ?? "";
+          void notifyMembers(repo, db.restaurantId, al.to, {
+            title: "🖨️ محطة الطباعة واقفة", body: `محطة الطباعة${bn ? ` في فرع ${bn}` : ""} واقفة${Number.isFinite(down) ? ` من ${Math.round(down / 60_000)} دقيقة` : ""}: الفواتير وطلبيات المطبخ مش هتتطبع لحد ما ترجع. اتأكد إن جهاز المحطة مفتوح ومتصل بالإنترنت.`,
+            url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/ops-settings`, tag: `station-down-${branchId}`,
+          });
+        }
+      }
+      // الطابعة الاحتياطية: شغل ما اتطبعش في المدة المحددة بيتحول لوحده
+      if (j) for (const job of j) {
+        if (job.status === "done" || (job.payload as { fallbackFrom?: string }).fallbackFrom) continue;
+        const p = setup.printers.find((x) => x.id === job.printerId);
+        const b = p?.backupId ? setup.printers.find((x) => x.id === p.backupId) : null;
+        if (!p || !b?.ip?.trim() || Date.now() - Date.parse(job.createdAt) < (p.backupAfterSec ?? 30) * 1000) continue;
+        const fresh = await db.get("printJobs", job.id).catch(() => null);
+        if (!fresh || fresh.status === "done" || fresh.printerId !== p.id) continue;
+        const [ip, port] = b.ip.includes(":") ? b.ip.split(":") : [b.ip, "9100"];
+        const redrawn = job.kind === "kitchen" && Array.isArray((job.payload as { lines?: unknown }).lines) ? await drawJob("kitchen", job.payload, b, setup) : null;
+        const data = redrawn ?? (fresh.data ?? []).map((c) => ({ ...c, ip: ip.trim(), port: Number(port) || 9100 }));
+        if (!data.length) continue;
+        await db.update("printJobs", job.id, { printerId: b.id, status: "queued", error: null, data, payload: { ...job.payload, fallbackFrom: p.id } }).catch(() => undefined);
+      }
     };
     void look();
-    const t = setInterval(() => void look(), 15_000);
+    const t = setInterval(() => void look(), 10_000);
     return () => ((off = true), clearInterval(t));
-  }, [db, branchId, on, me.data?.deviceKind, me.data?.name]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, branchId, on, me.id, me.data?.deviceKind, me.data?.name, setup.stationHostId, JSON.stringify(setup.stationAlert), JSON.stringify(setup.printers)]);
 
   return useMemo(() => {
     const rows: Row[] = [];
@@ -124,5 +162,40 @@ export function PrintStatusChip({ className }: { className?: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** رسالة تثبيت المحطة (Saqr 2026-12-09): بتظهر على الجهاز اللي متحدد عليه محطة الطباعة بس، لحد ما المحطة تشتغل عليه */
+export function StationInstallPrompt() {
+  const { branchId } = useSession();
+  const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
+  const me = useThisDevice();
+  const isHost = !!setup.stationHostId && me.id === setup.stationHostId && me.active;
+  const [missing, setMissing] = useState(false);
+  const [later, setLater] = useState(() => { try { return sessionStorage.getItem("westeros.stationLater") === "1"; } catch { return false; } });
+  useEffect(() => {
+    if (!isHost) return setMissing(false);
+    let off = false;
+    const look = () => void helperInfo().then((i) => !off && setMissing(!i?.ok));
+    look();
+    const t = setInterval(look, 20_000);
+    return () => ((off = true), clearInterval(t));
+  }, [isHost]);
+  if (!isHost || !missing || later) return null;
+  const ios = typeof navigator !== "undefined" && /iphone|ipad|ipod|macintosh/i.test(navigator.userAgent) && "ontouchend" in document;
+  const close = () => { setLater(true); try { sessionStorage.setItem("westeros.stationLater", "1"); } catch { /* private mode */ } };
+  return (
+    <Dialog open onClose={close} size="lg" title="ثبّت محطة الطباعة على الجهاز ده"
+      footer={<div className="flex justify-end"><Button variant="ghost" onClick={close}>بعدين</Button></div>}>
+      {ios ? (
+        <p className="text-[14px] leading-relaxed">الجهاز ده آيفون أو آيباد، وده ما ينفعش يبقى محطة طباعة. من اعدادات التشغيل اختار جهاز ويندوز أو أندرويد في الفرع يكون عليه المحطة.</p>
+      ) : (
+        <div className="grid gap-3 text-[14px] leading-relaxed">
+          <p>الجهاز ده هو جهاز محطة الطباعة في الفرع: هو اللي بيطبع فواتير وطلبيات كل الأجهزة على الطابعات بالـ IP. التثبيت مرة واحدة بس، وبعد كده المحطة بتشتغل لوحدها مخفية مع كل تشغيل للجهاز وبتتربط بالفرع لوحدها.</p>
+          <StationSetup showOpen={false} autoLink />
+          {!setup.stationOn ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">بعد التثبيت فعّل «محطة الطباعة» من اعدادات التشغيل &gt; الكاشير &gt; الإعدادات.</p> : null}
+        </div>
+      )}
+    </Dialog>
   );
 }

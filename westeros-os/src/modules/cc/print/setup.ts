@@ -48,7 +48,7 @@ export function keepReceiptPrinter(id: string | null) {
 
 /* ── اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08) ── */
 /** the fields that stay each branch's own; everything else is one setting for all branches */
-export const BRANCH_KEYS = ["printers", "receiptPrinterId", "kitchenDefaultPrinterId", "categoryPrinters", "stickerPrinterId", "dayAutoHour", "dayBlockOpen"] as const;
+export const BRANCH_KEYS = ["printers", "receiptPrinterId", "kitchenDefaultPrinterId", "categoryPrinters", "stickerPrinterId", "dayAutoHour", "dayBlockOpen", "stationHostId", "stationAlert"] as const;
 /** the lists with a general setting changed in every branch */
 export const withPrintAll = (lists: MfgLists, branchIds: string[], p: Partial<PrintSetup>): MfgLists =>
   branchIds.reduce((l, b) => withPrintFor(l, b, p), lists);

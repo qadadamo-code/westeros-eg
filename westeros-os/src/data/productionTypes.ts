@@ -385,7 +385,7 @@ export interface RadioSetup {
 }
 
 /** a printer of the system: a name and its paper; it prints from the device set as that printer (see cc/print) */
-export interface PrinterDef { id: string; name: string; paper: "58" | "80"; /** عنوان الطابعة على الشبكة */ ip?: string; /** فواتير الكاشير، طلبيات المطبخ (ESC/POS) أو ستيكرات (TSPL); none = فواتير (older printers did both) */ kind?: "receipt" | "kitchen" | "label" }
+export interface PrinterDef { id: string; name: string; paper: "58" | "80"; /** عنوان الطابعة على الشبكة */ ip?: string; /** فواتير الكاشير، طلبيات المطبخ (ESC/POS) أو ستيكرات (TSPL); none = فواتير (older printers did both) */ kind?: "receipt" | "kitchen" | "label"; /** طابعة احتياطية (Saqr 2026-12-09): الشغل يتحول عليها لو دي ما طبعتش بعد backupAfterSec ثانية */ backupId?: string | null; backupAfterSec?: number }
 export interface KitchenTicketDesign {
   fontSize: number;
   header: string;
@@ -429,6 +429,10 @@ export interface PrintSetup {
   dayAutoHour?: number | null;
   /** ممنوع إقفال اليوم لو فيه فواتير مفتوحة؛ من غيره الفواتير المفتوحة بتترحل لليوم اللي بعده */
   dayBlockOpen?: boolean;
+  /** جهاز محطة الطباعة في الفرع (Saqr 2026-12-09): الجهاز ده بس بيطلب تنزيل المحطة */
+  stationHostId?: string | null;
+  /** تنبيه وقوف المحطة (Saqr 2026-12-09): بعد كام دقيقة، ولمين (موبايلات المستخدمين دول) */
+  stationAlert?: { on: boolean; minutes: number; to: string[] } | null;
   /** أسباب حركات الدرج (Saqr 2026-12-03): الإيداع والصرف وفتح الصندوق بدون بيع */
   drawerReasons?: { in: string[]; out: string[]; no_sale: string[] };
   /** شاشة المندوب والمشرف (Saqr 2026-12-02): اعدادات التشغيل > التوصيل */
