@@ -1,5 +1,6 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
+import { usePosWide } from "./posView";
 import { useWorkDaysSync } from "@/modules/pos/workDays";
 import { deviceLockMinutes } from "./AccountDialogs";
 import { Suspense, useEffect, useState } from "react";
@@ -102,6 +103,8 @@ export function AppShell() {
   const [help, setHelp] = useState(false);
   const { lang } = useT();
   const loc = useLocation();
+  // الكاشير بعرض كامل (Saqr 2026-12-09): no side menu, no top bar, no margins on /pos
+  const wide = usePosWide() && /^\/pos(\/|$)/.test(loc.pathname);
   const reduced = useReduced();
   const title = useShellTitle();
   useAutoLock();
@@ -124,10 +127,10 @@ export function AppShell() {
       <ShellCommands />
       <StockSync />
       <WorkDays />
-      <Sidebar collapsed={collapsed} onToggle={toggle} />
+      {wide ? null : <Sidebar collapsed={collapsed} onToggle={toggle} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={title} />
-        <main id="main" tabIndex={-1} className="flex-1 px-4 pt-5 pb-10 outline-none md:px-6 md:pt-6 md:pb-10 xl:px-8">
+        {wide ? null : <TopBar title={title} />}
+        <main id="main" tabIndex={-1} className={wide ? "flex-1 px-1.5 pt-1.5 pb-2 outline-none" : "flex-1 px-4 pt-5 pb-10 outline-none md:px-6 md:pt-6 md:pb-10 xl:px-8"}>
           {/* keyed entrance only: an exit animation would re-render the NEW route inside the old wrapper */}
           <motion.div key={loc.pathname.split("/")[1]} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 34 }}>
               <ErrorBoundary lang={lang} resetKey={loc.pathname}>
@@ -138,7 +141,7 @@ export function AppShell() {
           </motion.div>
         </main>
       </div>
-      <MobileMenu />
+      {wide ? null : <MobileMenu />}
       {/* walkie-talkie runtime + floating PTT button + alert toasts (src/modules/ops) */}
       <OpsShellExtras />
       <ShortcutsDialog open={help} onClose={() => setHelp(false)} />

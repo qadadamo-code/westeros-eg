@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Maximize2, Minimize2, Minus, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -37,6 +37,7 @@ import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
 import { PrintStatusChip } from "@/modules/cc/print/status";
+import { resetZoom, setWide, stepZoom, usePosWide, usePosZoom } from "@/shell/posView";
 import { useMay } from "@/modules/cc/useAccess";
 import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
@@ -79,6 +80,9 @@ export default function Register() {
   const printReceipt = useReceiptPrint();
   // طلبيات المطبخ اللي ما اتطبعتش: تنبيه للكاشير وإعادة طباعة (Saqr 2026-11-26)
   const kitchenIssues = useKitchenPrintIssues();
+  // عرض كامل وتكبير/تصغير الشاشة على الجهاز ده (Saqr 2026-12-09)
+  const wide = usePosWide();
+  const zoom = usePosZoom();
   const approve = useApproval();
   const { toast } = useToast();
   const session = useSession();
@@ -1100,7 +1104,8 @@ export default function Register() {
   const itemCount = items.filter((i) => i.status !== "void").reduce((a, i) => a + i.qty, 0);
 
   return (
-    <div className="-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8">
+    <div className={wide ? "-mx-1.5 -mt-1.5 -mb-2 flex min-h-0 flex-col" : zoom !== 1 ? "-mx-4 -mt-5 -mb-10 flex min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 xl:-mx-8" : "-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8"}
+      style={wide || zoom !== 1 ? { zoom, height: `calc((100dvh - ${wide ? "0px" : typeof window !== "undefined" && window.innerWidth >= 768 ? "4rem" : "5rem - env(safe-area-inset-bottom)"}) / ${zoom})` } : undefined}>
       <KitchenPrintAlerts issues={kitchenIssues.issues} retry={kitchenIssues.retry} dismiss={kitchenIssues.dismiss} />
       {cashWarn ? (
         <Link to="/pos/shift" className={cn("block shrink-0 px-4 py-1.5 text-center text-[13px] font-semibold", cashWarn === "max" ? "bg-danger text-white" : "bg-warn-soft text-warn")}>
@@ -1126,6 +1131,7 @@ export default function Register() {
         </Button>}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
+        <ScreenSize wide={wide} zoom={zoom} />
         <PrintStatusChip />
         <ShiftBranch />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
@@ -1511,6 +1517,19 @@ export default function Register() {
       <span className="sr-only" aria-live="polite">
         {check ? `${L("الإجمالي", "Total")} ${formatMoney(check.total, { lang })}` : ""}
       </span>
+    </div>
+  );
+}
+
+/** عرض كامل + تكبير وتصغير (Saqr 2026-12-09): بيتحفظ على الجهاز ده */
+function ScreenSize({ wide, zoom }: { wide: boolean; zoom: number }) {
+  const btn = "grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[13px] font-bold text-ink-2 hover:bg-surface-2 disabled:opacity-40";
+  return (
+    <div className="flex items-center rounded-full border border-line bg-surface" dir="ltr">
+      <button type="button" className={btn} aria-label="تصغير" title="تصغير" onClick={() => stepZoom(-1)} disabled={zoom <= 0.7}><Minus className="size-4" /></button>
+      <button type="button" className={`${btn} num`} title="الحجم العادي" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
+      <button type="button" className={btn} aria-label="تكبير" title="تكبير" onClick={() => stepZoom(1)} disabled={zoom >= 1.5}><Plus className="size-4" /></button>
+      <button type="button" className={btn} aria-label={wide ? "رجوع للشكل العادي" : "عرض كامل"} title={wide ? "رجوع للشكل العادي" : "عرض كامل"} onClick={() => setWide(!wide)}>{wide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
     </div>
   );
 }
