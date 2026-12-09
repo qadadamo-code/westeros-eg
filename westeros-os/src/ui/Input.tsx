@@ -73,14 +73,16 @@ export function SwitchTrack({ on, small }: { on: boolean; small?: boolean }) {
 }
 
 export function Switch({ checked, onChange, label, description, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; description?: ReactNode; disabled?: boolean }) {
+  // the label points at the switch itself: a «؟» button inside the label text must never take the tap (Saqr 2026-12-09)
+  const id = useId();
   return (
-    <label className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", disabled && "cursor-not-allowed opacity-60")}>
+    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", disabled && "cursor-not-allowed opacity-60")}>
       <span className="min-w-0">
         <span className="block font-semibold">{label}</span>
         {description ? <span className="block text-[13px] text-muted">{description}</span> : null}
       </span>
       <span className="relative inline-flex shrink-0 rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
-        <input type="checkbox" role="switch" className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+        <input id={id} type="checkbox" role="switch" className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
         <SwitchTrack on={checked} />
       </span>
     </label>
