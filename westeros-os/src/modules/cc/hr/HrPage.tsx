@@ -27,6 +27,7 @@ const Settings = lazy(() => import("./Settings"));
 const Fields = lazy(() => import("./Fields"));
 const Schedule = lazy(() => import("@/modules/staff/SchedulePage"));
 const Attendance = lazy(() => import("./AttendanceTab"));
+const Lateness = lazy(() => import("./Lateness"));
 
 function HrNav({ groups, current }: { groups: HrSection[]; current: HrSection }) {
   return (
@@ -84,6 +85,7 @@ export default function HrPage() {
           <Route path="onboarding" element={gate("hr.onboard", <Onboarding />)} />
           <Route path="schedule" element={gate("hr.schedule", <Schedule />)} />
           <Route path="attendance" element={gate("hr.attendance", <Attendance />)} />
+          <Route path="lateness" element={gate("hr.attendance", <Lateness />)} />
           <Route path="requests" element={gate("hr.requests", <Requests />)} />
           <Route path="evaluations" element={gate("hr.evaluations", <Evaluations />)} />
           <Route path="training" element={gate("hr.training", <Training />)} />
