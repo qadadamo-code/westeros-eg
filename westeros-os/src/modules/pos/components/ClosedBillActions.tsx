@@ -21,7 +21,7 @@ export function useMethodOpts(): MethodOpt[] {
   const fin = useLive("finSettings").data[0];
   const { lang } = useT();
   return useMemo(() => {
-    const ms = activePayMethods(fin?.data, "sales").filter((m) => tenderOf(m) !== "employee");
+    const ms = activePayMethods(fin?.data, "sales").filter((m) => tenderOf(m) !== "employee" && tenderOf(m) !== "customer");
     if (ms.length) return ms.map((m) => ({ id: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id }));
     return (["cash", "card", "wallet", "instapay"] as PaymentMethod[]).map((m) => ({ id: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
   }, [fin, lang]);
@@ -34,7 +34,7 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
   const { toast } = useToast();
   const { lang } = useT();
   const opts = useMethodOpts();
-  const captured = payments.filter((p) => p.status === "captured" && p.method !== "employee");
+  const captured = payments.filter((p) => p.status === "captured" && p.method !== "employee" && p.method !== "customer");
   const [pick, setPick] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const chosen = (p: Payment) => opts.find((o) => o.id === pick[p.id]) ?? optOf(opts, p);

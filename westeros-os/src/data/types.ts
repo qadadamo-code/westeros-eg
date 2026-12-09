@@ -468,7 +468,7 @@ export interface Check extends TenantRow {
 }
 
 /** employee: على حساب موظف، بيتخصم من مرتبه (Saqr 2026-12-04, 0083) */
-export type PaymentMethod = "cash" | "card" | "wallet" | "instapay" | "online" | "gift_card" | "employee";
+export type PaymentMethod = "cash" | "card" | "wallet" | "instapay" | "online" | "gift_card" | "employee" | "customer";
 export type PaymentStatus = "captured" | "refunded" | "void";
 
 export interface Payment extends TenantRow {
@@ -568,6 +568,10 @@ export interface Customer extends TenantRow {
   mergedInto?: string | null;
   allergies?: string;
   noShows?: number;
+  /** الزبون يقبل حساب آجل (Saqr 12-09, 0106): has an account under العملاء, sells on account at the cashier with approval */
+  creditOn?: boolean;
+  /** حد الآجل: the most he may owe; null = no limit */
+  creditLimit?: Units | null;
 }
 
 /* ───────────── Settings & audit ───────────── */

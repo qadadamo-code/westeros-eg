@@ -41,6 +41,7 @@ export const HR_PERMS = [
 /** الكاشير (Saqr 2026-11-25) */
 export const POS_PERMS = [
   { id: "pos.sellOut", label: "البيع في الكاشير لمنتجات غير متوفرة في الفرع", help: "يقدر يضيف للطلب صنف عليه علامة تعجب (مكوناته مش كفاية في مخزون الفرع). من غيرها الكاشير بيرفض الصنف لحد ما المخزون يكفي." },
+  { id: "pos.customerCredit", label: "البيع الآجل للزبائن", help: "يبيع على حساب زبون متفعل له «يقبل حساب آجل» من غير موافقة، ويوافق على طلبات الكاشير. من غيرها الكاشير بيطلب موافقة مدير عنده الصلاحية." },
   { id: "pos.expected", label: "رؤية المتوقع في الدرج", help: "يشوف في شاشة الوردية وتقارير X وZ المتوقع في الدرج والكاش وزيادة أو عجز العد. من غيرها الأرقام دي مش بتظهر (Saqr 2026-12-03)." },
   { id: "pos.ordersRange", label: "عرض الطلبات لأكتر من يوم", help: "في التشغيل > الطلبات يختار فترة أكبر من يوم (آخر 30 يوم، الشهر، من تاريخ لتاريخ). من غيرها يشوف طلبات يوم واحد بس (Saqr 2026-12-03)." },
   { id: "pos.discount", label: "الخصم على الصنف أو الفاتورة", help: "يعمل خصم على صنف أو على الفاتورة كلها في الكاشير على طول. من غيرها الخصم محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
@@ -116,8 +117,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],

@@ -17,7 +17,7 @@ import { useSession } from "@/auth/session";
 import { onInBranch } from "@/data/channels";
 import { normalizeGiftCode, usable } from "@/lib/promo/giftcards";
 
-const ICON: Record<PaymentMethod, typeof Banknote> = { cash: Banknote, card: CreditCard, wallet: Smartphone, instapay: QrCode, online: Link2, gift_card: Gift, employee: UserRound };
+const ICON: Record<PaymentMethod, typeof Banknote> = { cash: Banknote, card: CreditCard, wallet: Smartphone, instapay: QrCode, online: Link2, gift_card: Gift, employee: UserRound, customer: UserRound };
 
 export interface TenderInput {
   method: PaymentMethod;
@@ -50,12 +50,14 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null): Tender
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
 export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, channelId = null }: {
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, channelId = null }: {
   /** قناة البيع: طرق الدفع بتاعتها بس، والافتراضية متحددة */
   channelId?: string | null;
   delivery?: PayDelivery | null;
   /** الزبون موظف: «على حساب موظف» بيبعت للموظف يوافق من جهازه (Saqr 2026-12-04) */
   staff?: { name: string; onAsk: () => void } | null;
+  /** الزبون يقبل حساب آجل: «آجل على حساب الزبون» بموافقة المدير (Saqr 2026-12-09) */
+  credit?: { name: string; onAsk: () => void } | null;
   open: boolean;
   onClose: () => void;
   check: Check | null;
@@ -77,7 +79,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const shareIdx = shares ? Math.min(captured.filter((p) => p.splitLabel).length, shares.amounts.length - 1) : -1;
   const shareDue = shares && shareIdx >= 0 ? Math.min(due, shares.amounts[shareIdx]) : due;
   const tenderOpts = useTenderOpts(TENDERS, channelId);
-  const opts = useMemo(() => (staff ? [...tenderOpts, { key: "employee", label: `على حساب ${staff.name}`, method: "employee" as PaymentMethod, payMethodId: null }] : tenderOpts), [tenderOpts, staff]);
+  const opts = useMemo(() => [...tenderOpts, ...(staff ? [{ key: "employee", label: `على حساب ${staff.name}`, method: "employee" as PaymentMethod, payMethodId: null }] : []), ...(credit ? [{ key: "customer", label: `آجل على ${credit.name}`, method: "customer" as PaymentMethod, payMethodId: null }] : [])], [tenderOpts, staff, credit]);
   const [sel, setSel] = useState<string>("cash");
   const opt = opts.find((o) => o.key === sel) ?? opts[0];
   const method: PaymentMethod = opt?.method ?? "cash";
@@ -205,7 +207,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             })}
           </div>
 
-          <div className={cn("flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3", method === "employee" && "hidden")}>
+          <div className={cn("flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3", (method === "employee" || method === "customer") && "hidden")}>
             <div>
               <div className="text-[12.5px] font-semibold text-muted">{isCash ? L("العميل دفع", "Tendered") : L("المبلغ", "Amount")}</div>
               <div className="num text-[30px] font-semibold leading-tight" dir="ltr">
@@ -230,7 +232,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
                 </button>
               ))}
             </div>
-          ) : method === "employee" ? null : (
+          ) : method === "employee" || method === "customer" ? null : (
             <>
               {tipsEnabled && !isLink && method !== "gift_card" ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -266,7 +268,12 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
             </>
           )}
 
-          {method === "employee" && staff ? (
+          {method === "customer" && credit ? (
+            <div className="grid gap-3">
+              <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">الباقي من الفاتورة بيتسجل آجل على حساب {credit.name} في الحسابات، بعد موافقة المدير.</p>
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy} onClick={credit.onAsk}>اطلب موافقة المدير</Button>
+            </div>
+          ) : method === "employee" && staff ? (
             <div className="grid gap-3">
               <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">الفاتورة بخصم الموظف ووجبة الوردية بتروح على حساب {staff.name} وتتخصم من مرتبه، بعد ما يوافق ويكتب الرقم السري من جهازه.</p>
               <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy} onClick={staff.onAsk}>اطلب موافقة {staff.name}</Button>

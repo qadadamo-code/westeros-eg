@@ -12,6 +12,7 @@ import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, postSystem, type Actor } from "./journalOps";
 import { DRIVER, methodsOf, onInvoice } from "./delivery";
+import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
 import { payMethodsOf } from "./payMethods";
 import { EMPLOYEE_LINK } from "./payroll";
@@ -20,9 +21,9 @@ import { linkedAccount, postSalesDay, SALES_DAY, salesOf, type SalesDeliveryFee,
 /** shifts closed before the till joined الحسابات stay out (the backup system booked those in its own ledger) */
 export const POS_FROM = "2026-11-23";
 
-export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "كاش", card: "فيزا", wallet: "محفظة", instapay: "انستاباي", online: "دفع أونلاين", gift_card: "كارت هدية", employee: "على حساب موظف" };
+export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "كاش", card: "فيزا", wallet: "محفظة", instapay: "انستاباي", online: "دفع أونلاين", gift_card: "كارت هدية", employee: "على حساب موظف", customer: "آجل على حساب زبون" };
 /** the account each payment method lands on (ربط الحسابات); cash goes to the branch's till */
-const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: null, employee: null };
+const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: null, employee: null, customer: null };
 const CHANNEL_OF: Record<string, string> = { "dine-in": "sales.dinein", takeaway: "sales.takeaway", delivery: "sales.delivery" };
 
 type Ctx = Awaited<ReturnType<typeof journalContext>>;
@@ -123,7 +124,15 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
         const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: d.finEmployeeId || `member:${q.memberId}`, name: d.name ?? "", kind: "employee" });
         staffAcc.set(r.checkId, acc.id);
       }
-      const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
+      // آجل على حساب زبون (Saqr 2026-12-09): على حساب الزبون تحت العملاء
+      const custAcc = new Map<string, string>();
+      for (const r of receipts) if (r.payments.some((p) => p.method === "customer") && !custAcc.has(r.checkId)) {
+        const [p] = await db.list("payments", { where: { checkId: r.checkId, method: "customer" }, limit: 1 });
+        const c = p?.reference ? await db.get("customers", p.reference) : null;
+        if (!c) throw new JournalError(`فاتورة ${r.receiptNo} آجل على زبون مش موجود`);
+        custAcc.set(r.checkId, (await openCustomerAccount(db, c)).id);
+      }
+      const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => m === "customer" && r && custAcc.has(r.checkId) ? custAcc.get(r.checkId)! : (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
       const who = new Map<string, { methodId: string; driverId: string | null } | null>();
       for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
         const o = await orderOfCheck(r.checkId);

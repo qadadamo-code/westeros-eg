@@ -21,7 +21,7 @@ import { useSession } from "./session";
 
 /** the users-list permission that lets a user do the action alone (and approve it for others) */
 export const permFor = (a: Action): SupplyPerm | null =>
-  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : a.kind === "safe.move" ? "pos.safeMove" : a.kind === "safe.receive" ? "pos.safeReceive" : null;
+  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : a.kind === "safe.move" ? "pos.safeMove" : a.kind === "safe.receive" ? "pos.safeReceive" : a.kind === "customer.credit" ? "pos.customerCredit" : null;
 
 /** who may approve the action with their PIN: allowed level + the users-list permission, owner first (Saqr 2026-12-08) */
 export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof memberCan>[1], action: Action, except: (string | null | undefined)[]) => {

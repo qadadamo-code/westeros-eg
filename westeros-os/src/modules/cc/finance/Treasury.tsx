@@ -15,6 +15,7 @@ import { ExportButton } from "../ui";
 import { sheetNumber } from "../xlsx";
 import { amountOf, cashProblem, entryRef, STATUS_LABEL } from "./journal";
 import { NO_CREDIT_WHY, SUPPLIER, SUPPLIER_LINK, supplierOf } from "./purchases";
+import { CUSTOMER_LINK } from "./customerCredit";
 import { EntryView, ToolsDialog } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { BuyMethodSelect } from "./PayMethods";
@@ -160,6 +161,11 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const actor = useActor();
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
   const suppliers = useLive("finDocs").data;
+  // نوع الحساب في سندات القبض والصرف (Saqr 12-09): حساب عام / موردين / زبائن (اللي يقبلوا آجل بس)
+  const customers = useLive("customers").data;
+  const [side, setSide] = useState<"general" | "supplier" | "customer">("general");
+  const creditCustomers = useMemo(() => new Set(customers.filter((c) => c.creditOn).map((c) => c.id)), [customers]);
+  const sideFilter = (a: FinAccount) => side === "supplier" ? a.linkType === SUPPLIER_LINK : side === "customer" ? a.linkType === CUSTOMER_LINK && creditCustomers.has(a.linkId ?? "") : a.linkType !== SUPPLIER_LINK && a.linkType !== CUSTOMER_LINK;
   const [d, setD] = useState({ date: today(), moneyId: moneyId ?? money[0]?.id ?? "", otherId: "", amount: "", vat: "", creditId: "", onCredit: false, party: "", memo: "", branchId: fin.branchId ?? "", centreId: "", method: METHODS[0], ref: "", rate: "", fromBase: "" });
   const moneyHint = useBalanceHint(fin, d.moneyId);
   const otherHint = useBalanceHint(fin, d.otherId);
@@ -230,8 +236,12 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
           : <Select label={type === "receipt" ? "إلى خزينة أو بنك" : type === "transfer" ? "من خزينة أو بنك" : "من خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={moneyOptions()} />}
         {type === "transfer"
           ? <Select label="إلى خزينة أو بنك" value={d.otherId} hint={otherHint} onChange={(e) => set({ otherId: e.target.value })} options={moneyOptions(d.moneyId)} />
-          : <AccountSelect fin={fin} manualOnly label={type === "receipt" ? "من حساب (الدائن)" : type === "payment" ? "إلى حساب (المدين)" : "حساب المصروف"} value={d.otherId} onChange={(v) => set({ otherId: v })}
-              filter={type === "expense" ? (a) => a.type === "expense" || a.type === "cogs" : (a) => !["cash", "bank", "wallet"].includes(a.kind)} />}
+          : <div className="grid gap-1.5">
+              {type !== "expense" ? <Segmented size="sm" label="نوع الحساب" value={side} onChange={(v) => { setD({ ...d, otherId: "" }); setSide(v); }} options={[{ value: "general", label: "حساب عام" }, { value: "supplier", label: "موردين" }, { value: "customer", label: "زبائن" }]} /> : null}
+              <AccountSelect fin={fin} manualOnly label={type === "receipt" ? (side === "customer" ? "من الزبون" : side === "supplier" ? "من المورد" : "من حساب (الدائن)") : type === "payment" ? (side === "customer" ? "إلى الزبون" : side === "supplier" ? "إلى المورد" : "إلى حساب (المدين)") : "حساب المصروف"} value={d.otherId} onChange={(v) => set({ otherId: v })}
+                placeholder={side === "customer" && type !== "expense" ? "زبون يقبل آجل" : undefined}
+                filter={type === "expense" ? (a) => a.type === "expense" || a.type === "cogs" : (a) => !["cash", "bank", "wallet"].includes(a.kind) && sideFilter(a)} />
+            </div>}
         {ac.box(fromText(d.amount), mcRate)}
         {fxOn ? (
           <div className="grid gap-3 rounded-xl border border-brass/40 bg-brass-soft/40 p-3 sm:col-span-2 sm:grid-cols-2">

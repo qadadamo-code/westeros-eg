@@ -49,6 +49,7 @@ import { OpenShiftDialog } from "./components/OpenShiftDialog";
 import { Stepper } from "./components/bits";
 import { discountPct, lineDiscountUnits } from "./math";
 import { addLine, changeChannel, cancelSentTicket, discardTicket, kitchenEstimate, loadTicket, mergeChecks, moveCheckToTable, moveItems, openTicket, sendToKitchen, resendToKitchen, setBillDiscount, setLineDiscount, setLineQty, replaceLine, setTicketMeta, splitIntoChecks, updateLine, voidLine, type TicketDraft } from "./ops";
+import { creditProblem, owedBy } from "@/modules/cc/finance/customerCredit";
 import { closeCheck, paidAfterTake, refundOpenPayment, refundSale, takePayment, voidPayment } from "./sale";
 import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/ClosedBillActions";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
@@ -926,6 +927,24 @@ export default function Register() {
       void db.audit("drawer.driver_fee", "checks", check.id, { amount: fee.party, method: t.method }).catch(() => undefined);
     }
   };
+  // آجل على حساب الزبون (Saqr 2026-12-09): نفس خطوات الموظف، بس الموافقة من مدير عنده «البيع الآجل للزبائن»
+  const askCustomerCredit = async () => {
+    if (!check || !customer) return;
+    const fresh = (await db.get("customers", customer.id)) ?? customer;
+    const now = await db.get("checks", check.id);
+    const due = Math.max(0, (now?.total ?? check.total) - (now?.paid ?? 0));
+    if (!due) return;
+    const owed = await owedBy(db, customer.id).catch(() => 0);
+    const problem = creditProblem(fresh, owed, due);
+    if (problem) return toast({ tone: "error", title: L("مينفعش آجل", "Can't sell on account"), description: problem, duration: 8000 });
+    const limitText = fresh.creditLimit != null ? ` من حد ${formatMoney(fresh.creditLimit, { lang })}` : "";
+    const who = await approve({ kind: "customer.credit" }, `آجل على ${fresh.name}: ${formatMoney(due as Units, { lang })}`, policy, `عليه ${formatMoney(owed as Units, { lang })}${limitText}`);
+    if (!who) return;
+    if (!(await run(() => takePayment(db, check, { method: "customer", amount: due, tip: 0, tendered: null, reference: customer.id })))) return;
+    void db.audit("check.customer_credit", "checks", check.id, { customerId: customer.id, name: fresh.name, amount: due, owedBefore: owed }, who.id).catch(() => undefined);
+    toast({ tone: "success", title: L(`اتسجل آجل على ${fresh.name}`, "On the customer's account"), description: formatMoney(due as Units, { lang }) });
+    await finish();
+  };
   const reopenDrawer = () => void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
   const voidTender = async (p: Payment) => {
     const who = await approve({ kind: "refund" }, L("إلغاء دفعة", "Void a payment"));
@@ -1401,6 +1420,7 @@ export default function Register() {
         busy={busy}
         onTender={tender}
         staff={buyer && !payments.some((p) => p.status === "captured") ? { name: buyer.profile.name, onAsk: () => setDlg("staffPay") } : null}
+        credit={customer?.creditOn ? { name: customer.name, onAsk: () => void askCustomerCredit() } : null}
         onVoid={(p) => void voidTender(p)}
         onComplete={() => void finish()}
         onLinkPaid={async () => {

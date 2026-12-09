@@ -139,7 +139,9 @@ export type Action =
   | { kind: "shift.other" }
   /** صناديق الكاشير والخزينة (Saqr 2026-12-08): ترحيل للخزينة / استلام منها، واستلام الترحيل في الخزينة */
   | { kind: "safe.move" }
-  | { kind: "safe.receive" };
+  | { kind: "safe.receive" }
+  /** آجل على حساب زبون (Saqr 2026-12-09): بموافقة مدير عنده «البيع الآجل للزبائن» */
+  | { kind: "customer.credit" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -192,6 +194,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
       return isManager ? { ok: true } : need();
     case "safe.move":
     case "safe.receive":
+    case "customer.credit":
       // the users-list permission decides (src/auth/approval.tsx); the owner always may
       return role === "owner" ? { ok: true } : need();
   }

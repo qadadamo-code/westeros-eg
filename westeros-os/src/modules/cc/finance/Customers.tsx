@@ -1,14 +1,16 @@
 /** الزبائن: بياناتهم، إضافة وتعديل وحذف، واستيراد وتصدير إكسل (المطابقة برقم التليفون)، وتقرير بأكثرهم شراء. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ContactRound, Pencil, Plus, Trash2 } from "lucide-react";
-import type { Customer } from "@/data/types";
+import type { Customer, DeliveryInfo } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
-import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Textarea, useToast } from "@/ui";
+import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Switch, Textarea, useToast } from "@/ui";
+import { openCustomerAccount, owedBy } from "./customerCredit";
+import { methodsOf } from "./delivery";
 import { ExcelImport, type ImportPlan } from "../catalog/Import";
 import { ExportButton } from "../ui";
 import { useFinPerms } from "./perms";
-import { Confirm, fmt, Toolbar } from "./ui";
+import { Confirm, fmt, fromText, toText, Toolbar } from "./ui";
 import { importTick } from "../importProgress";
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^\d+]/g, "");
@@ -111,7 +113,7 @@ export default function Customers() {
           <thead><tr className="text-[12.5px] text-muted">{["الزبون", "التليفون", "العنوان", "الزيارات", "المشتريات", "آخر زيارة", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i === 3 || i === 4 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
           <tbody>{list.slice(0, 500).map((c) => (
             <tr key={c.id} className="border-t border-line/60">
-              <td className="px-3 py-2"><div className="font-semibold">{c.name}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
+              <td className="px-3 py-2"><div className="font-semibold">{c.name}{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
               <td className="num px-3 py-2" dir="ltr">{c.phone}</td>
               <td className="max-w-[260px] truncate px-3 py-2 text-muted">{[c.addresses?.[0]?.area, c.addresses?.[0]?.address].filter(Boolean).join(" · ") || "—"}</td>
               <td className="num px-3 py-2 text-end">{c.visits || "—"}</td>
@@ -139,18 +141,28 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
   const { toast } = useToast();
   const [f, setF] = useState<Form>(formOf(row));
   const [busy, setBusy] = useState(false);
+  // كل العناوين المسجلة وآخر خدمة توصيل لكل عنوان، قابلين للتعديل (Saqr 12-09)
+  const [addrs, setAddrs] = useState<DeliveryInfo[]>(() => (row?.addresses ?? []).map((a) => ({ ...a })));
+  const finData = useLive("finSettings").data[0]?.data;
+  const providers = useMemo(() => methodsOf((finData ?? {}) as never).filter((m) => m.active !== false), [finData]);
+  const setAddr = (i: number, p: Partial<DeliveryInfo>) => setAddrs((xs) => xs.map((a, k) => (k === i ? { ...a, ...p } : a)));
+  // الزبون يقبل حساب آجل + حد الآجل
+  const [creditOn, setCreditOn] = useState(!!row?.creditOn);
+  const [limit, setLimit] = useState(row?.creditLimit != null ? toText(row.creditLimit) : "");
+  const [owed, setOwed] = useState<number | null>(null);
+  useEffect(() => { if (row) void owedBy(db, row.id).then(setOwed).catch(() => undefined); }, [db, row]);
   const set = (p: Partial<Form>) => setF({ ...f, ...p });
   const phone = digits(f.phone);
   const twin = phone ? all.find((c) => c.id !== row?.id && digits(c.phone) === phone) : null;
   const problem = !f.name.trim() ? "اكتب اسم الزبون" : phone.length < 5 ? "اكتب رقم التليفون" : twin ? `الرقم ده متسجل لـ ${twin.name}` : "";
   const save = async () => {
     setBusy(true);
-    const first = { address: f.address.trim(), area: f.area.trim(), notes: row?.addresses?.[0]?.notes ?? "", lat: row?.addresses?.[0]?.lat ?? null, lng: row?.addresses?.[0]?.lng ?? null };
-    const addresses = f.address.trim() || f.area.trim() ? [first, ...(row?.addresses ?? []).slice(1)] : (row?.addresses ?? []).slice(1);
-    const fields = { name: f.name.trim(), phone, email: f.email.trim() || null, birthday: f.birthday || null, gender: f.gender || null, tags: tagsOf(f.tags), notes: f.notes.trim(), addresses };
+    const addresses = addrs.map((a) => ({ ...a, address: a.address.trim(), area: a.area.trim(), notes: a.notes.trim() })).filter((a) => a.address || a.area);
+    const fields = { name: f.name.trim(), phone, email: f.email.trim() || null, birthday: f.birthday || null, gender: f.gender || null, tags: tagsOf(f.tags), notes: f.notes.trim(), addresses, creditOn, creditLimit: creditOn && limit.trim() ? fromText(limit) : null };
     try {
-      if (row) await db.update("customers", row.id, fields);
-      else await db.insert("customers", { ...fields, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0 });
+      const saved = row ? await db.update("customers", row.id, fields) : await db.insert("customers", { ...fields, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0 });
+      // فتح حساب للزبون في شجرة الحسابات تحت العملاء
+      if (creditOn) await openCustomerAccount(db, saved).catch((e) => toast({ tone: "warn", title: "الزبون اتحفظ، بس حسابه في الشجرة ما اتفتحش", description: String((e as Error)?.message ?? e) }));
       toast({ tone: "success", title: row ? "تم تعديل الزبون" : "تمت إضافة الزبون" });
       onClose();
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error)?.message ?? e) }); } finally { setBusy(false); }
@@ -161,13 +173,30 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="الاسم" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} />
         <Input label="التليفون" dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
-        <Input label="المنطقة" value={f.area} onChange={(e) => set({ area: e.target.value })} />
-        <Input label="العنوان" value={f.address} onChange={(e) => set({ address: e.target.value })} />
         <Input label="البريد الإلكتروني" dir="ltr" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} />
         <Input label="تاريخ الميلاد" dir="ltr" type="date" value={f.birthday} onChange={(e) => set({ birthday: e.target.value })} />
         <Select label="النوع" value={f.gender} onChange={(e) => set({ gender: e.target.value as Form["gender"] })} options={[{ value: "", label: "غير محدد" }, { value: "m", label: "ذكر" }, { value: "f", label: "أنثى" }]} />
         <Input label="التصنيفات" placeholder="مثال: VIP، شركات" value={f.tags} onChange={(e) => set({ tags: e.target.value })} />
         <div className="sm:col-span-2"><Textarea label="ملاحظات" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
+        <div className="grid gap-2 sm:col-span-2">
+          <div className="flex items-center justify-between"><span className="text-[14px] font-bold">العناوين ({addrs.length})</span><Button size="sm" variant="soft" icon={<Plus />} onClick={() => setAddrs((xs) => [...xs, { address: "", area: "", notes: "", lat: null, lng: null, providerId: null }])}>عنوان</Button></div>
+          {addrs.length ? addrs.map((a, i) => (
+            <div key={i} className="grid gap-2 rounded-xl border border-line p-2.5 sm:grid-cols-[1fr_1.4fr_1fr_1fr_36px] sm:items-end">
+              <Input label={i ? undefined : "المنطقة"} aria-label="المنطقة" value={a.area} onChange={(e) => setAddr(i, { area: e.target.value })} />
+              <Input label={i ? undefined : "العنوان"} aria-label="العنوان" value={a.address} onChange={(e) => setAddr(i, { address: e.target.value })} />
+              <Input label={i ? undefined : "علامة مميزة"} aria-label="علامة مميزة" value={a.notes} onChange={(e) => setAddr(i, { notes: e.target.value })} />
+              <Select label={i ? undefined : "آخر خدمة توصيل"} aria-label="آخر خدمة توصيل" value={a.providerId ?? ""} onChange={(e) => setAddr(i, { providerId: e.target.value || null })} options={[{ value: "", label: "—" }, ...providers.map((m) => ({ value: m.id, label: m.name })), ...(a.providerId && !providers.some((m) => m.id === a.providerId) ? [{ value: a.providerId, label: "خدمة موقوفة" }] : [])]} />
+              <IconButton size="sm" label="حذف العنوان" onClick={() => setAddrs((xs) => xs.filter((_, k) => k !== i))}><Trash2 /></IconButton>
+            </div>
+          )) : <p className="text-[13px] text-muted">مفيش عناوين. الكاشير بيضيفها مع طلبات التوصيل، أو اضغط «عنوان».</p>}
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line p-3 sm:col-span-2">
+          <Switch checked={creditOn} onChange={setCreditOn} label="الزبون يقبل حساب آجل" description={creditOn ? "له حساب تحت العملاء في الشجرة، بيظهر في السندات، والكاشير يقدر يبيعله آجل بموافقة المدير." : "نقدي: الكاشير ما يقدرش يبيعله على الحساب."} />
+          {creditOn ? <div className="grid gap-2 sm:grid-cols-2">
+            <Input label="حد الآجل (ج.م)" dir="ltr" inputMode="decimal" placeholder="بدون حد" value={limit} onChange={(e) => setLimit(e.target.value)} hint="أقصى مبلغ يكون عليه. لو الفاتورة هتعديه الكاشير يرفض." />
+            {owed != null ? <div className="grid content-end gap-1 text-[14px]"><span className="text-muted">عليه دلوقتي</span><b className="num text-[18px]" dir="ltr">{fmt(owed, "0.00")}</b></div> : null}
+          </div> : row?.creditOn && owed ? <p className="text-[13px] font-semibold text-warning">عليه {fmt(owed)} ج.م. حسابه هيفضل لحد ما يسدد، بس مش هيتباعله آجل جديد.</p> : null}
+        </div>
         {row ? <p className="text-[13px] text-muted sm:col-span-2">زيارات {row.visits || 0} · مشتريات {fmt(row.totalSpent, "0.00")}{row.lastVisitAt ? ` · آخر زيارة ${day(row.lastVisitAt)}` : ""}</p> : null}
       </div>
     </Dialog>
