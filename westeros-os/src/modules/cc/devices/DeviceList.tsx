@@ -212,6 +212,10 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   const [dayBlock, setDayBlock] = useState(!!bset.dayBlockOpen);
   // محطة الطباعة على الجهاز ده + تنبيه وقوفها (Saqr 2026-12-09)
   const [host, setHost] = useState(!!row && bset.stationHostId === row.id);
+  const [hostAsk, setHostAsk] = useState(false);
+  const oldHost = bset.stationHostId && bset.stationHostId !== row?.id ? bset.stationHostId : null;
+  const oldHostRow = useLive("staffRequests", { where: { id: oldHost ?? "-" } }, { enabled: !!oldHost }).data.find((r) => r.id === oldHost);
+  const oldHostName = String((oldHostRow?.data as { name?: string } | undefined)?.name ?? "جهاز تاني");
   const [alertOn, setAlertOn] = useState(!!bset.stationAlert?.on);
   const [alertMin, setAlertMin] = useState(String(bset.stationAlert?.minutes ?? 2));
   const [alertTo, setAlertTo] = useState<string[]>(bset.stationAlert?.to ?? []);
@@ -367,7 +371,15 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
         {row && (kind === "main" || kind === "entry") ? (
           <section className="grid gap-3 rounded-2xl border border-line p-3">
             <Head title="محطة الطباعة" help={`جهاز واحد في الفرع عليه محطة الطباعة، وهو اللي بيطبع شغل كل الأجهزة على الطابعات بالـ IP. أول ما الجهاز ده يتفتح بيطلب تنزيل المحطة لو مش متثبتة عليه، والأجهزة التانية ما بتطلبش. لو غيرت الجهاز، فعّلها على الجهاز الجديد وهو اللي هيطلب التنزيل.${bset.stationHostId && bset.stationHostId !== row.id ? " المحطة دلوقتي متحددة على جهاز تاني في الفرع، ولو فعلتها هنا هتتنقل للجهاز ده." : ""}`} />
-            <Switch checked={host} onChange={setHost} label="محطة الطباعة على الجهاز ده" />
+            <Switch checked={host} onChange={(v) => (v && oldHost ? setHostAsk(true) : setHost(v))} label="محطة الطباعة على الجهاز ده" />
+            {/* محطة واحدة بس في الفرع (Saqr 2026-12-09 18:20): جهاز تاني معرف كمحطة؟ احذفها منه أو إلغاء */}
+            <Dialog open={hostAsk} onClose={() => setHostAsk(false)} size="sm" title="فيه محطة طباعة في الفرع" description={`الجهاز «${oldHostName}» معرّف كمحطة الطباعة في الفرع ده. الفرع فيه محطة واحدة بس.`}>
+              <div className="grid gap-2">
+                <Button block onClick={() => { setHost(true); setHostAsk(false); }}>احذف المحطة من «{oldHostName}» وخليها على الجهاز ده</Button>
+                <Button variant="secondary" block onClick={() => setHostAsk(false)}>إلغاء</Button>
+                <p className="text-[12.5px] text-muted">بعد الحفظ، المحطة القديمة بتبطل تطبع أول ما الجديدة تتثبت على الجهاز ده.</p>
+              </div>
+            </Dialog>
             {host ? (
               <div className="grid gap-3 rounded-xl bg-surface-2 p-3">
                 <Switch checked={alertOn} onChange={setAlertOn} label={<HelpLabel label="تنبيه لو المحطة وقفت" help="لو المحطة وقفت المدة دي، بيوصل إشعار على موبايل المستخدمين اللي تختارهم (لازم يكونوا مفعلين إشعارات اللاسلكي على موبايلاتهم). التنبيه بيتبعت من أي شاشة كاشير أو مطبخ مفتوحة في الفرع." />} />
