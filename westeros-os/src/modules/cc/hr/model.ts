@@ -5,12 +5,15 @@
  */
 import type { HrDoc } from "@/data/hrDocTypes";
 import type { Units } from "@/lib/money";
+import { DEFAULT_MONTH_RULES } from "./lateness";
 
 export const K = {
   settings: "settings", file: "file", department: "department", job: "job", grade: "grade", contract: "contract",
   vacancy: "vacancy", candidate: "candidate", onboarding: "onboarding", request: "request", decision: "decision",
   evaluation: "evaluation", course: "course", progress: "progress", warning: "warning", ack: "ack", exit: "exit",
   payslip: "payslip", note: "note",
+  /** التأخير والخصومات: يوم عذرته الإدارة، وخصم شهر نزل على الرواتب */
+  excuse: "excuse", attDeduct: "attdeduct",
 } as const;
 
 /* ───────── الإعدادات: every list is editable ───────── */
@@ -20,7 +23,7 @@ export type FieldType = "text" | "number" | "date" | "select" | "yesno" | "texta
 export interface CustomField { id: string; label: string; type: FieldType; options?: string[]; required?: boolean }
 export interface LeaveType extends Opt { days: number; paid: boolean; carry: boolean }
 export type Approver = "direct" | "dept" | "hr" | `role:${string}` | `member:${string}`;
-export interface RequestType extends Opt { steps: Approver[]; leaveTypeId?: string | null; money?: boolean; dates?: boolean; note?: string }
+export interface RequestType extends Opt { steps: Approver[]; leaveTypeId?: string | null; money?: boolean; dates?: boolean; note?: string; /** إذن: لما يتعتمد بيلغي خصم تأخير وانصراف اليوم (افتراضياً نوع "permission") */ excuses?: boolean }
 export interface Criterion extends Opt { weight: number; help?: string }
 export interface Penalty { action: "verbal" | "written" | "final" | "deduct" | "suspend" | "terminate"; days: number }
 export interface Violation extends Opt { ladder: Penalty[]; resetMonths: number }
@@ -58,6 +61,8 @@ export interface HrSettings {
   /** إنذار ينزل خصمه على الراتب تلقائياً */
   pushDeductions: boolean;
   passMark: number;
+  /** التأخير والخصومات: قواعد الشهر (lateness.ts) */
+  lateness: import("./lateness").MonthRules;
 }
 
 const o = (id: string, name: string): Opt => ({ id, name, active: true });
@@ -126,9 +131,10 @@ export const DEFAULT_SETTINGS: HrSettings = {
   jobSetsRole: true,
   pushDeductions: true,
   passMark: 70,
+  lateness: DEFAULT_MONTH_RULES,
 };
 
-export const settingsOf = (row: HrDoc | null | undefined): HrSettings => ({ ...DEFAULT_SETTINGS, ...((row?.data ?? {}) as Partial<HrSettings>) });
+export const settingsOf = (row: HrDoc | null | undefined): HrSettings => { const d = (row?.data ?? {}) as Partial<HrSettings>; return { ...DEFAULT_SETTINGS, ...d, lateness: { ...DEFAULT_MONTH_RULES, ...(d.lateness ?? {}) } }; };
 export const activeOpts = <T extends Opt>(l: T[]) => l.filter((x) => x.active !== false);
 export const optName = (l: Opt[], id: string | null | undefined, none = "—") => l.find((x) => x.id === id)?.name ?? none;
 
@@ -199,6 +205,8 @@ export function nextPenalty(v: Violation, past: { date: string | null; violation
   const ladder = v.ladder.length ? v.ladder : [{ action: "written", days: 0 } as Penalty];
   return { level: n + 1, penalty: ladder[Math.min(n, ladder.length - 1)] };
 }
+/** نوع طلب بيعذر يوم التأخير (إذن) */
+export const excusesLateness = (t: RequestType | undefined) => !!t && !t.leaveTypeId && (t.excuses ?? t.id === "permission");
 /** a day's wage from the monthly salary */
 export const dayWage = (monthly: Units, monthDays: number) => (monthDays > 0 ? Math.round(monthly / monthDays) : 0);
 

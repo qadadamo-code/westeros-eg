@@ -1,5 +1,5 @@
 /** أقسام الموارد البشرية: the same list feeds the drop-down under الموارد البشرية in the main menu and the section bar inside the page. */
-import { Award, BarChart3, BookOpenCheck, Briefcase, CalendarDays, ClipboardCheck, Clock, FileSignature, FileText, Gavel, IdCard, Inbox, LayoutDashboard, LogOut, Network, Settings2, UserPlus, Users, Wallet } from "lucide-react";
+import { AlarmClock, Award, BarChart3, BookOpenCheck, Briefcase, CalendarDays, ClipboardCheck, Clock, FileSignature, FileText, Gavel, IdCard, Inbox, LayoutDashboard, LogOut, Network, Settings2, UserPlus, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 
@@ -28,6 +28,7 @@ export const ALL_SECTIONS: HrSection[] = [
   sec("time", "الورديات والحضور", Clock, [
     { to: "/hr/schedule", label: "الورديات", icon: <CalendarDays />, area: "hr.schedule" },
     { to: "/hr/attendance", label: "الحضور والبصمة", icon: <Clock />, area: "hr.attendance" },
+    { to: "/hr/lateness", label: "التأخير والخصومات", icon: <AlarmClock />, area: "hr.attendance" },
   ]),
   sec("requests", "الطلبات والموافقات", Inbox, [
     { to: "/hr/requests", label: "الطلبات والموافقات", icon: <Inbox />, area: "hr.requests" },

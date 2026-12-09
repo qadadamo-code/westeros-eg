@@ -183,3 +183,40 @@ export async function publishPayslips(db: Db, hrx: Hrx, payroll: FinDoc): Promis
   }
   return n;
 }
+
+/* ───────── التأخير والخصومات ───────── */
+
+export interface AttDeductData { month: string; days: number; amount: Units; moveId: string; lateCount: number; lateMin: number; absent: number; by: string }
+/** the active deduction already pushed for a person's month */
+export const attDeductOf = (hrx: Hrx, memberId: string, month: string) => hrx.by(K.attDeduct).find((d) => d.memberId === memberId && d.status !== "cancelled" && dataOf<AttDeductData>(d).month === month) ?? null;
+
+/** خصم الشهر ينزل في الحسابات > حركات الموظفين كخصم مستني كشف رواتب الشهر (مرة واحدة لكل موظف في الشهر) */
+export async function pushAttDeductions(db: Db, hrx: Hrx, month: string, rows: { memberId: string; days: number; amount: Units; lateCount: number; lateMin: number; absent: number }[], actor: Actor): Promise<{ done: number; unlinked: string[] }> {
+  let done = 0;
+  const unlinked: string[] = [];
+  for (const r of rows) {
+    if (!(r.amount > 0) || attDeductOf(hrx, r.memberId, month)) continue;
+    const finId = hrx.fileOfMember(r.memberId).finEmployeeId;
+    if (!finId) { unlinked.push(hrx.name(r.memberId)); continue; }
+    const memo = `خصم تأخير وغياب ${month.split("-").reverse().join("/")}: ${r.days} يوم (${r.lateCount} تأخير، ${r.absent} غياب)`;
+    const move = await saveMove(db, { type: "deduction", employeeId: finId, date: hrx.today, amount: r.amount, month, memo }, actor);
+    const data: AttDeductData = { month, days: r.days, amount: r.amount, moveId: move.id, lateCount: r.lateCount, lateMin: r.lateMin, absent: r.absent, by: hrx.staff?.name ?? "" };
+    await saveDoc(db, null, { kind: K.attDeduct, memberId: r.memberId, name: hrx.name(r.memberId), branchId: hrx.memberById.get(r.memberId)?.branchIds[0] ?? null, date: hrx.today, status: "active", data: data as unknown as Record<string, unknown> });
+    done++;
+  }
+  return { done, unlinked };
+}
+/** إلغاء خصم شهر نزل (لو لسه ما دخلش كشف رواتب) */
+export async function cancelAttDeduct(db: Db, hrx: Hrx, row: HrDoc, actor: Actor): Promise<void> {
+  await cancelMove(db, dataOf<AttDeductData>(row).moveId, actor, hrx.today);
+  await db.update("hrDocs", row.id, { status: "cancelled" });
+}
+/** عذر يوم (تأخير أو غياب أو انصراف بدري) */
+export async function excuseDay(db: Db, hrx: Hrx, memberId: string, date: string, reason: string): Promise<HrDoc> {
+  const had = hrx.by(K.excuse).find((x) => x.memberId === memberId && x.date === date && x.status !== "cancelled");
+  if (had) return db.update("hrDocs", had.id, { data: { ...had.data, reason: reason.trim() } });
+  return saveDoc(db, null, { kind: K.excuse, memberId, name: hrx.name(memberId), date, status: "active", data: { reason: reason.trim(), by: hrx.staff?.name ?? "" } });
+}
+export async function unexcuseDay(db: Db, hrx: Hrx, memberId: string, date: string): Promise<void> {
+  for (const x of hrx.by(K.excuse)) if (x.memberId === memberId && x.date === date && x.status !== "cancelled") await db.update("hrDocs", x.id, { status: "cancelled" });
+}
