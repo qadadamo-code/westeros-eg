@@ -15,7 +15,7 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
 import { ACTIVE_ORDER, activeOrderFor, recomputeCheck } from "@/data/ops";
-import type { Check, DeliveryInfo, Discount, MenuItem, Order, OrderItem, Payment, Receipt } from "@/data/types";
+import type { Check, DeliveryInfo, Discount, MenuItem, Order, OrderItem, Payment, Receipt, StaffRequest } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
@@ -32,7 +32,8 @@ import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
 import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
-import { hasPhone, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
+import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
+import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
 import { lineUnitPrice } from "@/data/pricing";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
@@ -599,11 +600,22 @@ export default function Register() {
   }, [check?.id, buyer?.memberId, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // خصم الموظف بيتطبق على الدفع بكل الطرق، مش على حسابه بس (Saqr 2026-12-09): يتحط تلقائي أول ما شاشة الدفع تفتح، والكاشير يقدر يشيله
   const staffOffRemoved = useRef<Set<string>>(new Set());
-  const staffOffAmt = useMemo(() => {
-    if (!buyer || !(buyer.profile.pct > 0)) return 0;
+  // وجبة الوردية بتتحسب مع الخصم قبل طريقة الدفع (Saqr 12-09 15:56): what the employee already took today
+  const [staffUsed, setStaffUsed] = useState<{ memberId: string; today: StaffRequest[] } | null>(null);
+  useEffect(() => {
+    if (!buyer) return;
+    let gone = false;
+    void usedOf(db, buyer.memberId).then((u) => { if (!gone) setStaffUsed({ memberId: buyer.memberId, today: u.today }); }).catch(() => undefined);
+    return () => void (gone = true);
+  }, [buyer?.memberId, check?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const staffCalc = useMemo(() => {
+    if (!buyer || staffUsed?.memberId !== buyer.memberId) return null;
     const cats = new Map(menu.items.map((m) => [m.id, m.categoryId]));
-    return staffPrice(items.filter((i) => i.status !== "void").map((i) => ({ catId: cats.get(i.itemId) ?? null, gross: lineUnitPrice(i) * i.qty - (i.discount || 0) })), buyer.profile, 0).discount;
-  }, [buyer, items, menu.items]);
+    const live = items.filter((i) => i.status !== "void");
+    const p = staffPrice(live.map((i) => ({ catId: cats.get(i.itemId) ?? null, gross: lineUnitPrice(i) * i.qty - (i.discount || 0) })), buyer.profile, mealLeft(buyer.profile, staffUsed.today));
+    return { ...p, lines: live.map((i) => ({ qty: i.qty, name: i.name.ar || i.name.en })) };
+  }, [buyer, staffUsed, items, menu.items]);
+  const staffOffAmt = staffCalc ? staffCalc.meal + staffCalc.discount : 0;
   const staffOffOn = isStaffDiscount(check ?? null);
   const staffOffName = buyer ? `${STAFF_REASON}: ${buyer.profile.name}` : "";
   const applyStaffOff = (on: boolean) => {
@@ -914,6 +926,8 @@ export default function Register() {
     if (!check) return;
     // the receipt prints as soon as it is issued; orders, tables, stock and bookkeeping finish in the background (Saqr 2026-11-25)
     const res = await run(() => closeCheck(db, check.id, { shift, device, background: true }));
+    // paid by any other method with the staff price on: the day's meal and discount are kept on the employee (Saqr 12-09)
+    if (res && buyer && staffCalc && isStaffDiscount(check)) void recordStaffMeal(db, { memberId: buyer.memberId, checkId: check.id, branchId: check.branchId, data: { name: buyer.profile.name, cashier: session.staff?.name ?? "", cashierId: session.staff?.id ?? null, gross: staffCalc.gross, meal: staffCalc.meal, discount: staffCalc.discount, pct: buyer.profile.pct, lines: staffCalc.lines, finEmployeeId: buyer.profile.finEmployeeId, receiptRef: res.receipt.receiptNo } }).then(() => setStaffUsed(null)).catch(() => undefined);
     if (!res || !receiptSrc) return;
     const fresh = res.ticket ?? (await loadTicket(db, check.id));
     const pays = res.payments ?? (await db.list("payments", { where: { checkId: check.id } }));
@@ -1449,7 +1463,7 @@ export default function Register() {
         onTender={tender}
         staff={buyer && !payments.some((p) => p.status === "captured") ? { name: buyer.profile.name, onAsk: () => setDlg("staffPay") } : null}
         staffOff={buyer && staffOffAmt > 0 && (!check?.discount || staffOffOn) ? {
-          name: buyer.profile.name, pct: buyer.profile.pct, amount: staffOffAmt, on: staffOffOn,
+          name: buyer.profile.name, pct: buyer.profile.pct, meal: staffCalc?.meal ?? 0, amount: staffOffAmt, on: staffOffOn,
           onToggle: () => {
             if (!check) return;
             if (staffOffOn) staffOffRemoved.current.add(staffOffKey); else staffOffRemoved.current.delete(staffOffKey);

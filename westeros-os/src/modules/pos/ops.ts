@@ -145,9 +145,11 @@ export async function voidLine(db: Db, checkId: string, it: OrderItem, reason: s
     await db.remove("orderItems", it.id);
   } else {
     await db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId });
-    await db.audit("order.void", "orderItems", it.id, { item: it.name.en, qty: it.qty, reason, waste }, approvedBy);
+    // the bill's total first (Saqr 12-09: the total took long to change after a cancel), the audit alongside
+    await Promise.all([recomputeCheck(db, checkId), db.audit("order.void", "orderItems", it.id, { item: it.name.en, qty: it.qty, reason, waste }, approvedBy)]);
     // inventory: wasted = its cost moves from cost of sales to waste; not wasted = the stock comes back
     await onLineVoided(db, { ...it, voidReason: reason }, { waste });
+    return;
   }
   await recomputeCheck(db, checkId);
 }

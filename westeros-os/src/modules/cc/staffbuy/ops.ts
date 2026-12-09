@@ -37,3 +37,14 @@ export async function usedOf(db: Db, memberId: string): Promise<{ today: StaffRe
   const from = dayRange(businessDayOf()).from;
   return { today: rows.filter((r) => r.createdAt >= from), month: rows };
 }
+
+/**
+ * بيع للموظف اتدفع بطريقة تانية غير حسابه (Saqr 2026-12-09): the staff price (meal + discount) was on the bill, so a used row
+ * with amount 0 keeps the day's meal counted and the meal's cost on وجبات الموظفين. Nothing goes on his account or limit.
+ * Skipped when the bill already has a used row (paid on his account).
+ */
+export async function recordStaffMeal(db: Db, x: { memberId: string; checkId: string; branchId: string | null; data: BuyRequestData }): Promise<void> {
+  const [had] = await db.list("staffRequests", { where: { kind: "request", checkId: x.checkId, status: "used" }, limit: 1 });
+  if (had) return;
+  await db.insert("staffRequests", { kind: "request", memberId: x.memberId, checkId: x.checkId, branchId: x.branchId, status: "used", amount: 0, data: { ...x.data, paidOther: true, approvedAt: nowIso() } as unknown as Record<string, unknown>, createdBy: db.actorId });
+}

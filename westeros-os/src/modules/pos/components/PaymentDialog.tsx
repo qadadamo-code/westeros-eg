@@ -59,7 +59,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   /** الزبون يقبل حساب آجل: «آجل على حساب الزبون» بموافقة المدير (Saqr 2026-12-09) */
   credit?: { name: string; onAsk: () => void } | null;
   /** خصم الموظف على الدفع بأي طريقة (Saqr 2026-12-09): on = متطبق على الفاتورة */
-  staffOff?: { name: string; pct: number; amount: Units; on: boolean; onToggle: () => void } | null;
+  staffOff?: { name: string; pct: number; meal: Units; amount: Units; on: boolean; onToggle: () => void } | null;
   open: boolean;
   onClose: () => void;
   check: Check | null;
@@ -144,7 +144,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {staffOff ? (
             <div className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] font-semibold ${staffOff.on ? "bg-ok-soft text-ok" : "bg-surface-2 text-muted"}`}>
-              <span>{staffOff.on ? `خصم الموظف ${staffOff.pct}% متطبق (− ${formatMoney(staffOff.amount, { lang })})` : `خصم الموظف ${staffOff.pct}% مش متطبق`} · {staffOff.name}</span>
+              <span>{staffOff.on ? `خصم الموظف ${staffOff.pct}%${staffOff.meal ? " + وجبة الوردية" : ""} متطبق (− ${formatMoney(staffOff.amount, { lang })})` : `خصم الموظف ${staffOff.pct}% مش متطبق`} · {staffOff.name}</span>
               <Button size="sm" variant="secondary" disabled={busy} onClick={staffOff.onToggle}>{staffOff.on ? "شيل الخصم" : "طبّق الخصم"}</Button>
             </div>
           ) : null}
