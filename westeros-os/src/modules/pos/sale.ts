@@ -197,7 +197,7 @@ export interface CloseResult {
 }
 
 /** Called once the tenders cover the total: freezes the bill, issues the receipt + e-receipt, posts the sale, frees the table. */
-export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift | null; device: string; background?: boolean }): Promise<CloseResult> {
+export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift | null; device: string; background?: boolean; /** its new lines are being sent to the kitchen right now: they keep the order open like sent ones */ kitchen?: boolean }): Promise<CloseResult> {
   // every read at once, the settings from the short cache (Saqr 2026-12-07: faster cashier)
   const [t, [settings], exemptItems, pays, [fin]] = await Promise.all([loadTicket(db, checkId), listSoon(db, "settings"), listSoon(db, "menuItems", { where: { vatExempt: true } }), db.list("payments", { where: { checkId, status: "captured" } }), listSoon(db, "finSettings").catch(() => [])]);
   if (!t) throw new Error("check not found");
@@ -232,7 +232,7 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
     await Promise.all([
       ...t.orders.map((o) => {
         // still cooking = sent to the kitchen and not ready; a line never sent (new) doesn't keep a paid order open (Saqr 2026-11-24)
-        const open = t.items.some((i) => i.orderId === o.id && ["sent", "preparing"].includes(i.status));
+        const open = t.items.some((i) => i.orderId === o.id && (["sent", "preparing"].includes(i.status) || (opts.kitchen && i.status === "new")));
         // a hall order with no table (خدمة ذاتية / شبه ذاتية, Saqr 2026-11-29) is paid first, so it stays open like a takeaway until it is cooked
         return (o.mode === "dine_in" && o.tableIds.length > 0) || !open ? db.update("orders", o.id, { status: "closed", closedAt: now }) : null;
       }),

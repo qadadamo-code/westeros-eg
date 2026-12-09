@@ -68,9 +68,23 @@ async function recomputeNow(db: Db, checkId: string): Promise<CheckTotals | null
 }
 
 /** Next daily order number for a branch. (Supabase: the `next_order_number` SQL function is authoritative.) */
-export async function nextOrderNumber(db: Db, branchId: string) {
-  const today = await db.list("orders", { where: { branchId }, gte: { openedAt: startOfDay().toISOString() } });
-  return today.reduce((m, o) => Math.max(m, o.number), 0) + 1;
+/**
+ * رقم الطلب: the day's highest + 1. Saqr 2026-12-09: two bills opened at once (or one whose save was still on the way)
+ * took the same number, so this device reserves each number it gives out and the calls run one at a time.
+ */
+const reserved = new Map<string, number>();
+let numbering: Promise<unknown> = Promise.resolve();
+export function nextOrderNumber(db: Db, branchId: string): Promise<number> {
+  const run = numbering.catch(() => undefined).then(async () => {
+    const from = startOfDay().toISOString();
+    const key = `${branchId}|${from}`;
+    const today = await db.list("orders", { where: { branchId }, gte: { openedAt: from } });
+    const n = Math.max(today.reduce((m, o) => Math.max(m, o.number), 0), reserved.get(key) ?? 0) + 1;
+    reserved.set(key, n);
+    return n;
+  });
+  numbering = run;
+  return run;
 }
 
 export const ACTIVE_ORDER: Order["status"][] = ["open", "sent", "ready", "served"];

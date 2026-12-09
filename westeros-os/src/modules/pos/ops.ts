@@ -55,13 +55,14 @@ async function branchOf(db: Db) {
 export async function openTicket(db: Db, d: TicketDraft): Promise<{ check: Check; order: Order }> {
   const branchId = await branchOf(db);
   const now = nowIso();
-  const check = await db.insert("checks", {
+  // the bill and its number together (Saqr 2026-12-09: opening a bill hung the till)
+  const [check, number] = await Promise.all([db.insert("checks", {
     branchId, tableIds: d.mode === "dine_in" ? d.tableIds : [], status: "open", guests: d.guests, reservationId: null, customerId: d.customerId,
     discount: null, discountApprovedBy: null, discountReason: null, splitFrom: null, subtotal: 0, discountTotal: 0, service: 0, vat: 0, total: 0, paid: 0,
     receiptNo: null, etaUuid: null, openedAt: now, closedAt: null,
-  });
+  }), nextOrderNumber(db, branchId)]);
   const order = await db.insert("orders", {
-    branchId, number: await nextOrderNumber(db, branchId), mode: d.mode, source: d.source ?? "pos", status: "open", tableIds: d.mode === "dine_in" ? d.tableIds : [],
+    branchId, number, mode: d.mode, source: d.source ?? "pos", status: "open", tableIds: d.mode === "dine_in" ? d.tableIds : [],
     checkId: check.id, customerId: d.customerId, guests: d.guests, openedBy: db.actorId, waiterId: null, note: "", delivery: d.mode === "delivery" ? d.delivery : null,
     deliveryStatus: d.mode === "delivery" ? "pending" : null, driverId: d.mode === "delivery" ? d.driverId ?? null : null, deliveryFee: d.mode === "delivery" ? d.deliveryFee : 0, openedAt: now, closedAt: null,
     pickupAt: d.pickup ? d.pickupAt : null, ...(d.channelId ? { channelId: d.channelId } : {}), ...(d.externalRef ? { externalRef: d.externalRef } : {}),
@@ -69,8 +70,8 @@ export async function openTicket(db: Db, d: TicketDraft): Promise<{ check: Check
     // اسم الجهاز المسجل اللي الطلب اتفتح عليه (Saqr 2026-12-04)
     ...(thisDeviceName() ? { device: thisDeviceName() } : {}),
   });
-  if (d.mode === "dine_in") for (const t of d.tableIds) await setTableStatus(db, t, "seated");
-  await db.audit("check.open", "checks", check.id, { mode: d.mode, tables: d.tableIds });
+  if (d.mode === "dine_in") await Promise.all(d.tableIds.map((t) => setTableStatus(db, t, "seated")));
+  void db.audit("check.open", "checks", check.id, { mode: d.mode, tables: d.tableIds }).catch(() => undefined);
   return { check, order };
 }
 

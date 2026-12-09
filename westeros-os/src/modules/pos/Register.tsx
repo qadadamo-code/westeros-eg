@@ -921,16 +921,16 @@ export default function Register() {
   const finish = async () => {
     if (!check) return;
     // paid before it went to the kitchen: the kitchen ticket goes now that the bill is paid (Mohammed 2026-11-23, Saqr 2026-12-09)
-    // (awaited: the bill closes with its lines already in the kitchen, so its order stays open while they cook)
-    if (items.some((i) => i.status === "new")) {
-      const n = await Promise.all([sendingRef.current, adding.current])
+    // sent alongside the receipt (Saqr 12-09 18:11: paying waited on the kitchen): closeCheck keeps the order open for them
+    const sendingNew = items.some((i) => i.status === "new");
+    if (sendingNew)
+      void Promise.all([sendingRef.current, adding.current])
         .then(() => ticket())
         .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
-        .catch(() => 0);
-      if (n) toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" });
-    }
+        .then((n) => n && toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" }))
+        .catch(() => undefined);
     // the receipt prints as soon as it is issued; orders, tables, stock and bookkeeping finish in the background (Saqr 2026-11-25)
-    const res = await run(() => closeCheck(db, check.id, { shift, device, background: true }));
+    const res = await run(() => closeCheck(db, check.id, { shift, device, background: true, kitchen: sendingNew }));
     // paid by any other method with the staff price on: the day's meal and discount are kept on the employee (Saqr 12-09)
     if (res && buyer && staffCalc && isStaffDiscount(check)) void recordStaffMeal(db, { memberId: buyer.memberId, checkId: check.id, branchId: check.branchId, data: { name: buyer.profile.name, cashier: session.staff?.name ?? "", cashierId: session.staff?.id ?? null, gross: staffCalc.gross, meal: staffCalc.meal, discount: staffCalc.discount, pct: buyer.profile.pct, lines: staffCalc.lines, finEmployeeId: buyer.profile.finEmployeeId, receiptRef: res.receipt.receiptNo } }).then(() => setStaffUsed(null)).catch(() => undefined);
     if (!res || !receiptSrc) return;
