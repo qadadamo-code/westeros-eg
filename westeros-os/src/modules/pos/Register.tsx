@@ -997,8 +997,10 @@ export default function Register() {
   /** after a part on an account: close the bill when it is paid, else back to the payment for the rest */
   const finishOrRest = async () => {
     if (!check) return;
+    // the paid total as takePayment just saved it (the read can still be behind: Saqr 12-09 18:18, the bill came back open)
     const now = await db.get("checks", check.id);
-    if (now && now.paid >= now.total) await finish();
+    const paid = Math.max(paidAfterTake(check.id) ?? 0, now?.paid ?? 0);
+    if (paid >= (now?.total ?? check.total)) await finish();
     else setDlg("pay");
   };
   const reopenDrawer = () => void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);

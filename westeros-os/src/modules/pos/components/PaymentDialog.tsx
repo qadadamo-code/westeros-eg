@@ -151,7 +151,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
-          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} /> : null}
+          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} account={staff ? { label: `على حساب ${staff.name}`, onAsk: staff.onAsk } : credit ? { label: `آجل على ${credit.name}`, onAsk: credit.onAsk } : null} /> : null}
 
           {shares ? (
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -327,7 +327,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
  * Each part is taken as its own payment, so the receipt lists every method and its amount.
  */
 const SPLIT_METHODS: PaymentMethod[] = ["cash", "card", "wallet", "instapay"];
-function SplitTender({ due, busy, onTender, channelId }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null }) {
+function SplitTender({ due, busy, onTender, channelId, account = null }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null; /** على حساب الموظف / آجل الزبون: takes what the other methods leave (Saqr 2026-12-09) */ account?: { label: string; onAsk: (amount: Units) => void } | null }) {
   const { L, lang } = useT();
   const opts = useTenderOpts(SPLIT_METHODS, channelId);
   const [open, setOpen] = useState(false);
@@ -335,15 +335,18 @@ function SplitTender({ due, busy, onTender, channelId }: { due: Units; busy: boo
   const amt = (x: Record<string, string>, k: string) => toPiastre(major(Number(x[k] || 0)));
   const parts = opts.map((o) => ({ o, amount: amt(v, o.key) })).filter((p) => p.amount > 0);
   const sum = parts.reduce((a, p) => a + p.amount, 0);
-  const left = due - sum;
+  const onAccount = account ? Math.max(0, due - sum) : 0;
+  const left = due - sum - onAccount;
   const exact = Math.abs(left) < major(0.01);
   const fill = (k: string) => setV((x) => ({ ...x, [k]: String(Math.max(0, due - opts.filter((o) => o.key !== k).reduce((a, o) => a + amt(x, o.key), 0)) / major(1)) }));
   const go = async () => {
     // a fraction of a piastre left over goes on the last part
-    if (parts.length) parts[parts.length - 1].amount += left;
+    if (parts.length && !onAccount) parts[parts.length - 1].amount += left;
     for (const p of parts) await onTender({ method: p.o.method, amount: p.amount, tip: 0, tendered: p.o.method === "cash" ? p.amount : null, reference: null, splitLabel: null, payMethodId: p.o.payMethodId });
     setV({});
     setOpen(false);
+    // the rest on the account, after its approval
+    if (account && onAccount > 0) account.onAsk(onAccount as Units);
   };
   if (!open)
     return (
@@ -365,13 +368,20 @@ function SplitTender({ due, busy, onTender, channelId }: { due: Units; busy: boo
           </div>
         );
       })}
+      {account ? (
+        <div className="flex items-center gap-2 rounded-xl bg-primary-soft px-2 py-2">
+          <UserRound className="size-5 shrink-0 text-primary" />
+          <span className="flex-1 truncate text-[14px] font-semibold text-primary">{account.label} (الباقي)</span>
+          <span className="num text-[15px] font-bold text-primary">{formatMoney(onAccount, { lang })}</span>
+        </div>
+      ) : null}
       <p className={cn("text-[13px] font-semibold", exact ? "text-ok" : left < 0 ? "text-danger" : "text-muted")}>
         {exact ? L("المبلغ متوزع بالظبط", "Fully split") : left > 0 ? `${L("فاضل", "Left")} ${formatMoney(left, { lang })}` : `${L("زيادة", "Over by")} ${formatMoney(-left, { lang })}`}
       </p>
       <div className="flex gap-2">
         <Button variant="ghost" onClick={() => setOpen(false)}>{L("إلغاء", "Cancel")}</Button>
-        <Button variant="brass" className="flex-1" disabled={busy || !exact || parts.length < 1} loading={busy} onClick={() => void go()}>
-          {L("خد الدفع الموزع", "Take split payment")} {formatMoney(sum, { lang })}
+        <Button variant="brass" className="flex-1" disabled={busy || !exact || (parts.length < 1 && !onAccount)} loading={busy} onClick={() => void go()}>
+          {L("خد الدفع الموزع", "Take split payment")} {formatMoney(sum, { lang })}{onAccount ? ` + ${formatMoney(onAccount, { lang })} على الحساب` : ""}
         </Button>
       </div>
     </div>
