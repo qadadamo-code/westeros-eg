@@ -170,7 +170,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   }, [remote?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!remoteId || !scope.restaurantId) return;
-    const t = setInterval(() => void db().get("staffRequests", remoteId).then((row) => settle(row)).catch(() => undefined), 3000);
+    const t = setInterval(() => void db().get("staffRequests", remoteId).then((row) => settle(row)).catch(() => undefined), 1000);
     return () => clearInterval(t);
   }, [remoteId]); // eslint-disable-line react-hooks/exhaustive-deps
   // الإشعار بيرن كل 3 ثواني على موبايل المدير لحد ما يرد (Saqr 2026-12-08 11:39): the same tag re-alerts (renotify)

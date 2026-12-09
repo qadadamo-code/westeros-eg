@@ -54,14 +54,17 @@ async function decide(d, action) {
   const a = await hit.json();
   if (!a.url || !a.key || !a.token) return false;
   const h = { apikey: a.key, authorization: "Bearer " + a.token, "content-type": "application/json" };
-  const rows = await (await fetch(a.url + "/rest/v1/staff_requests?id=eq." + d.approval.id + "&select=id,status,data,restaurant_id", { headers: h })).json();
+  // the request and who answers, read together (Saqr 2026-12-09: faster approvals)
+  const [rows, ms] = await Promise.all([
+    fetch(a.url + "/rest/v1/staff_requests?id=eq." + d.approval.id + "&select=id,status,data,restaurant_id", { headers: h }).then((r) => r.json()),
+    fetch(a.url + "/rest/v1/memberships?id=eq." + d.approval.member + "&select=id,name,role", { headers: h }).then((r) => r.json()),
+  ]);
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return false;
   if (row.status !== "pending") {
     await self.registration.showNotification("الطلب اتقفل قبل كده", { body: row.status === "approved" ? "حد وافق عليه" : row.status === "declined" ? "حد رفضه" : "اتلغى", tag: "approval-" + row.id, silent: true });
     return true;
   }
-  const ms = await (await fetch(a.url + "/rest/v1/memberships?id=eq." + d.approval.member + "&select=id,name,role", { headers: h })).json();
   const m = Array.isArray(ms) ? ms[0] : null;
   if (!m) return false;
   const now = new Date().toISOString();

@@ -36,10 +36,25 @@ function ring() {
   }
 }
 
+/** answered here: a poll a second old must not show it again */
+const answered = new Set<string>();
+
 export function StaffBuyPrompt() {
   const { staff, restaurant, branchId } = useSession();
   const me = staff?.id ?? "-";
-  const pending = useLive("staffRequests", { where: { kind: "request", memberId: me, status: "pending" } }, { enabled: !!staff }).data.filter((r) => r.memberId === me && r.status === "pending");
+  const livePending = useLive("staffRequests", { where: { kind: "request", memberId: me, status: "pending" } }, { enabled: !!staff }).data;
+  // أسرع (Saqr 2026-12-09 16:20): a light check every 2 s while the screen is on, besides the live update
+  const pdb = useDb();
+  const [polled, setPolled] = useState<StaffRequest[] | null>(null);
+  useEffect(() => {
+    if (!staff) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void pdb.list("staffRequests", { where: { kind: "request", memberId: me, status: "pending" }, limit: 5 }).then(setPolled).catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [staff?.id, pdb]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = [...new Map([...livePending, ...(polled ?? [])].map((r) => [r.id, r])).values()].filter((r) => r.memberId === me && r.status === "pending" && !answered.has(r.id));
   const profile = useLive("staffRequests", { where: { kind: "profile", memberId: me } }, { enabled: !!staff }).data.find((r) => r.memberId === me && r.status === "active");
   const repo = useRepo();
   // the phone of an employee who can buy on his account gets the push even when locked
@@ -81,6 +96,7 @@ function Ask({ req }: { req: StaffRequest }) {
       setErr("الرقم السري غلط");
       return false;
     }
+    answered.add(req.id);
     await answerRequest(db, req, true);
     toast({ tone: "success", title: "تمت الموافقة", description: `${egp(req.amount)} على حسابك` });
     return true;
@@ -88,6 +104,7 @@ function Ask({ req }: { req: StaffRequest }) {
   const decline = async () => {
     setBusy(true);
     try {
+      answered.add(req.id);
       await answerRequest(db, req, false);
     } finally {
       setBusy(false);

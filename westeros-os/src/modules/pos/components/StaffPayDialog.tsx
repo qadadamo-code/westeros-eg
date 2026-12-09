@@ -44,7 +44,7 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
   const [polled, setPolled] = useState<StaffRequest | null>(null);
   useEffect(() => {
     if (!reqId) return setPolled(null);
-    const t = setInterval(() => void db.get("staffRequests", reqId).then((r) => r && setPolled(r)).catch(() => undefined), 3000);
+    const t = setInterval(() => void db.get("staffRequests", reqId).then((r) => r && setPolled(r)).catch(() => undefined), 1000);
     return () => clearInterval(t);
   }, [reqId]); // eslint-disable-line react-hooks/exhaustive-deps
   const req = polled && polled.status !== "pending" && polled.id === reqId ? polled : liveReq;

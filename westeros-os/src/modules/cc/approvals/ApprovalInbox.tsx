@@ -77,12 +77,27 @@ function notifyLocal(req: StaffRequest, me: string | null) {
 
 const hm = (iso: string) => new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
+/** answered on this phone: a poll a second old must not ring it again */
+const answered = new Set<string>();
+
 export function ApprovalInbox() {
   const { staff, restaurant, branchId } = useSession();
   const repo = useRepo();
   const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const can = !!staff && (staff.role === "owner" || staff.role === "admin" || staff.role === "manager");
-  const rows = useLive("staffRequests", { where: { kind: "approval", status: "pending" } }, { enabled: can }).data;
+  const liveRows = useLive("staffRequests", { where: { kind: "approval", status: "pending" } }, { enabled: can }).data;
+  // أسرع موافقة (Saqr 2026-12-09 16:20): besides the live update, a light check every 2 s while the screen is on
+  const db = useDb();
+  const [polled, setPolled] = useState<StaffRequest[] | null>(null);
+  useEffect(() => {
+    if (!can) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void db.list("staffRequests", { where: { kind: "approval", status: "pending" }, limit: 20 }).then(setPolled).catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [can, db]);
+  const rows = polled ? [...new Map([...liveRows, ...polled].map((r) => [r.id, r])).values()].filter((r) => r.status === "pending" && !answered.has(r.id)) : liveRows;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!can) return;
@@ -108,7 +123,8 @@ export function ApprovalInbox() {
   }, [receives, staff, restaurant, branchId, repo]);
   // hand the sign-in to the service worker so the notification's «موافقة» / «رفض» buttons work (Saqr 2026-12-08 13:40)
   useEffect(() => {
-    if (!can || !("serviceWorker" in navigator)) return;
+    // any signed-in staff: an employee answers a purchase on his account from the notification too (Saqr 2026-12-09)
+    if (!staff || !("serviceWorker" in navigator)) return;
     const url = import.meta.env.VITE_SUPABASE_URL;
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
     const client = (repo as unknown as { client?: { auth: { getSession(): Promise<{ data: { session: { access_token: string } | null } }> } } }).client;
@@ -120,7 +136,7 @@ export function ApprovalInbox() {
     send();
     const t = setInterval(send, 5 * 60_000);
     return () => clearInterval(t);
-  }, [can, repo]);
+  }, [staff?.id, repo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!req) return;
     const go = () => (ring(), notifyLocal(req, staff?.id ?? null));
@@ -145,16 +161,16 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
   const approve = async (pin: string) => {
     if (!staff || !restaurant) return false;
     // أي مدير عنده الصلاحية يقدر يوافق برقمه السري من الموبايل ده (Saqr 2026-12-08)
-    const m = await verifyApprover(repo, restaurant.id, lists, d.action as unknown as Action, d.byId, staff.id, pin);
+    const [m, cur] = await Promise.all([verifyApprover(repo, restaurant.id, lists, d.action as unknown as Action, d.byId, staff.id, pin), db.get("staffRequests", req.id).catch(() => null)]);
     if (!m) {
       setErr("الرقم السري غلط أو صاحبه مش عنده الصلاحية");
       return false;
     }
-    const cur = await db.get("staffRequests", req.id);
-    if (!cur || cur.status !== "pending") {
+    if (cur && cur.status !== "pending") {
       toast({ title: "الطلب اتلغى أو حد تاني رد عليه", tone: "warn" });
       return true;
     }
+    answered.add(req.id);
     await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
     void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
     toast({ tone: "success", title: "تمت الموافقة" });
@@ -164,6 +180,7 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
     if (!staff) return;
     setBusy(true);
     try {
+      answered.add(req.id);
       await db.update("staffRequests", req.id, { status: "declined", data: { ...req.data, decidedBy: staff.name, decidedAt: new Date().toISOString() } });
       void db.audit(`approval.declined`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, staff.id).catch(() => undefined);
     } finally {
