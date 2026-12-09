@@ -81,7 +81,7 @@ export default function Journal() {
     { key: "kind", header: "النوع", hideOnMobile: true, cell: (e) => <span className="text-muted">{KIND_LABEL[e.kind]}{e.sourceType && SOURCE_LABEL[e.sourceType] ? ` · ${SOURCE_LABEL[e.sourceType]}` : ""}</span> },
     { key: "memo", header: "البيان", cell: (e) => <span className="line-clamp-1 max-w-[26rem]">{e.memo || "—"}</span> },
     { key: "amount", header: "المبلغ (ج.م)", align: "end", cell: (e) => <Amount value={amountOf(e)} /> },
-    { key: "status", header: "الحالة", cell: (e) => <span className="inline-flex gap-1"><Badge size="sm" tone={TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge>{e.reversedBy ? <Badge size="sm" tone="neutral">معكوس</Badge> : null}</span> },
+    { key: "status", header: "الحالة", cell: (e) => <span className="inline-flex gap-1"><Badge size="sm" tone={TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge>{e.reversedBy ? <Badge size="sm" tone="danger">معكوس</Badge> : null}</span> },
     { key: "by", header: "المستخدم", hideOnMobile: true, cell: (e) => <span className="text-muted">{e.createdByName || "—"}</span> },
   ];
   const exportRows = () => rows.flatMap((e) => e.lines.map((l) => [entryRef(e), e.date, KIND_LABEL[e.kind], STATUS_LABEL[e.status], e.memo, fin.byId.get(l.account)?.code ?? "", fin.byId.get(l.account)?.name.ar ?? "", Math.round(l.debit / 1000) / 100, Math.round(l.credit / 1000) / 100, l.memo ?? "", fin.branchName(l.branchId ?? e.branchId), e.createdByName]));
@@ -236,7 +236,7 @@ export function EntryView({ fin, entry: e, onClose, onEdit, onCopy, onOpen }: { 
   // an entry a warehouse movement made is corrected from the movement itself (void the batch, count again …)
   const fromStock = !!e.sourceType?.startsWith(STOCK_SOURCE) && e.sourceType !== `${STOCK_SOURCE}revalue`;
   return (
-    <Dialog open onClose={onClose} size="xl" title={<span className="flex flex-wrap items-center gap-2">{KIND_LABEL[e.kind]} <span className="num" dir="ltr">{entryRef(e)}</span><Badge tone={TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge>{e.reversedBy ? <Badge tone="neutral">معكوس</Badge> : null}</span>}
+    <Dialog open onClose={onClose} size="xl" title={<span className="flex flex-wrap items-center gap-2">{KIND_LABEL[e.kind]} <span className="num" dir="ltr">{entryRef(e)}</span><Badge tone={TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge>{e.reversedBy ? <Badge tone="danger">معكوس</Badge> : null}</span>}
       footer={<div className="flex flex-wrap justify-end gap-2">
         <PrintButton onClick={print} />
         {onCopy && perms.has("journal.enter") ? <Button variant="secondary" icon={<Copy />} onClick={onCopy}>نسخ في قيد جديد</Button> : null}

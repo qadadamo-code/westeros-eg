@@ -289,7 +289,7 @@ function Vouchers({ fin, first = "", onOpen }: { fin: Fin; first?: string; onOpe
     { key: "memo", header: "البيان", cell: (e) => <span className="line-clamp-1 max-w-[22rem]">{e.memo}</span> },
     { key: "method", header: "الدفع", hideOnMobile: true, cell: (e) => <span className="text-muted">{String(e.meta?.method || "—")}</span> },
     { key: "amount", header: "المبلغ (ج.م)", align: "end", cell: (e) => <Amount value={amountOf(e)} /> },
-    { key: "status", header: "الحالة", cell: (e) => <Badge size="sm" tone={e.status === "posted" ? "ok" : e.status === "pending" ? "warn" : "neutral"}>{e.reversedBy ? "معكوس" : STATUS_LABEL[e.status]}</Badge> },
+    { key: "status", header: "الحالة", cell: (e) => <Badge size="sm" tone={e.reversedBy ? "danger" : e.status === "posted" ? "ok" : e.status === "pending" ? "warn" : "neutral"}>{e.reversedBy ? "معكوس" : STATUS_LABEL[e.status]}</Badge> },
     { key: "print", header: "", align: "end", cell: (e) => <span onClick={(x) => x.stopPropagation()}><PrintButton size="sm" onClick={() => printVoucher(fin, e)} /></span> },
   ];
   return (

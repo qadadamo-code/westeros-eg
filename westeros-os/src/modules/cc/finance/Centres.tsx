@@ -198,7 +198,7 @@ function Past({ title, entries, onView }: { title: string; entries: FinEntry[]; 
         {entries.map((e) => (
           <button key={e.id} type="button" onClick={() => onView(e)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/60 px-1 py-2 text-start text-[14px] hover:bg-surface-2">
             <span className="num text-muted" dir="ltr">{entryRef(e)}</span><span>{fmtDay(e.date)}</span><span className="min-w-0 flex-1 truncate">{e.memo}</span>
-            {e.reversedBy ? <Badge size="sm" tone="neutral">معكوس</Badge> : e.status !== "posted" ? <Badge size="sm" tone="warn">ينتظر الاعتماد</Badge> : null}
+            {e.reversedBy ? <Badge size="sm" tone="danger">معكوس</Badge> : e.status !== "posted" ? <Badge size="sm" tone="warn">ينتظر الاعتماد</Badge> : null}
             <span className="num font-semibold" dir="ltr">{fmt(amountOf(e))}</span>
           </button>
         ))}
