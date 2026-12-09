@@ -13,7 +13,7 @@ import { Button, Dialog } from "@/ui";
 import { StationSetup } from "./StationSetup";
 import { listsOf } from "../lib";
 import { useThisDevice } from "../devices/model";
-import { printOf } from "./setup";
+import { printOf, withPrintAll } from "./setup";
 import { notifyMembers } from "../hall/staffPush";
 import { drawJob, helperInfo, linkStation, listStations, removeStation, stationAlive, type StationRow } from "./station";
 
@@ -37,14 +37,17 @@ export function usePrintHealth() {
   const sync = useSync();
   const repo = useRepo();
   const { branchId, branches } = useSession();
-  const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
+  const mfg = useLive("mfgSettings").data[0];
+  const setup = printOf(listsOf(mfg), branchId);
   const me = useThisDevice();
   const [stations, setStations] = useState<StationRow[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const linking = useRef(false);
   const on = !!setup.stationOn;
+  // الجهاز المتحدد كمحطة بيتربط حتى لو المحطة لسه مقفولة، وأول ما يتربط بتتفعل لوحدها (Saqr 2026-12-09 19:41)
+  const explicitHost = !!setup.stationHostId && me.id === setup.stationHostId;
   useEffect(() => {
-    if (!on) return;
+    if (!on && !explicitHost) return;
     let off = false;
     const look = async () => {
       const since = new Date(Date.now() - 3 * 3600_000).toISOString();
@@ -61,6 +64,7 @@ export function usePrintHealth() {
           linking.current = true;
           // المحطة بتتنقل: بعد ما الجديدة تتربط، القديمة في نفس الفرع بتتشال فما تطبعش تاني (ولا يحصل تكرار)
           const ok = await linkStation(db, branchId, me.data.name || "الكاشير الرئيسي", info.os ?? "windows").then(() => true, () => false);
+          if (ok && !on && mfg) await db.update("mfgSettings", mfg.id, { lists: withPrintAll(listsOf(mfg), branches.map((b) => b.id), { stationOn: true }) }).catch(() => undefined);
           if (ok) {
             const now = await listStations(db).catch(() => [] as StationRow[]);
             for (const x of now) if (x.branchId === branchId && x.name !== (me.data.name || "الكاشير الرئيسي")) await removeStation(db, x.id).catch(() => undefined);
@@ -104,18 +108,18 @@ export function usePrintHealth() {
     const t = setInterval(() => void look(), 10_000);
     return () => ((off = true), clearInterval(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, branchId, on, me.id, me.data?.deviceKind, me.data?.name, setup.stationHostId, JSON.stringify(setup.stationAlert), JSON.stringify(setup.printers)]);
+  }, [db, branchId, on, explicitHost, me.id, me.data?.deviceKind, me.data?.name, setup.stationHostId, JSON.stringify(setup.stationAlert), JSON.stringify(setup.printers)]);
 
   return useMemo(() => {
     const rows: Row[] = [];
     rows.push(sync.online ? { label: "الإنترنت", level: "ok", note: "متصل" } : { label: "الإنترنت", level: "bad", note: "الجهاز ده مش متصل بالإنترنت: الطلبات بتتحفظ عليه وبتتبعت أول ما النت يرجع، والطباعة مش هتوصل للمحطة لحد ما يرجع." });
     if (!on) {
-      rows.push({ label: "محطة الطباعة", level: "warn", note: "مقفولة في اعدادات التشغيل: كل جهاز بيطبع من المتصفح على الطابعة المتعرفة عليه، وطلبيات المطبخ مش بتتطبع لوحدها." });
+      rows.push({ label: "محطة الطباعة", level: "warn", note: "مقفولة: كل جهاز بيطبع من المتصفح على الطابعة المتعرفة عليه، وطلبيات المطبخ مش بتتطبع لوحدها. شغّل برنامج المحطة على الجهاز المتحدد كمحطة وهي تتفعل لوحدها، أو فعّلها من إعدادات الجهاز ده في اعدادات التشغيل > الأجهزة." });
     } else if (stations) {
       const alive = stations.find(stationAlive);
       const last = stations.map((s) => s.lastSeen).filter(Boolean).sort().pop();
       rows.push(alive ? { label: "محطة الطباعة", level: "ok", note: `شغالة على «${alive.name}»` }
-        : { label: "محطة الطباعة", level: "bad", note: stations.length ? `مش شغالة${last ? ` (آخر مرة ${ago(last)})` : ""}: اتأكد إن جهاز المحطة («${stations[0].name}») مفتوح ومتصل بالإنترنت. لو اتقفل، شغّله تاني والمحطة بتشتغل لوحدها مع ويندوز.` : "مفيش محطة متربطة بالفرع: شغّلها مرة واحدة على جهاز الكاشير الرئيسي من اعدادات التشغيل > الكاشير > الإعدادات." });
+        : { label: "محطة الطباعة", level: "bad", note: stations.length ? `مش شغالة${last ? ` (آخر مرة ${ago(last)})` : ""}: اتأكد إن جهاز المحطة («${stations[0].name}») مفتوح ومتصل بالإنترنت. لو اتقفل، شغّله تاني والمحطة بتشتغل لوحدها معاه.` : "مفيش محطة متربطة بالفرع: نزّل برنامج المحطة على الجهاز المتحدد كمحطة (من إعدادات الجهاز في اعدادات التشغيل > الأجهزة)." });
     }
     if (on) {
       for (const p of setup.printers) {
@@ -129,7 +133,7 @@ export function usePrintHealth() {
         else rows.push({ label: where, level: "warn", note: "ما اتبعتلهاش حاجة لسه النهارده: جرّبها من اعدادات التشغيل (تجربة طباعة)." });
       }
     }
-    const level: Level = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") && on ? "warn" : "ok";
+    const level: Level = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") ? "warn" : "ok";
     return { rows, level, on };
   }, [sync.online, on, stations, jobs, setup.printers]);
 }
@@ -153,7 +157,7 @@ export function PrintStatusChip({ className }: { className?: string }) {
         className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[12.5px] font-semibold", tone, h.level === "bad" && "animate-pulse")}>
         {offline ? <WifiOff className="size-4" /> : <Printer className="size-4" />}
         <span className={cn("size-2 rounded-full", h.level === "bad" ? "bg-danger" : h.level === "warn" ? "bg-warn" : "bg-ok")} />
-        <span className="hidden sm:inline">{h.level === "bad" ? "مشكلة طباعة" : h.level === "warn" ? "الطباعة" : "الطباعة تمام"}</span>
+        <span className="hidden sm:inline">{h.level === "bad" ? "مشكلة طباعة" : !h.on ? "المحطة مقفولة" : h.level === "warn" ? "الطباعة" : "الطباعة تمام"}</span>
       </button>
       {open ? (
         <div dir="rtl" className="absolute top-full z-50 mt-2 grid w-80 max-w-[85vw] gap-2 rounded-2xl border border-line bg-surface p-3 text-[13px] text-ink shadow-sf-lg [inset-inline-end:0]">
@@ -173,7 +177,8 @@ export function PrintStatusChip({ className }: { className?: string }) {
 /** رسالة تثبيت المحطة (Saqr 2026-12-09): بتظهر على الجهاز اللي متحدد عليه محطة الطباعة بس، لحد ما المحطة تشتغل عليه */
 export function StationInstallPrompt() {
   const { branchId } = useSession();
-  const setup = printOf(listsOf(useLive("mfgSettings").data[0]), branchId);
+  const mfg = useLive("mfgSettings").data[0];
+  const setup = printOf(listsOf(mfg), branchId);
   const me = useThisDevice();
   const isHost = !!setup.stationHostId && me.id === setup.stationHostId && me.active;
   const [missing, setMissing] = useState(false);
@@ -198,7 +203,7 @@ export function StationInstallPrompt() {
         <div className="grid gap-3 text-[14px] leading-relaxed">
           <p>الجهاز ده هو جهاز محطة الطباعة في الفرع: هو اللي بيطبع فواتير وطلبيات كل الأجهزة على الطابعات بالـ IP. التثبيت مرة واحدة بس، وبعد كده المحطة بتشتغل لوحدها مخفية مع كل تشغيل للجهاز وبتتربط بالفرع لوحدها.</p>
           <StationSetup showOpen={false} autoLink />
-          {!setup.stationOn ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">بعد التثبيت فعّل «محطة الطباعة» من اعدادات التشغيل &gt; الكاشير &gt; الإعدادات.</p> : null}
+          {!setup.stationOn ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">المحطة لسه مقفولة، وهتتفعل لوحدها أول ما البرنامج يتربط على الجهاز ده.</p> : null}
         </div>
       )}
     </Dialog>
