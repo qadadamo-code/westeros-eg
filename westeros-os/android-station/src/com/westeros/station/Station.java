@@ -19,7 +19,7 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 2;
+    static final int VERSION = 3;
     private static Station inst;
     private final SharedPreferences prefs;
     private volatile JSONObject cfg;
@@ -65,8 +65,13 @@ final class Station {
             s.connect(new InetSocketAddress(ip.trim(), port > 0 ? port : 9100), 4000);
             s.setSoTimeout(8000);
             OutputStream o = s.getOutputStream();
-            o.write(data);
-            o.flush();
+            // a printer with a full buffer can block a write forever: give it 20 s, then drop the connection
+            final IOException[] err = new IOException[1];
+            Thread w = new Thread(() -> { try { o.write(data); o.flush(); } catch (IOException e) { err[0] = e; } }, "station-write");
+            w.start();
+            try { w.join(20000); } catch (InterruptedException ignored) {}
+            if (w.isAlive()) { try { s.close(); } catch (IOException ignored) {} throw new IOException("الطابعة " + ip + " مش بترد"); }
+            if (err[0] != null) throw err[0];
             try { Thread.sleep(200); } catch (InterruptedException ignored) {}
         }
     }
@@ -101,18 +106,27 @@ final class Station {
         return t.startsWith("[") ? new JSONArray(t) : t.startsWith("{") ? new JSONObject(t) : t;
     }
 
+    volatile long lastLoop = 0;
+
     private void pollForever() {
         while (true) {
-            if (cfg == null) { sleep(1500); continue; }
+            try { pollOnce(); } catch (Throwable t) { log("خطأ: " + t); sleep(2000); }
+        }
+    }
+
+    private void pollOnce() {
+        {
+            lastLoop = System.currentTimeMillis();
+            if (cfg == null) { sleep(1500); return; }
             JSONArray jobs;
             try {
                 Object r = rpc("print_station_claim", new JSONObject().put("p_token", cfg.getString("token")));
                 jobs = r instanceof JSONArray ? (JSONArray) r : new JSONArray();
                 lastOk = System.currentTimeMillis();
             } catch (Exception e) {
-                log("السيرفر: " + e.getMessage());
-                sleep(5000);
-                continue;
+                logOnce("السيرفر: " + e.getMessage());
+                sleep(2000);
+                return;
             }
             for (int i = 0; i < jobs.length(); i++) {
                 JSONObject j = jobs.optJSONObject(i);
@@ -139,6 +153,17 @@ final class Station {
                 } catch (Exception e) { log("السيرفر: " + e.getMessage()); }
             }
             if (jobs.length() == 0) sleep(1500);
+            if (lastLog.startsWith("السيرفر")) lastLog = "";
+        }
+    }
+
+    /** the watchdog: the poll thread got stuck (no turn for 2 minutes), so start a fresh one */
+    synchronized void checkAlive() {
+        if (!running) { start(); return; }
+        if (lastLoop > 0 && System.currentTimeMillis() - lastLoop > 120000) {
+            lastLoop = System.currentTimeMillis();
+            log("المحطة كانت واقفة، شغلتها تاني");
+            new Thread(this::pollForever, "station-poll").start();
         }
     }
 

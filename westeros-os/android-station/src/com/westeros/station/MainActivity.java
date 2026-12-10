@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
         battery = button("اسمح للمحطة تشتغل في الخلفية (البطارية)");
         battery.setOnClickListener(v -> askBattery());
         root.addView(battery);
-        TextView help = text("بعد الربط تقدر تقفل الشاشة دي وكروم. المحطة بتفضل شغالة في الخلفية وبتشتغل لوحدها مع تشغيل الجهاز. سيب الجهاز على الشاحن.", 14, Color.rgb(170, 170, 170));
+        TextView help = text("بعد الربط تقدر تقفل الشاشة دي وكروم. المحطة بتفضل شغالة في الخلفية وبتشتغل لوحدها مع تشغيل الجهاز. سيب الجهاز على الشاحن.\nفي تابلت Honor/Huawei: الإعدادات > البطارية > تشغيل التطبيقات > محطة وستروس > اقفل «إدارة تلقائية» وشغّل الـ 3 اختيارات.", 14, Color.rgb(170, 170, 170));
         help.setPadding(0, dp(14), 0, dp(10));
         root.addView(help);
         log = text("", 12, Color.rgb(140, 140, 140));
@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         tick();
+        // first open: ask right away to run in the background
+        PowerManager pm0 = (PowerManager) getSystemService(POWER_SERVICE);
+        if (b == null && Build.VERSION.SDK_INT >= 23 && !pm0.isIgnoringBatteryOptimizations(getPackageName())) askBattery();
     }
 
     private void tick() {

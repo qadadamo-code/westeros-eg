@@ -37,9 +37,22 @@ public class StationService extends Service {
             wifi.setReferenceCounted(false);
             wifi.acquire();
         }
-        Station.get(this).start();
+        Station.get(this).checkAlive();
+        scheduleWatchdog(this);
         return START_STICKY;
     }
+
+    /** every 3 minutes (also in deep sleep) the system wakes the station: it restarts the service if it was killed */
+    static void scheduleWatchdog(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
+            PendingIntent pi = PendingIntent.getBroadcast(c, 7, new Intent(c, BootReceiver.class).setAction("com.westeros.station.WATCHDOG"), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            long at = System.currentTimeMillis() + 3 * 60 * 1000;
+            if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); else am.set(AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (Exception ignored) {}
+    }
+
+    @Override public void onDestroy() { scheduleWatchdog(this); super.onDestroy(); }
 
     @Override public void onTaskRemoved(Intent rootIntent) { start(this); }
 
