@@ -2,7 +2,7 @@
  * أقسام الحسابات: the accounting departments, each with its own summary and pages.
  * The same list feeds the drop-down under الحسابات in the main menu and the section bar inside the page.
  */
-import { Bike, CalendarCheck, ChefHat, TrendingUp, CreditCard, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
+import { Bike, CalendarCheck, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
@@ -46,7 +46,6 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       ...(o.reports ? [{ to: "/finance/reports", label: "التقارير المالية", icon: <FileBarChart />, area: "finance.reports", simple: true }, { to: "/finance/tax", label: "الضرائب", icon: <Percent />, area: "finance.tax" }] : []),
       ...(o.budget ? [{ to: "/finance/budget", label: "الموازنة", icon: <PiggyBank />, area: "finance.budget" }] : []),
       { to: "/finance/close", label: "الإقفال", icon: <Lock />, area: "finance.close" },
-      { to: "/finance/pay-methods", label: "طرق الدفع", icon: <CreditCard />, area: "finance.sales" },
       { to: "/finance/settings", label: "الإعدادات وربط الحسابات", icon: <SlidersHorizontal />, area: "finance.settings" },
     ], "العامة"),
     sec("buying", "المشتريات والمصاريف", ShoppingCart, [

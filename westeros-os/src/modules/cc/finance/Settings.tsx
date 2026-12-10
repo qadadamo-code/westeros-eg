@@ -8,6 +8,8 @@ import { allStoreTypes, lineUnit, listsOf } from "../lib";
 import { DEFAULT_TREE } from "./chart";
 import { saveSettings } from "./ops";
 import { useFinPerms } from "./perms";
+import { PayMethodsBoth } from "./PayMethods";
+import { useLocation } from "react-router-dom";
 import { STOCK_KEYS, stockKeyOf, type StockKey } from "./posting";
 import { STOCK_SOURCE } from "./sync";
 import { AccountSelect, fromText, toText } from "./ui";
@@ -49,7 +51,9 @@ export default function Settings() {
   const started = fin.entries.some((e) => e.sourceType?.startsWith(STOCK_SOURCE));
   const [rule, setRule] = useState<FinLinkRule>({ key: "stock.raw", scope: "storeType", id: "", account: "" });
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"general" | "costing" | "links" | "rules">("general");
+  const { search } = useLocation();
+  const [tab, setTab] = useState<"general" | "costing" | "links" | "rules" | "pay">(new URLSearchParams(search).get("tab") === "pay" ? "pay" : "general");
+  const perms = useFinPerms();
   const [grp, setGrp] = useState("");
   const save = async (patch: Partial<FinSettingsData>, title = "تم الحفظ") => {
     try { await saveSettings(db, patch); toast({ tone: "success", title }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); }
@@ -82,7 +86,8 @@ export default function Settings() {
   const openGroup = grouped.find((g) => g.title === grp) ?? grouped[0];
   return (
     <div className="grid gap-4">
-      <Segmented label="الإعدادات" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 sm:w-fit" value={tab} onChange={setTab} options={[{ value: "general", label: "السنة والبداية" }, { value: "costing", label: "تكلفة المخزون" }, { value: "links", label: "ربط الحسابات" }, { value: "rules", label: "ربط خاص" }]} />
+      <Segmented label="الإعدادات" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 sm:w-fit" value={tab} onChange={setTab} options={[{ value: "general", label: "السنة والبداية" }, { value: "costing", label: "تكلفة المخزون" }, { value: "links", label: "ربط الحسابات" }, { value: "rules", label: "ربط خاص" }, { value: "pay", label: "طرق الدفع" }]} />
+      {tab === "pay" ? <PayMethodsBoth can={perms.has("vouchers") || perms.has("settings")} /> : null}
       {tab === "general" ? <Card className="grid gap-4 p-4">
         <h2 className="text-[16px] font-bold">السنة المالية ونقطة البداية</h2>
         <div className="fin-fill grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">

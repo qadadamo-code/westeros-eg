@@ -23,12 +23,10 @@ import DeliveryFees from "./DeliveryFees";
 import MenuAnalysis from "./MenuAnalysis";
 import SupplierPrices from "./SupplierPrices";
 import { Segmented } from "@/ui";
-import { useState } from "react";
 import { BuyingSummary, GeneralSummary, SellingSummary, StaffSummary } from "./Summaries";
 import Reports, { ReportRedirect } from "./Reports";
 import Sales from "./Sales";
 import { SalesChannels } from "./SalesChannels";
-import { PayMethods } from "./PayMethods";
 import SalesInvoice from "./SalesInvoice";
 import Settings from "./Settings";
 import Tax from "./Tax";
@@ -112,9 +110,9 @@ export default function FinancePage() {
         <Route path="vouchers" element={gate("finance.treasury", <Treasury key="v" start="vouchers" />)} />
         <Route path="expenses" element={gate("finance.treasury", <Treasury key="e" start="vouchers" kind="expense" />)} />
         <Route path="sales" element={gate("finance.sales", <Sales />)} />
-        <Route path="pay-methods" element={gate("finance.sales", <PayMethodsBoth can={perms.has("vouchers") || perms.has("settings")} />)} />
-        <Route path="sales-pay" element={<Navigate to="/finance/pay-methods" replace />} />
-        <Route path="buying-pay" element={<Navigate to="/finance/pay-methods?side=buying" replace />} />
+        <Route path="pay-methods" element={<Navigate to="/finance/settings?tab=pay" replace />} />
+        <Route path="sales-pay" element={<Navigate to="/finance/settings?tab=pay" replace />} />
+        <Route path="buying-pay" element={<Navigate to="/finance/settings?tab=pay&side=buying" replace />} />
         <Route path="day" element={gate("finance.sales", <DayClose />)} />
         <Route path="delivery-recon" element={gate("finance.sales", <DeliveryRecon />)} />
         <Route path="delivery-fees" element={gate("finance.sales", <DeliveryFees />)} />
@@ -144,14 +142,4 @@ export default function FinancePage() {
   );
 }
 
-/** طرق الدفع بمكان واحد (Saqr 2026-11-25): البيع والشراء تبويبين بنفس الصفحة */
-function PayMethodsBoth({ can }: { can: boolean }) {
-  const { search } = useLocation();
-  const [side, setSide] = useState<"sales" | "buying">(new URLSearchParams(search).get("side") === "buying" ? "buying" : "sales");
-  return (
-    <div className="grid gap-4">
-      <Segmented label="طرق الدفع" value={side} onChange={(v) => setSide(v as typeof side)} options={[{ value: "sales", label: "طرق الدفع بالبيع" }, { value: "buying", label: "طرق الدفع بالشراء" }]} />
-      <PayMethods key={side} side={side} can={can} />
-    </div>
-  );
-}
+

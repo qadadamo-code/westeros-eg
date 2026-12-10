@@ -18,7 +18,7 @@ import { NO_CREDIT_WHY, SUPPLIER, SUPPLIER_LINK, supplierOf } from "./purchases"
 import { CUSTOMER_LINK } from "./customerCredit";
 import { EntryView, ToolsDialog } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
-import { BuyMethodSelect } from "./PayMethods";
+import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
 import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MONEY_LABEL, moneyAccounts, PREPAID, prepaidSchedule, tafqeet, VOUCHER_LABEL, voucherLines, voucherProblem, needsFx, crossCurrency, type BankReconData, type PrepaidData, type StatementLine, type VoucherInput, type VoucherType } from "./treasury";
 import { addMoneyAccount, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
 import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
@@ -166,7 +166,10 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const [side, setSide] = useState<"general" | "supplier" | "customer">("general");
   const creditCustomers = useMemo(() => new Set(customers.filter((c) => c.creditOn).map((c) => c.id)), [customers]);
   const sideFilter = (a: FinAccount) => side === "supplier" ? a.linkType === SUPPLIER_LINK : side === "customer" ? a.linkType === CUSTOMER_LINK && creditCustomers.has(a.linkId ?? "") : a.linkType !== SUPPLIER_LINK && a.linkType !== CUSTOMER_LINK;
-  const [d, setD] = useState({ date: today(), moneyId: moneyId ?? money[0]?.id ?? "", otherId: "", amount: "", vat: "", creditId: "", onCredit: false, party: "", memo: "", branchId: fin.branchId ?? "", centreId: "", method: METHODS[0], ref: "", rate: "", fromBase: "" });
+  // المصروف: طرق الدفع بالشراء كأزرار والكاش هو التلقائي (Saqr 2026-12-10)
+  const buy = useBuyMethods(fin.settings, fin.accounts);
+  const tiles = type === "expense" && buy.list.length > 0;
+  const [d, setD] = useState({ date: today(), moneyId: moneyId ?? (tiles ? buy.cash?.accountId : undefined) ?? money[0]?.id ?? "", otherId: "", amount: "", vat: "", creditId: "", onCredit: false, party: "", memo: "", branchId: fin.branchId ?? "", centreId: "", method: (tiles && !moneyId ? buy.cash?.name : undefined) ?? METHODS[0], ref: "", rate: "", fromBase: "" });
   const moneyHint = useBalanceHint(fin, d.moneyId);
   const otherHint = useBalanceHint(fin, d.otherId);
   const [files, setFiles] = useState<FinEntry["attachments"]>([]);
@@ -235,8 +238,9 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
         {type === "expense" ? <div className="sm:col-span-2"><Switch checked={d.onCredit} onChange={(v) => set({ onCredit: v })} label="مصروف آجل (لم يدفع بعد)" description="يتسجل على حساب مورد أو مصروفات مستحقة بدل الخزينة" /></div> : null}
         {type === "expense" && d.onCredit
           ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />
+          : tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={fxOn ? [] : splits} onSplits={setSplits} total={input.amount + (input.vat ?? 0)} hint={moneyHint} />
           : <Select label={type === "receipt" ? "إلى خزينة أو بنك" : type === "transfer" ? "من خزينة أو بنك" : "من خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={moneyOptions()} />}
-        {type === "expense" && !fxOn ? <SplitPays rows={splits} onChange={setSplits} total={input.amount + (input.vat ?? 0)} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /> : null}
+        {type === "expense" && !fxOn && (!tiles || d.onCredit) ? <SplitPays rows={splits} onChange={setSplits} total={input.amount + (input.vat ?? 0)} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /> : null}
         {type === "transfer"
           ? <Select label="إلى خزينة أو بنك" value={d.otherId} hint={otherHint} onChange={(e) => set({ otherId: e.target.value })} options={moneyOptions(d.moneyId)} />
           : <div className="grid gap-1.5">
@@ -256,7 +260,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
         ) : null}
         {type === "expense" ? <Input label={`ضريبة قيمة مضافة (${sym(ac.cur)})`} dir="ltr" inputMode="decimal" value={d.vat} onChange={(e) => set({ vat: e.target.value })} hint={<button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => set({ vat: toText(Math.round(fromText(d.amount) * 0.14)) })}>احسب 14%</button>} /> : null}
         {type !== "transfer" ? <Input label={type === "receipt" ? "استلمنا من" : "المستفيد"} value={d.party} onChange={(e) => set({ party: e.target.value })} /> : null}
-        {type === "payment" || type === "expense" ? <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => set({ method: name, ...(acc ? { moneyId: acc } : {}) })} /> : <Select label="طريقة الدفع" value={d.method} onChange={(e) => set({ method: e.target.value })} options={METHODS.map((m) => ({ value: m, label: m }))} />}
+        {tiles && !d.onCredit ? null : type === "payment" || type === "expense" ? <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => set({ method: name, ...(acc ? { moneyId: acc } : {}) })} /> : <Select label="طريقة الدفع" value={d.method} onChange={(e) => set({ method: e.target.value })} options={METHODS.map((m) => ({ value: m, label: m }))} />}
         <Input label="رقم مرجعي (شيك، تحويل، فاتورة)" dir="ltr" value={d.ref} onChange={(e) => set({ ref: e.target.value })} />
         <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => set({ branchId: v })} />
         {centres.length && type !== "transfer" ? <Select label="مركز التكلفة" value={d.centreId} onChange={(e) => set({ centreId: e.target.value })} options={[{ value: "", label: "بدون مركز تكلفة" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : null}
