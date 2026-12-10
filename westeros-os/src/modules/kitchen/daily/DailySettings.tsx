@@ -17,7 +17,7 @@ export function DailySettings({ settings, readOnly }: { settings: MfgSettings; r
   const { toast } = useToast();
   const lists = listsOf(settings);
   const [rows, setRows] = useState<DailyItem[]>(() => lists.dailyLabels ?? []);
-  const [design, setDesign] = useState<1 | 2>(lists.dailyLabelDesign ?? 1);
+  const [design, setDesign] = useState<1 | 2>(lists.dailyLabelDesign ?? 2);
   const [busy, setBusy] = useState(false);
   const set = (id: string, p: Partial<DailyItem>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const save = async () => {

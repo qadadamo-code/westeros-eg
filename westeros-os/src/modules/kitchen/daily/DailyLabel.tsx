@@ -17,20 +17,15 @@ export function DailyLabel({ s, size, design = 1, fit }: { s: DailySticker; size
   const made = s.afterOpen ? "اتفتح" : "اتعمل";
   const nowrap: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden" };
   if (design === 2) {
+    const bar: CSSProperties = { background: "#000", color: "#fff", display: "flex", alignItems: "center", padding: `0 ${mm(1.6)}`, whiteSpace: "nowrap", overflow: "hidden" };
     return (
-      <div dir="rtl" className="mfg-label" style={{ ...box, display: "grid", gridTemplateRows: `${mm(6.2)} 1fr ${mm(4)}` }}>
-        <div style={{ background: "#000", color: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between", gap: mm(1), padding: `0 ${mm(1.6)}` }}>
-          <span style={{ ...nowrap, fontSize: mm(nameSize - 0.4), fontWeight: 800 }}>{s.name}</span>
-          <span style={{ background: "#fff", color: "#000", borderRadius: mm(0.8), fontSize: mm(2.6), fontWeight: 900, padding: `0 ${mm(1.2)}`, whiteSpace: "nowrap" }}>ينتهي {dayName(s.expiresAt, true)}</span>
+      <div dir="rtl" className="mfg-label" style={{ ...box, display: "grid", gridTemplateRows: `${mm(6)} ${mm(5.6)} 1fr ${mm(4)}` }}>
+        <div style={{ ...bar, justifyContent: "center", fontSize: mm(nameSize - 0.2), fontWeight: 800 }}>{s.name}</div>
+        <div style={{ ...bar, marginTop: mm(0.5), justifyContent: "space-between", fontSize: mm(3.2), fontWeight: 900 }}>
+          <span style={{ fontSize: mm(2.3), fontWeight: 700 }}>ينتهي</span><span>{dayName(s.expiresAt, true)} {dm(s.expiresAt)} · {hm(s.expiresAt)}</span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", alignItems: "center", padding: `0 ${mm(1.2)}` }}>
-          {[{ k: made, at: s.madeAt }, { k: "ينتهي", at: s.expiresAt }].map((c, i) => (
-            <div key={i} style={{ textAlign: "center", borderInlineStart: i ? `${mm(0.4)} dashed #000` : undefined }}>
-              <div style={{ fontSize: mm(2.2) }}>{c.k}</div>
-              <div style={{ fontSize: mm(4.6), fontWeight: 900, lineHeight: 1.05, whiteSpace: "nowrap" }}>{hm(c.at)}</div>
-              <div style={{ fontSize: mm(2.3), fontWeight: 700 }}>{dm(c.at)}</div>
-            </div>
-          ))}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: `0 ${mm(1.6)}`, whiteSpace: "nowrap", fontSize: mm(2.6) }}>
+          <span>{made}:</span><b style={{ fontSize: mm(2.9) }}>{dayName(s.madeAt, true)} {dm(s.madeAt)}/{new Date(s.madeAt).getFullYear()} · {hm(s.madeAt)}</b>
         </div>
         <div style={{ borderTop: `${mm(0.3)} solid #000`, fontSize: mm(2.2), display: "flex", justifyContent: "space-between", alignItems: "center", padding: `0 ${mm(1.6)}`, whiteSpace: "nowrap" }}>
           <span>المسؤول: <b>{s.by}</b></span><span>{lifeText(s.hours)}</span><span dir="ltr" style={{ fontWeight: 800, letterSpacing: "0.08em" }}>WESTEROS</span>

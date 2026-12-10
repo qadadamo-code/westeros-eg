@@ -58,7 +58,7 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
   const [tab, setTab] = useState<"items" | "log">("items");
   const [basket, setBasket] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
-  const design = lists.dailyLabelDesign ?? 1;
+  const design = lists.dailyLabelDesign ?? 2;
   const add = (id: string, n: number) => setBasket((b) => { const q = Math.max(0, Math.min(50, (b[id] ?? 0) + n)); const x = { ...b }; if (q) x[id] = q; else delete x[id]; return x; });
   const total = Object.values(basket).reduce((a, n) => a + n, 0);
   const by = staff?.name ?? "";
