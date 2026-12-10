@@ -446,6 +446,10 @@ export interface PrintSetup {
   kiosk?: Partial<KioskSetup>;
   /** وقت الأوردر في نظام الطابعات (Saqr 2026-11-26): the first `baseOrders` orders in the kitchen take `baseMin`, each order past them `perOrder` more, plus `perCategory` per distinct category */
   kitchenTime?: KitchenTime;
+  /** وقت التجهيز لكل فئة بالدقايق (Saqr 2026-12-10, نظام الطابعات): menu category id → minutes */
+  catPrepMin?: Record<string, number>;
+  /** لون الفئة في شاشة الكاشير (Saqr 2026-12-10): menu category id → css colour */
+  posCatColors?: Record<string, string>;
   /** مراجعة (Saqr 2026-11-27, شاشة المطبخ التفاعلية): minutes after send before a line not made ready goes to «مراجعة»; 0 = off */
   kitchenReviewMin?: number;
 }

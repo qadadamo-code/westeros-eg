@@ -16,7 +16,7 @@ import { comboMods } from "@/modules/menu/sold";
 import { listsOf } from "@/modules/cc/lib";
 import { thisDeviceName } from "@/modules/cc/devices/model";
 import { printOf } from "@/modules/cc/print/setup";
-import { kitchenTimeOf, orderMinutes } from "@/modules/kitchen/autoTime";
+import { kitchenTimeOf, orderMinutes, orderBase } from "@/modules/kitchen/autoTime";
 
 export interface TicketDraft {
   mode: OrderMode;
@@ -174,8 +174,10 @@ export async function kitchenEstimate(db: Db, branchId: string, lines: Pick<Orde
     const cooking = cookingAll.filter((i) => !(i.reviewAt && !i.reviewResult));
     const otherIds = [...new Set(cooking.map((i) => i.orderId).filter((id) => !lines.some((l) => l.orderId === id)))];
     const others = otherIds.length ? (await db.list("orders", { where: { id: otherIds } })).filter((o) => o.branchId === branchId).length : 0;
-    const cats = new Set(menu.map((m) => m.categoryId ?? m.id)).size;
-    return { minutes: orderMinutes(others + 1, cats, kitchenTimeOf(setup.kitchenTime)), kitchenPrint: !!setup.kitchenPrint };
+    const catIds = [...new Set(menu.map((m) => m.categoryId ?? m.id))];
+    const t = kitchenTimeOf(setup.kitchenTime);
+    const base = setup.kitchenPrint ? orderBase(catIds, t, setup.catPrepMin) : t.baseMin;
+    return { minutes: orderMinutes(others + 1, catIds.length, t, base), kitchenPrint: !!setup.kitchenPrint };
   } catch {
     return null;
   }

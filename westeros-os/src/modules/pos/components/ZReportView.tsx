@@ -25,7 +25,7 @@ import { isSafeReason } from "../safeMoves";
 const CSS = `
 .sfz{background:#fff;color:#000;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:10.5px;line-height:1.25;width:80mm;padding:1.5mm 1mm;box-sizing:border-box}
 .sfz *{box-sizing:border-box}
-.sfz .n{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.sfz .n{font-family:"Inter",ui-monospace,monospace;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
 .sfz h1{font-size:13px;margin:0;text-align:center}
 .sfz h2{font-size:11px;margin:1.2mm 0 .3mm;border-bottom:1px solid #000;padding-bottom:.2mm}
 .sfz .row{display:flex;align-items:baseline;gap:0}

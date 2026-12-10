@@ -457,12 +457,16 @@ export default function Register() {
   const pagerOrders = dayDineIn.filter((o) => o.pager);
   const pagerItems = useLive("orderItems", { where: { orderId: pagerOrders.length ? pagerOrders.map((o) => o.id) : ["-"] } }, { enabled: pagerOn && pagerOrders.length > 0 }).data;
   // ترتيب فئات الكاشير من اعدادات التشغيل (Saqr 2026-11-28); a category not listed goes after, by the menu order
-  const posOrder = printOf(listsOf(mfgSettings), session.branchId).posCatOrder;
+  const posSetup = printOf(listsOf(mfgSettings), session.branchId);
+  const posOrder = posSetup.posCatOrder;
+  // لون الفئة من اعدادات الكاشير (Saqr 2026-12-10)
+  const posColors = posSetup.posCatColors;
   const posCats = useMemo(() => {
-    if (!posOrder?.length) return menu.cats;
+    const cats = posColors ? menu.cats.map((c) => (posColors[c.id] ? { ...c, color: posColors[c.id] } : c)) : menu.cats;
+    if (!posOrder?.length) return cats;
     const at = new Map(posOrder.map((id, i) => [id, i]));
-    return [...menu.cats].sort((a, b) => (at.get(a.id) ?? posOrder.length + a.sort) - (at.get(b.id) ?? posOrder.length + b.sort));
-  }, [menu.cats, posOrder]);
+    return [...cats].sort((a, b) => (at.get(a.id) ?? posOrder.length + a.sort) - (at.get(b.id) ?? posOrder.length + b.sort));
+  }, [menu.cats, posOrder, posColors]);
   const stockOf = useBranchStock(session.branchId, menu.items);
   // الوقت المتوقع للأوردر الجديد فوق زر الإرسال (Saqr 2026-11-26): refreshed as lines change and every 20s
   const [eta, setEta] = useState<number | null>(null);

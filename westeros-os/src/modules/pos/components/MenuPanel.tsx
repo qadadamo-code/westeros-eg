@@ -1,5 +1,5 @@
 /** Category rail + search + item grid. Tap = add (or open modifiers), long-press/right-click = always open the sheet. */
-import { forwardRef, useCallback, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, Leaf, SlidersHorizontal, Percent, Search, Sparkles, Star, X, TrendingUp } from "lucide-react";
 import type { Fame } from "@/modules/menu/sold";
@@ -49,6 +49,18 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
     return m;
   }, [counts, items]);
 
+  // كروت الأصناف بتصغر على قد الشاشة من غير سكرول (Saqr 2026-12-10)
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth - 24, h: el.clientHeight - 20 }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fit = box ? fitGrid(shown.length, box.w, box.h) : null;
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={L("المنيو", "Menu")}>
       <div className="flex items-center gap-2 px-3 pt-3 pb-2 @3xl:px-4">
@@ -94,14 +106,14 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
           );
         })}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4 thin-scrollbar @3xl:px-4">
+      <div ref={boxRef} className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4 thin-scrollbar">
         {shown.length === 0 ? (
           <p className="py-16 text-center text-muted">{L("مفيش أصناف بالاسم ده", "No items match")}</p>
         ) : (
-          <motion.ul layout={!reduced} className="grid grid-cols-2 gap-2.5 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5" aria-label={L("الأصناف", "Items")}>
+          <motion.ul layout={!reduced} className={cn("grid gap-2.5", !fit && "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5")} style={fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.rowH}px` } : undefined} aria-label={L("الأصناف", "Items")}>
             <AnimatePresence initial={false}>
               {shown.map((it) => (
-                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} />
+                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} photoH={fit ? fit.photoH : undefined} />
               ))}
             </AnimatePresence>
           </motion.ul>
@@ -143,7 +155,33 @@ function PeekCard({ peek, info, onClose, onOptions }: { peek: Peek; info: StockI
   );
 }
 
-function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; info?: StockInfo; onPeek?: (p: Peek | null) => void }) {
+/**
+ * عدد الأعمدة وارتفاع الكارت عشان كل الأصناف تبان من غير سكرول (Saqr 2026-12-10). The name and price keep their size
+ * (TEXT_H); the photo shrinks, and goes when there is no room for it. null = they can't all fit: the normal grid that scrolls.
+ */
+const GAP = 10;
+const TEXT_H = 88;
+const MIN_PHOTO = 40;
+export function fitGrid(n: number, W: number, H: number): { cols: number; rowH: number; photoH: number } | null {
+  if (!n || W < 200 || H < TEXT_H) return null;
+  let best: { cols: number; rowH: number; photoH: number; score: number } | null = null;
+  for (let cols = 2; cols <= 10; cols++) {
+    const w = (W - GAP * (cols - 1)) / cols;
+    if (w < 104) break;
+    const rows = Math.ceil(n / cols);
+    const h = Math.floor((H - GAP * (rows - 1)) / rows);
+    if (h < TEXT_H) continue;
+    const room = Math.min(w * 0.75, h - TEXT_H);
+    const photoH = room >= MIN_PHOTO ? Math.floor(room) : 0;
+    const rowH = Math.min(h, photoH + TEXT_H + (photoH ? 0 : 12));
+    // a bigger card wins; a little extra for keeping the photo
+    const score = w * rowH * (photoH ? 1.15 : 1);
+    if (!best || score > best.score) best = { cols, rowH, photoH, score };
+  }
+  return best ? { cols: best.cols, rowH: best.rowH, photoH: best.photoH } : null;
+}
+
+function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, photoH }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; info?: StockInfo; onPeek?: (p: Peek | null) => void; photoH?: number }) {
   const { L, loc } = useT();
   const reduced = useReduced();
   const Icon = catIcon(cat?.icon);
@@ -207,7 +245,9 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek }: { item
         aria-label={`${loc(item.name)} ${formatMoney(Math.max(0, item.price - (item.discount ?? 0)), { lang })}${off ? ` — ${L("خلصان", "sold out")}` : ""}`}
       >
         {/* الصورة كبيرة، والعلامات فوقها زي الإشعار (Mohammed 2026-11-24) */}
-        <span className="relative block aspect-[4/3] w-full overflow-hidden" style={{ background: `radial-gradient(circle at 50% 60%, color-mix(in srgb, ${color} 22%, transparent), color-mix(in srgb, ${color} 6%, transparent) 70%)` }}>
+        {/* لون الفئة: شريط فوق الكارت (Saqr 2026-12-10) */}
+        <span className="absolute inset-x-0 top-0 z-[1] h-1" style={{ background: color }} aria-hidden />
+        <span className={cn("relative block w-full shrink-0 overflow-hidden", photoH == null && "aspect-[4/3]", photoH === 0 && "hidden")} style={{ ...(photoH ? { height: photoH } : null), background: `radial-gradient(circle at 50% 60%, color-mix(in srgb, ${color} 22%, transparent), color-mix(in srgb, ${color} 6%, transparent) 70%)` }}>
           {photo ? (
             <img src={photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover transition-transform duration-200 group-hover:scale-[1.04]" />
           ) : (
@@ -236,11 +276,13 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek }: { item
             </span>
           ) : null}
         </span>
-        <span className="flex flex-1 flex-col gap-1 p-2.5">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{loc(item.name)}</span>
+        <span className={cn("flex flex-1 flex-col gap-1 p-2.5", photoH === 0 && "pt-3.5")}>
+          <span className={cn("line-clamp-2 text-[15px] font-semibold leading-snug", photoH === 0 && count > 0 && "pe-8")}>{loc(item.name)}</span>
           <span className="mt-auto flex items-center justify-between gap-2">
             <span className="flex items-baseline gap-1.5" dir="ltr">
               <span className="num text-[16px] font-bold text-ink">{formatMoney(Math.max(0, item.price - (item.discount ?? 0)), { lang, compact: true, bare: true })}</span>
+              {photoH === 0 && item.discount && item.price ? <span className="num rounded-full bg-danger px-1.5 text-[11px] font-bold leading-4 text-white">%</span> : null}
+              {off && photoH === 0 ? <span className="text-[12px] font-bold text-danger">{L("خلصان", "Sold out")}</span> : null}
               {item.discount ? <span className="num text-[12px] text-muted line-through">{formatMoney(item.price, { lang, compact: true, bare: true })}</span> : null}
             </span>
             {item.modifierGroupIds.length ? <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-muted">{L("اختيارات", "options")}</span> : null}

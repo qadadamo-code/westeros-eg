@@ -121,7 +121,7 @@
 
   --font-display: "Tajawal", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-sans: "Tajawal", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "Inter", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --shadow-sf-sm: var(--sf-shadow-sm);
   --shadow-sf: var(--sf-shadow);

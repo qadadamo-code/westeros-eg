@@ -13,7 +13,7 @@ import { qrMatrix } from "./qr";
 const CSS = `
 .sfr{--sfr-fs:12px;background:#fff;color:#000;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:var(--sfr-fs);line-height:1.35;box-sizing:border-box;margin:0 auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .sfr *{box-sizing:border-box}
-.sfr .n{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.sfr .n{font-family:"Inter",ui-monospace,monospace;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
 .sfr .c{text-align:center}
 .sfr .muted{color:#333}
 .sfr .en{display:block;font-size:.82em;color:#222;direction:ltr}

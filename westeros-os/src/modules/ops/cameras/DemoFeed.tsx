@@ -83,7 +83,7 @@ export function DemoFeed({ seed, label, at, className }: { seed: string; label: 
       for (let y = (t / 40) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
       // overlays
       const fs = Math.max(10, Math.round(H / 18));
-      ctx.font = `600 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.font = `600 ${fs}px "Inter", ui-monospace, monospace`;
       ctx.textBaseline = "top";
       const now = new Date(at !== undefined ? at + (Date.now() - start) : Date.now());
       const stamp = now.toLocaleString("en-GB", { hour12: false });
