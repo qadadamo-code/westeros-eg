@@ -188,7 +188,7 @@ export function ExpoView({
                       return (
                         <span key={sid ?? "x"} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-semibold", done ? "border-ok/40 bg-ok-soft text-ok" : "border-line text-ink-2")}>
                           <span className="size-2 rounded-full" style={{ background: st?.color ?? "var(--sf-faint)" }} aria-hidden />
-                          {st ? loc(st.name) : "—"} <span className="font-mono">{p.done}/{p.all}</span>
+                          {st ? loc(st.name) : sid ? "قسم مش موجود" : "بدون قسم"}: <span className="font-mono">{p.done}</span> من <span className="font-mono">{p.all}</span> جاهز
                         </span>
                       );
                     })}
