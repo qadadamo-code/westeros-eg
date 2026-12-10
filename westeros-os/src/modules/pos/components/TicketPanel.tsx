@@ -36,6 +36,8 @@ export interface TicketActions {
   onResend?: () => void;
   /** lines whose kitchen ticket did not print (Saqr 2026-11-26) */
   printFailed?: Set<string>;
+  /** lines missing required options: yellow until they are picked (Saqr 2026-12-10) */
+  incomplete?: Set<string>;
   onFire: (course: number) => void;
   onHold: () => void;
   onPay: () => void;
@@ -129,7 +131,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                           onDragEnd={(_, info) => {
                             if (Math.abs(info.offset.x) > 110) a.onSwipe?.(it);
                           }}
-                          className={cn("group flex touch-pan-y items-start gap-2.5 rounded-2xl border border-transparent px-2 py-2 hover:border-line hover:bg-surface-2", !isNew && "bg-surface-2/40", added && "border-info/50 bg-info-soft hover:bg-info-soft")}
+                          className={cn("group flex touch-pan-y items-start gap-2.5 rounded-2xl border border-transparent px-2 py-2 hover:border-line hover:bg-surface-2", !isNew && "bg-surface-2/40", added && "border-info/50 bg-info-soft hover:bg-info-soft", a.incomplete?.has(it.id) && "border-warn bg-warn-soft hover:bg-warn-soft")}
                         >
                           <button type="button" onClick={() => a.onLine(it)} className="flex min-w-0 flex-1 items-start gap-2.5 text-start" aria-label={`${loc(it.name)} × ${it.qty}`}>
                             <span className={cn("num grid h-8 min-w-8 shrink-0 place-items-center rounded-xl px-1.5 text-[15px] font-bold", added ? "bg-info text-white" : isNew ? "bg-primary-soft text-primary" : "bg-surface-3 text-ink-2")}>{it.qty}</span>
@@ -152,6 +154,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                                     {STATUS_LABEL[it.status][lang]}
                                   </Badge>
                                 ) : null}
+                                {a.incomplete?.has(it.id) ? <Badge tone="warn" size="sm">{L("اختار الخيارات الإجبارية", "Pick required options")}</Badge> : null}
                                 {a.printFailed?.has(it.id) && it.status !== "void" ? (
                                   <Badge tone="danger" size="sm" icon={<Printer className="size-3" />}>{L("ما اتطبعش في المطبخ", "Kitchen print failed")}</Badge>
                                 ) : null}

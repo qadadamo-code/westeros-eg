@@ -24,6 +24,7 @@ import type { ReceiptModel } from "@/lib/receipt";
 import { AnimatedMoney, Badge, Button, Dialog, Input, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
 import { MenuPanel } from "./components/MenuPanel";
 import { ModifierSheet, type ModifierChoice } from "./components/ModifierSheet";
+import { incompleteLines, missingGroups } from "./requiredOptions";
 import { TicketPanel } from "./components/TicketPanel";
 import { LineSheet, WasteChoice } from "./components/LineSheet";
 import { useFame } from "@/modules/menu/useFame";
@@ -495,6 +496,8 @@ export default function Register() {
     // a tap adds the item at once, as a line of its own with no extras (Saqr 2026-12-04); its options and notes open by
     // tapping the line in the bill, or by a long press on the item (forceSheet)
     // قناة البيع قبل الخيارات الإضافية (Saqr 2026-12-03): من غير فاتورة مفتوحة، أول صنف بيسأل عن القناة الأول
+    // خيارات إجبارية مش متحددة تلقائي (Saqr 2026-12-10): شاشة الخيارات تظهر قبل التسجيل في الفاتورة
+    if (!forceSheet && missingGroups(item, channelMods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available), menu.groups, channelMods.filter((m) => m.available)).length) forceSheet = true;
     if (forceSheet && !(check && live) && !draft.channelId && !draft.tableIds.length && !draft.customerId && visibleChannels.length) {
       pendingSheet.current = item;
       askChannel();
@@ -671,7 +674,18 @@ export default function Register() {
   };
   /** توصيل: بيانات الزبون والمندوب بتتطلب بعد تسجيل الأصناف وقبل دخول الطلب للمطبخ (Saqr 2026-11-29) */
   const needsDelivery = () => !!check && order?.mode === "delivery" && (order.source ?? "pos") !== "aggregator" && items.some((i) => i.status === "new") && (!order.delivery?.address || (!order.driverId && !deliveryAsked.current.has(check.id)));
+  // أصناف خياراتها الإجبارية ناقصة (Saqr 2026-12-10): أصفر في الفاتورة، ومفيش إرسال للمطبخ ولا دفع لحد ما تكمل
+  const incomplete = useMemo(() => incompleteLines(items.filter((i) => i.status === "new"), menu.items, menu.groups, channelMods.filter((m) => m.available)), [items, menu.items, menu.groups, channelMods]);
+  const stopIncomplete = () => {
+    if (!incomplete.size) return false;
+    const line = items.find((i) => incomplete.has(i.id));
+    const mi = line ? menu.items.find((x) => x.id === line.itemId) : undefined;
+    toast({ tone: "warn", title: L("فيه صنف خياراته الإجبارية ناقصة", "A line is missing required options"), description: L("اختار الخيارات الإجبارية للأصناف اللي باللون الأصفر الأول.", "Pick the required options of the yellow lines first.") });
+    if (line && mi) (setEditLine(line), setModItem(mi));
+    return true;
+  };
   const send = async (checked = false) => {
+    if (stopIncomplete()) return;
     if (!checked && needsDelivery()) {
       afterCustomer.current = "send";
       return setDlg("customer");
@@ -901,6 +915,7 @@ export default function Register() {
   };
   const pay = (checked = false) => {
     if (!check || !items.some((i) => i.status !== "void")) return;
+    if (stopIncomplete()) return;
     if (!checked && needsDelivery()) {
       afterCustomer.current = "pay";
       return setDlg("customer");
@@ -1143,6 +1158,7 @@ export default function Register() {
       busy={busy}
       className="@container h-full"
       printFailed={kitchenIssues.failedItems}
+      incomplete={incomplete}
       eta={eta}
       onLine={(it) => {
         if (blockedOut()) return;
