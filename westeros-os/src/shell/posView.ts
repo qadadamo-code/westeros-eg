@@ -20,3 +20,25 @@ export const resetZoom = () => write(ZOOM, "1");
 const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 export const usePosWide = () => useSyncExternalStore(sub, getWide, () => false);
 export const usePosZoom = () => useSyncExternalStore(sub, getZoom, () => 1);
+
+/**
+ * حجم الشاشة للنظام كله (Saqr 2026-12-10): on a touch screen (tablet/phone) the zoom is the page scale itself (viewport
+ * meta), so every screen and popup (payment, approvals) follows it and full-height layouts stay right. A mouse screen
+ * keeps the cashier-only zoom (`pageZoomed()` false).
+ */
+export const pageZoomed = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+let lastMeta = "";
+export function applyPageZoom() {
+  if (!pageZoomed()) return;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!meta) return;
+  const z = getZoom();
+  const w = Math.round((window.screen?.width || window.innerWidth) / z);
+  const content = z === 1 ? "width=device-width, initial-scale=1, viewport-fit=cover" : `width=${w}, initial-scale=${z}, minimum-scale=${z}, maximum-scale=${z}, viewport-fit=cover`;
+  if (content !== lastMeta) { meta.content = content; lastMeta = content; }
+}
+if (typeof window !== "undefined") {
+  subs.add(applyPageZoom);
+  window.addEventListener("orientationchange", () => setTimeout(applyPageZoom, 300));
+  applyPageZoom();
+}

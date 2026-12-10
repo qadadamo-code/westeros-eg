@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Maximize2, Minimize2, Minus, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -40,7 +40,8 @@ import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
 import { PrintStatusChip } from "@/modules/cc/print/status";
-import { resetZoom, setWide, stepZoom, usePosWide, usePosZoom } from "@/shell/posView";
+import { pageZoomed, usePosWide, usePosZoom } from "@/shell/posView";
+import { ScreenSize } from "@/shell/ScreenSize";
 import { useMay } from "@/modules/cc/useAccess";
 import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
@@ -86,7 +87,9 @@ export default function Register() {
   const kitchenIssues = useKitchenPrintIssues();
   // عرض كامل وتكبير/تصغير الشاشة على الجهاز ده (Saqr 2026-12-09)
   const wide = usePosWide();
-  const zoom = usePosZoom();
+  const zoomSet = usePosZoom();
+  // on a tablet the zoom scales the whole page (posView applyPageZoom); here only on a mouse screen
+  const zoom = pageZoomed() ? 1 : zoomSet;
   const approve = useApproval();
   const { toast } = useToast();
   const session = useSession();
@@ -1207,7 +1210,7 @@ export default function Register() {
       ) : null}
       {/* toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
-        <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>
+        <Button size="sm" variant="brass" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>
           {L("طلب جديد", "New")}
         </Button>
         {/* فواتير مفتوحة: القنوات بقت فلتر جوه الشاشة بعددها (Saqr 2026-12-02) */}
@@ -1224,9 +1227,9 @@ export default function Register() {
         </Button>}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
-        <ScreenSize wide={wide} zoom={zoom} />
-        <PrintStatusChip />
-        <ShiftBranch />
+        <ScreenSize wide={wide} zoom={zoomSet} />
+        <PrintStatusChip iconOnly />
+        <ShiftBranch iconOnly />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
         {entryOnly ? null : <DayCloseLock branchId={session.branchId} />}
         {shift ? (
@@ -1623,15 +1626,3 @@ export default function Register() {
   );
 }
 
-/** عرض كامل + تكبير وتصغير (Saqr 2026-12-09): بيتحفظ على الجهاز ده */
-function ScreenSize({ wide, zoom }: { wide: boolean; zoom: number }) {
-  const btn = "grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[13px] font-bold text-ink-2 hover:bg-surface-2 disabled:opacity-40";
-  return (
-    <div className="flex items-center rounded-full border border-line bg-surface" dir="ltr">
-      <button type="button" className={btn} aria-label="تصغير" title="تصغير" onClick={() => stepZoom(-1)} disabled={zoom <= 0.7}><Minus className="size-4" /></button>
-      <button type="button" className={`${btn} num`} title="الحجم العادي" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
-      <button type="button" className={btn} aria-label="تكبير" title="تكبير" onClick={() => stepZoom(1)} disabled={zoom >= 1.5}><Plus className="size-4" /></button>
-      <button type="button" className={btn} aria-label={wide ? "رجوع للشكل العادي" : "عرض كامل"} title={wide ? "رجوع للشكل العادي" : "عرض كامل"} onClick={() => setWide(!wide)}>{wide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
-    </div>
-  );
-}

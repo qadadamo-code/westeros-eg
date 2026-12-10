@@ -206,7 +206,7 @@ export function DayCloseLock({ branchId, categoryName = (id) => id }: { branchId
   if (!branchId) return null;
   return (
     <>
-      <button type="button" title="إقفال اليوم" aria-label="إقفال اليوم" onClick={() => void f.start()} className="hidden size-9 place-items-center rounded-full border border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-danger sm:grid">
+      <button type="button" title="إقفال اليوم" aria-label="إقفال اليوم" onClick={() => void f.start()} className="hidden size-9 place-items-center rounded-full border border-danger/50 bg-danger-soft text-danger hover:bg-danger hover:text-white sm:grid">
         <Lock className="size-4" />
       </button>
       {f.dialogs}

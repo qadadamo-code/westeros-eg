@@ -139,7 +139,7 @@ export function usePrintHealth() {
 }
 
 /** النقطة نفسها في هيدر الشاشة؛ الضغط يفتح التفاصيل */
-export function PrintStatusChip({ className }: { className?: string }) {
+export function PrintStatusChip({ className, iconOnly }: { className?: string; /** رمز طابعة بس من غير كلمة (Saqr 2026-12-10, الكاشير) */ iconOnly?: boolean }) {
   const h = usePrintHealth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -157,7 +157,7 @@ export function PrintStatusChip({ className }: { className?: string }) {
         className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[12.5px] font-semibold", tone, h.level === "bad" && "animate-pulse")}>
         {offline ? <WifiOff className="size-4" /> : <Printer className="size-4" />}
         <span className={cn("size-2 rounded-full", h.level === "bad" ? "bg-danger" : h.level === "warn" ? "bg-warn" : "bg-ok")} />
-        <span className="hidden sm:inline">{h.level === "bad" ? "مشكلة طباعة" : !h.on ? "المحطة مقفولة" : h.level === "warn" ? "الطباعة" : "الطباعة تمام"}</span>
+        {iconOnly ? null : <span className="hidden sm:inline">{h.level === "bad" ? "مشكلة طباعة" : !h.on ? "المحطة مقفولة" : h.level === "warn" ? "الطباعة" : "الطباعة تمام"}</span>}
       </button>
       {open ? (
         <div dir="rtl" className="absolute top-full z-50 mt-2 grid w-80 max-w-[85vw] gap-2 rounded-2xl border border-line bg-surface p-3 text-[13px] text-ink shadow-sf-lg [inset-inline-end:0]">

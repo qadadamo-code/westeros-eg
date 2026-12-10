@@ -8,6 +8,8 @@ import { NotificationsBell } from "./Notifications";
 import { FULL_SYSTEM } from "@/costControl";
 import { SyncIndicator } from "./SyncIndicator";
 import { UserMenu } from "./UserMenu";
+import { ScreenSize } from "./ScreenSize";
+import { pageZoomed, usePosZoom } from "./posView";
 import { InstallApp } from "./InstallApp";
 import { OpsTopBarPtt } from "@/modules/ops/shell";
 import { matchPath, useLocation } from "react-router-dom";
@@ -19,6 +21,7 @@ export function TopBar({ title }: { title?: string }) {
   const theme = useTheme();
   const palette = useCommandPalette();
   const branch = useBranch();
+  const zoom = usePosZoom();
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 md:px-5">
       <div className="sf-glass flex h-[60px] items-center gap-2 rounded-[22px] px-3 md:px-5">
@@ -63,6 +66,7 @@ export function TopBar({ title }: { title?: string }) {
           <InstallApp />
           {FULL_SYSTEM && <NotificationsBell />}
           <div className="ms-1 md:hidden">
+            {pageZoomed() ? <ScreenSize zoom={zoom} noWide /> : null}
             <UserMenu />
           </div>
         </div>
