@@ -6,6 +6,7 @@ import { toBaseQty } from "../lib";
 import { cairoDay, cashProblem, fiscalYear, JournalError } from "./journal";
 import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
 import { partyAccount } from "./parties";
+import { baseOf, currencyOf, fx } from "./currency";
 import { payLines, paySplit, PURCHASE, PURCHASE_REF, PURCHASE_RETURN, purchaseLines, purchaseProblem, purchaseTotals, NO_CREDIT_WHY, RETURN_REF, returnLines, SUPPLIER, SUPPLIER_LINK, supplierOf, type PayInput, type PaySplit, type PurchaseData, type PurchaseLine, type SupplierData } from "./purchases";
 import { STOCK_SOURCE, syncStock } from "./sync";
 import { nextVoucherNo } from "./treasury";
@@ -31,7 +32,7 @@ const codeOf = (j: Awaited<ReturnType<typeof journalContext>>, key: string) => {
 const momentOf = (date: string) => (date === cairoDay(new Date().toISOString()) ? undefined : `${date}T10:00:00.000Z`);
 const nextNo = (docs: FinDoc[]) => String(Math.max(0, ...docs.map((d) => Number(d.code) || 0)) + 1);
 
-export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null; /** صرف من درج الكاشير this invoice settles (paid from مدفوعات الدرج تحت التسوية) */ drawerMoveId?: string | null }
+export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null; /** صرف من درج الكاشير this invoice settles (paid from مدفوعات الدرج تحت التسوية) */ drawerMoveId?: string | null; /** نقدي من خزينة بعملة تانية: 1 من عملتها = كام بالعملة الأساسية */ payRate?: number }
 
 /** فاتورة شراء: the goods enter their warehouses at the invoice price, the last price of each item follows, and the entry is posted. */
 export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Promise<FinDoc> {
@@ -67,9 +68,16 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
     for (const { l, net } of stock) { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; if (cost > 0 && cost !== item.lastCost) await db.update("stockItems", item.id, { lastCost: cost }); }
     await syncStock(db);
   }
+  // العملة (Saqr 2026-12-10): الخزينة بعملة تانية → المبلغ اللي خرج بعملتها بالسعر ده
+  const payCur = v.payment === "cash" && v.moneyId ? currencyOf(j.byId.get(v.moneyId), j.settings) : baseOf(j.settings);
+  const foreignPay = payCur !== baseOf(j.settings);
+  if (foreignPay && splits.length) throw new JournalError("التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية");
+  if (foreignPay && !((v.payRate ?? 0) > 0)) throw new JournalError(`اكتب سعر ${payCur}`);
+  const pLines = purchaseLines({ lines, discount: v.discount, accruedId: codeOf(j, "purchases.accrued"), vatInputId: codeOf(j, "vat.input"), creditId: v.payment === "cash" ? v.moneyId! : acc.id, branchId: v.branchId, splits, ...(v.payment === "cash" ? { viaId: acc.id } : {}) })
+    .map((l) => (foreignPay && l.account === v.moneyId && l.credit > 0 ? { ...l, fx: fx(payCur, Math.round(l.credit / v.payRate!), v.payRate!) } : l));
   const e = await postSystem(db, {
     date: v.date, memo: `فاتورة شراء ${doc.code}${data.invoiceNo ? ` (${data.invoiceNo})` : ""}: ${supplier.name}`, branchId: v.branchId, kind: "auto", sourceType: PURCHASE, sourceId: doc.id, attachments: data.attachments,
-    lines: purchaseLines({ lines, discount: v.discount, accruedId: codeOf(j, "purchases.accrued"), vatInputId: codeOf(j, "vat.input"), creditId: v.payment === "cash" ? v.moneyId! : acc.id, branchId: v.branchId, splits, ...(v.payment === "cash" ? { viaId: acc.id } : {}) }), meta: { supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo },
+    lines: pLines, meta: { supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo, ...(foreignPay ? { fx: { from: payCur, to: null, rate: v.payRate!, amount: Math.round(t.total / v.payRate!) } } : {}) },
   });
   if (v.requestId) await linkInvoice(db, v.requestId, doc.id, lines.filter((l) => l.type === "item").map((l) => l.itemId!), actor);
   return db.update("finDocs", doc.id, { data: { ...data, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
@@ -125,6 +133,6 @@ export async function paySupplier(db: Db, v: PayInput, actor: Actor): Promise<Fi
   return submitEntry(db, null, {
     date: v.date, memo: v.memo.trim() || `سداد للمورد ${supplier.name}`, branchId: v.branchId, kind: "payment", sourceType: "voucher", sourceId: `payment:${year}:${voucherNo}`,
     lines: payLines(v, { supplierAccountId: acc.id, withholdId: s.withheld ? codeOf(j, "tax.withholding") : undefined, discountId: s.discount ? codeOf(j, "discount.received") : undefined }),
-    meta: { voucherNo, party: supplier.name, method: v.method ?? "", ref: v.ref?.trim() ?? "", supplierId: supplier.id, withheld: s.withheld, discount: s.discount, ...(v.paidIn ? { paidIn: v.paidIn } : {}) },
+    meta: { voucherNo, party: supplier.name, method: v.method ?? "", ref: v.ref?.trim() ?? "", supplierId: supplier.id, withheld: s.withheld, discount: s.discount, ...(v.applied?.length ? { applied: v.applied } : {}), ...(v.paidIn ? { paidIn: v.paidIn } : {}) },
   }, actor);
 }

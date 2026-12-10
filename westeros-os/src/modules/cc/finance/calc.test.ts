@@ -68,3 +68,19 @@ describe("expense with a supplier as المستفيد (db)", async () => {
     expect(c.meta.party).toBe("مورد غاز");
   });
 });
+
+describe("vouchers like invoices", () => {
+  it("a receipt with several lines credits each account", () => {
+    const l = voucherLines({ type: "receipt", date: "2026-12-10", moneyId: "cash", otherId: "c", amount: 4150, party: "", memo: "", branchId: null, items: [{ accountId: "c", amount: 4000, vat: 0 }, { accountId: "inc", amount: 150, vat: 0, memo: "رسوم" }] });
+    expect(l.map((x) => [x.account, x.debit, x.credit])).toEqual([["cash", 4150, 0], ["c", 0, 4000], ["inc", 0, 150]]);
+  });
+  it("a payment with several lines debits each account", () => {
+    const l = voucherLines({ type: "payment", date: "2026-12-10", moneyId: "bank", otherId: "a", amount: 300, party: "", memo: "", branchId: null, items: [{ accountId: "a", amount: 100, vat: 0 }, { accountId: "b", amount: 200, vat: 0 }] });
+    expect(l.map((x) => [x.account, x.debit, x.credit])).toEqual([["a", 100, 0], ["b", 200, 0], ["bank", 0, 300]]);
+  });
+  it("a transfer fee leaves the sending account on top of the amount", () => {
+    const l = voucherLines({ type: "transfer", date: "2026-12-10", moneyId: "safe", otherId: "bank", amount: 5000, fee: 20, feeId: "fees", party: "", memo: "", branchId: null });
+    expect(l.map((x) => [x.account, x.debit, x.credit])).toEqual([["bank", 5000, 0], ["fees", 20, 0], ["safe", 0, 5020]]);
+    expect(voucherProblem({ type: "transfer", date: "2026-12-10", moneyId: "safe", otherId: "bank", amount: 5000, fee: -1, party: "", memo: "", branchId: null })).toBeTruthy();
+  });
+});

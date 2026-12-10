@@ -19,7 +19,7 @@ import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseO
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
 import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
-import { baseOf } from "./currency";
+import { baseOf, currencyName, currencyOf, currencySymbol, parseRate, rateOf, rateText } from "./currency";
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
 import { drawerMoves, settleDrawerMove, type DrawerMoveRow } from "./drawerSettle";
@@ -318,7 +318,16 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
   const [splits, setSplits] = useState<SplitRow[]>([]);
   const paySplits = mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
-  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
+  // العملة (Saqr 2026-12-10): الفاتورة بالعملة الأساسية؛ من خزينة بعملة تانية يظهر سعر التحويل وكام خرج بعملتها
+  const multiCur = (fin.settings.currencies ?? []).length > 0;
+  const baseCur = baseOf(fin.settings);
+  const payCur = mode === "invoice" && d.payment === "cash" && !drawer ? currencyOf(fin.byId.get(d.moneyId), fin.settings) : baseCur;
+  const foreignPay = payCur !== baseCur;
+  const [payRateT, setPayRateT] = useState("");
+  const [payRateFor, setPayRateFor] = useState("");
+  if (foreignPay && payRateFor !== payCur) { setPayRateFor(payCur); setPayRateT(rateText(rateOf(payCur, fin.settings))); }
+  const payRate = parseRate(payRateT);
+  const problem = (foreignPay && !(payRate > 0) ? `اكتب سعر ${payCur}` : "") || (foreignPay && splits.length ? "التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية" : "") || purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
     || (drawer && filled.length && t.total !== drawer.amount ? `إجمالي الفاتورة (${fmt(t.total)}) لازم يساوي مبلغ الصرف من الدرج (${fmt(drawer.amount)})` : "");
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
@@ -350,7 +359,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     setBusy(true);
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: d.payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
-      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
@@ -515,6 +524,15 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             {d.payment === "credit" && mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
             {mode === "invoice" && !(d.payment === "cash" && buy.list.length) ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
           </>}
+          {multiCur && mode === "invoice" ? (
+            <div className="grid gap-2 rounded-xl border border-brass/40 bg-brass-soft/30 p-3 text-[13px]">
+              <div className="flex justify-between"><span className="text-muted">عملة الدفع</span><b>{currencyName(payCur)} ({payCur})</b></div>
+              {foreignPay ? <>
+                <Input label={`سعر الصرف: 1 ${payCur} = كام ${currencySymbol(baseCur)}`} dir="ltr" inputMode="decimal" value={payRateT} onChange={(e) => setPayRateT(e.target.value)} hint={rateOf(payCur, fin.settings) ? `آخر سعر: ${rateText(rateOf(payCur, fin.settings))}` : "أول مرة بهذه العملة"} />
+                <div className="flex justify-between"><span className="text-muted">هيخرج من الخزينة ({payCur})</span><b className="num" dir="ltr">{payRate > 0 && t.total ? fmt(Math.round(t.total / payRate)) : "—"}</b></div>
+              </> : <span className="text-[12px] text-muted">نفس عملة الحسابات، مفيش سعر تحويل</span>}
+            </div>
+          ) : null}
           <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[14px]">
             <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(t.net)}</span></div>
             {mode === "invoice" ? <div className="flex items-center justify-between gap-2"><span className="text-muted">خصم</span><Input aria-label="خصم على الفاتورة" dir="ltr" inputMode="decimal" placeholder="0" className="w-28" value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} /></div> : null}

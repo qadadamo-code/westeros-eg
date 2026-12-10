@@ -26,6 +26,9 @@ export interface VoucherInput {
   creditId?: string;
   /** المستفيد مورد من القائمة: الحركة تعدي على حسابه علشان تظهر في كشف حسابه */
   supplierId?: string;
+  /** transfer: bank charges paid from the sending account, booked to feeId */
+  fee?: Units;
+  feeId?: string;
   /** set by saveVoucher from supplierId: a paid expense passes through this account (credit then debit, net zero) */
   partyAccountId?: string;
   party: string;
@@ -72,9 +75,20 @@ export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
   const c = v.centreId ? { centreId: v.centreId } : {};
   const total = v.amount + (v.type === "expense" ? v.vat ?? 0 : 0);
   switch (v.type) {
-    case "receipt": return [{ account: v.moneyId, debit: v.amount, credit: 0 }, { account: v.otherId, debit: 0, credit: v.amount, ...c }];
-    case "payment": return [{ account: v.otherId, debit: v.amount, credit: 0, ...c }, { account: v.moneyId, debit: 0, credit: v.amount }];
-    case "transfer": return [{ account: v.otherId, debit: v.amount, credit: 0 }, { account: v.moneyId, debit: 0, credit: v.amount }];
+    case "receipt": case "payment": {
+      // أكتر من بند (Saqr 2026-12-10): every line has its own counter account
+      const its = (v.items ?? []).filter((x) => x.amount > 0);
+      const sum = its.length ? its.reduce((a, x) => a + x.amount, 0) : v.amount;
+      const other = its.length ? its.map((x) => ({ account: x.accountId, amount: x.amount, extra: { ...(x.memo ? { memo: x.memo } : {}), ...(x.centreId ? { centreId: x.centreId } : c) } })) : [{ account: v.otherId, amount: v.amount, extra: c }];
+      return v.type === "receipt"
+        ? [{ account: v.moneyId, debit: sum, credit: 0 }, ...other.map((o) => ({ account: o.account, debit: 0, credit: o.amount, ...o.extra }))]
+        : [...other.map((o) => ({ account: o.account, debit: o.amount, credit: 0, ...o.extra })), { account: v.moneyId, debit: 0, credit: sum }];
+    }
+    case "transfer": {
+      // رسوم التحويل: expense on the sending account
+      const fee = v.fee && v.feeId ? [{ account: v.feeId, debit: v.fee, credit: 0, memo: "رسوم تحويل" }] : [];
+      return [{ account: v.otherId, debit: v.amount, credit: 0 }, ...fee, { account: v.moneyId, debit: 0, credit: v.amount + (fee.length ? v.fee! : 0) }];
+    }
     case "expense": {
       const split = (v.splits ?? []).filter((x) => x.amount > 0);
       const rest = total - split.reduce((a, x) => a + x.amount, 0);
@@ -130,10 +144,13 @@ export function voucherProblem(v: VoucherInput): string {
   if (!v.otherId) return v.type === "transfer" ? "اختر الخزينة أو البنك المستلم" : v.type === "expense" ? "اختر حساب المصروف" : "اختر الحساب المقابل";
   if (v.type === "transfer" && v.otherId === v.moneyId) return "التحويل بين خزينتين مختلفتين";
   if ((v.vat ?? 0) < 0) return "الضريبة لا تكون بالسالب";
+  if ((v.fee ?? 0) < 0) return "الرسوم لا تكون بالسالب";
+  if (v.fee && v.fx && needsFx(v.fx, v.type)) return "رسوم التحويل مش متاحة مع عملة تانية";
   if (v.items?.length) {
+    if (v.type === "transfer") return "التحويل بند واحد";
     if (v.fx && needsFx(v.fx, v.type)) return "أكتر من بند مش متاح مع عملة تانية";
     for (const [i, x] of v.items.entries()) {
-      if (!x.accountId) return `البند ${i + 1}: اختر حساب المصروف`;
+      if (!x.accountId) return `البند ${i + 1}: ${v.type === "expense" ? "اختر حساب المصروف" : "اختر الحساب"}`;
       if (!(x.amount > 0)) return `البند ${i + 1}: اكتب المبلغ`;
       if (x.vat < 0) return `البند ${i + 1}: الضريبة لا تكون بالسالب`;
     }
