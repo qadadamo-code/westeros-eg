@@ -3,6 +3,22 @@ import type { ReactNode } from "react";
 import type { Localized } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { formatStamp, METHOD_LABEL } from "@/lib/receipt/model";
+
+/** 09/12 8:51م (no year, 12-hour clock) */
+const shortStamp = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${h < 12 ? "ص" : "م"}`;
+};
+/** 16 ساعة و4 دقايق */
+const span = (a: string | null | undefined, b: string | null | undefined, lang: string) => {
+  if (!a || !b) return "—";
+  const m = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+  const h = Math.floor(m / 60), mm = m % 60;
+  if (lang !== "ar") return `${h}h ${mm}m`;
+  return [h ? `${h} ساعة` : "", mm || !h ? `${mm} دقيقة` : ""].filter(Boolean).join(" و");
+};
 import type { ZReportU } from "../sale";
 import { isSafeReason } from "../safeMoves";
 
@@ -55,7 +71,9 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <div className="hr" />
       {/* معلومات مجمّعة في سطور (Saqr 2026-12-07) */}
       {z.device || cashier ? <T l={[z.device ? `${L("الجهاز", "Device")}: ${z.device}` : "", cashier ? `${L("الكاشير", "Cashier")}: ${cashier}` : ""].filter(Boolean).join(" · ")} v={title || z.firstNumber == null ? "" : `${L("فواتير", "Receipts")} ${z.firstNumber}→${z.lastNumber}`} /> : null}
-      <div className="row"><span>{L("من", "From")} <span className="n">{formatStamp(z.openedAt)}</span></span><span className="ld" /><span>{L("إلى", "To")} <span className="n">{formatStamp(z.closedAt)}</span></span></div>
+      {/* وقت ومدة العهدة (Saqr 2026-12-10): short stamps on one line, then the duration */}
+      <div className="row"><span>{L("من", "From")} <span className="n">{shortStamp(z.openedAt)}</span></span><span className="ld" /><span>{L("إلى", "To")} <span className="n">{shortStamp(z.closedAt)}</span></span></div>
+      <T l={L("مدة العهدة", "Shift length")} v={span(z.openedAt, z.closedAt, lang)} />
       {d?.openByType.length ? (
         <>
           <h2>{L("الفواتير المفتوحة", "Open bills")}</h2>
@@ -128,17 +146,6 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
         <>
           <R l={L("رصيد الكاش الحالي (المعدود)", "Counted cash")} v={z.cash.counted} />
           {!hideCash ? <R l={(z.cash.difference ?? 0) >= 0 ? L("النتيجة: فائض", "Result: over") : L("النتيجة: عجز", "Result: short")} v={z.cash.difference} big /> : null}
-          {/* الفواتير المفتوحة والعجز/الفائض الفعلي (Saqr 2026-12-08): the shift's final result */}
-          {!hideCash ? (() => {
-            const open = d ? d.openByType.reduce((a, g) => a + g.total, 0) : (z.carried?.total ?? 0);
-            const real = ((z.cash.difference ?? 0) + open) as Units;
-            return (
-              <>
-                <R l={L("إجمالي الفواتير المفتوحة", "Open bills total")} v={open as Units} />
-                <R l={real >= 0 ? L("الفائض الفعلي", "Actual over") : L("العجز الفعلي", "Actual short")} v={real} big />
-              </>
-            );
-          })() : null}
         </>
       ) : null}
       <h2>{L("الضريبة", "Tax")}</h2>
