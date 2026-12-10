@@ -30,9 +30,9 @@ describe("chart of accounts on the database", async () => {
     await saveSettings(db, { links: { "exp.rent": "6201" } });
     await moveAccount(db, await byCode("6201"), "64");
     const moved = (await db.list("finAccounts")).find((x) => x.name.ar === "إيجار")!;
-    expect(moved.code).toBe("6407");
+    expect(moved.code).toBe("6406");
     expect(moved.parentCode).toBe("64");
-    expect(settingsOf((await db.list("finSettings"))[0]).links["exp.rent"]).toBe("6407");
+    expect(settingsOf((await db.list("finSettings"))[0]).links["exp.rent"]).toBe("6406");
     await expect(moveAccount(db, await byCode("110901"), "62")).rejects.toThrow("نفس النوع");
   });
   it("merges one leaf into another and moves its lines", async () => {

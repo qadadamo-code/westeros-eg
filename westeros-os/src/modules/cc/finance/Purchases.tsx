@@ -1,7 +1,7 @@
 /** المشتريات والموردون: الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, FileText, PackageCheck, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
+import { Banknote, FileText, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
@@ -22,9 +22,10 @@ import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitP
 import { baseOf } from "./currency";
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
+import { drawerMoves, settleDrawerMove, type DrawerMoveRow } from "./drawerSettle";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
-type Tab = "received" | "suppliers" | "invoices" | "returns" | "ageing";
+type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing";
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
 
 function useSuppliers(fin: Fin, docs: FinDoc[]) {
@@ -38,7 +39,13 @@ export default function Purchases() {
   const docs = useLive("finDocs").data;
   const [tabPicked, setTab] = useState<Tab | null>(null);
   const [supplier, setSupplier] = useState<FinDoc | "new" | null>(null);
-  const [invoice, setInvoice] = useState<{ supplierId?: string; request?: StockRequest } | null>(null);
+  const [invoice, setInvoice] = useState<{ supplierId?: string; request?: StockRequest; drawer?: DrawerMoveRow } | null>(null);
+  // مدفوعات بدون فاتورة/سند (Saqr 2026-12-10): صرف وإيداع درج الكاشير لحد ما يتسجل لهم مقابل
+  const linkId = (key: string) => fin.accounts.find((a) => a.code === fin.settings.links[key])?.id ?? null;
+  const pendingId = linkId("drawer.pending"), depositsId = linkId("drawer.in");
+  const moves = useMemo(() => drawerMoves(fin.entries, docs, { pending: pendingId, deposits: depositsId }), [fin.entries, docs, pendingId, depositsId]);
+  const openMoves = moves.filter((m) => !m.settled).length;
+  const [voucher, setVoucher] = useState<DrawerMoveRow | null>(null);
   // طلب شراء: what the warehouse keeper received and no purchase invoice entered yet
   const requests = useLive("stockRequests").data;
   const received = useMemo(() => awaitingInvoices(requests), [requests]);
@@ -54,12 +61,14 @@ export default function Purchases() {
   const openEntry = (id: string | null | undefined) => { const e = fin.entries.find((x) => x.id === id); if (e) setView(e); };
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={[{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "suppliers", label: "الموردون" }, { value: "invoices", label: "فواتير الشراء" }, { value: "returns", label: "المرتجعات" }, { value: "ageing", label: "أعمار الديون" }]} />} actions={<>{can ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button><Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button></> : null}</>} />
+      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={[{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }, { value: "suppliers", label: "الموردون" }, { value: "invoices", label: "فواتير الشراء" }, { value: "returns", label: "المرتجعات" }, { value: "ageing", label: "أعمار الديون" }]} />} actions={<>{can ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button><Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button></> : null}</>} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
       </div>
 
       {tab === "received" ? <Received rows={received} can={can} onInvoice={(r) => setInvoice({ request: r })} /> : null}
+
+      {tab === "drawer" ? <DrawerMoves fin={fin} rows={moves} can={can} onInvoice={(m) => setInvoice({ drawer: m })} onVoucher={setVoucher} onOpen={(m) => (m.settled?.by === "invoice" ? setShow(m.settled.doc) : m.settled ? setView(m.settled.entry) : setView(m.entry))} /> : null}
 
       {tab === "suppliers" ? (
         suppliers.length ? (
@@ -101,8 +110,9 @@ export default function Purchases() {
       {tab === "ageing" ? <Ageing suppliers={suppliers} /> : null}
 
       {supplier ? <SupplierDialog row={supplier === "new" ? null : supplier} onClose={() => setSupplier(null)} /> : null}
-      {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
+      {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} drawer={invoice.drawer && pendingId ? { ...invoice.drawer, pendingId } : undefined} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
       {ret ? <InvoiceDialog fin={fin} mode="return" suppliers={suppliers.map((s) => s.doc)} supplierId={ret.supplierId} of={ret.of} onClose={() => setRet(null)} onSaved={(d) => { setRet(null); setShow(d); }} /> : null}
+      {voucher ? <VoucherDialog fin={fin} row={voucher} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} /> : null}
       {pay ? <PayDialog fin={fin} supplier={suppliers.find((s) => s.doc.id === pay.id)!} onClose={() => setPay(null)} onSaved={(e) => { setPay(null); setView(e); }} /> : null}
       {show ? <DocView fin={fin} doc={show} onClose={() => setShow(null)} onEntry={() => openEntry(purchaseOf(show).entryId)} onReturn={can && show.kind === PURCHASE ? () => { setRet({ of: show, supplierId: purchaseOf(show).supplierId }); setShow(null); } : undefined} /> : null}
       {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
@@ -174,6 +184,74 @@ function Received({ rows, can, onInvoice }: { rows: StockRequest[]; can: boolean
   );
 }
 
+/* ───────── مدفوعات بدون فاتورة/سند (Saqr 2026-12-10) ───────── */
+
+function DrawerMoves({ fin, rows, can, onInvoice, onVoucher, onOpen }: { fin: Fin; rows: DrawerMoveRow[]; can: boolean; onInvoice: (m: DrawerMoveRow) => void; onVoucher: (m: DrawerMoveRow) => void; onOpen: (m: DrawerMoveRow) => void }) {
+  const [state, setState] = useState<"open" | "done" | "all">("open");
+  const moves = useLive("cashMovements").data;
+  const members = useLive("memberships").data;
+  const who = useMemo(() => { const names = new Map(members.map((m) => [m.id, m.name])); return new Map(moves.map((m) => [m.id, { name: names.get(m.actorId ?? "") ?? "", reason: m.reason }])); }, [moves, members]);
+  const shown = rows.filter((r) => (fin.onlyBranches ? !r.branchId || fin.onlyBranches.includes(r.branchId) : true) && (state === "all" || (state === "open") === !r.settled));
+  const sum = shown.reduce((s, r) => s + (r.kind === "out" ? r.amount : 0), 0), sumIn = shown.reduce((s, r) => s + (r.kind === "in" ? r.amount : 0), 0);
+  const open = rows.filter((r) => !r.settled).length;
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented size="sm" label="الحالة" value={state} onChange={setState} options={[{ value: "open", label: open ? `معلقة (${open})` : "معلقة" }, { value: "done", label: "متسوية" }, { value: "all", label: "الكل" }]} />
+        <span className="ms-auto text-[13px] text-muted">صرف <b className="num text-text" dir="ltr">{fmt(sum)}</b> · إيداع <b className="num text-text" dir="ltr">{fmt(sumIn)}</b></span>
+      </div>
+      {shown.length ? (
+        <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
+          <thead><tr className="text-[12.5px] text-muted">{["التاريخ", "النوع", "الجهاز والسبب", "الكاشير", "المبلغ", "الحالة", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i === 4 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
+          <tbody>{shown.map((r) => { const w = who.get(r.id); const s = r.settled; return (
+            <tr key={r.id} className="border-t border-line/60">
+              <td className="px-3 py-2 whitespace-nowrap">{fmtDay(r.date)}</td>
+              <td className="px-3 py-2"><Badge size="sm" tone={r.kind === "out" ? "danger" : "ok"}>{r.kind === "out" ? "صرف" : "إيداع"}</Badge></td>
+              <td className="px-3 py-2"><button type="button" className="text-start hover:underline" onClick={() => onOpen({ ...r, settled: null })}>{r.memo.replace(/^(صرف من|إيداع في) درج الكاشير /, "")}</button></td>
+              <td className="px-3 py-2 text-muted">{w?.name || "—"}</td>
+              <td className="num px-3 py-2 text-end font-semibold" dir="ltr">{fmt(r.amount)}</td>
+              <td className="px-3 py-2">{s ? <button type="button" onClick={() => onOpen(r)}><Badge size="sm" tone="ok">{s.by === "invoice" ? `متسوية · فاتورة ${s.doc.code}` : `متسوية · ${r.kind === "out" ? "سند صرف" : "سند قبض"} ${s.entry.no}`}</Badge></button> : <Badge size="sm" tone="warn">معلقة</Badge>}</td>
+              <td className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1">{!s && can ? (r.kind === "out"
+                ? <><Button size="sm" icon={<FileText />} onClick={() => onInvoice(r)}>فاتورة شراء</Button><Button size="sm" variant="soft" icon={<Wallet />} onClick={() => onVoucher(r)}>سند صرف مصروف</Button></>
+                : <Button size="sm" variant="soft" icon={<Wallet />} onClick={() => onVoucher(r)}>سند قبض</Button>) : null}</div></td>
+            </tr>); })}</tbody>
+        </table></div></Card>
+      ) : <Card><EmptyState compact icon={<Wallet />} title={state === "open" ? "مفيش مدفوعات معلقة" : "مفيش حركات"} body="أي صرف أو إيداع من درج الكاشير بيظهر هنا بعد ما يترحّل للحسابات، ويفضل معلق لحد ما تسجل له فاتورة شراء أو سند بنفس المبلغ." /></Card>}
+    </div>
+  );
+}
+
+function VoucherDialog({ fin, row, onClose, onSaved }: { fin: Fin; row: DrawerMoveRow; onClose: () => void; onSaved: (e: FinEntry) => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const actor = useActor();
+  const out = row.kind === "out";
+  const [d, setD] = useState({ accountId: "", date: today(), memo: row.memo, centreId: "" });
+  const [busy, setBusy] = useState(false);
+  const centres = fin.centres.filter((c) => c.active);
+  const clearing = fin.accounts.find((a) => a.code === fin.settings.links[out ? "drawer.pending" : "drawer.in"])?.id;
+  const filter = useMemo(() => (out ? (a: Fin["accounts"][number]) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset" : (a: Fin["accounts"][number]) => a.id !== clearing), [out, clearing]);
+  const save = async () => {
+    setBusy(true);
+    try { const e = await settleDrawerMove(db, row, { accountId: d.accountId, date: d.date, memo: d.memo, centreId: d.centreId || null }, actor); toast({ tone: "success", title: out ? "تم تسجيل سند الصرف" : "تم تسجيل سند القبض" }); onSaved(e); }
+    catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onClose={onClose} title={out ? "سند صرف مصروف من درج الكاشير" : "سند قبض لإيداع في درج الكاشير"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.accountId || !d.date} onClick={save}>حفظ وترحيل</Button></div>}>
+      <div className="grid gap-3">
+        <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[14px]">{row.memo} · <b className="num" dir="ltr">{fmt(row.amount)}</b> ج.م <span className="text-muted">({fmtDay(row.date)})</span></div>
+        <AccountSelect fin={fin} manualOnly label={out ? "حساب المصروف" : "الفلوس جت من حساب"} placeholder={out ? "اختر حساب المصروف" : "اختر الحساب"} value={d.accountId} onChange={(v) => setD({ ...d, accountId: v })} filter={filter} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
+          {out && centres.length ? <Select label="مركز التكلفة" value={d.centreId} onChange={(e) => setD({ ...d, centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : null}
+        </div>
+        <Input label="البيان" value={d.memo} onChange={(e) => setD({ ...d, memo: e.target.value })} />
+        <p className="text-[12.5px] text-muted">{out ? "القيد: مدين حساب المصروف، دائن «مدفوعات درج الكاشير تحت التسوية» بنفس المبلغ، والحركة تبقى متسوية." : "القيد: مدين «إيداعات درج الكاشير تحت التسوية»، دائن الحساب اللي جت منه الفلوس بنفس المبلغ، والحركة تبقى متسوية."}</p>
+      </div>
+    </Dialog>
+  );
+}
+
 /* ───────── مورد ───────── */
 
 function SupplierDialog({ row, onClose }: { row: FinDoc | null; onClose: () => void }) {
@@ -211,7 +289,7 @@ type Row = { key: number; type: "item" | "account"; itemId: string; locationId: 
 let seq = 0;
 const blank = (type: "item" | "account" = "item", locationId = ""): Row => ({ key: ++seq, type, itemId: "", locationId, accountId: "", centreId: "", memo: "", qty: "", price: "", vat: "" });
 
-function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose, onSaved }: { fin: Fin; mode: "invoice" | "return"; suppliers: FinDoc[]; supplierId?: string; of?: FinDoc; request?: StockRequest; onClose: () => void; onSaved: (d: FinDoc) => void }) {
+function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, onClose, onSaved }: { fin: Fin; mode: "invoice" | "return"; suppliers: FinDoc[]; supplierId?: string; of?: FinDoc; request?: StockRequest; drawer?: DrawerMoveRow & { pendingId: string }; onClose: () => void; onSaved: (d: FinDoc) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
@@ -220,7 +298,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i] as [string, StockItem])), [items]);
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
   const active = suppliers.filter((s) => s.status === "active" || s.id === supplierId);
-  const [d, setD] = useState({ supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: "credit" as "credit" | "cash", moneyId: money[0]?.id ?? "", payMethod: "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : "", branchId: fin.branchId ?? "" });
+  const [d, setD] = useState({ supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: (drawer ? "cash" : "credit") as "credit" | "cash", moneyId: drawer?.pendingId ?? money[0]?.id ?? "", payMethod: "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : drawer ? drawer.memo : "", branchId: fin.branchId ?? "" });
   const [rows, setRows] = useState<Row[]>(() => (request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : [blank("item", locs.find((l) => l.active)?.id ?? "")]));
   const moneyHint = useBalanceHint(fin, d.payment === "cash" ? d.moneyId : null);
   const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
@@ -238,7 +316,8 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
   const [splits, setSplits] = useState<SplitRow[]>([]);
   const paySplits = mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
-  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings);
+  const problem = purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
+    || (drawer && filled.length && t.total !== drawer.amount ? `إجمالي الفاتورة (${fmt(t.total)}) لازم يساوي مبلغ الصرف من الدرج (${fmt(drawer.amount)})` : "");
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
   const locOptions = useMemo(() => [{ value: "", label: "اختر المخزن" }, ...locs.filter((l) => l.active).map((l) => ({ value: l.id, label: l.name.ar }))], [locs]);
@@ -269,13 +348,13 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
     setBusy(true);
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: d.payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
-      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} size="xl" title={mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات"}
+    <Dialog open onClose={onClose} size="xl" title={mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات"}
       footer={<div className="flex flex-wrap items-center justify-end gap-2">
         {problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className="me-auto text-[14px]">الإجمالي <b className="num" dir="ltr">{fmt(t.total)}</b> ج.م</span>}
         <Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل</Button>
@@ -286,10 +365,12 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, onClose,
           <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
           {mode === "invoice" ? <Input label="رقم فاتورة المورد" dir="ltr" value={d.invoiceNo} onChange={(e) => setD({ ...d, invoiceNo: e.target.value })} /> : null}
           <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
+          {drawer ? <div className="grid gap-1 sm:col-span-2"><span className="text-[13px] font-semibold text-muted">الدفع</span><div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[14px]">من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div></div> : <>
           <div className="grid gap-1"><span className="text-[13px] font-semibold text-muted">{mode === "invoice" ? "الدفع" : "قيمة المرتجع"}</span><Segmented label="الدفع" value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }, { value: "cash", label: "نقدي" }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />{noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}</div>
           {d.payment === "cash" && mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
           {d.payment === "cash" ? <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} /> : mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
           {mode === "invoice" ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
+          </>}
         </div>
         <div className="grid gap-2">
           {rows.map((r, i) => {

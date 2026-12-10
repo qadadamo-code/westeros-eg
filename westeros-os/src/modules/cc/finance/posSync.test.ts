@@ -91,6 +91,24 @@ describe("till shifts in الحسابات", () => {
     expect(r.problems).toEqual([]);
     const entries = await db.list("finEntries");
     expect(entries.filter((e) => e.sourceType === DRAWER_SRC)).toHaveLength(2);
+    // مدفوعات بدون فاتورة/سند: both pending, the صرف settles by an expense voucher and its clearing account comes to zero
+    {
+      const { drawerMoves, settleDrawerMove } = await import("./drawerSettle");
+      const { settingsOf } = await import("./ops");
+      const accs = await db.list("finAccounts");
+      const links = settingsOf((await db.list("finSettings"))[0]).links;
+      const idOf = (k: string) => accs.find((a) => a.code === links[k])!.id;
+      const moves = drawerMoves(entries, await db.list("finDocs"), { pending: idOf("drawer.pending"), deposits: idOf("drawer.in") });
+      expect(moves.map((m) => [m.kind, m.amount, !!m.settled]).sort()).toEqual([["in", major(50), false], ["out", major(30), false]]);
+      const out = moves.find((m) => m.kind === "out")!;
+      const exp = accs.find((a) => a.code === "6405")!.id;
+      await settleDrawerMove(db, out, { accountId: exp, date: out.date, memo: "" }, boss);
+      await expect(settleDrawerMove(db, out, { accountId: exp, date: out.date, memo: "" }, boss)).rejects.toThrow();
+      const after = await db.list("finEntries");
+      const bal = (id: string) => after.flatMap((e) => e.lines).filter((l) => l.account === id).reduce((t, l) => t + l.debit - l.credit, 0);
+      expect(bal(idOf("drawer.pending"))).toBe(0);
+      expect(drawerMoves(after, await db.list("finDocs"), { pending: idOf("drawer.pending"), deposits: idOf("drawer.in") }).find((m) => m.kind === "out")!.settled?.by).toBe("voucher");
+    }
     const sale = entries.find((e) => e.sourceType === CREDIT_SRC && e.sourceId === rc.receipt.id)!;
     expect(sale.lines.reduce((t, l) => t + l.debit, 0)).toBe(sale.lines.reduce((t, l) => t + l.credit, 0));
     // closing the shift 10 over: the credit sale is not in the summary again, the surplus goes to فائض الورديات

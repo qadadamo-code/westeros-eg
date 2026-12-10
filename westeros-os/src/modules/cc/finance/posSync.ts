@@ -280,7 +280,7 @@ async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string
   await postSystem(db, { date: cairoDay(s.closedAt ?? s.openedAt), memo, lines, branchId: s.branchId, kind: "auto", sourceType: SHIFT_DIFF_SRC, sourceId: s.id }, await journalContext(db));
 }
 
-/** إيداع وصرف درج الكاشير بيترحّلوا فوراً (Saqr 2026-12-09): الصرف على «مصروفات من درج الكاشير»، والإيداع على «إيداعات درج الكاشير تحت التسوية». */
+/** إيداع وصرف درج الكاشير بيترحّلوا فوراً (Saqr 2026-12-09): الصرف على «مدفوعات درج الكاشير تحت التسوية» لحد ما تتسجل له فاتورة أو سند (Saqr 2026-12-10)، والإيداع على «إيداعات درج الكاشير تحت التسوية». */
 async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "device" | "branchId">) => string): Promise<number> {
   const { isSafeReason } = await import("@/modules/pos/safeMoves");
   let j = await journalContext(db);
@@ -288,7 +288,7 @@ async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "de
   const moves = (await db.list("cashMovements", { gte: { createdAt: `${from}T00:00:00.000Z` } }))
     .filter((m) => (m.kind === "in" || m.kind === "out") && m.amount > 0 && !done.has(m.id) && !isSafeReason(m.reason) && cairoDay(m.createdAt) >= from);
   if (!moves.length) return 0;
-  await ensureKeyAccounts(db, ["drawer.in", "drawer.out"]);
+  await ensureKeyAccounts(db, ["drawer.in", "drawer.pending"]);
   j = await journalContext(db);
   const shifts = new Map<string, Shift | null>();
   let n = 0;
@@ -297,7 +297,7 @@ async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "de
     const s = shifts.get(m.shiftId);
     if (!s) continue;
     const till = tillOf(s);
-    const other = linkedAccount(j, m.kind === "out" ? "drawer.out" : "drawer.in");
+    const other = linkedAccount(j, m.kind === "out" ? "drawer.pending" : "drawer.in");
     const memo = `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
     const b = { branchId: m.branchId };
     const lines = m.kind === "out"

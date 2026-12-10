@@ -31,7 +31,7 @@ const codeOf = (j: Awaited<ReturnType<typeof journalContext>>, key: string) => {
 const momentOf = (date: string) => (date === cairoDay(new Date().toISOString()) ? undefined : `${date}T10:00:00.000Z`);
 const nextNo = (docs: FinDoc[]) => String(Math.max(0, ...docs.map((d) => Number(d.code) || 0)) + 1);
 
-export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null }
+export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null; /** صرف من درج الكاشير this invoice settles (paid from مدفوعات الدرج تحت التسوية) */ drawerMoveId?: string | null }
 
 /** فاتورة شراء: the goods enter their warehouses at the invoice price, the last price of each item follows, and the entry is posted. */
 export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Promise<FinDoc> {
@@ -40,6 +40,10 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
   if (problem) throw new JournalError(problem);
   const supplier = await db.get("finDocs", v.supplierId);
   if (!supplier || supplier.kind !== SUPPLIER) throw new JournalError("المورد غير موجود");
+  if (v.drawerMoveId) {
+    const { drawerMoveSettled } = await import("./drawerSettle");
+    if (await drawerMoveSettled(db, v.drawerMoveId)) throw new JournalError("صرف الدرج ده اتسجل له فاتورة أو سند قبل كده");
+  }
   if (v.payment === "credit" && supplierOf(supplier).credit === false) throw new JournalError(NO_CREDIT_WHY);
   const lines = v.lines.filter((l) => l.itemId || l.accountId);
   const t = purchaseTotals(lines, v.discount);
@@ -54,7 +58,7 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
   for (const l of lines) if (l.type === "item" && (!items.get(l.itemId!) || !locs.get(l.locationId!))) throw new JournalError("صنف أو مخزن في الفاتورة غير موجود");
   const docs = await db.list("finDocs", { where: { kind: PURCHASE } });
   if (v.invoiceNo.trim() && docs.some((d) => (d.data as { supplierId?: string; invoiceNo?: string }).supplierId === v.supplierId && (d.data as { invoiceNo?: string }).invoiceNo === v.invoiceNo.trim())) throw new JournalError("فاتورة بنفس الرقم مسجلة لهذا المورد");
-  const data: PurchaseData = { supplierId: v.supplierId, invoiceNo: v.invoiceNo.trim(), due: v.due || v.date, payment: v.payment, moneyId: v.payment === "cash" ? v.moneyId : null, ...(splits.length ? { splits } : {}), lines, discount: v.discount, net: t.net, vat: t.vat, total: t.total, entryId: null, note: v.note.trim(), attachments: v.attachments ?? [], by: actor.name, requestId: v.requestId ?? null };
+  const data: PurchaseData = { supplierId: v.supplierId, invoiceNo: v.invoiceNo.trim(), due: v.due || v.date, payment: v.payment, moneyId: v.payment === "cash" ? v.moneyId : null, ...(splits.length ? { splits } : {}), lines, discount: v.discount, net: t.net, vat: t.vat, total: t.total, entryId: null, note: v.note.trim(), attachments: v.attachments ?? [], by: actor.name, requestId: v.requestId ?? null, ...(v.drawerMoveId ? { drawerMoveId: v.drawerMoveId } : {}) };
   const doc = await db.insert("finDocs", { kind: PURCHASE, code: nextNo(docs), name: supplier.name, branchId: v.branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
   const stock = lines.map((l, i) => ({ l, net: t.nets[i] })).filter((x) => x.l.type === "item");
   if (stock.length) {

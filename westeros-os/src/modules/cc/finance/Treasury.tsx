@@ -92,7 +92,7 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
 
   return (
     <div className="grid gap-4">
-      <Toolbar lead={onVouchers ? <span className="text-[16px] font-bold">السندات والمصروفات</span> : <Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? (onVouchers ? VOUCHER_KINDS : (["transfer"] as VoucherType[])).map((t) => <Button key={t} variant={t === "receipt" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
+      <Toolbar lead={onVouchers ? <span className="text-[16px] font-bold">{firstKind === "expense" ? "المصروفات" : "السندات والمصروفات"}</span> : <Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? (onVouchers ? (firstKind === "expense" ? (["expense"] as VoucherType[]) : VOUCHER_KINDS) : (["transfer"] as VoucherType[])).map((t) => <Button key={t} variant={t === "receipt" || firstKind === "expense" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
 
       {tab === "accounts" ? (
         <>
