@@ -27,7 +27,6 @@ type Peek = { item: MenuItem; rect: DOMRect; pinned: boolean };
 
 export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function MenuPanel({ cats, items, counts, onPick, fame, stock }, searchRef) {
   const { L, loc, lang } = useT();
-  const reduced = useReduced();
   const [peek, setPeek] = useState<Peek | null>(null);
   const [picked, setCat] = useState<string | "all" | "discounts">("all");
   // من غير خانة «الكل» (Saqr 2026-12-03): الكاشير بيفتح على أول فئة
@@ -110,7 +109,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
         {shown.length === 0 ? (
           <p className="py-16 text-center text-muted">{L("مفيش أصناف بالاسم ده", "No items match")}</p>
         ) : (
-          <motion.ul layout={!reduced} className={cn("grid gap-2.5", !fit && "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5")} style={fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.rowH}px` } : undefined} aria-label={L("الأصناف", "Items")}>
+          <motion.ul className={cn("grid gap-2.5", !fit && "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5")} style={fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.rowH}px` } : undefined} aria-label={L("الأصناف", "Items")}>
             <AnimatePresence initial={false}>
               {shown.map((it) => (
                 <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} fill={!!fit} />
@@ -215,7 +214,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: 
     if (onPeek) onPeek(null);
   };
   return (
-    <motion.li layout={!reduced} initial={reduced ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={spring.snappy}>
+    <motion.li initial={reduced ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={spring.snappy}>
       <motion.button
         type="button"
         disabled={off}

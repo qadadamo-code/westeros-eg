@@ -530,13 +530,17 @@ export default function Register() {
       setActiveId(null);
       setDraft((d) => ({ ...NEW_DRAFT(modeOf(c.kind)), customerId: d.customerId, channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: null } : {}) }));
     } else {
-      const t = await loadTicket(db, check.id);
+      // تحويل القناة أسرع (Saqr 2026-12-10): the ticket on screen, the next dialog at once, the writes in parallel
+      const t = live && !itemsQ.loading && orders.length ? { check, orders, items } : await loadTicket(db, check.id);
       if (!t) return;
+      if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("moveTable");
+      else if (c.kind === "delivery") setDlg("customer");
+      else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
       await run(() => changeChannel(db, t, c, menu.items));
       toast({ title: L(`الطلب اتحول لـ ${c.name}`, `Order moved to ${c.name}`), tone: "success" });
+      return;
     }
-    if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg(check ? "moveTable" : "table");
-    else if (c.kind === "delivery" && check) setDlg("customer");
+    if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("table");
     else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
   };
   const saveCode = async () => {

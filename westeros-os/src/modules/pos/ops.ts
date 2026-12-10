@@ -5,7 +5,7 @@
 import { inChunks } from "@/lib/batch";
 import { channelFor, levelPrice } from "@/data/channels";
 import type { Db } from "@/data/hooks";
-import { nextOrderNumber, recomputeCheck, setTableStatus } from "@/data/ops";
+import { nextOrderNumber, recomputeCheck, releaseOrderNumber, setTableStatus } from "@/data/ops";
 import { listSoon } from "@/data/quick";
 import type { Check, Discount, MenuCategory, MenuItem, Modifier, Order, OrderItem, OrderItemModifier, OrderMode, OrderSource } from "@/data/types";
 import { nowIso } from "@/lib/time";
@@ -364,28 +364,30 @@ export async function setTicketMeta(db: Db, t: Ticket, patch: { guests?: number;
 export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "dine_in" | "takeaway" | "delivery" | "aggregator"; level: 1 | 2 | 3 }, menu: MenuItem[]) {
   const mode: OrderMode = ch.kind === "aggregator" ? "takeaway" : ch.kind;
   const source: OrderSource | undefined = ch.kind === "aggregator" ? "aggregator" : undefined;
+  // كل الكتابات مع بعض (Saqr 2026-12-10: تحويل القناة كان بطيء)
+  const writes: Promise<unknown>[] = [];
   for (const o of t.orders) {
-    await db.update("orders", o.id, {
+    writes.push(db.update("orders", o.id, {
       mode, channelId: ch.id, pickupAt: null,
       ...(source ? { source } : o.source === "aggregator" ? { source: "pos" as OrderSource } : {}),
       ...(mode !== "dine_in" ? { tableIds: [] } : {}),
       ...(mode !== "delivery" ? { delivery: null, deliveryFee: 0, deliveryStatus: null, driverId: null } : { deliveryStatus: o.deliveryStatus ?? "pending" }),
       ...(ch.kind !== "aggregator" ? { externalRef: null } : {}),
-    });
+    }));
     const next = { ...o, mode, channelId: ch.id, source: source ?? (o.source === "aggregator" ? "pos" : o.source) } as Order;
     for (const i of t.items.filter((x) => x.orderId === o.id && x.status !== "void")) {
       const item = menu.find((m) => m.id === i.itemId);
       if (!item) continue;
       const unitPrice = ch.level !== 1 ? levelPrice(item, ch.level) : priceFor(item, channelOf(next.mode, next.source), next.branchId);
-      if (unitPrice !== i.unitPrice) await db.update("orderItems", i.id, { unitPrice, discount: Math.min(i.discount, unitPrice * i.qty) });
+      if (unitPrice !== i.unitPrice) writes.push(db.update("orderItems", i.id, { unitPrice, discount: Math.min(i.discount, unitPrice * i.qty) }));
     }
   }
   if (mode !== "dine_in" && t.check.tableIds.length) {
-    await db.update("checks", t.check.id, { tableIds: [] });
-    for (const tid of t.check.tableIds) await setTableStatus(db, tid, "free");
+    writes.push(db.update("checks", t.check.id, { tableIds: [] }));
+    for (const tid of t.check.tableIds) writes.push(setTableStatus(db, tid, "free"));
   }
-  await db.audit("check.channel", "checks", t.check.id, { channel: ch.id });
-  await recomputeCheck(db, t.check.id);
+  await Promise.all(writes);
+  await Promise.all([db.audit("check.channel", "checks", t.check.id, { channel: ch.id }), recomputeCheck(db, t.check.id)]);
 }
 
 /** Cancel an empty (or never-sent) check. */
@@ -420,6 +422,23 @@ export async function discardTicket(db: Db, t: Ticket, reason?: string) {
   const live = t.items.filter((x) => x.status === "new");
   if (reason?.trim() && live.length)
     void db.audit("check.discard", "checks", t.check.id, { reason: reason.trim(), items: live.map((i) => ({ name: i.name.ar || i.name.en, qty: i.qty })) }).catch((e) => console.error("discard audit", e));
+  // ما دخلتش المطبخ ولا اتدفع فيها حاجة: مش فاتورة أصلاً (Saqr 2026-12-10). Removed with its orders, so no void bill and no
+  // number in the orders list (the reason stays in the log); anything else keeps the old void record.
+  const never = !t.items.some((i) => i.status !== "new") && !t.check.paid;
+  if (never) {
+    try {
+      await Promise.all([
+        ...t.items.map((i) => db.remove("orderItems", i.id)),
+        ...t.check.tableIds.map((tid) => setTableStatus(db, tid, "free")),
+      ]);
+      await Promise.all(t.orders.map((o) => db.remove("orders", o.id)));
+      await db.remove("checks", t.check.id);
+      for (const o of t.orders) releaseOrderNumber(o.branchId, o.number);
+      return;
+    } catch (e) {
+      console.warn("discard: delete refused, keeping a void record", e);
+    }
+  }
   await Promise.all([
     ...t.items.filter((x) => x.status === "new").map((i) => db.remove("orderItems", i.id)), // voided lines stay as the record of what was cancelled
     ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
