@@ -29,13 +29,14 @@ import { Confirm } from "../finance/ui";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
 import { allPrinters, devicePrinter, savedPrintOf, setDevicePrinter, withPrintAll } from "../print/setup";
 import { useSession } from "@/auth/session";
+import { DailySettings } from "@/modules/kitchen/daily/DailySettings";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
 
 const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
 const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
-type Sub = "devices" | "printers" | "settings";
+type Sub = "devices" | "printers" | "settings" | "labels";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -57,7 +58,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintAll(lists, ids.length ? ids : [ref], p) });
   const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
   const subs: { value: Sub; label: string }[] =
-    part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }]
+    part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
     : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
     : part === "delivery" || part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
@@ -76,6 +77,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : part === "kitchen" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kitchen"]} title="أجهزة شاشة المطبخ" help={`${setup.kitchenPrint ? "المطبخ شغال بنظام الطابعات: شاشة المطبخ للعرض بس وبتفتح على أي جهاز. " : ""}في نظام شاشة KDS تسجيل أجهزة شاشة المطبخ إجباري. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ»، وباقي الأجهزة للعرض.`} />
         : s === "printers" ? <KitchenPrinters settings={settings} readOnly={readOnly} setup={setup} />
+        : s === "labels" ? <DailySettings settings={settings} readOnly={readOnly} />
         : <Kitchen {...P} branchId={ref} />)
         : part === "kiosk" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kiosk"]} title="أجهزة الكشك" help="الشاشة اللي الزبون بيطلب منها بنفسه. تسجيلها إجباري زي الكاشير، وكل جهاز ممكن يكون ليه طابعة إيصالات بتاعته. اسم الجهاز بيتسجل على كل طلب." />

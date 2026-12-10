@@ -283,6 +283,9 @@ export interface MfgLists {
   offGroups?: string[];
   /** اعدادات تكلفة المنيو (Saqr 2026-12-06): نسبة التكلفة من السعر اللي فوقها بتتلون بالأحمر (افتراضي 40) */
   menuCostWarnPct?: number;
+  /** ستيكرات الأعمال اليومية في المطبخ (Saqr 2026-12-10): الأصناف ومدة صلاحيتها بالساعات، وتصميم الستيكر */
+  dailyLabels?: { id: string; name: string; hours: number; afterOpen?: boolean; active?: boolean }[];
+  dailyLabelDesign?: 1 | 2;
   /** خيارات مخفية عن صنف واحد (Saqr 2026-12-04 23:05): itemId → ids of options of its linked groups it doesn't offer */
   itemOffMods?: Record<string, string[]>;
   /** أصناف اتحذفت بعد ما اتباع منها (Saqr 2026-12-05): الصف بيفضل علشان الفواتير القديمة، ومخفي من كل الشاشات */

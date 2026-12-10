@@ -5,6 +5,7 @@
  * The device asking for a print draws it (receipts, stickers); an open cashier screen draws kitchen tickets and the jobs a
  * phone could not draw (see renderer.tsx). The program also listens on localhost:17777 for linking and test prints.
  */
+import { DailyLabel, type DailySticker } from "@/modules/kitchen/daily/DailyLabel";
 import type { ReactNode } from "react";
 import type { Db } from "@/data/hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -53,9 +54,18 @@ export interface StickerPayload {
   copies: number[];
   codes: (string | undefined)[];
 }
+/** ستيكرات الأعمال اليومية (Saqr 2026-12-10): one entry per printed sticker */
+export interface DailyPayload { daily: DailySticker[]; size: LabelSize; design: 1 | 2 }
 /** one TSPL job per sticker (each has its own number n/of and QR) */
-export async function stickerBytes(p: StickerPayload): Promise<Uint8Array[]> {
+export async function stickerBytes(p: StickerPayload | DailyPayload): Promise<Uint8Array[]> {
   const out: Uint8Array[] = [];
+  if ("daily" in p) {
+    for (const st of p.daily.slice(0, 200)) {
+      const c = await nodeToCanvas(<DailyLabel s={st} size={p.size} design={p.design} />, labelDots(p.size.w));
+      out.push(tspl(mono(c), { wMm: p.size.w, hMm: p.size.h }));
+    }
+    return out;
+  }
   for (let oi = 0; oi < p.outputs.length; oi++) {
     const of = Math.max(1, Math.min(200, p.copies[oi] ?? 1));
     for (let i = 1; i <= of; i++) {
