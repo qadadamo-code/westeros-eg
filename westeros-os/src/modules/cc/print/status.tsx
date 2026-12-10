@@ -4,7 +4,7 @@
  * وكمان جهاز الكاشير الرئيسي بيربط المحطة اللي شغالة عليه لوحده أول ما يلاقيها (من غير خطوة الربط).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Printer, WifiOff, XCircle } from "lucide-react";
+import { CheckCircle2, Circle, Printer, WifiOff, XCircle } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useSync } from "@/data/hooks";
 import type { PrintJob } from "@/data/types";
@@ -17,7 +17,8 @@ import { printOf, withPrintAll } from "./setup";
 import { notifyMembers } from "../hall/staffPush";
 import { drawJob, helperInfo, linkStation, listStations, removeStation, stationAlive, type StationRow } from "./station";
 
-type Level = "ok" | "warn" | "bad";
+/** idle = ما اتجربتش لسه: مش مشكلة (Saqr 2026-12-10) */
+type Level = "ok" | "warn" | "bad" | "idle";
 interface Row { label: string; level: Level; note: string }
 
 const ago = (iso: string) => {
@@ -122,15 +123,23 @@ export function usePrintHealth() {
         : { label: "محطة الطباعة", level: "bad", note: stations.length ? `مش شغالة${last ? ` (آخر مرة ${ago(last)})` : ""}: اتأكد إن جهاز المحطة («${stations[0].name}») مفتوح ومتصل بالإنترنت. لو اتقفل، شغّله تاني والمحطة بتشتغل لوحدها معاه.` : "مفيش محطة متربطة بالفرع: نزّل برنامج المحطة على الجهاز المتحدد كمحطة (من إعدادات الجهاز في اعدادات التشغيل > الأجهزة)." });
     }
     if (on) {
+      // نفس الطابعة (نفس الـIP) متعرفة على أكتر من جهاز: سطر واحد ليها (Saqr 2026-12-10)
+      const groups = new Map<string, typeof setup.printers>();
       for (const p of setup.printers) {
-        const mine = jobs.filter((j) => j.printerId === p.id).sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt));
-        const where = `${p.name}${p.ip ? ` (${p.ip})` : ""}`;
-        if (!p.ip?.trim()) { rows.push({ label: where, level: "bad", note: "مالهاش IP: اكتبه في اعدادات التشغيل." }); continue; }
+        const key = p.ip?.trim() ? `ip:${p.ip.trim()}` : `id:${p.id}`;
+        groups.set(key, [...(groups.get(key) ?? []), p]);
+      }
+      for (const ps of groups.values()) {
+        const ids = new Set(ps.map((p) => p.id));
+        const mine = jobs.filter((j) => j.printerId && ids.has(j.printerId)).sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt));
+        const ip = ps[0].ip?.trim();
+        const where = `${[...new Set(ps.map((p) => p.name))].join(" / ")}${ip ? ` (${ip})` : ""}`;
+        if (!ip) { rows.push({ label: where, level: "bad", note: "مالهاش IP: اكتبه في اعدادات التشغيل." }); continue; }
         const bad = mine.find((j) => jobProblem(j));
         const lastOk = mine.find((j) => j.status === "done");
         if (bad && (!lastOk || (bad.updatedAt ?? bad.createdAt) > (lastOk.updatedAt ?? lastOk.createdAt))) rows.push({ label: where, level: "bad", note: jobProblem(bad)! });
         else if (lastOk) rows.push({ label: where, level: "ok", note: `آخر طباعة تمام ${ago(lastOk.updatedAt ?? lastOk.createdAt)}` });
-        else rows.push({ label: where, level: "warn", note: "ما اتبعتلهاش حاجة لسه النهارده: جرّبها من اعدادات التشغيل (تجربة طباعة)." });
+        else rows.push({ label: where, level: "idle", note: "ما طبعتش حاجة لسه النهارده (مش مشكلة). أول طلب هيتطبع عليها هيبان هنا." });
       }
     }
     const level: Level = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") ? "warn" : "ok";
@@ -164,7 +173,7 @@ export function PrintStatusChip({ className, iconOnly }: { className?: string; /
           <b className="text-[14px]">حالة الشبكة والطباعة</b>
           {h.rows.map((r) => (
             <div key={r.label} className="flex items-start gap-2">
-              {r.level === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <XCircle className={cn("mt-0.5 size-4 shrink-0", r.level === "bad" ? "text-danger" : "text-warn")} />}
+              {r.level === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : r.level === "idle" ? <Circle className="mt-0.5 size-4 shrink-0 text-muted" /> : <XCircle className={cn("mt-0.5 size-4 shrink-0", r.level === "bad" ? "text-danger" : "text-warn")} />}
               <div className="min-w-0"><div className="font-semibold">{r.label}</div><div className="text-muted">{r.note}</div></div>
             </div>
           ))}
