@@ -53,6 +53,10 @@ export function embeddedFonts(): Promise<string> {
   return fontCache;
 }
 
+/** the embedded fonts, URL-encoded once (they are most of every drawing: encoding them each time slowed printing) */
+let fontsEncCache: Promise<string> | null = null;
+const encodedFonts = () => (fontsEncCache ??= embeddedFonts().then((f) => { if (!f) fontsEncCache = null; return f ? encodeURIComponent(`<defs><style>${f}</style></defs>`) : ""; }));
+
 /** lays the node out at `widthCss` (e.g. "72mm") and returns a canvas `dots` wide (white background) */
 export async function nodeToCanvas(node: ReactNode, dots: number, widthCss?: string): Promise<HTMLCanvasElement> {
   const host = document.createElement("div");
@@ -70,14 +74,14 @@ export async function nodeToCanvas(node: ReactNode, dots: number, widthCss?: str
     inlineStyles(el, clone);
     clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
     const xhtml = new XMLSerializer().serializeToString(clone);
-    const fonts = await embeddedFonts();
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${fonts ? `<defs><style>${fonts}</style></defs>` : ""}<foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+    const fontsEnc = await encodedFonts();
+    const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">`)}${fontsEnc}${encodeURIComponent(`<foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`)}`;
     const img = new Image();
     img.decoding = "sync";
     await new Promise<void>((res, rej) => {
       img.onload = () => res();
       img.onerror = () => rej(new Error("render_failed"));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      img.src = svgUrl;
     });
     const scale = dots / w;
     const c = document.createElement("canvas");

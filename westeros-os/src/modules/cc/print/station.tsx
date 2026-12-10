@@ -139,8 +139,45 @@ export async function drawJob(kind: PrintJob["kind"], payload: Record<string, un
   }
 }
 
+/** is the station program running on this same device (linked)? asked at most every 20 s */
+let localAt = 0;
+let localOk: Promise<boolean> | null = null;
+export function localStation(): Promise<boolean> {
+  if (localOk && Date.now() - localAt < 20_000) return localOk;
+  localAt = Date.now();
+  localOk = (async () => {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 400);
+      const r = await fetch(`${HELPER}/ping`, { cache: "no-store", signal: ctl.signal });
+      clearTimeout(t);
+      return r.ok && !!((await r.json()) as HelperInfo).linked;
+    } catch {
+      return false;
+    }
+  })();
+  return localOk;
+}
+
+/** prints a job straight through the station on this device; false when it isn't here or the send failed */
+export async function printLocal(kind: PrintJob["kind"], payload: Record<string, unknown>, printer: PrinterDef, setup: PrintSetup, copies = 1): Promise<boolean> {
+  if (!canDraw || !printer.ip || !(await localStation())) return false;
+  try {
+    const all = await jobBytes(kind, payload, printer, setup);
+    for (let c = 0; c < Math.max(1, copies); c++) for (const b of all) await sendBytes(printer, b);
+    return true;
+  } catch {
+    localOk = Promise.resolve(false);
+    return false;
+  }
+}
+
 /** asks the station to print (from any device): drawn here when possible, so the station needs no screen */
 export async function queuePrint(db: Db, job: { printer: PrinterDef; kind: PrintJob["kind"]; payload: Record<string, unknown>; copies?: number }, by: string | null, setup: PrintSetup) {
+  // سرعة الطباعة (Saqr 2026-12-10): the station runs on this device, so the bytes go straight to it (no round trip
+  // through the server and its polling); the job is kept as done for the record. Any failure falls back to the queue.
+  if (await printLocal(job.kind, job.payload, job.printer, setup, job.copies ?? 1))
+    return db.insert("printJobs", { printerId: job.printer.id, kind: job.kind, payload: { local: true }, copies: job.copies ?? 1, status: "done", error: null, createdBy: by, branchId: db.branchId, data: null });
   const data = await drawJob(job.kind, job.payload, job.printer, setup);
   return db.insert("printJobs", {
     printerId: job.printer.id, kind: job.kind, payload: data ? {} : job.payload, copies: job.copies ?? 1, status: "queued", error: null, createdBy: by,

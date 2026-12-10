@@ -11,11 +11,11 @@ import { useChannelName } from "@/modules/pos/channelName";
 import { listsOf } from "../lib";
 import { categoryRank, kitchenRoutes, printOf } from "./setup";
 import type { KitchenTicketData } from "./KitchenTicket";
-import { clientOf, drawJob, drawsHere, probeDraw } from "./station";
+import { clientOf, drawJob, drawsHere, printLocal, probeDraw } from "./station";
 import { lineOf, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
-const SETTLE_MS = 2000;
+const SETTLE_MS = 1000;
 /** tickets claimed once per send from here on (older sends were claimed under the old keys) */
 const CLAIM_V2 = "2026-12-03T15:55:00.000Z";
 
@@ -143,9 +143,11 @@ export function usePrintRenderer() {
           customer: customer?.name ?? null,
           cashier: waiter?.name ?? null,
         };
-        const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         // the ticket stays in the job so the cashier can print it again if the printer fails (Saqr 2026-11-26)
         const payload = { ...data, orderId, itemIds: [...new Set(lines.map((l) => l.id.split("~")[0]))] } as unknown as Record<string, unknown>;
+        // سرعة الطباعة (Saqr 2026-12-10): the station is on this device, print now
+        if (await printLocal("kitchen", data as unknown as Record<string, unknown>, p, setup)) return void (await db.update("printJobs", id as string, { payload, status: "done", data: null }));
+        const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         await db.update("printJobs", id as string, chunks ? { data: chunks, payload, status: "queued" } : { payload, status: "queued" });
       })().catch(() => void claiming.current.delete(k)).finally(() => bump((x) => x + 1));
     }
@@ -212,6 +214,7 @@ export function usePrintRenderer() {
           lines: lines.map(lineOf),
           alert: voidAlert(all, lines, (fresh ?? o).status === "void", approver?.name ?? null),
         };
+        if (await printLocal("kitchen", data as unknown as Record<string, unknown>, p, setup)) return void (await db.update("printJobs", id as string, { payload: { ...data, orderId }, status: "done", data: null }));
         const chunks = await drawJob("kitchen", data as unknown as Record<string, unknown>, p, setup);
         await db.update("printJobs", id as string, chunks ? { data: chunks, payload: { ...data, orderId }, status: "queued" } : { payload: { ...data, orderId }, status: "queued" });
       })().catch(() => undefined);

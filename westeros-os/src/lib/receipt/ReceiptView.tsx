@@ -286,8 +286,9 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                   <td className="n" style={{ textAlign: "center" }}>
                     {l.qty}
                   </td>
-                  <td style={{ textAlign: "end" }}>{M(l.unitPrice)}</td>
-                  <td style={{ textAlign: "end" }}>{M(l.amount)}</td>
+                  {/* إضافة قيمتها صفر: من غير سعر (Saqr 2026-12-10) */}
+                  <td style={{ textAlign: "end" }}>{l.unitPrice || l.amount ? M(l.unitPrice) : null}</td>
+                  <td style={{ textAlign: "end" }}>{l.unitPrice || l.amount ? M(l.amount) : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -320,12 +321,18 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
               <div className="nm">
                 <Bi v={l.name} lang={lang} />
               </div>
-              <div className="row">
-                <span className="n muted">
-                  {l.qty} × {formatMoney(l.unitPrice, { lang: moneyLang, bare: true })}
-                </span>
-                {M(l.amount)}
-              </div>
+              {l.unitPrice || l.amount ? (
+                <div className="row">
+                  <span className="n muted">
+                    {l.qty} × {formatMoney(l.unitPrice, { lang: moneyLang, bare: true })}
+                  </span>
+                  {M(l.amount)}
+                </div>
+              ) : l.qty !== 1 ? (
+                <div className="row">
+                  <span className="n muted">× {l.qty}</span>
+                </div>
+              ) : null}
               {l.modifiers.map((m, j) => (
                 <div className="sub" key={j}>
                   + <Bi v={m} lang={lang} inline />
