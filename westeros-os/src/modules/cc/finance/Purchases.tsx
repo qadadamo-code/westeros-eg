@@ -301,7 +301,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const buy = useBuyMethods(fin.settings, fin.accounts);
   const active = suppliers.filter((s) => s.status === "active" || s.id === supplierId);
   const [d, setD] = useState({ supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: (drawer ? "cash" : "credit") as "credit" | "cash", moneyId: drawer?.pendingId ?? buy.cash?.accountId ?? money[0]?.id ?? "", payMethod: drawer ? "" : buy.cash?.name ?? "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : drawer ? drawer.memo : "", branchId: fin.branchId ?? "" });
-  const [rows, setRows] = useState<Row[]>(() => (request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : [blank("item", locs.find((l) => l.active)?.id ?? "")]));
+  const [rows, setRows] = useState<Row[]>(() => (request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : []));
   const moneyHint = useBalanceHint(fin, d.payment === "cash" ? d.moneyId : null);
   const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -355,71 +355,176 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
+  // الشكل الجديد (Saqr 2026-12-10، شكل 2): المورد والأصناف على اليمين، والدفع والإجمالي ثابتين على الجنب
+  const docsAll = useLive("finDocs").data;
+  const lastPrice = useMemo(() => {
+    const m = new Map<string, number>();
+    const mine = docsAll.filter((x) => x.kind === PURCHASE && purchaseOf(x).supplierId === d.supplierId).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
+    for (const x of mine) for (const l of purchaseOf(x).lines) if (l.type === "item" && l.itemId && !m.has(l.itemId)) m.set(l.itemId, l.price);
+    return m;
+  }, [docsAll, d.supplierId]);
+  const supBal = useMemo(() => {
+    const acc = supplier ? supplierOf(supplier).accountId : null;
+    if (!acc) return null;
+    let b = 0;
+    for (const e of fin.entries) if (e.status === "posted") for (const l of e.lines) if (l.account === acc) b += l.credit - l.debit;
+    return b;
+  }, [supplier, fin.entries]);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const matches = useMemo(() => {
+    const k = q.trim().toLowerCase();
+    if (!k) return [];
+    return items.filter((i) => i.active !== false && (i.name.ar.toLowerCase().includes(k) || (i.name.en ?? "").toLowerCase().includes(k) || (i.sku ?? "").toLowerCase().includes(k))).slice(0, 8);
+  }, [items, q]);
+  const nav = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const focusCell = (key: number, col: string) => setTimeout(() => nav.current?.querySelector<HTMLElement>(`[data-cell="${key}-${col}"] input, [data-cell="${key}-${col}"] select`)?.focus(), 30);
+  const addItem = (it: StockItem) => {
+    const was = rows.find((r) => r.type === "item" && r.itemId === it.id);
+    setQ(""); setHi(0);
+    if (was) return focusCell(was.key, "qty");
+    const last = lastPrice.get(it.id);
+    const r: Row = { ...blank("item"), itemId: it.id, locationId: autoLoc(it, rows[rows.length - 1]?.locationId ?? ""), price: last != null ? toText(last) : mode === "return" ? toText(Math.round(it.lastCost * lineUnit(it).factor)) : "" };
+    setRows((rs) => [...rs, r]);
+    focusCell(r.key, "qty");
+  };
+  const addAccount = () => { const r = blank("account"); setRows((rs) => [...rs, r]); focusCell(r.key, "acc"); };
+  const step = (r: Row, by: number) => set(r.key, { qty: String(Math.max(0, Math.round(((Number(r.qty) || 0) + by) * 1000) / 1000)) });
+  const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]):not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  const onKeys = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (!problem && !busy) void save(); return; }
+    const el = e.target as HTMLElement;
+    if (el === search.current || el.tagName === "TEXTAREA" || el.tagName === "BUTTON" || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault();
+    // آخر خانة في آخر سطر: يرجع لخانة البحث عشان يضيف صنف جديد
+    const row = el.closest<HTMLElement>("[data-row]");
+    const lastRow = row && row.dataset.row === String(rows[rows.length - 1]?.key);
+    const cells = row ? fields().filter((x) => row.contains(x)) : [];
+    if (lastRow && cells[cells.length - 1] === el) { search.current?.focus(); return; }
+    const all = fields(), i = all.indexOf(el);
+    all[i + 1]?.focus();
+  };
+  const head = (n: string, title: string) => <div className="flex items-center gap-2 text-[14.5px] font-bold"><span className="grid size-6 place-items-center rounded-full bg-brass text-[12px] text-bg num">{n}</span>{title}</div>;
+  const title = mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات";
   return (
-    <Dialog open onClose={onClose} size="xl" title={mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات"}
-      footer={<div className="flex flex-wrap items-center justify-end gap-2">
-        {problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className="me-auto text-[14px]">الإجمالي <b className="num" dir="ltr">{fmt(t.total)}</b> ج.م</span>}
-        <Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل</Button>
-      </div>}>
-      <div className="grid gap-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Select label="المورد" value={d.supplierId} onChange={(e) => setD({ ...d, supplierId: e.target.value, due: "" })} options={[{ value: "", label: "اختر المورد" }, ...active.map((s) => ({ value: s.id, label: s.name }))]} />
-          <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
-          {mode === "invoice" ? <Input label="رقم فاتورة المورد" dir="ltr" value={d.invoiceNo} onChange={(e) => setD({ ...d, invoiceNo: e.target.value })} /> : null}
-          <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
-          {drawer ? <div className="grid gap-1 sm:col-span-2"><span className="text-[13px] font-semibold text-muted">الدفع</span><div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[14px]">من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div></div> : <>
-          <div className="grid gap-1"><span className="text-[13px] font-semibold text-muted">{mode === "invoice" ? "الدفع" : "قيمة المرتجع"}</span><Segmented label="الدفع" value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }, { value: "cash", label: "نقدي" }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />{noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}</div>
-          {d.payment === "cash" && mode === "invoice" && buy.list.length ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} /> : null}
-          {d.payment === "cash" && mode === "invoice" && !buy.list.length ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
-          {d.payment === "cash" && mode === "invoice" && buy.list.length ? null : d.payment === "cash" ? <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} /> : mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
-          {mode === "invoice" && !(d.payment === "cash" && buy.list.length) ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
-          </>}
-        </div>
-        <div className="grid gap-2">
-          {rows.map((r, i) => {
-            const item = itemById.get(r.itemId);
-            return (
-              <div key={r.key} className="grid gap-2 rounded-xl border border-line p-2.5 sm:grid-cols-[1.6fr_1.2fr_90px_110px_80px_110px_36px] sm:items-end">
-                {r.type === "item" ? <>
-                  <Select label={i ? undefined : "الصنف"} aria-label="الصنف" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, locationId: it ? autoLoc(it, r.locationId) : r.locationId, price: r.price || (it && mode === "return" ? toText(Math.round(it.lastCost * lineUnit(it).factor)) : r.price) }); }} options={itemOptions} />
-                  <Select label={i ? undefined : "المخزن"} aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptionsFor(item, r.locationId)} />
-                  <Input label={i ? undefined : "الكمية"} aria-label="الكمية" dir="ltr" inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} placeholder={item ? lineUnit(item).label : undefined} />
-                </> : <>
-                  <AccountSelect fin={fin} manualOnly label={i ? undefined : "الحساب"} placeholder="حساب مصروف أو أصل" value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} filter={(a) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset"} />
-                  <Input label={i ? undefined : "البيان"} aria-label="البيان" value={r.memo} onChange={(e) => set(r.key, { memo: e.target.value })} />
-                  {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => set(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span />}
-                </>}
-                <Input label={i ? undefined : r.type === "item" ? "سعر الوحدة" : "المبلغ"} aria-label="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
-                <Input label={i ? undefined : "ضريبة %"} aria-label="ضريبة %" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
-                <div className="pb-1 text-end">{item ? <div className="text-[11.5px] text-muted">{lineUnit(item).label}</div> : null}<div className="num text-[14px] font-semibold" dir="ltr">{fmt(Math.round((r.type === "account" ? 1 : Number(r.qty) || 0) * fromText(r.price)), "—")}</div></div>
-                <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
+    <Dialog open onClose={onClose} size="2xl" title={title}>
+      <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 content-start gap-4">
+          <section className="grid gap-3">
+            {head("1", mode === "invoice" ? "المورد والفاتورة" : "المورد والمرتجع")}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+              <Select label="المورد" value={d.supplierId} onChange={(e) => setD({ ...d, supplierId: e.target.value, due: "" })} options={[{ value: "", label: "اختر المورد" }, ...active.map((s) => ({ value: s.id, label: s.name }))]} />
+              {mode === "invoice" ? <Input label="رقم فاتورة المورد" dir="ltr" value={d.invoiceNo} onChange={(e) => setD({ ...d, invoiceNo: e.target.value })} /> : null}
+              <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
+              <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
+            </div>
+          </section>
+
+          <section className="grid gap-2 border-t border-line pt-4">
+            {head("2", "الأصناف")}
+            <div className="relative">
+              <input ref={search} value={q} data-nonav placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
+                className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
+                onChange={(e) => { setQ(e.target.value); setHi(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+                  else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
+                }} />
+              {matches.length ? (
+                <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
+                  {matches.map((it, i) => { const last = lastPrice.get(it.id); return (
+                    <button key={it.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => addItem(it)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
+                      <b className="min-w-0 flex-1 truncate">{it.name.ar}</b>{it.sku ? <span className="num text-[12px] text-muted" dir="ltr">{it.sku}</span> : null}
+                      <span className="text-[12px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span></> : lineUnit(it).label}</span>
+                    </button>); })}
+                </div>
+              ) : null}
+            </div>
+            {rows.length ? (
+              <div className="grid gap-1.5">
+                <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
+                  <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>السعر</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
+                </div>
+                {rows.map((r) => {
+                  const item = itemById.get(r.itemId);
+                  const last = item ? lastPrice.get(item.id) : undefined;
+                  const now = fromText(r.price);
+                  const diff = last && now && last !== now ? Math.round(((now - last) / last) * 1000) / 10 : 0;
+                  return (
+                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_110px_70px_100px_32px] md:border-0 md:border-b md:rounded-none md:px-1">
+                      {r.type === "item" ? <>
+                        <div className="min-w-0">
+                          {item ? <><b className="block truncate text-[14px]">{item.name.ar}</b><span className="text-[11.5px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span>{diff ? <span className={cn("ms-1 num", diff > 0 ? "text-danger" : "text-ok")} dir="ltr">{diff > 0 ? "+" : ""}{diff}%</span> : null}</> : item.sku || "أول مرة من المورد ده"}</span></>
+                            : <Select aria-label="الصنف" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, locationId: it ? autoLoc(it, r.locationId) : r.locationId }); }} options={itemOptions} />}
+                        </div>
+                        <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptionsFor(item, r.locationId)} /></div>
+                        <div data-cell={`${r.key}-qty`} className="flex items-center gap-1">
+                          <button type="button" tabIndex={-1} aria-label="أقل" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, -1)}>−</button>
+                          <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="min-w-0 text-center" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
+                          <button type="button" tabIndex={-1} aria-label="أكتر" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, 1)}>+</button>
+                          {item ? <span className="shrink-0 text-[11.5px] text-muted">{lineUnit(item).label}</span> : null}
+                        </div>
+                      </> : <>
+                        <div data-cell={`${r.key}-acc`} className="min-w-0"><AccountSelect fin={fin} manualOnly noOpen placeholder="حساب مصروف أو أصل" value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} filter={(a) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset"} /></div>
+                        <Input aria-label="البيان" placeholder="البيان" value={r.memo} onChange={(e) => set(r.key, { memo: e.target.value })} />
+                        {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => set(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span />}
+                      </>}
+                      <Input aria-label={r.type === "item" ? "سعر الوحدة" : "المبلغ"} placeholder={r.type === "item" ? "السعر" : "المبلغ"} dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
+                      <Input aria-label="ضريبة %" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
+                      <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(Math.round((r.type === "account" ? 1 : Number(r.qty) || 0) * fromText(r.price)), "—")}</div>
+                      <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" tabIndex={-1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" icon={<Plus />} onClick={() => setRows([...rows, blank("item", rows[rows.length - 1]?.locationId ?? "")])}>صنف</Button>
-            {mode === "invoice" ? <Button variant="outline" icon={<Plus />} onClick={() => setRows([...rows, blank("account")])}>مصروف أو أصل على نفس الفاتورة</Button> : null}
-            <Button variant="ghost" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</Button>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_260px]">
-          <div className="grid content-start gap-2">
+            ) : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">لسه مفيش أصناف. اكتب اسم الصنف فوق وادوس Enter.</p>}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
+              {mode === "invoice" ? <button type="button" onClick={addAccount}>+ مصروف أو أصل على نفس الفاتورة</button> : null}
+              <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
+              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
+            </div>
             <Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
             {mode === "invoice" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast({ tone: "error", title: "الملف أكبر من 2 ميجا" }); setFiles([...files, { name: f.name, url: await readImage(f, 1200) }]); }} />
-                <Button type="button" variant="outline" icon={<Paperclip />} onClick={() => file.current?.click()}>إرفاق صورة الفاتورة</Button>
+                <Button type="button" variant="outline" size="sm" icon={<Paperclip />} onClick={() => file.current?.click()}>إرفاق صورة الفاتورة</Button>
                 {files.map((f, i) => <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-[13px]"><Paperclip className="size-3.5" />{f.name}<button type="button" aria-label="حذف المرفق" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X className="size-3.5" /></button></span>)}
               </div>
             ) : null}
-          </div>
-          <div className="grid content-start gap-1.5 rounded-xl border border-line p-3 text-[14px]">
-            {mode === "invoice" ? <Input label="خصم على الفاتورة (ج.م)" dir="ltr" inputMode="decimal" placeholder="0" value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} /> : null}
-            <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(t.net)}</span></div>
-            <div className="flex justify-between"><span className="text-muted">ضريبة القيمة المضافة</span><span className="num" dir="ltr">{fmt(t.vat)}</span></div>
-            <div className="flex justify-between border-t border-line pt-1.5 font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(t.total)}</span></div>
-          </div>
+          </section>
         </div>
+
+        <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
+          {head("3", mode === "invoice" ? "الدفع والإجمالي" : "قيمة المرتجع والإجمالي")}
+          {supplier ? <div className="flex flex-wrap gap-1.5 text-[12px]">
+            {supBal != null ? <span className="rounded-full bg-surface px-2.5 py-1">رصيد المورد <b className="num" dir="ltr">{fmt(supBal)}</b></span> : null}
+            <span className="rounded-full bg-surface px-2.5 py-1">{supplierOf(supplier).credit === false ? "نقدي بس" : terms ? `سداد ${terms} يوم` : "نقدي"}</span>
+          </div> : null}
+          {drawer ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">الدفع من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div> : <>
+            <Segmented label="الدفع" block value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "cash", label: "نقدي" }, { value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />
+            {noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}
+            {d.payment === "cash" && mode === "invoice" && buy.list.length ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} /> : null}
+            {d.payment === "cash" && !(mode === "invoice" && buy.list.length) ? <>
+              {mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
+              <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
+            </> : null}
+            {d.payment === "credit" && mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
+            {mode === "invoice" && !(d.payment === "cash" && buy.list.length) ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
+          </>}
+          <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[14px]">
+            <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(t.net)}</span></div>
+            {mode === "invoice" ? <div className="flex items-center justify-between gap-2"><span className="text-muted">خصم</span><Input aria-label="خصم على الفاتورة" dir="ltr" inputMode="decimal" placeholder="0" className="w-28" value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} /></div> : null}
+            <div className="flex justify-between"><span className="text-muted">ضريبة القيمة المضافة</span><span className="num" dir="ltr">{fmt(t.vat)}</span></div>
+            <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(t.total)}</span></div>
+          </div>
+          {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : null}
+          <Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button variant="ghost" onClick={onClose}>إلغاء</Button>
+        </aside>
       </div>
     </Dialog>
   );

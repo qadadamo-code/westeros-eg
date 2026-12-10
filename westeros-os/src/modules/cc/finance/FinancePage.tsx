@@ -23,6 +23,7 @@ import DeliveryFees from "./DeliveryFees";
 import MenuAnalysis from "./MenuAnalysis";
 import SupplierPrices from "./SupplierPrices";
 import { Segmented } from "@/ui";
+import { CalcHost } from "./Calc";
 import { BuyingSummary, GeneralSummary, SellingSummary, StaffSummary } from "./Summaries";
 import Reports, { ReportRedirect } from "./Reports";
 import Sales from "./Sales";
@@ -98,6 +99,7 @@ export default function FinancePage() {
     <div className="grid gap-5">
       <PageHeader icon={page.label === "ملخص" ? current.icon : page.icon} kicker={current.id === "home" ? undefined : `الحسابات · ${current.label}`} title={current.id === "home" ? "الحسابات" : page.label === "ملخص" ? `ملخص ${current.label}` : page.label} actions={<div className="flex flex-wrap items-center gap-2"><Segmented size="sm" label="طريقة العرض" value={simple ? "simple" : "full"} onChange={(v) => setFinSimple(v === "simple")} options={[{ value: "simple", label: "مبسّط" }, { value: "full", label: "كامل للمحاسب" }]} /><ViewBranchPicker /></div>} />
       <FinNav groups={groups} current={current} />
+      <CalcHost />
       <Routes>
         <Route index element={gate("finance.dashboard", <Dashboard />)} />
         <Route path="chart" element={gate("finance.chart", <Chart />)} />

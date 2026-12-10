@@ -24,6 +24,10 @@ export interface VoucherInput {
   vat?: Units;
   /** expense on credit: the supplier or accrued account that is owed */
   creditId?: string;
+  /** المستفيد مورد من القائمة: الحركة تعدي على حسابه علشان تظهر في كشف حسابه */
+  supplierId?: string;
+  /** set by saveVoucher from supplierId: a paid expense passes through this account (credit then debit, net zero) */
+  partyAccountId?: string;
   party: string;
   memo: string;
   branchId: string | null;
@@ -38,6 +42,8 @@ export interface VoucherInput {
   fx?: VoucherFx;
   /** مصروف بأكتر من طريقة دفع (Saqr 2026-12-09): these tills/banks pay part of it; the main one (or the credit account) pays the rest */
   splits?: { moneyId: string; amount: Units; method?: string }[];
+  /** مصروف بأكتر من بند (Saqr 2026-12-10): each line debits its own expense account; `amount`/`vat` are their sums and `otherId` the first account */
+  items?: { accountId: string; amount: Units; vat: Units; memo?: string; centreId?: string | null }[];
   /** عملة المبلغ: the amount was typed in another currency and turned into `amount` at this rate */
   paidIn?: { currency: string; amount: Units; rate: number };
 }
@@ -58,6 +64,8 @@ export const needsFx = (f: Pick<VoucherFx, "base" | "money" | "other"> | undefin
 export const crossCurrency = (f: Pick<VoucherFx, "money" | "other"> | undefined, type: VoucherType) => type === "transfer" && !!f?.other && f.other !== f.money;
 
 /** The balanced lines of a voucher, in the system's currency; a line on an account kept in another currency also carries what moved in it. */
+/** creditId placeholder: on credit to the supplier picked as المستفيد (its account may not exist yet) */
+export const SUPPLIER_CREDIT = "@supplier";
 export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
   const f = v.fx;
   if (f && needsFx(f, v.type)) return fxLines(v, f, vatInputId);
@@ -70,9 +78,12 @@ export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
     case "expense": {
       const split = (v.splits ?? []).filter((x) => x.amount > 0);
       const rest = total - split.reduce((a, x) => a + x.amount, 0);
+      const items = (v.items ?? []).filter((x) => x.amount > 0);
       return [
-        { account: v.otherId, debit: v.amount, credit: 0, ...c },
+        ...(items.length ? items.map((x) => ({ account: x.accountId, debit: x.amount, credit: 0, ...(x.memo ? { memo: x.memo } : {}), ...(x.centreId ? { centreId: x.centreId } : c) })) : [{ account: v.otherId, debit: v.amount, credit: 0, ...c }]),
         ...(v.vat && vatInputId ? [{ account: vatInputId, debit: v.vat, credit: 0 }] : []),
+        // مدفوع لمورد: يتسجل له وعليه في نفس القيد، فيظهر في كشف حسابه ورصيده ما يتغيرش
+        ...(v.partyAccountId && !v.creditId && total ? [{ account: v.partyAccountId, debit: 0, credit: total }, { account: v.partyAccountId, debit: total, credit: 0 }] : []),
         ...split.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount, ...(x.method ? { memo: x.method } : {}) })),
         ...(rest ? [{ account: v.creditId || v.moneyId, debit: 0, credit: rest }] : []),
       ];
@@ -119,6 +130,14 @@ export function voucherProblem(v: VoucherInput): string {
   if (!v.otherId) return v.type === "transfer" ? "اختر الخزينة أو البنك المستلم" : v.type === "expense" ? "اختر حساب المصروف" : "اختر الحساب المقابل";
   if (v.type === "transfer" && v.otherId === v.moneyId) return "التحويل بين خزينتين مختلفتين";
   if ((v.vat ?? 0) < 0) return "الضريبة لا تكون بالسالب";
+  if (v.items?.length) {
+    if (v.fx && needsFx(v.fx, v.type)) return "أكتر من بند مش متاح مع عملة تانية";
+    for (const [i, x] of v.items.entries()) {
+      if (!x.accountId) return `البند ${i + 1}: اختر حساب المصروف`;
+      if (!(x.amount > 0)) return `البند ${i + 1}: اكتب المبلغ`;
+      if (x.vat < 0) return `البند ${i + 1}: الضريبة لا تكون بالسالب`;
+    }
+  }
   const split = (v.splits ?? []).filter((x) => x.moneyId || x.amount);
   if (split.length) {
     if (v.type !== "expense") return "أكتر من طريقة دفع للمصروف بس";

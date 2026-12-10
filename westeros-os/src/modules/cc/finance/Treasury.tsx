@@ -19,7 +19,7 @@ import { CUSTOMER_LINK } from "./customerCredit";
 import { EntryView, ToolsDialog } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
-import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MONEY_LABEL, moneyAccounts, PREPAID, prepaidSchedule, tafqeet, VOUCHER_LABEL, voucherLines, voucherProblem, needsFx, crossCurrency, type BankReconData, type PrepaidData, type StatementLine, type VoucherInput, type VoucherType } from "./treasury";
+import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MONEY_LABEL, moneyAccounts, PREPAID, prepaidSchedule, tafqeet, SUPPLIER_CREDIT, VOUCHER_LABEL, voucherLines, voucherProblem, needsFx, crossCurrency, type BankReconData, type PrepaidData, type StatementLine, type VoucherInput, type VoucherType } from "./treasury";
 import { addMoneyAccount, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
 import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
@@ -143,7 +143,8 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
       {tab === "prepaid" ? <Prepaid fin={fin} can={can} /> : null}
       {tab === "bank" ? <BankRecon fin={fin} can={can} /> : null}
 
-      {voucher ? <VoucherDialog key={`${voucher.type}-${voucher.moneyId}`} fin={fin} type={voucher.type} moneyId={voucher.moneyId} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} /> : null}
+      {voucher && voucher.type === "expense" && !(fin.settings.currencies ?? []).length ? <ExpenseDialog key={`e-${voucher.moneyId}`} fin={fin} moneyId={voucher.moneyId} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} />
+        : voucher ? <VoucherDialog key={`${voucher.type}-${voucher.moneyId}`} fin={fin} type={voucher.type} moneyId={voucher.moneyId} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} /> : null}
       {add ? <AddMoney fin={fin} onClose={() => setAdd(false)} /> : null}
       {count ? <CashCountDialog fin={fin} account={count} book={stats.get(count.id)?.balance ?? 0} onClose={() => setCount(null)} /> : null}
       {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
@@ -153,6 +154,153 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
 
 function ReadOnlyBox({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid gap-1.5"><span className="text-[13px] font-semibold text-ink-2">{label}</span><div className="num flex h-11 items-center rounded-xl border border-line bg-surface px-3.5 text-[15px] font-bold" dir="ltr">{children}</div></div>;
+}
+
+/**
+ * المصروف بالشكل الجديد (Saqr 2026-12-10، شكل 2): المستفيد والمستند، بنود المصروف (أكتر من بند كل واحد على حسابه)،
+ * والدفع والإجمالي ثابتين على الجنب. Enter ينقل للخانة اللي بعدها (وفي آخر بند يفتح بند جديد)، Ctrl+Enter يحفظ.
+ * With other currencies in use the old voucher dialog is used.
+ */
+type ExpRow = { key: number; accountId: string; memo: string; centreId: string; amount: string; vat: string };
+let expSeq = 0;
+const expRow = (): ExpRow => ({ key: ++expSeq, accountId: "", memo: "", centreId: "", amount: "", vat: "" });
+/** المستفيد: اكتب أي اسم، أو اختار مورد من القائمة فتظهر الحركة في كشف حسابه (Saqr 2026-12-10) */
+function PartyInput({ value, onChange, suppliers, picked, autoFocus }: { value: string; onChange: (v: string) => void; suppliers: FinDoc[]; picked?: FinDoc; autoFocus?: boolean }) {
+  return (
+    <div className="grid gap-1">
+      <Input label="المستفيد (اكتب أو اختار مورد)" autoFocus={autoFocus} list="fin-party-suppliers" value={value} onChange={(e) => onChange(e.target.value)} />
+      <datalist id="fin-party-suppliers">{suppliers.map((x) => <option key={x.id} value={x.name} />)}</datalist>
+      {picked ? <span className="text-[11.5px] text-success">مورد من القائمة: الحركة هتظهر في كشف حسابه</span> : null}
+    </div>
+  );
+}
+const supplierNamed = (docs: FinDoc[], name: string) => { const n = name.trim(); return n ? docs.find((x) => x.kind === SUPPLIER && x.status === "active" && x.name.trim() === n) : undefined; };
+
+function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?: string; onClose: () => void; onSaved: (e: FinEntry) => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const actor = useActor();
+  const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
+  const suppliers = useLive("finDocs").data;
+  const buy = useBuyMethods(fin.settings, fin.accounts);
+  const tiles = buy.list.length > 0;
+  const [d, setD] = useState({ date: today(), moneyId: moneyId ?? (tiles ? buy.cash?.accountId : undefined) ?? money[0]?.id ?? "", method: (tiles && !moneyId ? buy.cash?.name : undefined) ?? METHODS[0], onCredit: false, creditId: "", party: "", ref: "", branchId: fin.branchId ?? "", memo: "" });
+  const [rows, setRows] = useState<ExpRow[]>(() => [expRow()]);
+  const [splits, setSplits] = useState<SplitRow[]>([]);
+  const [files, setFiles] = useState<FinEntry["attachments"]>([]);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const nav = useRef<HTMLDivElement>(null);
+  const moneyHint = useBalanceHint(fin, d.onCredit ? null : d.moneyId);
+  const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
+  const put = (key: number, p: Partial<ExpRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const centres = fin.centres.filter((c) => c.active);
+  const items = rows.filter((r) => r.accountId || r.amount.trim()).map((r) => { const amount = fromText(r.amount); return { accountId: r.accountId, amount, vat: Math.round(amount * (Number(r.vat) || 0) / 100), memo: r.memo.trim(), centreId: r.centreId || null }; });
+  const amount = items.reduce((a, x) => a + x.amount, 0), vat = items.reduce((a, x) => a + x.vat, 0);
+  const supList = useMemo(() => suppliers.filter((x) => x.kind === SUPPLIER && x.status === "active"), [suppliers]);
+  const sup = supplierNamed(supList, d.party);
+  const input: VoucherInput = {
+    type: "expense", date: d.date, moneyId: d.onCredit ? "" : d.moneyId, otherId: items[0]?.accountId ?? "", amount, vat, creditId: d.onCredit ? (sup ? SUPPLIER_CREDIT : d.creditId) : undefined, items, ...(sup ? { supplierId: sup.id } : {}),
+    party: d.party, memo: d.memo, branchId: d.branchId || null, centreId: null, method: d.onCredit ? "آجل" : d.method, ref: d.ref, attachments: files,
+    ...(splits.length ? { splits: splitsOf(splits) } : {}),
+  };
+  const creditAcc = input.creditId ? fin.byId.get(input.creditId) : undefined;
+  const cashOnly = (d.onCredit && !!sup && supplierOf(sup).credit === false) || (!!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((x) => x.kind === SUPPLIER && x.id === creditAcc.linkId && supplierOf(x).credit === false));
+  const problem = (items.length ? "" : "اكتب بند واحد على الأقل") || voucherProblem(input) || (cashOnly ? NO_CREDIT_WHY : "") || (amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
+  const limit = fin.settings.approvalLimit;
+  const waits = limit != null && amount + vat > limit && !actor.canApprove;
+  const save = async () => {
+    if (problem || busy) return;
+    setBusy(true);
+    try {
+      const e = await saveVoucher(db, input, actor);
+      toast({ tone: "success", title: e.status === "pending" ? "المصروف في انتظار الاعتماد" : `تم ترحيل المصروف رقم ${e.meta.voucherNo}` });
+      onSaved(e);
+    } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
+  };
+  const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  const onKeys = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); void save(); return; }
+    const el = e.target as HTMLElement;
+    if (!/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault();
+    const row = el.closest<HTMLElement>("[data-row]");
+    const cells = row ? fields().filter((x) => row.contains(x)) : [];
+    if (row && row.dataset.row === String(rows[rows.length - 1]?.key) && cells[cells.length - 1] === el) {
+      const r = expRow();
+      setRows((rs) => [...rs, r]);
+      setTimeout(() => nav.current?.querySelector<HTMLElement>(`[data-row="${r.key}"] select, [data-row="${r.key}"] input`)?.focus(), 30);
+      return;
+    }
+    const all = fields();
+    all[all.indexOf(el) + 1]?.focus();
+  };
+  const head = (n: string, title: string) => <div className="flex items-center gap-2 text-[14.5px] font-bold"><span className="grid size-6 place-items-center rounded-full bg-brass text-[12px] text-bg num">{n}</span>{title}</div>;
+  const grid = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_110px_70px_100px_32px]";
+  return (
+    <Dialog open onClose={onClose} size="2xl" title="مصروف">
+      <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 content-start gap-4">
+          <section className="grid gap-3">
+            {head("1", "المستفيد والمستند")}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+              <PartyInput autoFocus value={d.party} onChange={(v) => set({ party: v })} suppliers={supList} picked={sup} />
+              <Input label="رقم مرجعي" placeholder="شيك، تحويل، فاتورة" dir="ltr" value={d.ref} onChange={(e) => set({ ref: e.target.value })} />
+              <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => set({ date: e.target.value })} />
+              <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => set({ branchId: v })} />
+            </div>
+          </section>
+          <section className="grid gap-2 border-t border-line pt-4">
+            {head("2", "بنود المصروف")}
+            <div className={cn("hidden gap-2 px-1 text-[12px] font-semibold text-muted md:grid", grid)}><span>حساب المصروف</span><span>البيان</span><span>مركز التكلفة</span><span>المبلغ</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span /></div>
+            {rows.map((r) => { const a = fromText(r.amount); return (
+              <div key={r.key} data-row={r.key} className={cn("grid items-center gap-2 rounded-xl border border-line/70 p-2 md:rounded-none md:border-0 md:border-b md:px-1", grid)}>
+                <AccountSelect fin={fin} manualOnly noOpen placeholder="حساب المصروف" value={r.accountId} onChange={(v) => put(r.key, { accountId: v })} filter={(x) => x.type === "expense" || x.type === "cogs"} />
+                <Input aria-label="البيان" placeholder="البيان" value={r.memo} onChange={(e) => put(r.key, { memo: e.target.value })} />
+                {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => put(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span className="text-[12px] text-muted max-md:hidden">—</span>}
+                <Input aria-label="المبلغ" placeholder="المبلغ" dir="ltr" inputMode="decimal" value={r.amount} onChange={(e) => put(r.key, { amount: e.target.value })} />
+                <Input aria-label="ضريبة %" placeholder="0" dir="ltr" inputMode="decimal" value={r.vat} onChange={(e) => put(r.key, { vat: e.target.value })} />
+                <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(a + Math.round(a * (Number(r.vat) || 0) / 100), "—")}</div>
+                <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف البند" tabIndex={-1} disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
+              </div>); })}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
+              <button type="button" onClick={() => setRows([...rows, expRow()])}>+ بند</button>
+              <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
+              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
+            </div>
+            <Textarea label="ملاحظات (البيان العام)" rows={2} value={d.memo} onChange={(e) => set({ memo: e.target.value })} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast({ tone: "error", title: "الملف أكبر من 2 ميجا" }); setFiles([...files, { name: f.name, url: await readImage(f, 1200) }]); }} />
+              <Button type="button" variant="outline" size="sm" icon={<Paperclip />} onClick={() => file.current?.click()}>إرفاق الفاتورة أو الإيصال</Button>
+              {files.map((f, i) => <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-[13px]"><Paperclip className="size-3.5" />{f.name}<button type="button" aria-label="حذف المرفق" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X className="size-3.5" /></button></span>)}
+            </div>
+          </section>
+        </div>
+        <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
+          {head("3", "الدفع والإجمالي")}
+          <Segmented label="الدفع" block value={d.onCredit ? "credit" : "cash"} onChange={(v) => set({ onCredit: v === "credit" })} options={[{ value: "cash", label: "مدفوع" }, { value: "credit", label: "آجل" }]} />
+          {d.onCredit && sup ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px]">آجل على حساب المورد: <b>{sup.name}</b></div>
+            : d.onCredit ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />
+            : tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} />
+            : <>
+              <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => set({ method: name, ...(acc ? { moneyId: acc } : {}) })} />
+              <Select label="من خزينة أو بنك" value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
+            </>}
+          {d.onCredit || !tiles ? <SplitPays rows={splits} onChange={setSplits} total={amount + vat} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /> : null}
+          <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[14px]">
+            <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(amount)}</span></div>
+            <div className="flex justify-between"><span className="text-muted">ضريبة القيمة المضافة</span><span className="num" dir="ltr">{fmt(vat)}</span></div>
+            <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(amount + vat)}</span></div>
+            {amount + vat > 0 ? <div className="text-[12px] text-muted">{tafqeet(amount + vat)}</div> : null}
+          </div>
+          {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : waits ? <span className="text-[13px] text-muted">المبلغ فوق حد الاعتماد، المصروف يروح للمدير</span> : null}
+          <Button loading={busy} disabled={!!problem} onClick={save}>{waits ? "إرسال للاعتماد" : "حفظ وترحيل"} <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button variant="ghost" onClick={onClose}>إلغاء</Button>
+        </aside>
+      </div>
+    </Dialog>
+  );
 }
 
 function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; type: VoucherType; moneyId?: string; onClose: () => void; onSaved: (e: FinEntry) => void }) {
@@ -177,8 +325,10 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
+  const supList = useMemo(() => suppliers.filter((x) => x.kind === SUPPLIER && x.status === "active"), [suppliers]);
+  const sup = type === "expense" ? supplierNamed(supList, d.party) : undefined;
   const input: VoucherInput = {
-    type, date: d.date, moneyId: type === "expense" && d.onCredit ? "" : d.moneyId, otherId: d.otherId, amount: 0, vat: 0, creditId: type === "expense" && d.onCredit ? d.creditId : undefined,
+    type, date: d.date, moneyId: type === "expense" && d.onCredit ? "" : d.moneyId, otherId: d.otherId, amount: 0, vat: 0, creditId: type === "expense" && d.onCredit ? (sup ? SUPPLIER_CREDIT : d.creditId) : undefined, ...(sup ? { supplierId: sup.id } : {}),
     party: d.party, memo: d.memo, branchId: d.branchId || null, centreId: d.centreId || null, method: d.method, ref: d.ref, attachments: files,
   };
   // العملات: the money account (and the receiving one of a transfer) may be kept in another currency
@@ -211,7 +361,7 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
   const received = cross ? Math.round(input.amount * rate) : 0;
   const sym = (c: string) => (c === base ? currencySymbol(c) : c);
   const creditAcc = input.creditId ? fin.byId.get(input.creditId) : undefined;
-  const cashOnly = !!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((s) => s.kind === SUPPLIER && s.id === creditAcc.linkId && supplierOf(s).credit === false);
+  const cashOnly = (d.onCredit && !!sup && supplierOf(sup).credit === false) || (!!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((s) => s.kind === SUPPLIER && s.id === creditAcc.linkId && supplierOf(s).credit === false));
   const problem = (fromText(d.amount) > 0 && ac.problem) || voucherProblem(input) || (cashOnly ? NO_CREDIT_WHY : "") || (input.amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
   const limit = fin.settings.approvalLimit;
   const waits = limit != null && input.amount + (input.vat ?? 0) > limit && !actor.canApprove;
@@ -236,7 +386,9 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
         <Input label={`${type === "expense" ? "المبلغ بدون ضريبة" : type === "transfer" && cross ? "المبلغ المحول" : "المبلغ"} (${sym(ac.cur)})`} dir="ltr" inputMode="decimal" autoFocus value={d.amount} onChange={(e) => set({ amount: e.target.value })} />
         {ac.select}
         {type === "expense" ? <div className="sm:col-span-2"><Switch checked={d.onCredit} onChange={(v) => set({ onCredit: v })} label="مصروف آجل (لم يدفع بعد)" description="يتسجل على حساب مورد أو مصروفات مستحقة بدل الخزينة" /></div> : null}
-        {type === "expense" && d.onCredit
+        {type === "expense" && d.onCredit && sup
+          ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px] self-end">آجل على حساب المورد: <b>{sup.name}</b></div>
+          : type === "expense" && d.onCredit
           ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />
           : tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={fxOn ? [] : splits} onSplits={setSplits} total={input.amount + (input.vat ?? 0)} hint={moneyHint} />
           : <Select label={type === "receipt" ? "إلى خزينة أو بنك" : type === "transfer" ? "من خزينة أو بنك" : "من خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={moneyOptions()} />}
@@ -259,9 +411,9 @@ function VoucherDialog({ fin, type, moneyId, onClose, onSaved }: { fin: Fin; typ
           </div>
         ) : null}
         {type === "expense" ? <Input label={`ضريبة قيمة مضافة (${sym(ac.cur)})`} dir="ltr" inputMode="decimal" value={d.vat} onChange={(e) => set({ vat: e.target.value })} hint={<button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => set({ vat: toText(Math.round(fromText(d.amount) * 0.14)) })}>احسب 14%</button>} /> : null}
-        {type !== "transfer" ? <Input label={type === "receipt" ? "استلمنا من" : "المستفيد"} value={d.party} onChange={(e) => set({ party: e.target.value })} /> : null}
+        {type === "expense" ? <PartyInput value={d.party} onChange={(v) => set({ party: v })} suppliers={supList} picked={sup} /> : type !== "transfer" ? <Input label={type === "receipt" ? "استلمنا من" : "المستفيد"} value={d.party} onChange={(e) => set({ party: e.target.value })} /> : null}
         {tiles && !d.onCredit ? null : type === "payment" || type === "expense" ? <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => set({ method: name, ...(acc ? { moneyId: acc } : {}) })} /> : <Select label="طريقة الدفع" value={d.method} onChange={(e) => set({ method: e.target.value })} options={METHODS.map((m) => ({ value: m, label: m }))} />}
-        <Input label="رقم مرجعي (شيك، تحويل، فاتورة)" dir="ltr" value={d.ref} onChange={(e) => set({ ref: e.target.value })} />
+        <Input label="رقم مرجعي" placeholder="شيك، تحويل، فاتورة" dir="ltr" value={d.ref} onChange={(e) => set({ ref: e.target.value })} />
         <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => set({ branchId: v })} />
         {centres.length && type !== "transfer" ? <Select label="مركز التكلفة" value={d.centreId} onChange={(e) => set({ centreId: e.target.value })} options={[{ value: "", label: "بدون مركز تكلفة" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : null}
         <div className="sm:col-span-2"><Textarea label="البيان" rows={2} value={d.memo} onChange={(e) => set({ memo: e.target.value })} /></div>

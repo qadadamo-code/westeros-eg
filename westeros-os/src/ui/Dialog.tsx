@@ -64,7 +64,7 @@ export interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   /** "auto": centred on desktop, bottom sheet on phones. "sheet-end": side panel. "bottom": always bottom sheet. */
   variant?: "auto" | "sheet-end" | "bottom";
   hideClose?: boolean;
@@ -73,7 +73,7 @@ export interface DialogProps {
   dismissible?: boolean;
 }
 
-const WIDTH = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" };
+const WIDTH = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl", "2xl": "sm:max-w-6xl" };
 
 export function Dialog({ open, onClose, title, description, children, footer, size = "md", variant = "auto", hideClose, className, dismissible = true }: DialogProps) {
   const isMobile = useIsMobile();

@@ -69,7 +69,7 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
   }
   const e = await postSystem(db, {
     date: v.date, memo: `فاتورة شراء ${doc.code}${data.invoiceNo ? ` (${data.invoiceNo})` : ""}: ${supplier.name}`, branchId: v.branchId, kind: "auto", sourceType: PURCHASE, sourceId: doc.id, attachments: data.attachments,
-    lines: purchaseLines({ lines, discount: v.discount, accruedId: codeOf(j, "purchases.accrued"), vatInputId: codeOf(j, "vat.input"), creditId: v.payment === "cash" ? v.moneyId! : acc.id, branchId: v.branchId, splits }), meta: { supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo },
+    lines: purchaseLines({ lines, discount: v.discount, accruedId: codeOf(j, "purchases.accrued"), vatInputId: codeOf(j, "vat.input"), creditId: v.payment === "cash" ? v.moneyId! : acc.id, branchId: v.branchId, splits, ...(v.payment === "cash" ? { viaId: acc.id } : {}) }), meta: { supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo },
   });
   if (v.requestId) await linkInvoice(db, v.requestId, doc.id, lines.filter((l) => l.type === "item").map((l) => l.itemId!), actor);
   return db.update("finDocs", doc.id, { data: { ...data, entryId: e?.id ?? null } as unknown as Record<string, unknown> });

@@ -106,7 +106,7 @@ export function purchaseProblem(v: { supplierId: string; date: string; payment: 
  * The invoice's own entry. What entered the warehouses was already debited to stock by its movement against
  * بضاعة مستلمة لم تصل فاتورتها, so the invoice debits that account and it comes back to zero.
  */
-export function purchaseLines(a: { lines: PurchaseLine[]; discount: Units; accruedId: string; vatInputId: string; creditId: string; branchId: string | null; splits?: PaySplit[] }): FinLine[] {
+export function purchaseLines(a: { lines: PurchaseLine[]; discount: Units; accruedId: string; vatInputId: string; creditId: string; branchId: string | null; splits?: PaySplit[]; /** نقدي: the supplier's account, credited and debited the total so the invoice shows in its statement */ viaId?: string }): FinLine[] {
   const t = purchaseTotals(a.lines, a.discount);
   const split = (a.splits ?? []).filter((x) => x.amount > 0);
   const rest = t.total - splitsTotal(split);
@@ -115,6 +115,7 @@ export function purchaseLines(a: { lines: PurchaseLine[]; discount: Units; accru
     ...(stock ? [{ account: a.accruedId, debit: stock, credit: 0 }] : []),
     ...a.lines.flatMap((l, i) => (l.type === "account" && t.nets[i] ? [{ account: l.accountId!, debit: t.nets[i], credit: 0, ...(l.memo ? { memo: l.memo } : {}), ...(l.centreId ? { centreId: l.centreId } : {}), branchId: a.branchId }] : [])),
     ...(t.vat ? [{ account: a.vatInputId, debit: t.vat, credit: 0 }] : []),
+    ...(a.viaId && t.total ? [{ account: a.viaId, debit: 0, credit: t.total }, { account: a.viaId, debit: t.total, credit: 0 }] : []),
     ...split.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount, ...(x.method ? { memo: x.method } : {}) })),
     ...(rest || !split.length ? [{ account: a.creditId, debit: 0, credit: rest }] : []),
   ];
@@ -159,8 +160,10 @@ export function openItems(accountId: string, entries: FinEntry[], dueOf: (e: Fin
   let paid = 0;
   const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
   for (const e of [...entries].filter((x) => x.status === "posted").sort((a, b) => a.date.localeCompare(b.date) || a.year - b.year || a.no - b.no)) {
-    let c = 0;
-    for (const l of e.lines) if (l.account === accountId) { c += l.credit; paid += l.debit; }
+    let c = 0, d = 0;
+    for (const l of e.lines) if (l.account === accountId) { c += l.credit; d += l.debit; }
+    // مدفوع في نفس القيد (فاتورة نقدي أو مصروف لمورد): يسدد نفسه، مش أقدم فاتورة
+    const self = Math.min(c, d); c -= self; paid += d - self;
     if (c > 0) credits.push({ entryId: e.id, date: e.date, due: dueOf(e) ?? addDays(e.date, termsDays), ref: e.no ? `${e.year}/${e.no}` : "", amount: c, open: c });
   }
   for (const c of credits) { const take = Math.min(c.open, paid); c.open -= take; paid -= take; if (!paid) break; }

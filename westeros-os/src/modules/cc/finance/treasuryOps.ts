@@ -6,11 +6,20 @@ import { fiscalYear, JournalError, openDate } from "./journal";
 import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
 import { saveAccount, saveSettings } from "./ops";
 import { nextCode } from "./tree";
-import { NO_CREDIT_WHY, SUPPLIER_LINK, supplierOf } from "./purchases";
-import { BANK_RECON, CASH_COUNT, monthEnd, nextVoucherNo, PREPAID, prepaidDue, VOUCHER_LABEL, voucherLines, voucherProblem, type BankReconData, type PrepaidData, type VoucherInput } from "./treasury";
+import { NO_CREDIT_WHY, SUPPLIER, SUPPLIER_LINK, supplierOf } from "./purchases";
+import { partyAccount } from "./parties";
+import { BANK_RECON, CASH_COUNT, monthEnd, nextVoucherNo, PREPAID, prepaidDue, SUPPLIER_CREDIT, VOUCHER_LABEL, voucherLines, voucherProblem, type BankReconData, type PrepaidData, type VoucherInput } from "./treasury";
 
 /** Posts a receipt, a payment, a transfer or an expense as one entry carrying its voucher number. */
 export async function saveVoucher(db: Db, v: VoucherInput, actor: Actor): Promise<FinEntry> {
+  // المستفيد مورد: آجل يتسجل على حسابه، ومدفوع يعدي على حسابه علشان يظهر في كشف الحساب
+  if (v.supplierId && v.type === "expense") {
+    const s = await db.get("finDocs", v.supplierId);
+    if (!s || s.kind !== SUPPLIER) throw new JournalError("المورد غير موجود");
+    const acc = await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: s.id, name: s.name, kind: "supplier" });
+    v = { ...v, party: v.party.trim() || s.name, ...(v.creditId === SUPPLIER_CREDIT ? { creditId: acc.id } : { partyAccountId: acc.id }) };
+  }
+  if (v.creditId === SUPPLIER_CREDIT) throw new JournalError("اختر المورد");
   const problem = voucherProblem(v);
   if (problem) throw new JournalError(problem);
   // مصروف آجل على حساب مورد نقدي بس: ممنوع (Saqr 12-09)
@@ -34,7 +43,7 @@ export async function saveVoucher(db: Db, v: VoucherInput, actor: Actor): Promis
   const fxMeta = v.fx && lines.some((l) => l.fx) ? { fx: { from: v.fx.money, to: v.fx.other ?? null, rate: v.fx.rate, amount: v.amount, received: lines.find((l) => l.account === v.otherId)?.fx?.amount ?? null } } : {};
   const saved = await submitEntry(db, null, {
     date: v.date, memo, lines, branchId: v.branchId, kind: v.type, attachments: v.attachments ?? [], sourceType: "voucher", sourceId: `${v.type}:${year}:${voucherNo}`,
-    meta: { voucherNo, party: v.party.trim(), method: v.method ?? "", ref: v.ref?.trim() ?? "", ...fxMeta, ...(v.paidIn ? { paidIn: v.paidIn } : {}) },
+    meta: { voucherNo, party: v.party.trim(), ...(v.supplierId ? { supplierId: v.supplierId } : {}), method: v.method ?? "", ref: v.ref?.trim() ?? "", ...fxMeta, ...(v.paidIn ? { paidIn: v.paidIn } : {}) },
   }, actor);
   const known = j.settings.currencies ?? [];
   if ([...rates].some(([code, rate]) => known.find((c) => c.code === code)?.rate !== rate)) await saveSettings(db, { currencies: [...rates].map(([code, rate]) => ({ code, rate })) });
