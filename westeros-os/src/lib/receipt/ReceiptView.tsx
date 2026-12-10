@@ -280,15 +280,14 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                     <div style={{ fontWeight: 600 }}>
                       <Bi v={l.name} lang={lang} inline />
                     </div>
-                    {l.modifiers.length ? <div className="muted" style={{ fontSize: ".88em" }}>+ {l.modifiers.map((m) => (lang === "en" ? m.en : m.ar)).join("، ")}</div> : null}
+                    {l.modifiers.length ? <div className="muted" style={{ fontSize: ".88em" }}>+ {l.modifiers.map((m, j) => `${lang === "en" ? m.en : m.ar}${l.modPrices?.[j] ? ` ${formatMoney(l.modPrices[j], { lang: moneyLang, bare: true })}` : ""}`).join("، ")}</div> : null}
                     {l.notes ? <div className="muted" style={{ fontSize: ".88em", fontStyle: "italic" }}>{l.notes}</div> : null}
                   </td>
                   <td className="n" style={{ textAlign: "center" }}>
                     {l.qty}
                   </td>
-                  {/* إضافة قيمتها صفر: من غير سعر (Saqr 2026-12-10) */}
-                  <td style={{ textAlign: "end" }}>{l.unitPrice || l.amount ? M(l.unitPrice) : null}</td>
-                  <td style={{ textAlign: "end" }}>{l.unitPrice || l.amount ? M(l.amount) : null}</td>
+                  <td style={{ textAlign: "end" }}>{M(l.unitPrice)}</td>
+                  <td style={{ textAlign: "end" }}>{M(l.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -321,21 +320,17 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
               <div className="nm">
                 <Bi v={l.name} lang={lang} />
               </div>
-              {l.unitPrice || l.amount ? (
-                <div className="row">
-                  <span className="n muted">
-                    {l.qty} × {formatMoney(l.unitPrice, { lang: moneyLang, bare: true })}
-                  </span>
-                  {M(l.amount)}
-                </div>
-              ) : l.qty !== 1 ? (
-                <div className="row">
-                  <span className="n muted">× {l.qty}</span>
-                </div>
-              ) : null}
+              <div className="row">
+                <span className="n muted">
+                  {l.qty} × {formatMoney(l.unitPrice, { lang: moneyLang, bare: true })}
+                </span>
+                {M(l.amount)}
+              </div>
               {l.modifiers.map((m, j) => (
                 <div className="sub" key={j}>
                   + <Bi v={m} lang={lang} inline />
+                  {/* الإضافة اللي ليها قيمة بيظهر سعرها جنبها (Saqr 2026-12-10) */}
+                  {l.modPrices?.[j] ? <span className="n"> {formatMoney(l.modPrices[j], { lang: moneyLang, bare: true })}</span> : null}
                 </div>
               ))}
               {l.notes ? (

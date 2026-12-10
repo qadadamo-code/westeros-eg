@@ -753,6 +753,8 @@ export interface ReceiptBillLine {
   itemId: string | null;
   name: Localized;
   modifiers: Localized[];
+  /** سعر كل إضافة (Saqr 2026-12-10); missing on older receipts */
+  modPrices?: Units[];
   notes: string;
   qty: number;
   unitPrice: Units;

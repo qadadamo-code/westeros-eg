@@ -113,7 +113,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
           <motion.ul layout={!reduced} className={cn("grid gap-2.5", !fit && "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5")} style={fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.rowH}px` } : undefined} aria-label={L("الأصناف", "Items")}>
             <AnimatePresence initial={false}>
               {shown.map((it) => (
-                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} photoH={fit ? fit.photoH : undefined} />
+                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} fill={!!fit} />
               ))}
             </AnimatePresence>
           </motion.ul>
@@ -156,32 +156,30 @@ function PeekCard({ peek, info, onClose, onOptions }: { peek: Peek; info: StockI
 }
 
 /**
- * عدد الأعمدة وارتفاع الكارت عشان كل الأصناف تبان من غير سكرول (Saqr 2026-12-10). The name and price keep their size
- * (TEXT_H); the photo shrinks, and goes when there is no room for it. null = they can't all fit: the normal grid that scrolls.
+ * عدد الأعمدة وارتفاع الكارت عشان كل الأصناف تبان من غير سكرول (Saqr 2026-12-10). The whole card is the photo (4:3) with
+ * the name and price on a see-through strip over it, so the photo shrinks with the card instead of being cut. Picks the
+ * columns that give the biggest card that is still close to 4:3. null = they can't all fit: the normal grid that scrolls.
  */
 const GAP = 10;
-const TEXT_H = 88;
-const MIN_PHOTO = 40;
-export function fitGrid(n: number, W: number, H: number): { cols: number; rowH: number; photoH: number } | null {
-  if (!n || W < 200 || H < TEXT_H) return null;
-  let best: { cols: number; rowH: number; photoH: number; score: number } | null = null;
-  for (let cols = 2; cols <= 10; cols++) {
+const MIN_H = 76;
+export function fitGrid(n: number, W: number, H: number): { cols: number; rowH: number } | null {
+  if (!n || W < 200 || H < MIN_H) return null;
+  let best: { cols: number; rowH: number; score: number } | null = null;
+  for (let cols = 2; cols <= 12; cols++) {
     const w = (W - GAP * (cols - 1)) / cols;
-    if (w < 104) break;
+    if (w < 100) break;
     const rows = Math.ceil(n / cols);
     const h = Math.floor((H - GAP * (rows - 1)) / rows);
-    if (h < TEXT_H) continue;
-    const room = Math.min(w * 0.75, h - TEXT_H);
-    const photoH = room >= MIN_PHOTO ? Math.floor(room) : 0;
-    const rowH = Math.min(h, photoH + TEXT_H + (photoH ? 0 : 12));
-    // a bigger card wins; a little extra for keeping the photo
-    const score = w * rowH * (photoH ? 1.15 : 1);
-    if (!best || score > best.score) best = { cols, rowH, photoH, score };
+    if (h < MIN_H) continue;
+    const rowH = Math.floor(Math.min(w * 0.75, h));
+    const shape = rowH / (w * 0.75); // 1 = the full photo shows
+    const score = w * rowH * (shape >= 0.85 ? 1 : shape * shape);
+    if (!best || score > best.score) best = { cols, rowH, score };
   }
-  return best ? { cols: best.cols, rowH: best.rowH, photoH: best.photoH } : null;
+  return best ? { cols: best.cols, rowH: best.rowH } : null;
 }
 
-function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, photoH }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; info?: StockInfo; onPeek?: (p: Peek | null) => void; photoH?: number }) {
+function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; info?: StockInfo; onPeek?: (p: Peek | null) => void; fill?: boolean }) {
   const { L, loc } = useT();
   const reduced = useReduced();
   const Icon = catIcon(cat?.icon);
@@ -238,6 +236,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, photoH }
         }}
         className={cn(
           "group relative flex h-full w-full flex-col overflow-hidden rounded-[18px] border border-line bg-surface text-start shadow-sf-sm transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-sf focus-visible:outline-2",
+          !fill && "aspect-[4/3]",
           off && "opacity-55",
           count > 0 && "border-transparent ring-2",
         )}
@@ -247,16 +246,17 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, photoH }
         {/* الصورة كبيرة، والعلامات فوقها زي الإشعار (Mohammed 2026-11-24) */}
         {/* لون الفئة: شريط فوق الكارت (Saqr 2026-12-10) */}
         <span className="absolute inset-x-0 top-0 z-[1] h-1" style={{ background: color }} aria-hidden />
-        <span className={cn("relative block w-full shrink-0 overflow-hidden", photoH == null && "aspect-[4/3]", photoH === 0 && "hidden")} style={{ ...(photoH ? { height: photoH } : null), background: `radial-gradient(circle at 50% 60%, color-mix(in srgb, ${color} 22%, transparent), color-mix(in srgb, ${color} 6%, transparent) 70%)` }}>
+        <span className="absolute inset-0 overflow-hidden" style={{ background: `radial-gradient(circle at 50% 45%, color-mix(in srgb, ${color} 22%, transparent), color-mix(in srgb, ${color} 6%, transparent) 70%)` }}>
           {photo ? (
             <img src={photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover transition-transform duration-200 group-hover:scale-[1.04]" />
           ) : (
-            <span className="absolute inset-0 grid place-items-center" style={{ color }}>
-              <Icon className="size-12 opacity-80" aria-hidden />
+            <span className="absolute inset-x-0 top-0 bottom-12 grid place-items-center" style={{ color }}>
+              <Icon className="size-10 opacity-80" aria-hidden />
             </span>
           )}
           <span className="absolute inset-x-1.5 top-1.5 flex flex-wrap items-start gap-1 pe-8 [&>span]:shadow-sf-sm">
             {/* Saqr 2026-11-24: the discount mark is just %, no value; no spicy mark */}
+            {info?.short && !off ? <span className="grid size-6 place-items-center rounded-full bg-warn text-[14px] font-black leading-none text-white" aria-label={L("مش متوفر بالفرع", "Short in branch")}>!</span> : null}
             {item.discount && item.price ? <span className="num rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-bold leading-4 text-white" aria-label={L("عليه خصم", "Discounted")}>%</span> : null}
             {fame ? (
               <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 [&_svg]:size-3", fame === "top" ? "bg-brass text-black" : "bg-info text-white")}>
@@ -267,25 +267,16 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, photoH }
             {item.tags.includes("chef") ? <span className="inline-flex items-center rounded-full bg-surface/90 px-1.5 py-0.5 text-brass-text [&_svg]:size-3.5"><Sparkles aria-label={L("اختيار الشيف", "Chef's pick")} /></span> : null}
             {item.tags.includes("veg") ? <span className="inline-flex items-center rounded-full bg-surface/90 px-1.5 py-0.5 text-ok [&_svg]:size-3.5"><Leaf aria-label={L("نباتي", "Vegetarian")} /></span> : null}
           </span>
-          {info?.short && !off ? (
-            <span className="absolute bottom-1.5 start-1.5 grid size-7 place-items-center rounded-full bg-warn text-[16px] font-black leading-none text-white shadow-sf" aria-label={L("مش متوفر بالفرع", "Short in branch")}>!</span>
-          ) : null}
-          {off ? (
-            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-danger py-0.5 text-[12px] font-bold text-white">
-              <Ban className="size-3.5" /> {L("خلصان", "Sold out")}
-            </span>
-          ) : null}
         </span>
-        <span className={cn("flex flex-1 flex-col gap-1 p-2.5", photoH === 0 && "pt-3.5")}>
-          <span className={cn("line-clamp-2 text-[15px] font-semibold leading-snug", photoH === 0 && count > 0 && "pe-8")}>{loc(item.name)}</span>
-          <span className="mt-auto flex items-center justify-between gap-2">
+        {/* شريط الاسم والسعر صغير وشفاف فوق الصورة (Saqr 2026-12-10) */}
+        <span className="absolute inset-x-0 bottom-0 grid gap-0.5 bg-surface/75 px-2 pt-1 pb-1.5 backdrop-blur-[6px]">
+          <span className="line-clamp-2 text-[14.5px] font-bold leading-tight text-ink">{loc(item.name)}</span>
+          <span className="flex items-center justify-between gap-2">
             <span className="flex items-baseline gap-1.5" dir="ltr">
-              <span className="num text-[16px] font-bold text-ink">{formatMoney(Math.max(0, item.price - (item.discount ?? 0)), { lang, compact: true, bare: true })}</span>
-              {photoH === 0 && item.discount && item.price ? <span className="num rounded-full bg-danger px-1.5 text-[11px] font-bold leading-4 text-white">%</span> : null}
-              {off && photoH === 0 ? <span className="text-[12px] font-bold text-danger">{L("خلصان", "Sold out")}</span> : null}
-              {item.discount ? <span className="num text-[12px] text-muted line-through">{formatMoney(item.price, { lang, compact: true, bare: true })}</span> : null}
+              <span className="num text-[15.5px] font-bold text-ink">{formatMoney(Math.max(0, item.price - (item.discount ?? 0)), { lang, compact: true, bare: true })}</span>
+              {item.discount ? <span className="num text-[11.5px] text-muted line-through">{formatMoney(item.price, { lang, compact: true, bare: true })}</span> : null}
             </span>
-            {item.modifierGroupIds.length ? <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-muted">{L("اختيارات", "options")}</span> : null}
+            {off ? <span className="inline-flex items-center gap-1 rounded-full bg-danger px-1.5 text-[11.5px] font-bold leading-5 text-white"><Ban className="size-3" /> {L("خلصان", "Sold out")}</span> : null}
           </span>
         </span>
         <AnimatePresence>

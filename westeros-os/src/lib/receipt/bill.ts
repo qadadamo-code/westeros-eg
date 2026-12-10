@@ -18,6 +18,7 @@ export function freezeBill(bill: Bill, items: (Pick<OrderItem, "id" | "name" | "
         itemId: it?.itemId ?? null,
         name: it?.name ?? { ar: l.id, en: l.id },
         modifiers: it?.modifiers.map((m) => m.name) ?? [],
+        modPrices: it?.modifiers.map((m) => m.price ?? 0) ?? [],
         // "سفري" on a dine-in bill prints with the line
         notes: [it?.toGo ? "T.W" : "", it?.notes ?? ""].filter(Boolean).join(" · "),
         qty: l.qty,

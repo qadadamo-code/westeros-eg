@@ -89,6 +89,8 @@ export interface LineRow {
   unitPrice: Units;
   amount: Units;
   modifiers: Localized[];
+  /** سعر كل إضافة (نفس ترتيب modifiers)، 0 = مالهاش قيمة */
+  modPrices?: Units[];
   notes: string;
   discount: Units;
 }
@@ -184,6 +186,7 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     unitPrice: l.unitPrice,
     amount: l.gross,
     modifiers: f.modifiers ? l.modifiers : [],
+    modPrices: f.modifiers ? l.modPrices : undefined,
     notes: f.itemNotes ? l.notes : "",
     discount: l.discountTotal,
   }));
