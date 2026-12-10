@@ -1534,7 +1534,7 @@ export default function Register() {
         setDlg(null);
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
-      <DeliveryBoard collect={deliveryCollect as Units} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
+      <DeliveryBoard feeShare={(o) => { const m = methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog

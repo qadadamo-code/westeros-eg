@@ -39,9 +39,10 @@ export function rankOf(open: boolean, stage: DeliveryStage) {
 
 const isOpen = (c: Check | undefined) => !!c && (c.status === "open" || c.status === "bill_requested");
 
-export function DeliveryBoard({ open, onClose, customers, drivers, onPick, collect }: {
+export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeShare }: {
   /** إجمالي التحصيل للفواتير المفتوحة بعد خصم نصيب مقدم الخدمة (Saqr 2026-12-02) */
-  collect?: Units;
+  /** نصيب مقدم خدمة التوصيل من رسوم الطلب اللي بيتخصم من التحصيل (Saqr 2026-12-10) */
+  feeShare?: (o: Order) => number;
   open: boolean;
   onClose: () => void;
   customers: Customer[];
@@ -97,6 +98,8 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, colle
     (!term || String(r.o.number).includes(term) || r.cust.toLowerCase().includes(term) || r.phone.includes(term) || r.driver.toLowerCase().includes(term)),
   );
   const total = shown.reduce((a, r) => a + r.total, 0) as Units;
+  // صافي التحصيل للفواتير اللي في الفلتر (Saqr 2026-12-10): الإجمالي ناقص نصيب مقدم الخدمة من رسوم التوصيل
+  const net = Math.max(0, shown.reduce((a, r) => a + r.total - (feeShare ? feeShare(r.o) : 0), 0)) as Units;
   const filtered = !!(term || inv || st || drv);
 
 
@@ -113,8 +116,8 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, colle
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13.5px]">
           <span className="text-muted">{filtered ? L(`${shown.length} من ${rows.length} طلب`, `${shown.length} of ${rows.length}`) : L(`${rows.length} طلب`, `${rows.length} orders`)}</span>
-          <span className="font-semibold">{L("إجمالي الفواتير الظاهرة", "Total shown")}: <span className="num">{formatMoney(total, { lang })}</span></span>
-          {collect != null ? <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("للتحصيل من المفتوح بعد نصيب مقدم الخدمة", "To collect")}: <span className="num">{formatMoney(collect, { lang })}</span></span> : null}
+          <span className="font-semibold">{L("إجمالي الفواتير", "Total")}: <span className="num">{formatMoney(total, { lang })}</span></span>
+          <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("صافي التحصيل للفواتير", "Net to collect")}: <span className="num">{formatMoney(net, { lang })}</span></span>
         </div>
         {shown.length ? (
           <div className="grid gap-1.5">
