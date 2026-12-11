@@ -14,7 +14,7 @@ import { saveSettings } from "./ops";
 import { BASE_LABEL, opensDrawer, payMethodProblem, payMethodsOf, tenderOf, type PaySide } from "./payMethods";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
 import { useFinance } from "./useFinance";
-import { BranchChips, fmt, fromText } from "./ui";
+import { BranchChips, fmt, fromText, toText } from "./ui";
 import { channelsOf } from "@/data/channels";
 import { waitingAccounts } from "./sales";
 
@@ -150,6 +150,10 @@ export function useBuyMethods(settings: Partial<import("@/data/financeTypes").Fi
   }, [settings, accounts, branchId]);
 }
 
+/**
+ * طريقة الدفع في فواتير الشراء والمصاريف. «توزيع على أكتر من طريقة» (Saqr 2026-12-11) بيفتح مربع زي مربع الدفع في الكاشير:
+ * كل الطرق قدامك ولكل واحدة خانة مبلغ وزرار «الباقي»، والأولى اللي فيها مبلغ هي الطريقة الأساسية والباقي توزيع.
+ */
 export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint }: {
   methods: { list: PayMethodDef[]; cash: PayMethodDef | null };
   method: string; moneyId: string; onPick: (name: string, accountId: string) => void;
@@ -157,33 +161,52 @@ export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits
   total: number; hint?: import("react").ReactNode;
 }) {
   const cur = methods.list.find((m) => m.name === method && m.accountId === moneyId) ?? methods.list.find((m) => m.accountId === moneyId) ?? null;
-  const rest = total - splits.reduce((a, r) => a + fromText(r.amount), 0);
-  const tile = (m: PayMethodDef, on: boolean, click: () => void, small?: boolean) => (
+  const [split, setSplit] = useState(splits.length > 0);
+  // المبالغ بالطريقة (بالحساب)، والأساسية خانتها = الإجمالي ناقص الباقيين لحد ما حد يكتب فيها
+  const [amt, setAmt] = useState<Record<string, string>>(() => Object.fromEntries(splits.map((r) => [r.moneyId, r.amount])));
+  const others = (acc: string, a = amt) => Object.entries(a).filter(([k]) => k !== acc).reduce((x, [, v]) => x + fromText(v), 0);
+  const shown = (m: PayMethodDef) => (m.accountId in amt ? amt[m.accountId] : m.accountId === moneyId ? toText(Math.max(0, total - others(moneyId))) : "");
+  const apply = (next: Record<string, string>) => {
+    setAmt(next);
+    const used = methods.list.filter((m) => fromText(next[m.accountId] ?? "") > 0);
+    const main = used.find((m) => m.accountId === moneyId) ?? used[0] ?? cur ?? methods.list[0];
+    if (main && main.accountId !== moneyId) onPick(main.name, main.accountId);
+    onSplits(used.filter((m) => m.accountId !== main?.accountId).map((m) => ({ moneyId: m.accountId, amount: next[m.accountId] })));
+  };
+  const sum = methods.list.reduce((x, m) => x + fromText(shown(m)), 0);
+  const tile = (m: PayMethodDef, on: boolean, click: () => void) => (
     <button key={m.id} type="button" aria-pressed={on} onClick={click}
-      className={`rounded-xl border px-3 font-semibold transition-colors ${small ? "h-9 text-[13px]" : "h-12 min-w-24 text-[14px]"} ${on ? "border-brass bg-brass-soft text-brass-text ring-1 ring-brass/40" : "border-line bg-surface-2 text-ink hover:border-brass/50"}`}>{m.name}</button>
+      className={`h-12 min-w-24 rounded-xl border px-3 text-[14px] font-semibold transition-colors ${on ? "border-brass bg-brass-soft text-brass-text ring-1 ring-brass/40" : "border-line bg-surface-2 text-ink hover:border-brass/50"}`}>{m.name}</button>
   );
-  const put = (i: number, p: Partial<{ moneyId: string; amount: string }>) => onSplits(splits.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const open = () => { setSplit(true); setAmt(moneyId ? { [moneyId]: toText(total) } : {}); };
+  const close = () => { setSplit(false); setAmt({}); onSplits([]); };
   return (
     <div className="grid gap-2 sm:col-span-2">
       <span className="text-[13px] font-semibold text-muted">طريقة الدفع</span>
-      <div className="flex flex-wrap gap-2">{methods.list.map((m) => tile(m, cur?.id === m.id, () => onPick(m.name, m.accountId)))}</div>
-      {hint ? <div className="text-[12.5px] text-muted">{hint}</div> : null}
-      {splits.map((r, i) => (
-        <div key={i} className="grid gap-2 rounded-xl bg-surface-2 p-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12.5px] font-semibold text-muted">طريقة {i + 2}:</span>
-            {methods.list.filter((m) => m.accountId !== moneyId).map((m) => tile(m, r.moneyId === m.accountId, () => put(i, { moneyId: m.accountId }), true))}
-          </div>
-          <div className="flex items-end gap-2">
-            <Input label="المبلغ" dir="ltr" inputMode="decimal" className="w-40" value={r.amount} onChange={(e) => put(i, { amount: e.target.value })} />
-            <Button type="button" variant="ghost" size="sm" className="h-11 text-danger" onClick={() => onSplits(splits.filter((_, j) => j !== i))}>شيل</Button>
+      {!split ? <div className="flex flex-wrap gap-2">{methods.list.map((m) => tile(m, cur?.id === m.id, () => onPick(m.name, m.accountId)))}</div> : (
+        <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 p-2.5">
+          {methods.list.map((m) => {
+            const v = shown(m);
+            const on = fromText(v) > 0;
+            return (
+              <div key={m.id} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${on ? "bg-brass-soft" : ""}`}>
+                <span className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${on ? "text-brass-text" : ""}`}>{m.name}</span>
+                <input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="0" value={v} onChange={(e) => apply({ ...Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])), [m.accountId]: e.target.value })}
+                  className="num h-10 w-32 rounded-lg border border-line bg-surface px-2 text-end text-[15px] outline-none focus:border-brass" />
+                <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => { const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}>الباقي</Button>
+              </div>
+            );
+          })}
+          <div className={`flex items-center justify-between px-2 pt-1 text-[13px] font-semibold ${sum === total ? "text-ok" : "text-danger"}`}>
+            <span>الموزع <span className="num">{fmt(sum)}</span> من <span className="num">{fmt(total)}</span></span>
+            <span>{sum === total ? "تمام ✓" : sum > total ? `زيادة ${fmt(sum - total)}` : `لسه ${fmt(total - sum)} مش موزعين`}</span>
           </div>
         </div>
-      ))}
-      <div className="flex flex-wrap items-center gap-3">
-        {methods.list.length > 1 ? <Button type="button" variant="outline" size="sm" onClick={() => onSplits([...splits, { moneyId: "", amount: "" }])}>+ توزيع على طريقة تانية</Button> : null}
-        {splits.length ? <span className={`text-[13px] font-semibold ${rest < 0 ? "text-danger" : "text-muted"}`}>{rest < 0 ? `مجموع الطرق أكبر من الإجمالي بـ ${fmt(-rest)}` : `الباقي ${fmt(rest)} على ${cur?.name ?? "الطريقة المختارة"}`}</span> : null}
-      </div>
+      )}
+      {hint ? <div className="text-[12.5px] text-muted">{hint}</div> : null}
+      {methods.list.length > 1 ? (
+        <div>{split ? <Button type="button" variant="ghost" size="sm" onClick={close}>طريقة واحدة بس</Button> : <Button type="button" variant="outline" size="sm" onClick={open}>+ توزيع على أكتر من طريقة</Button>}</div>
+      ) : null}
     </div>
   );
 }

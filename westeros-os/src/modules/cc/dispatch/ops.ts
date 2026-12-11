@@ -8,15 +8,21 @@ const disp = (o: Order, patch: Partial<DispatchInfo>) => ({ ...(o.dispatch ?? {}
 export const assignDriver = (db: Db, o: Order, driverId: string | null) =>
   db.update("orders", o.id, { driverId, ...(o.deliveryStatus === "picked_up" || o.deliveryStatus === "delivered" ? {} : { deliveryStatus: driverId ? "assigned" : "pending" }), dispatch: disp(o, { assignedAt: driverId ? at() : null }) });
 
-/** استلمت: وقت ما الطلب جهز بيتحفظ معاه علشان متوسط انتظار المندوب (وقت الوصول المتوقع) */
-export const pickUp = (db: Db, o: Order, readyAt?: string | null) => db.update("orders", o.id, { deliveryStatus: "picked_up", dispatch: disp(o, { pickedUpAt: at(), readyAt: o.dispatch?.readyAt ?? readyAt ?? null, problem: null }) });
+/** كود التسليم: 4 أرقام الزبون يشوفها في لينك المتابعة ويقولها للمندوب */
+export const newOtp = () => String(1000 + Math.floor(Math.random() * 9000));
+/** قبل ما لينك المتابعة يتبعت: الطلب لازم يكون له كود تسليم */
+export const ensureOtp = async (db: Db, o: Order) => { if (!o.dispatch?.otp) await db.update("orders", o.id, { dispatch: disp(o, { otp: newOtp() }) }); };
+
+/** استلمت: وقت ما الطلب جهز بيتحفظ معاه علشان متوسط انتظار المندوب، والوقت المتوقع للوصول للزبون */
+export const pickUp = (db: Db, o: Order, readyAt?: string | null, roadMin?: number | null) =>
+  db.update("orders", o.id, { deliveryStatus: "picked_up", dispatch: disp(o, { pickedUpAt: at(), readyAt: o.dispatch?.readyAt ?? readyAt ?? null, problem: null, otp: o.dispatch?.otp ?? newOtp(), etaAt: roadMin ? new Date(Date.now() + roadMin * 60000).toISOString() : (o.dispatch?.etaAt ?? null) }) });
 
 /** وصلت للزبون (شاشة المندوب «زر واحد»، Saqr 2026-12-11): الحالة لسه في الطريق، والوقت بيتسجل */
 export const arrive = (db: Db, o: Order) => db.update("orders", o.id, { dispatch: disp(o, { arrivedAt: at() }) });
 
 /** سلّمت (وخدت الفلوس): بيتسجل اللي حصّله والمكان لو معروف، فأي شكوى «موصلش» تتحل بالدليل */
-export const deliver = (db: Db, o: Order, x?: { collected?: number; at?: { lat: number; lng: number } | null }) =>
-  db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: disp(o, { deliveredAt: at(), problem: null, ...(x?.collected ? { collected: { method: "cash", amount: x.collected } } : {}), ...(x?.at ? { dropAt: x.at } : {}) }) });
+export const deliver = (db: Db, o: Order, x?: { collected?: number; at?: { lat: number; lng: number } | null; proof?: { kind: "photo" | "otp"; photo?: string | null } | null }) =>
+  db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: disp(o, { deliveredAt: at(), problem: null, ...(x?.collected ? { collected: { method: "cash", amount: x.collected } } : {}), ...(x?.at ? { dropAt: x.at } : {}), ...(x?.proof ? { proof: { ...x.proof, at: at() } } : {}) }) });
 
 export const PROBLEMS = { no_answer: { icon: "📵", label: "الزبون مش بيرد" }, address: { icon: "📍", label: "العنوان غلط" }, refused: { icon: "✋", label: "رفض الطلب" } } as const;
 export type ProblemKind = keyof typeof PROBLEMS;

@@ -5,7 +5,7 @@
 import type { DriverRules, Order, OrderItem } from "@/data/types";
 import { coordsOf, straightKm } from "@/modules/cc/finance/delivery";
 
-export const DEFAULT_DRIVER_RULES: DriverRules = { pickupM: 20, dropM: 20, latePickupMin: 5, lateRoadMin: 30, staleGpsMin: 3, unassignedMin: 10, maxCash: 0 };
+export const DEFAULT_DRIVER_RULES: DriverRules = { pickupM: 20, dropM: 20, latePickupMin: 5, lateRoadMin: 30, staleGpsMin: 3, unassignedMin: 10, maxCash: 0, proof: "none" };
 export const driverRulesOf = (r: Partial<DriverRules> | undefined): DriverRules => ({ ...DEFAULT_DRIVER_RULES, ...(r ?? {}) });
 
 export type LatLng = { lat: number; lng: number };

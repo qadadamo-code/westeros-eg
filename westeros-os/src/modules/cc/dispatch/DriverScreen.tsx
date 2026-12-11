@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { Bike, Satellite, Volume2, VolumeX } from "lucide-react";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useRepo } from "@/data/hooks";
 import { useSession } from "@/auth/session";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
@@ -18,6 +18,8 @@ import { useDispatch, type DRow } from "./useDispatch";
 import { arrive, deliver, navUrl, pickUp, PROBLEMS, reportProblem, waUrl, type ProblemKind } from "./ops";
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { say, setVoiceOn, unlockAudio, useDriverAlerts, voiceOn } from "./voice";
+import { TrackButton } from "./TrackButton";
+import { uploadHallMedia } from "../hall/media";
 
 const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "متصل", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح" } as const;
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -28,7 +30,8 @@ const rank = (r: DRow) => (r.stage === "road" ? 0 : r.stage === "pass" ? 1 : 2);
 
 export default function DriverScreen() {
   const db = useDb();
-  const { staff } = useSession();
+  const { staff, restaurant } = useSession();
+  const repo = useRepo();
   const { toast } = useToast();
   const { rows, drivers, rules, shop, now } = useDispatch();
   const me = drivers.find((d) => staff && driverOf(d).memberId === staff.id) ?? null;
@@ -49,6 +52,9 @@ export default function DriverScreen() {
   useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late })));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  const [proof, setProof] = useState(false);
+  const [code, setCode] = useState("");
+  const [shot, setShot] = useState<string | null>(null);
   const [voice, setVoice] = useState(voiceOn());
   const unlocked = useRef(false);
 
@@ -60,6 +66,18 @@ export default function DriverScreen() {
     );
 
   const step = cur ? stepOf(cur) : 0;
+  const rule = rules.proof ?? "none";
+  const needProof = rule !== "none";
+  const codeOk = !!cur?.o.dispatch?.otp && code.trim() === cur.o.dispatch.otp;
+  const proofVal = codeOk ? { kind: "otp" as const } : shot ? { kind: "photo" as const, photo: shot } : null;
+  const snap = async (f: File | undefined) => {
+    if (!f || !restaurant) return;
+    setBusy(true);
+    const r = await uploadHallMedia(repo, restaurant.id, f);
+    setBusy(false);
+    if ("error" in r) toast({ tone: "error", title: r.error });
+    else setShot(r.url);
+  };
   const go = async () => {
     if (!cur || busy) return;
     const kind = step === 1 ? "pickup" : step === 2 ? "drop" : null;
@@ -70,9 +88,14 @@ export default function DriverScreen() {
     }
     setBusy(true);
     try {
-      if (step === 1) await pickUp(db, cur.o, cur.readyAt);
+      if (step === 1) await pickUp(db, cur.o, cur.readyAt, cur.road);
       else if (step === 2) await arrive(db, cur.o);
-      else if (step === 3) await deliver(db, cur.o, { collected: cur.due, at: fix ? { lat: fix.lat, lng: fix.lng } : null });
+      else if (step === 3) {
+        // إثبات التسليم: الكود اللي الزبون شايفه في لينك المتابعة، أو صورة عند الباب
+        if (needProof && !proof) { setBusy(false); setCode(""); setShot(null); setProof(true); return; }
+        await deliver(db, cur.o, { collected: cur.due, at: fix ? { lat: fix.lat, lng: fix.lng } : null, proof: proofVal });
+        setProof(false);
+      }
       navigator.vibrate?.(80);
       toast({ tone: "success", title: step === 1 ? "اتسجل الاستلام" : step === 2 ? "اتسجل الوصول" : "اتسجل التسليم" });
     } catch (e) {
@@ -161,6 +184,7 @@ export default function DriverScreen() {
             <a aria-label="واتساب" className={cn("grid justify-items-center gap-1 rounded-2xl border border-line py-3 text-[14px] font-bold", !cur.phone && "pointer-events-none opacity-40")} href={cur.phone ? waUrl(cur.phone) : undefined} target="_blank" rel="noreferrer"><span className="text-[28px]">💬</span>واتساب</a>
             <a aria-label="الطريق" className="grid justify-items-center gap-1 rounded-2xl border border-line py-3 text-[14px] font-bold" href={navUrl(cur.o)} target="_blank" rel="noreferrer"><span className="text-[28px]">🗺️</span>الطريق</a>
           </div>
+          <TrackButton o={cur.o} phone={cur.phone} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-line text-[16px] font-bold">📲 ابعت للزبون لينك المتابعة</TrackButton>
           {pr ? (
             <div className="flex items-center justify-between gap-2 rounded-2xl bg-warn-soft px-3 py-2 text-[15px] font-bold">
               <span>{pr.icon} {pr.label}: المشرف اتبلّغ</span>
@@ -175,6 +199,26 @@ export default function DriverScreen() {
       ) : (
         <EmptyState icon={<Bike />} title="مفيش طلبات معاك دلوقتي" body="أول ما يتحطلك طلب هتسمع «عندك طلب جديد»." />
       )}
+
+      <Dialog open={proof} onClose={() => setProof(false)} title="إثبات التسليم">
+        <div className="grid gap-3">
+          {rule !== "photo" ? (
+            <label className="grid gap-1.5 text-[16px] font-bold">
+              اكتب الكود اللي مع الزبون
+              <input inputMode="numeric" maxLength={4} dir="ltr" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={cn("num h-16 rounded-2xl border-2 text-center text-[34px] font-black tracking-[0.4em]", code.length === 4 ? (codeOk ? "border-ok" : "border-danger") : "border-line")} />
+              {code.length === 4 && !codeOk ? <span className="text-[14px] text-danger">الكود غلط، اسأل الزبون تاني</span> : null}
+              {!cur?.o.dispatch?.otp ? <span className="text-[13px] font-normal text-muted">الطلب ده ما اتبعتلوش كود، صوّر الطلب بدل الكود</span> : null}
+            </label>
+          ) : null}
+          {rule !== "code" || !cur?.o.dispatch?.otp ? (
+            <label className={cn("grid cursor-pointer justify-items-center gap-1 rounded-2xl border-2 border-dashed py-4 text-[17px] font-bold", shot ? "border-ok text-ok" : "border-line")}>
+              <span className="text-[34px]">{shot ? "✅" : "📷"}</span>{shot ? "الصورة اتحفظت" : "صوّر الطلب عند الباب"}
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void snap(e.target.files?.[0])} />
+            </label>
+          ) : null}
+          <button type="button" disabled={!proofVal || busy} onClick={() => void go()} className="h-16 rounded-2xl bg-ok text-[22px] font-black text-white disabled:opacity-40">{busy ? "…" : "✅ تأكيد التسليم"}</button>
+        </div>
+      </Dialog>
 
       <Dialog open={problem} onClose={() => setProblem(false)} title="إيه المشكلة؟">
         <div className="grid gap-2">

@@ -958,6 +958,8 @@ export interface DispatchInfo {
   problem?: { kind: "no_answer" | "address" | "refused"; at: string } | null;
   /** مكان المندوب لما داس «سلّمت» */
   dropAt?: { lat: number; lng: number } | null;
+  /** الوقت المتوقع للوصول عند الاستلام (لينك متابعة الزبون) */
+  etaAt?: string | null;
 }
 
 export interface DeliverySettings {

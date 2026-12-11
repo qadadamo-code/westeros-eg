@@ -17,6 +17,7 @@ export default defineModule({
     { path: "/r/:restaurantSlug/me", element: lazy(() => import("@/modules/marketing/guest/LoyaltyCardPage")), layout: "guest" },
     // لينك الطلب أونلاين ومتابعة الطلب
     { path: "/r/:restaurantSlug/o/:orderId", element: lazy(() => import("../online/TrackPage")), layout: "guest" },
+    { path: "/r/:restaurantSlug/d/:orderId", element: lazy(() => import("../online/DeliveryTrackPage")), layout: "guest" },
     { path: "/r/:restaurantSlug", element: lazy(() => import("../online/ShopPage")), layout: "guest" },
   ],
   keywords: ["تسويق", "عرض", "عروض", "خصم", "كوبون", "كارت هدية", "marketing", "offer", "coupon", "gift card"],

@@ -490,6 +490,8 @@ export interface DriverRules {
   unassignedMin: number;
   /** أقصى كاش مع المندوب بالجنيه، لو عدّاه يورّد قبل ما ياخد طلب جديد (0 = من غير حد، Saqr 2026-12-11) */
   maxCash?: number;
+  /** إثبات التسليم (Saqr 2026-12-11، التوصيل مرحلة 2): كود الزبون (4 أرقام من لينك المتابعة)، صورة، أي واحد، أو من غير */
+  proof?: "none" | "code" | "photo" | "either";
 }
 
 export interface KitchenTime {

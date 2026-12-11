@@ -151,7 +151,7 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
   );
   return (
     <Card className="grid gap-2 p-4">
-      <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر: الاستلام من لوكيشن الفرع، والتسليم من لوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة: الطلب من غير مندوب من وقت فتحه، تأخير الاستلام من وقت ما يجهز، تأخير التسليم من وقت الاستلام، وبيتلون بيها المتأخر في شاشة المشرف. أقصى كاش: لو المندوب معاه أكتر منه، يورّد للكاشير قبل ما ياخد طلب جديد." />
+      <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر: الاستلام من لوكيشن الفرع، والتسليم من لوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة: الطلب من غير مندوب من وقت فتحه، تأخير الاستلام من وقت ما يجهز، تأخير التسليم من وقت الاستلام، وبيتلون بيها المتأخر في شاشة المشرف. أقصى كاش: لو المندوب معاه أكتر منه، يورّد للكاشير قبل ما ياخد طلب جديد. إثبات التسليم: الزبون بيشوف الكود في لينك المتابعة ويقوله للمندوب، أو المندوب يصوّر الطلب عند الباب." />
       <div className="grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3 [&_input]:h-9 [&_input]:text-[14px] [&_label]:text-[12px]">
         {field("pickupM", "الاستلام في حدود", "متر")}
         {field("dropM", "التسليم في حدود", "متر")}
@@ -160,6 +160,10 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
         {field("lateRoadMin", "تأخير التسليم بعد", "دقيقة")}
         {field("staleGpsMin", "الموقع مقطوع بعد", "دقيقة")}
         {field("maxCash", "أقصى كاش مع المندوب", "جنيه", "0 = من غير حد")}
+      </div>
+      <div className="max-w-xs">
+        <Select label="إثبات التسليم" value={r.proof ?? "none"} disabled={readOnly} onChange={(e) => void save({ driverRules: { ...r, proof: e.target.value as NonNullable<DriverRules["proof"]> } })}
+          options={[{ value: "none", label: "من غير إثبات" }, { value: "code", label: "كود الزبون (4 أرقام)" }, { value: "photo", label: "صورة عند الباب" }, { value: "either", label: "كود أو صورة" }]} />
       </div>
     </Card>
   );

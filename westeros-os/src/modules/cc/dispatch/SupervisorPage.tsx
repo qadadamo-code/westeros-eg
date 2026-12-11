@@ -15,6 +15,7 @@ import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver, PROBLEMS, reportProblem } from "./ops";
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { AllowancePost } from "./AllowancePost";
+import { TrackButton } from "./TrackButton";
 import { useMay } from "../useAccess";
 import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
 
@@ -26,6 +27,7 @@ export default function SupervisorPage() {
   const [days, setDays] = useState<"1" | "7" | "30">("1");
   const d = useDispatch(tab === "report" ? Number(days) : 1);
   const db = useDb();
+  const feedback = useLive("guestFeedback").data;
   const { toast } = useToast();
   const { rows, drivers, locations, rules, shop, now } = d;
   const live = rows.filter((r) => r.stage !== "new" && r.stage !== "delivered").sort((a, b) => Number(!!b.late) - Number(!!a.late) || a.o.openedAt.localeCompare(b.o.openedAt));
@@ -111,7 +113,7 @@ export default function SupervisorPage() {
                     <button type="button" onClick={(e) => { e.stopPropagation(); void reportProblem(db, r.o, null); }} className="rounded-lg bg-ok px-2 py-0.5 text-[13px] text-white">اتحلّت</button>
                   </div>
                 ) : null}
-                <div className="text-[13px] text-ink-2">{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</div>
+                <div className="flex items-center justify-between gap-2 text-[13px] text-ink-2"><span>{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</span><TrackButton o={r.o} phone={r.phone} className="shrink-0 rounded-lg border border-line bg-surface px-2 py-0.5 text-[12.5px] font-semibold" /></div>
                 <div className="flex flex-wrap gap-x-4 text-[13px] font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{money(r.total)}</span></span><span>رسوم التوصيل: <span className="num">{money(r.o.deliveryFee ?? 0)}</span></span></div>
                 <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => { const lv = cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0); return { value: x.id, label: `${x.name}${lv === "over" ? " (يورّد الأول)" : ""}` }; })]} />
               </Card>
@@ -164,12 +166,12 @@ export default function SupervisorPage() {
           <div className="px-5 pb-2"><Segmented label="الفترة" value={days} onChange={setDays} options={[{ value: "1", label: "النهارده" }, { value: "7", label: "7 أيام" }, { value: "30", label: "30 يوم" }]} /></div>
           <div className="overflow-x-auto px-5 pb-5">
             <table className="w-full min-w-[760px] text-[14px]">
-              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th><th className="text-start">فواتير معه مش مدفوعة</th><th className="text-start">الخدمة المحصلة من المطعم</th><th className="text-start">بدل التوصيل</th></tr></thead>
+              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th><th className="text-start">فواتير معه مش مدفوعة</th><th className="text-start">الخدمة المحصلة من المطعم</th><th className="text-start">بدل التوصيل</th><th className="text-start">تقييم الزبائن</th></tr></thead>
               <tbody>
                 {drivers.map((x) => {
                   const r = driverReport(rows.map((y) => y.o), x.id, rules);
                   const m = money2(x);
-                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td><td className={cn("num", m.unpaid > 0 && "font-bold text-brass-text")}>{m.unpaid ? `${money(m.unpaid)} (${m.unpaidN})` : "—"}</td><td className="num">{m.taken ? money(m.taken) : "—"}</td><td className="num">{(() => { const a = allowanceFor(allowanceOf(driverOf(x).allowance), rows.filter((y) => y.o.driverId === x.id && y.o.dispatch?.deliveredAt).map((y) => ({ deliveredAt: y.o.dispatch!.deliveredAt!, to: customerPoint(y.o) })), shop); return a ? money(a) : "—"; })()}</td></tr>;
+                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td><td className={cn("num", m.unpaid > 0 && "font-bold text-brass-text")}>{m.unpaid ? `${money(m.unpaid)} (${m.unpaidN})` : "—"}</td><td className="num">{m.taken ? money(m.taken) : "—"}</td><td className="num">{(() => { const a = allowanceFor(allowanceOf(driverOf(x).allowance), rows.filter((y) => y.o.driverId === x.id && y.o.dispatch?.deliveredAt).map((y) => ({ deliveredAt: y.o.dispatch!.deliveredAt!, to: customerPoint(y.o) })), shop); return a ? money(a) : "—"; })()}</td><td className="num">{(() => { const ids = new Set(rows.filter((y) => y.o.driverId === x.id).map((y) => y.o.id)); const fs = feedback.filter((f) => f.orderId && ids.has(f.orderId)); return fs.length ? `${(fs.reduce((a, f) => a + f.stars, 0) / fs.length).toFixed(1)} ★ (${fs.length})` : "—"; })()}</td></tr>;
                 })}
               </tbody>
             </table>
