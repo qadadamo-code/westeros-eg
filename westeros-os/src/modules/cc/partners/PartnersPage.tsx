@@ -247,7 +247,9 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
     <div key="2" className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label={app ? "التطبيق بيحوّل كل" : "الشركة بتورّد كل"} value={p.cycle ?? "weekly"} disabled={readOnly} onChange={(e) => put({ cycle: e.target.value as Cycle })} options={(Object.keys(CYCLE_LABEL) as Cycle[]).map((k) => ({ value: k, label: CYCLE_LABEL[k] }))} />
-        <AccountSelect fin={fin} label="الحساب اللي الفلوس بتدخله" value={p.bankAccountId ?? ""} onChange={(id) => put({ bankAccountId: id || null })} filter={(a) => a.kind === "bank" || a.kind === "cash" || a.kind === "wallet"} noOpen />
+        {!app && (p.cycle ?? "weekly") === "daily"
+          ? <p className="self-end text-[12.5px] text-muted">التوريد اليومي من المناديب بيدخل درج الكاشير اللي الطلب اتعمل منه تلقائي، فمش محتاج تحدد حساب.</p>
+          : <AccountSelect fin={fin} label={app ? "الحساب اللي الفلوس بتدخله" : "الحساب اللي الفلوس بتدخله (اختياري)"} value={p.bankAccountId ?? ""} onChange={(id) => put({ bankAccountId: id || null })} filter={(a) => a.kind === "bank" || a.kind === "cash" || a.kind === "wallet"} noOpen />}
       </div>
       {app ? (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -256,6 +258,8 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
           <Input label="ضريبة على العمولة ٪" inputMode="decimal" dir="ltr" value={String(p.commissionVatPct ?? "")} disabled={readOnly} onChange={(e) => put({ commissionVatPct: num(e.target.value) })} />
           <Select label="خصومات التطبيق على مين" value={p.discountBearer ?? "us"} disabled={readOnly} onChange={(e) => put({ discountBearer: e.target.value as Partner["discountBearer"] })} options={[{ value: "us", label: "علينا" }, { value: "them", label: "على التطبيق" }, { value: "half", label: "بالنص" }]} />
         </div>
+      ) : (p.cycle ?? "weekly") === "daily" ? (
+        <p className="text-[12.5px] text-muted">التوريد يومي: الفلوس مع المناديب لحد ما يورّدوها في نفس اليوم، فمفيش مديونية على الشركة ولا حد تنبيه.</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <MoneyInput label="أقصى مديونية على الشركة (0 = من غير حد)" value={(p.maxDebt ?? 0) as Units} onChange={(maxDebt) => put({ maxDebt })} />

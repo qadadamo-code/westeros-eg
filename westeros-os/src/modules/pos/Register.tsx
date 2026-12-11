@@ -76,6 +76,7 @@ import { PagerDialog } from "./components/PagerDialog";
 import { EDIT_REASON } from "@/modules/cc/print/alerts";
 import { workDayStart } from "@/lib/workDay";
 import { usePartnerDebts, usePartners } from "@/modules/cc/partners/usePartnerDebts";
+import { settlesLater } from "@/modules/cc/partners/model";
 
 const ACTIVE_KEY = "sufra-os.pos.active";
 type Kind = "dine_in" | "takeaway" | "pickup" | "delivery";
@@ -231,7 +232,7 @@ export default function Register() {
   }, [check, orders, finSettings, drivers]);
   // شركات التوصيل (Saqr 2026-12-11): مديونية الشركة اللي مناديبها شايلين الكاش، بالنسبة لحدها
   const partners = usePartners();
-  const limited = useMemo(() => partners.filter((p) => p.active && p.kind === "fleet" && (p.maxDebt ?? 0) > 0), [partners]);
+  const limited = useMemo(() => partners.filter((p) => p.active && p.kind === "fleet" && settlesLater(p) && (p.maxDebt ?? 0) > 0), [partners]);
   const partnerDebts = usePartnerDebts(limited);
   const fleetOf = (providerId: string | null | undefined) => (providerId ? limited.find((p) => p.deliveryMethodId === providerId) ?? null : null);
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
