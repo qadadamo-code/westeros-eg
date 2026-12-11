@@ -14,7 +14,7 @@ import { PayLinkPanel } from "@/modules/payments/PayLinkPanel";
 import { useLive } from "@/data/hooks";
 import { activePayMethods, onChannel, tenderOf } from "@/modules/cc/finance/payMethods";
 import { useSession } from "@/auth/session";
-import { onInBranch } from "@/data/channels";
+import { channelsOf, onInBranch } from "@/data/channels";
 import { normalizeGiftCode, usable } from "@/lib/promo/giftcards";
 import { ScanButton } from "@/modules/cc/marketing/ScanButton";
 
@@ -37,6 +37,7 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null, provide
   const { lang } = useT();
   const fs = useLive("finSettings").data[0];
   const { branchId } = useSession();
+  const st = useLive("settings").data[0];
   return useMemo(() => {
     // كل فرع له طرق دفع خاصة بيه (Saqr 2026-11-24)
     // وكل قناة بيع ليها طرق الدفع بتاعتها والطريقة الافتراضية (Saqr 2026-12-04, طلبات)
@@ -48,9 +49,12 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null, provide
     const own = channelId ? here.filter((m) => m.channelIds?.includes(channelId)) : [];
     const defined = [...(own.length ? own : here.filter((m) => onChannel(m, channelId))), ...mine];
     // كارت الهدية (التسويق 2026-12-11): بيظهر دايماً جنب طرق الدفع المعرفة، فلوسه من «كروت هدايا مستحقة»
-    const gift: TenderOpt[] = plain.includes("gift_card") ? [{ key: "gift_card", label: METHOD_LABEL.gift_card[lang], method: "gift_card", payMethodId: null }] : [];
+    // ومش في قنوات تطبيقات وشركات التوصيل (طلبات…) (Saqr 2026-12-12)
+    const ch = channelId ? channelsOf(st).find((c) => c.id === channelId) : null;
+    const app = !!ch && (ch.kind === "aggregator" || !!ch.partnerId);
+    const gift: TenderOpt[] = plain.includes("gift_card") && !app ? [{ key: "gift_card", label: METHOD_LABEL.gift_card[lang], method: "gift_card", payMethodId: null }] : [];
     return defined.length ? [...defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: mine.includes(m) || (!!channelId && !!m.defaultFor?.includes(channelId) && !mine.length) })), ...gift] : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
-  }, [fs, lang, plain, branchId, channelId, providerId]);
+  }, [fs, st, lang, plain, branchId, channelId, providerId]);
 }
 
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
