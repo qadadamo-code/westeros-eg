@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { BadgePercent, Coins, Crown, Gift, ScanLine, Sparkles, Ticket, Trash2, UserRound, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { Check, Customer } from "@/data/types";
+import { ScanButton } from "@/modules/cc/marketing/ScanButton";
 import { useT } from "@/i18n/i18n";
 import { formatMoney } from "@/lib/money";
 import { maxRedeemable, normalizeCode, REJECT_LABEL, tierFor, type PromoResult } from "@/lib/promo";
@@ -131,6 +132,7 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: 
             ) : (
               <div className="flex gap-2">
                 <Input wrapClassName="flex-1" icon={<ScanLine />} value={lookup} onChange={(e) => setLookup(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void findCustomer()} placeholder={L("موبايل العميل أو امسح QR الولاء", "Guest mobile or scan the loyalty QR")} aria-label={L("العميل", "Customer")} dir="ltr" />
+                <ScanButton title={L("امسح كارت الزبون", "Scan guest card")} onScan={(t) => { setLookup(t); }} />
                 <Button variant="secondary" onClick={() => void findCustomer()} disabled={!lookup.trim()}>{L("ربط", "Attach")}</Button>
               </div>
             )}
@@ -163,7 +165,8 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: 
           <section className="grid gap-2">
             <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-2"><Ticket className="size-4 text-primary" />{L("كوبون", "Coupon")}</p>
             <div className="flex gap-2">
-              <Input wrapClassName="flex-1" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) { setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(code)])] }); setCode(""); } }} placeholder="SUFRA15" aria-label={L("كوبون", "Coupon")} className="uppercase" />
+              <Input wrapClassName="flex-1" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) { setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(code)])] }); setCode(""); } }} placeholder="SAVE15" aria-label={L("كوبون", "Coupon")} className="uppercase" autoFocus />
+              <ScanButton title={L("امسح الكوبون", "Scan coupon")} onScan={(t) => setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(t)])] })} />
               <Button variant="secondary" disabled={!code.trim()} onClick={() => { setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(code)])] }); setCode(""); }}>{L("ضيف", "Add")}</Button>
             </div>
             {input.codes.length ? (

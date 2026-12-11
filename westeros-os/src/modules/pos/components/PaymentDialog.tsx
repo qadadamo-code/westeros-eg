@@ -16,6 +16,7 @@ import { activePayMethods, onChannel, tenderOf } from "@/modules/cc/finance/payM
 import { useSession } from "@/auth/session";
 import { onInBranch } from "@/data/channels";
 import { normalizeGiftCode, usable } from "@/lib/promo/giftcards";
+import { ScanButton } from "@/modules/cc/marketing/ScanButton";
 
 const ICON: Record<PaymentMethod, typeof Banknote> = { cash: Banknote, card: CreditCard, wallet: Smartphone, instapay: QrCode, online: Link2, gift_card: Gift, employee: UserRound, customer: UserRound };
 
@@ -43,7 +44,9 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null): Tender
     const here = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId));
     const own = channelId ? here.filter((m) => m.channelIds?.includes(channelId)) : [];
     const defined = own.length ? own : here.filter((m) => onChannel(m, channelId));
-    return defined.length ? defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: !!channelId && !!m.defaultFor?.includes(channelId) })) : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
+    // كارت الهدية (التسويق 2026-12-11): بيظهر دايماً جنب طرق الدفع المعرفة، فلوسه من «كروت هدايا مستحقة»
+    const gift: TenderOpt[] = plain.includes("gift_card") ? [{ key: "gift_card", label: METHOD_LABEL.gift_card[lang], method: "gift_card", payMethodId: null }] : [];
+    return defined.length ? [...defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: !!channelId && !!m.defaultFor?.includes(channelId) })), ...gift] : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
   }, [fs, lang, plain, branchId, channelId]);
 }
 
@@ -271,7 +274,10 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
                     {gc && gcUsable && amount > gcUsable ? <button type="button" className="ms-2 underline" onClick={() => setAmount(gcUsable)}>{L("خد الرصيد", "Use balance")}</button> : null}
                   </p>
                 ) : null}
-                <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder={method === "gift_card" ? L("كود كارت الهدية", "Gift card code") : method === "card" ? L("رقم الموافقة / آخر ٤ أرقام (اختياري)", "Auth code / last 4 (optional)") : L("رقم المرجع (اختياري)", "Reference (optional)")} aria-label={L("رقم المرجع", "Reference")} className="h-11 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" />
+                <div className="flex gap-2">
+                <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder={method === "gift_card" ? L("كود كارت الهدية", "Gift card code") : method === "card" ? L("رقم الموافقة / آخر ٤ أرقام (اختياري)", "Auth code / last 4 (optional)") : L("رقم المرجع (اختياري)", "Reference (optional)")} aria-label={L("رقم المرجع", "Reference")} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" autoFocus={method === "gift_card"} />
+                {method === "gift_card" ? <ScanButton title="امسح كارت الهدية" onScan={(t) => setRef(normalizeGiftCode(t))} /> : null}
+                </div>
                 </>
               )}
             </>
