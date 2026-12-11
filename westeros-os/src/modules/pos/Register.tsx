@@ -845,10 +845,10 @@ export default function Register() {
     setClosedBy(who.id);
     setClosedAct(a);
   };
-  const doClosedRefund = async (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string) => {
+  const doClosedRefund = async (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string, delivery: boolean) => {
     if (!closed || !receiptSrc) return;
     try {
-      const res = await refundSale(db, closed.sale, picks, opt.method, { shift: shift ?? null, device, approvedBy: closedBy, reason, payMethodId: opt.payMethodId, label: opt.label });
+      const res = await refundSale(db, closed.sale, picks, opt.method, { shift: shift ?? null, device, approvedBy: closedBy, reason, payMethodId: opt.payMethodId, label: opt.label, delivery });
       setClosedAct(null);
       setClosed(null);
       setClosedDel(null);
@@ -1635,7 +1635,7 @@ export default function Register() {
               setClosed({ ...closed, sale: r, payments: ps });
               if (receiptSrc) setReceipt((x) => (x ? { ...x, model: withPickup(receiptSrc.fromReceipt(r, closed.check, closed.orders, ps, null, null), closed.orders) } : x));
             }} />
-          <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r) => void doClosedRefund(p, o, r)} />
+          <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r, f) => void doClosedRefund(p, o, r, f)} />
         </>
       ) : null}
       <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setDlg(null), setChFilter(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
