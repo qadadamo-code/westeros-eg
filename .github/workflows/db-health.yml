@@ -25,7 +25,10 @@ jobs:
             -c "select pid, mode, relation::regclass::text as rel, granted from pg_locks where locktype='relation' and mode like '%Exclusive%' limit 40" \
             -c "select l.pid, l.mode, l.granted, c.relname from pg_locks l left join pg_class c on c.oid=l.relation where not l.granted" \
             -c "select count(*) as conns, state from pg_stat_activity group by state" \
-            -c "notify pgrst, 'reload schema'" \
+            -c "select pid, now()-xact_start as xage, state, left(query,700) as q from pg_stat_activity where usename='authenticator' and state <> 'idle' and now()-xact_start > interval '5 seconds'" \
+            -c "select relname, n_live_tup, n_dead_tup, seq_scan, idx_scan, pg_size_pretty(pg_total_relation_size(relid)) from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 12" \
+            -c "select indexrelname from pg_stat_user_indexes where relname='print_jobs'" \
+            -c "select left(query,200) q, calls, round(mean_exec_time) ms from extensions.pg_stat_statements where query ilike '%print_jobs%' order by mean_exec_time desc limit 5" \
             -c "select now()"
       - name: API reachability
         run: |
