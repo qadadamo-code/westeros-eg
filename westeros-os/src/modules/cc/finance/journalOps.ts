@@ -18,9 +18,35 @@ export interface EntryInput {
 }
 export interface Actor { id: string | null; name: string; canApprove: boolean }
 
+/**
+ * القيود بتتقري كاملة مرة واحدة، وبعد كده اللي اتغير بس (updated_at) (Saqr 2026-12-11: الكاشير بيعلق): every
+ * ترحيل used to download the whole journal several times, and it grows by one entry per receipt every day.
+ * A full read again every 10 minutes catches a draft deleted on another device.
+ */
+const JOURNAL_CACHE = new WeakMap<object, { rows: Map<string, FinEntry>; since: string; at: number }>();
+const FULL_EVERY = 10 * 60_000;
+const MARGIN = 5 * 60_000;
+async function entriesOf(db: Db): Promise<FinEntry[]> {
+  const hit = JOURNAL_CACHE.get(db);
+  const fresh = hit && Date.now() - hit.at < FULL_EVERY;
+  const rows = fresh ? await db.list("finEntries", { gte: { updatedAt: hit.since } }) : await db.list("finEntries");
+  const map = fresh ? hit.rows : new Map<string, FinEntry>();
+  let max = fresh ? hit.since : "";
+  for (const r of rows) {
+    map.set(r.id, r);
+    if (r.updatedAt && r.updatedAt > max) max = r.updatedAt;
+  }
+  const since = max ? new Date(Math.max(0, Date.parse(max) - MARGIN)).toISOString() : "";
+  // nothing read yet (an empty journal): keep reading everything
+  if (since) JOURNAL_CACHE.set(db, { rows: map, since: hit && fresh && hit.since > since ? hit.since : since, at: fresh ? hit.at : Date.now() });
+  else JOURNAL_CACHE.delete(db);
+  return [...map.values()];
+}
+const forget = (db: Db, id: string) => JOURNAL_CACHE.get(db)?.rows.delete(id);
+
 async function context(db: Db) {
   const accounts = await db.list("finAccounts");
-  const entries = await db.list("finEntries");
+  const entries = await entriesOf(db);
   const settings = settingsOf((await db.list("finSettings"))[0]);
   return { accounts, entries, settings, byId: new Map(accounts.map((a) => [a.id, a])) };
 }
@@ -75,6 +101,7 @@ export async function removeDraft(db: Db, id: string) {
   if (!e) return;
   if (e.status === "posted") throw new JournalError("القيد المرحل لا يحذف. اعمل قيد عكسي.");
   await db.remove("finEntries", id);
+  forget(db, id);
 }
 
 /** قيد عكسي: posts the mirror image on `date` and ties the two together. */
