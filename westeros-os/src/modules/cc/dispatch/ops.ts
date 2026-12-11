@@ -24,6 +24,10 @@ export const arrive = (db: Db, o: Order) => db.update("orders", o.id, { dispatch
 export const deliver = (db: Db, o: Order, x?: { collected?: number; at?: { lat: number; lng: number } | null; proof?: { kind: "photo" | "otp"; photo?: string | null } | null }) =>
   db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: disp(o, { deliveredAt: at(), problem: null, ...(x?.collected ? { collected: { method: "cash", amount: x.collected } } : {}), ...(x?.at ? { dropAt: x.at } : {}), ...(x?.proof ? { proof: { ...x.proof, at: at() } } : {}) }) });
 
+/** المشرف يقفل طلب اتسلم والمندوب نسي يدوس «سلّمت» (Saqr 2026-12-11 21:13) */
+export const markDelivered = (db: Db, o: Order) =>
+  db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: disp(o, { pickedUpAt: o.dispatch?.pickedUpAt ?? at(), deliveredAt: at(), problem: null }) });
+
 export const PROBLEMS = { no_answer: { icon: "📵", label: "الزبون مش بيرد" }, address: { icon: "📍", label: "العنوان غلط" }, refused: { icon: "✋", label: "رفض الطلب" } } as const;
 export type ProblemKind = keyof typeof PROBLEMS;
 /** زر «مشكلة»: بيظهر للمشرف فورًا. الحل (null) من المشرف أو لما المندوب يكمّل */

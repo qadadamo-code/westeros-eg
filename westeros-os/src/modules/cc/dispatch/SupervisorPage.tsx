@@ -12,7 +12,7 @@ import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
 import { driverOf, methodsOf, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
-import { assignDriver, PROBLEMS, reportProblem } from "./ops";
+import { assignDriver, markDelivered, PROBLEMS, reportProblem } from "./ops";
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { AllowancePost } from "./AllowancePost";
 import { TrackButton } from "./TrackButton";
@@ -38,6 +38,7 @@ export default function SupervisorPage() {
   const [sel, setSel] = useState<string | null>(null);
   const may = useMay();
   const canEdit = may("dispatch", "edit");
+  const [sure, setSure] = useState<string | null>(null);
   const admin = useDriversAdmin();
   // تقرير المندوبين (Saqr 2026-12-03): الفواتير اللي مع المندوب ومش مدفوعة، والخدمة اللي أخدها من خزنة المطعم
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
@@ -172,6 +173,11 @@ export default function SupervisorPage() {
                     {canEdit ? <button type="button" onClick={(e) => { e.stopPropagation(); void assign(r.o, t.driverId); }} className="rounded-lg bg-primary px-3 py-1 text-[13px] font-bold text-white">عيّن</button> : null}
                   </div>
                 ) : null; })()}
+                {/* الطلب اتسلم والمندوب ماداسش «سلّمت»: المشرف يقفله (Saqr 2026-12-11 21:13)، دوستين للتأكيد */}
+                {canEdit && (r.stage === "road" || (r.stage === "pass" && r.o.driverId)) ? (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); if (sure !== r.o.id) return setSure(r.o.id); setSure(null); void markDelivered(db, r.o).then(() => toast({ tone: "success", title: `#${r.o.number} اتسجل إنه اتسلم` })); }}
+                    className={cn("rounded-xl px-3 py-1.5 text-[14px] font-bold", sure === r.o.id ? "bg-ok text-white" : "border border-ok text-ok")}>{sure === r.o.id ? "دوس تاني للتأكيد: اتسلم ✓" : "✅ اتسلم للزبون"}</button>
+                ) : null}
                 <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => { const lv = cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0); return { value: x.id, label: `${x.name}${lv === "over" ? " (يورّد الأول)" : ""}` }; })]} />
               </Card>
             )) : <Card><EmptyState compact icon={<Bike />} title="مفيش طلبات توصيل في المطبخ أو في الطريق" body="الطلب بيظهر هنا أول ما يدخل المطبخ." /></Card>}
