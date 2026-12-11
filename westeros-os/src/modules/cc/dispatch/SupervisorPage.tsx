@@ -2,7 +2,7 @@
  * شاشة مشرف المندوبين (Saqr 2026-12-02): خريطة فيها الفرع والمندوبين والزباين، الطلبات من وقت ما تدخل المطبخ بمرحلتها ووقتها
  * والمتأخر بالأحمر حسب اعدادات التشغيل > التوصيل، تعيين المندوب، حالة المندوبين، وتقرير لكل مندوب.
  */
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, BarChart3, Bike, Map as MapIcon, Phone, Users } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,8 @@ import { assignDriver, PROBLEMS, reportProblem } from "./ops";
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { AllowancePost } from "./AllowancePost";
 import { TrackButton } from "./TrackButton";
+import { suggestDriver, type SuggestDriver } from "./suggest";
+import { say, setVoiceOn, unlockAudio, voiceOn } from "./voice";
 import { useMay } from "../useAccess";
 import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
 
@@ -64,6 +66,42 @@ export default function SupervisorPage() {
       toast({ tone: "error", title: "تعذر التعيين", description: String((e as Error)?.message ?? e) });
     }
   };
+  // التوزيع الذكي (Saqr 2026-12-11، مرحلة 3): اقتراح لكل طلب من غير مندوب، وتوزيع تلقائي لو المشرف شغّله على الجهاز ده
+  const sdrivers = useMemo<SuggestDriver[]>(() => {
+    const today = new Date().toDateString();
+    return drivers.map((x) => {
+      const l = locOf(locations, driverOf(x).memberId);
+      const fresh = l && ago(l.at) < rules.staleGpsMin * 5;
+      return { id: x.id, name: x.name, at: fresh ? { lat: l.lat, lng: l.lng } : null, over: cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0) === "over", doneToday: rows.filter((r) => r.o.driverId === x.id && r.o.dispatch?.deliveredAt && new Date(r.o.dispatch.deliveredAt).toDateString() === today).length };
+    });
+  }, [drivers, locations, rows, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorders = useMemo(() => rows.map((r) => ({ id: r.o.id, driverId: r.o.driverId ?? null, stage: r.stage, door: customerPoint(r.o), number: r.o.number })), [rows]);
+  const tip = (r: (typeof rows)[number]) => (r.o.driverId || r.stage === "road" ? null : suggestDriver(sorders.find((x) => x.id === r.o.id)!, sorders, sdrivers, shop));
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem("cc.dispatch.auto") === "1"; } catch { return false; } });
+  const [voice, setVoice] = useState(voiceOn());
+  const autoBusy = useRef(false);
+  useEffect(() => {
+    if (!auto || !canEdit || autoBusy.current) return;
+    const r = live.find((x) => !x.o.driverId && x.stage !== "road");
+    const t = r ? tip(r) : null;
+    if (!r || !t) return;
+    autoBusy.current = true;
+    void assignDriver(db, r.o, t.driverId).finally(() => { autoBusy.current = false; });
+  }, [auto, canEdit, live, sdrivers]); // eslint-disable-line react-hooks/exhaustive-deps
+  // تنبيه صوتي لما طلب يتأخر أو مندوب يبلّغ مشكلة
+  const heard = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const keys = live.flatMap((r) => [r.late ? `late:${r.o.id}:${r.late}` : "", r.o.dispatch?.problem ? `pr:${r.o.id}:${r.o.dispatch.problem.at}` : ""]).filter(Boolean);
+    if (!heard.current) { heard.current = new Set(keys); return; }
+    for (const k of keys) {
+      if (heard.current.has(k)) continue;
+      heard.current.add(k);
+      const r = live.find((x) => k.includes(x.o.id));
+      if (!r) continue;
+      if (k.startsWith("late:")) say(`طلب ${r.o.number} ${r.late ? LATE_LABEL[r.late] : "متأخر"}`);
+      else if (r.o.dispatch?.problem) say(`طلب ${r.o.number}: ${PROBLEMS[r.o.dispatch.problem.kind].label}`);
+    }
+  }, [live]);
   const lateCount = live.filter((r) => r.late).length;
   const problems = live.filter((r) => r.o.dispatch?.problem).length;
   const money2 = (x: typeof drivers[number]) => {
@@ -80,10 +118,22 @@ export default function SupervisorPage() {
     <div className="grid gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-bold">مشرف المندوبين</h1>
-        <span className="flex gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           {problems ? <Badge tone="warn" icon={<AlertTriangle />}>{problems} مشكلة</Badge> : null}
           {lateCount ? <Badge tone="danger" icon={<AlertTriangle />}>{lateCount} متأخر</Badge> : null}
+          <button type="button" onClick={() => { const v = !voice; setVoice(v); setVoiceOn(v); if (v) { unlockAudio(); say("التنبيهات الصوتية شغالة", false); } }} className="rounded-full border border-line px-3 py-1 text-[13px] font-semibold">{voice ? "🔔 الصوت شغال" : "🔕 الصوت مقفول"}</button>
+          {canEdit ? <button type="button" onClick={() => { const v = !auto; setAuto(v); try { localStorage.setItem("cc.dispatch.auto", v ? "1" : "0"); } catch { /* */ } }} className={cn("rounded-full border px-3 py-1 text-[13px] font-semibold", auto ? "border-ok bg-ok text-white" : "border-line")}>{auto ? "🤖 التوزيع التلقائي شغال" : "🤖 توزيع تلقائي"}</button> : null}
         </span>
+      </div>
+      {/* غرفة العمليات: كل مرحلة بلونها وعددها */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {[
+          { label: "في المطبخ", n: live.filter((r) => r.stage === "kitchen").length, cls: "bg-surface-2" },
+          { label: "جاهز للاستلام", n: live.filter((r) => r.stage === "pass").length, cls: "bg-brass-soft text-brass-text" },
+          { label: "في الطريق", n: live.filter((r) => r.stage === "road").length, cls: "bg-info/15 text-info" },
+          { label: "من غير مندوب", n: live.filter((r) => !r.o.driverId).length, cls: "bg-warn-soft" },
+          { label: "متأخر", n: lateCount, cls: lateCount ? "bg-danger text-white" : "bg-surface-2" },
+        ].map((x) => <div key={x.label} className={cn("grid justify-items-center rounded-2xl px-2 py-2", x.cls)}><span className="num text-[26px] font-black leading-none">{x.n}</span><span className="text-[12.5px] font-semibold">{x.label}</span></div>)}
       </div>
       <Tabs label="مشرف المندوبين" value={tab} onChange={setTab} items={[{ value: "live", label: "الطلبات والخريطة", icon: <MapIcon />, count: live.length }, { value: "drivers", label: "المندوبين", icon: <Users />, count: drivers.length }, { value: "report", label: "التقرير", icon: <BarChart3 /> }]} />
 
@@ -115,6 +165,12 @@ export default function SupervisorPage() {
                 ) : null}
                 <div className="flex items-center justify-between gap-2 text-[13px] text-ink-2"><span>{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</span><TrackButton o={r.o} phone={r.phone} className="shrink-0 rounded-lg border border-line bg-surface px-2 py-0.5 text-[12.5px] font-semibold" /></div>
                 <div className="flex flex-wrap gap-x-4 text-[13px] font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{money(r.total)}</span></span><span>رسوم التوصيل: <span className="num">{money(r.o.deliveryFee ?? 0)}</span></span></div>
+                {(() => { const t = tip(r); return t ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-primary-soft px-3 py-1.5 text-[13.5px]">
+                    <span>💡 <b>{t.name}</b> · {t.why}</span>
+                    {canEdit ? <button type="button" onClick={(e) => { e.stopPropagation(); void assign(r.o, t.driverId); }} className="rounded-lg bg-primary px-3 py-1 text-[13px] font-bold text-white">عيّن</button> : null}
+                  </div>
+                ) : null; })()}
                 <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => { const lv = cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0); return { value: x.id, label: `${x.name}${lv === "over" ? " (يورّد الأول)" : ""}` }; })]} />
               </Card>
             )) : <Card><EmptyState compact icon={<Bike />} title="مفيش طلبات توصيل في المطبخ أو في الطريق" body="الطلب بيظهر هنا أول ما يدخل المطبخ." /></Card>}
