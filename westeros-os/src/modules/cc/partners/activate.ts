@@ -58,8 +58,13 @@ export async function activatePartner(db: Db, input: Partner, opts: { branches: 
   let methods = methodsOf(finNow as never);
   const upsertPay = (id: string | undefined, m: Omit<PayMethodDef, "id">): string => {
     const cur = id ? sales.find((x) => x.id === id) : undefined;
-    if (cur) {
-      sales = sales.map((x) => (x.id === cur.id ? { ...x, ...m } : x));
+    // طريقة دفع تبع شركة تانية: مالناش دعوة بيها، بنعمل جديدة
+    if (cur && (!cur.partnerId || cur.partnerId === p.id)) {
+      // اللي إحنا عملناها بتتحدّث كلها؛ الطريقة اللي كانت موجودة قبل الشركة (طلبات القديمة) اسمها وحسابها ونوعها
+      // ودرجها زي ما هما، والتفعيل والقنوات والفروع بس (Saqr 2026-12-11 18:25: انستاباي وفودافون اتسمّوا طلبات)
+      const ours = cur.partnerId === p.id && !p.migrated;
+      const keep = ours ? {} : { name: cur.name, base: cur.base, accountId: cur.accountId, defaultFor: cur.defaultFor, openDrawer: cur.openDrawer, channelIds: [...new Set([...(cur.channelIds ?? []), ...(m.channelIds ?? [])])] };
+      sales = sales.map((x) => (x.id === cur.id ? { ...x, ...m, ...keep } : x));
       return cur.id;
     }
     const nid = uuid();
@@ -163,7 +168,8 @@ export async function migrateLegacy(db: Db): Promise<number> {
   const out: Partner[] = [];
   const sales = payMethodsOf(fin, "sales");
   for (const c of srow ? channelsOf(srow).filter((x) => x.kind === "aggregator") : []) {
-    const pays = sales.filter((m) => m.channelIds?.includes(c.id));
+    // طرق الدفع الخاصة بالقناة دي بس (انستاباي المتاحة على كل القنوات مش بتاعة طلبات)
+    const pays = sales.filter((m) => !!m.channelIds?.length && m.channelIds.every((x) => x === c.id));
     const talabat = /طلبات|talabat/i.test(c.name);
     const p: Partner = {
       ...newPartner(uuid(), "app", c.name, talabat ? "talabat" : null), active: c.visible, appMode: "full", channelId: c.id, payMethodIds: pays.map((m) => m.id),
