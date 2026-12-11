@@ -302,7 +302,10 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const active = suppliers.filter((s) => s.status === "active" || s.id === supplierId);
   const [d, setD] = useState({ supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: (drawer ? "cash" : "credit") as "credit" | "cash", moneyId: drawer?.pendingId ?? buy.cash?.accountId ?? money[0]?.id ?? "", payMethod: drawer ? "" : buy.cash?.name ?? "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : drawer ? drawer.memo : "", branchId: fin.branchId ?? "" });
   const [rows, setRows] = useState<Row[]>(() => (request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : []));
-  const moneyHint = useBalanceHint(fin, d.payment === "cash" ? d.moneyId : null);
+  // الطريقة التلقائية (Saqr 2026-12-11 19:48): مفيش نقدي/آجل؛ خانة بقيمة الفاتورة كاملة، أقل منها = الباقي آجل
+  const auto = mode === "invoice" && !drawer && buy.list.length > 0;
+  const [paid, setPaid] = useState<{ moneyId: string; amount: number }[]>([]);
+  const [askCredit, setAskCredit] = useState(false);
   const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -318,17 +321,23 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
   const [splits, setSplits] = useState<SplitRow[]>([]);
   const [extra, setExtra] = useState<{ moneyId: string; amount: number }[]>([]);
-  const paySplits = mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
+  const paidSum = paid.reduce((x, p) => x + p.amount, 0);
+  const payment: "cash" | "credit" = auto ? (t.total > 0 && paidSum < t.total ? "credit" : "cash") : d.payment;
+  // آجل جزئي: كل اللي اتدفع بالطرق توزيع، والباقي على المورد
+  const paySplits = auto && payment === "credit" ? (paid.length ? paid.map((p) => ({ moneyId: p.moneyId, amount: p.amount })) : undefined) : mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
+  const moneyHint = useBalanceHint(fin, payment === "cash" ? d.moneyId : null);
   // العملة (Saqr 2026-12-10): الفاتورة بالعملة الأساسية؛ من خزينة بعملة تانية يظهر سعر التحويل وكام خرج بعملتها
   const multiCur = (fin.settings.currencies ?? []).length > 0;
   const baseCur = baseOf(fin.settings);
-  const payCur = mode === "invoice" && d.payment === "cash" && !drawer ? currencyOf(fin.byId.get(d.moneyId), fin.settings) : baseCur;
+  const payCur = mode === "invoice" && payment === "cash" && !drawer ? currencyOf(fin.byId.get(d.moneyId), fin.settings) : baseCur;
   const foreignPay = payCur !== baseCur;
   const [payRateT, setPayRateT] = useState("");
   const [payRateFor, setPayRateFor] = useState("");
   if (foreignPay && payRateFor !== payCur) { setPayRateFor(payCur); setPayRateT(rateText(rateOf(payCur, fin.settings))); }
   const payRate = parseRate(payRateT);
-  const problem = (foreignPay && !(payRate > 0) ? `اكتب سعر ${payCur}` : "") || (foreignPay && splits.length ? "التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية" : "") || purchaseProblem({ supplierId: d.supplierId, date: d.date, payment: d.payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
+  const problem = (foreignPay && !(payRate > 0) ? `اكتب سعر ${payCur}` : "") || (foreignPay && splits.length ? "التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية" : "")
+    || (auto && noCredit && payment === "credit" && filled.length ? "المورد ده مش بيقبل الآجل: اكتب المبلغ المدفوع كامل" : "")
+    || purchaseProblem({ supplierId: d.supplierId, date: d.date, payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
     || (drawer && filled.length && t.total !== drawer.amount ? `إجمالي الفاتورة (${fmt(t.total)}) لازم يساوي مبلغ الصرف من الدرج (${fmt(drawer.amount)})` : "");
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
@@ -356,13 +365,15 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     return fit.length === 1 ? fit[0].id : fit.some((l) => l.id === current) ? current : t ? "" : current;
   };
   const centres = fin.centres.filter((c) => c.active);
+  // آجل (Saqr 2026-12-11): مفيش مبلغ أو أقل من الفاتورة = رسالة توضح إنها هتتسجل آجل وتطلب تاريخ الاستحقاق
+  const trySave = () => { if (problem || busy) return; if (auto && payment === "credit") setAskCredit(true); else void save(); };
   const save = async () => {
     setBusy(true);
     try {
-      const common = { supplierId: d.supplierId, date: d.date, moneyId: d.payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
-      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const common = { supplierId: d.supplierId, date: d.date, moneyId: payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
+      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
-      const over = mode === "invoice" && d.payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
+      const over = mode === "invoice" && payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
       if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
       toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
@@ -407,7 +418,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]):not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const onKeys = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (!problem && !busy) void save(); return; }
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
     const el = e.target as HTMLElement;
     if (el === search.current || el.tagName === "TEXTAREA" || el.tagName === "BUTTON" || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
@@ -518,15 +529,16 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             <span className="rounded-full bg-surface px-2.5 py-1">{supplierOf(supplier).credit === false ? "نقدي بس" : terms ? `سداد ${terms} يوم` : "نقدي"}</span>
           </div> : null}
           {drawer ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">الدفع من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div> : <>
+            {auto ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} onExtra={supplier ? setExtra : undefined} onPaid={setPaid} creditText={noCredit ? "لازم يتدفع (المورد مش بيقبل آجل)" : "هيتسجل آجل على المورد"} /> : <>
             <Segmented label="الدفع" block value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "cash", label: "نقدي" }, { value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />
             {noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}
-            {d.payment === "cash" && mode === "invoice" && buy.list.length ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} onExtra={supplier ? setExtra : undefined} /> : null}
             {d.payment === "cash" && !(mode === "invoice" && buy.list.length) ? <>
               {mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
               <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
             </> : null}
             {d.payment === "credit" && mode === "invoice" ? <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} /> : null}
             {mode === "invoice" && !(d.payment === "cash" && buy.list.length) ? <SplitPays rows={splits} onChange={setSplits} total={t.total} mainLabel={d.payment === "cash" ? "من الخزينة المختارة" : "آجل على المورد"} accounts={money.filter((a) => d.payment !== "cash" || a.id !== d.moneyId)} /> : null}
+            </>}
           </>}
           {multiCur && mode === "invoice" ? (
             <div className="grid gap-2 rounded-xl border border-brass/40 bg-brass-soft/30 p-3 text-[13px]">
@@ -544,10 +556,16 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(t.total)}</span></div>
           </div>
           {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : null}
-          <Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button loading={busy} disabled={!!problem} onClick={trySave}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
         </aside>
       </div>
+      <Dialog open={askCredit} onClose={() => setAskCredit(false)} title="تسجيل الفاتورة بالآجل" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setAskCredit(false)}>رجوع</Button><Button loading={busy} disabled={!due} onClick={() => { setAskCredit(false); void save(); }}>تسجيل بالآجل</Button></div>}>
+        <div className="grid gap-3 text-[14px]">
+          <p>{paidSum ? <>المدفوع <b className="num" dir="ltr">{fmt(paidSum)}</b>، والباقي <b className="num" dir="ltr">{fmt(t.total - paidSum)}</b> هيتسجل آجل على المورد <b>{supplier?.name}</b>.</> : <>مفيش مبلغ مدفوع، فالفاتورة كلها <b className="num" dir="ltr">{fmt(t.total)}</b> هتتسجل آجل على المورد <b>{supplier?.name}</b>.</>}</p>
+          <Input label="تاريخ الاستحقاق" type="date" dir="ltr" value={due} onChange={(e) => setD({ ...d, due: e.target.value })} hint={terms ? `مدة السداد ${terms} يوم` : undefined} />
+        </div>
+      </Dialog>
     </Dialog>
   );
 }

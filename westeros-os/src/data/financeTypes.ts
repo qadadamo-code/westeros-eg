@@ -183,6 +183,8 @@ export interface PayMethodDef {
   providerIds?: string[];
   /** شركات التوصيل والتطبيقات: الشركة اللي الطريقة بتاعتها */
   partnerId?: string;
+  /** الشراء: الطريقة التلقائية في فواتير الشراء والمصاريف (Saqr 2026-12-11) */
+  isDefault?: boolean;
 }
 
 /** طريقة توصيل: who delivers, how the fee is collected, and whose share of the fee is it. */

@@ -188,33 +188,40 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const nav = useRef<HTMLDivElement>(null);
-  const moneyHint = useBalanceHint(fin, d.onCredit ? null : d.moneyId);
+  // الطريقة التلقائية (Saqr 2026-12-11 19:48): مفيش مدفوع/آجل؛ خانة بالمبلغ كامل، أقل منه = الباقي آجل
+  const [paid, setPaid] = useState<{ moneyId: string; amount: number }[]>([]);
+  const [askCredit, setAskCredit] = useState(false);
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
   const put = (key: number, p: Partial<ExpRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const centres = fin.centres.filter((c) => c.active);
   const items = rows.filter((r) => r.accountId || r.amount.trim()).map((r) => { const amount = fromText(r.amount); return { accountId: r.accountId, amount, vat: Math.round(amount * (Number(r.vat) || 0) / 100), memo: r.memo.trim(), centreId: r.centreId || null }; });
   const amount = items.reduce((a, x) => a + x.amount, 0), vat = items.reduce((a, x) => a + x.vat, 0);
+  const paidSum = paid.reduce((x, p) => x + p.amount, 0);
+  const onCredit = tiles ? amount + vat > 0 && paidSum < amount + vat : d.onCredit;
+  const paySplits = tiles && onCredit ? paid : splits.length ? splitsOf(splits) : [];
+  const moneyHint = useBalanceHint(fin, onCredit ? null : d.moneyId);
   const supList = useMemo(() => suppliers.filter((x) => x.kind === SUPPLIER && x.status === "active"), [suppliers]);
   const sup = supplierNamed(supList, d.party);
   // العملة (Saqr 2026-12-10): من خزينة بعملة تانية يظهر سعر التحويل، بند واحد
   const base = baseOf(fin.settings);
   const multi = (fin.settings.currencies ?? []).length > 0;
-  const mc = d.onCredit ? base : currencyOf(fin.byId.get(d.moneyId), fin.settings);
+  const mc = onCredit ? base : currencyOf(fin.byId.get(d.moneyId), fin.settings);
   const fxOn = mc !== base;
   const [rateT, setRateT] = useState("");
   const [rateFor, setRateFor] = useState("");
   if (fxOn && rateFor !== mc) { setRateFor(mc); setRateT(rateText(rateOf(mc, fin.settings))); }
   const input: VoucherInput = {
-    type: "expense", date: d.date, moneyId: d.onCredit ? "" : d.moneyId, otherId: items[0]?.accountId ?? "", amount, vat, creditId: d.onCredit ? (sup ? SUPPLIER_CREDIT : d.creditId) : undefined, ...(fxOn ? { centreId: items[0]?.centreId ?? null, fx: { base, money: mc, rate: parseRate(rateT) } } : { items }), ...(sup ? { supplierId: sup.id } : {}),
-    party: d.party, memo: d.memo, branchId: d.branchId || null, centreId: null, method: d.onCredit ? "آجل" : d.method, ref: d.ref, attachments: files,
-    ...(splits.length ? { splits: splitsOf(splits) } : {}),
+    type: "expense", date: d.date, moneyId: onCredit ? "" : d.moneyId, otherId: items[0]?.accountId ?? "", amount, vat, creditId: onCredit ? (sup ? SUPPLIER_CREDIT : d.creditId) : undefined, ...(fxOn ? { centreId: items[0]?.centreId ?? null, fx: { base, money: mc, rate: parseRate(rateT) } } : { items }), ...(sup ? { supplierId: sup.id } : {}),
+    party: d.party, memo: d.memo, branchId: d.branchId || null, centreId: null, method: onCredit ? "آجل" : d.method, ref: d.ref, attachments: files,
+    ...(paySplits.length ? { splits: paySplits } : {}),
   };
   const creditAcc = input.creditId ? fin.byId.get(input.creditId) : undefined;
-  const cashOnly = (d.onCredit && !!sup && supplierOf(sup).credit === false) || (!!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((x) => x.kind === SUPPLIER && x.id === creditAcc.linkId && supplierOf(x).credit === false));
+  const cashOnly = (onCredit && !!sup && supplierOf(sup).credit === false) || (!!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((x) => x.kind === SUPPLIER && x.id === creditAcc.linkId && supplierOf(x).credit === false));
   const fxValue = fxOn ? voucherLines(input, "vat").reduce((a, l) => a + l.debit, 0) : 0;
-  const problem = (items.length ? "" : "اكتب بند واحد على الأقل") || (fxOn && items.length > 1 ? "أكتر من بند مش متاح من خزينة بعملة تانية" : "") || voucherProblem(input) || (cashOnly ? NO_CREDIT_WHY : "") || (amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
+  const problem = (items.length ? "" : "اكتب بند واحد على الأقل") || (fxOn && items.length > 1 ? "أكتر من بند مش متاح من خزينة بعملة تانية" : "") || (tiles && onCredit && !sup && !d.creditId ? "" : voucherProblem(input)) || (cashOnly ? (tiles ? "المورد ده مش بيقبل الآجل: اكتب المبلغ المدفوع كامل" : NO_CREDIT_WHY) : "") || (amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
   const limit = fin.settings.approvalLimit;
   const waits = limit != null && amount + vat > limit && !actor.canApprove;
+  const trySave = () => { if (problem || busy) return; if (tiles && onCredit) setAskCredit(true); else void save(); };
   const save = async () => {
     if (problem || busy) return;
     setBusy(true);
@@ -227,7 +234,7 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const onKeys = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); void save(); return; }
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
     const el = e.target as HTMLElement;
     if (!/^(INPUT|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
@@ -285,15 +292,15 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
         </div>
         <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
           {head("3", "الدفع والإجمالي")}
-          <Segmented label="الدفع" block value={d.onCredit ? "credit" : "cash"} onChange={(v) => set({ onCredit: v === "credit" })} options={[{ value: "cash", label: "مدفوع" }, { value: "credit", label: "آجل" }]} />
+          {tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} onPaid={setPaid} creditText={sup ? `هيتسجل آجل على ${sup.name}` : "هيتسجل آجل"} />
+          : <><Segmented label="الدفع" block value={d.onCredit ? "credit" : "cash"} onChange={(v) => set({ onCredit: v === "credit" })} options={[{ value: "cash", label: "مدفوع" }, { value: "credit", label: "آجل" }]} />
           {d.onCredit && sup ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px]">آجل على حساب المورد: <b>{sup.name}</b></div>
             : d.onCredit ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />
-            : tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} />
             : <>
               <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => set({ method: name, ...(acc ? { moneyId: acc } : {}) })} />
               <Select label="من خزينة أو بنك" value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
             </>}
-          {d.onCredit || !tiles ? <SplitPays rows={splits} onChange={setSplits} total={amount + vat} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /> : null}
+          <SplitPays rows={splits} onChange={setSplits} total={amount + vat} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /></>}
           {multi ? (
             <div className="grid gap-2 rounded-xl border border-brass/40 bg-brass-soft/30 p-3 text-[13px]">
               <div className="flex justify-between"><span className="text-muted">عملة الدفع</span><b>{currencyName(mc)} ({mc})</b></div>
@@ -311,10 +318,17 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
             {amount + vat > 0 ? <div className="text-[12px] text-muted">{tafqeet(amount + vat)}</div> : null}
           </div>
           {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : waits ? <span className="text-[13px] text-muted">المبلغ فوق حد الاعتماد، المصروف يروح للمدير</span> : null}
-          <Button loading={busy} disabled={!!problem} onClick={save}>{waits ? "إرسال للاعتماد" : "حفظ وترحيل"} <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button loading={busy} disabled={!!problem} onClick={trySave}>{waits ? "إرسال للاعتماد" : "حفظ وترحيل"} <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
         </aside>
       </div>
+      <Dialog open={askCredit} onClose={() => setAskCredit(false)} title="تسجيل المصروف بالآجل" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setAskCredit(false)}>رجوع</Button><Button loading={busy} disabled={!!voucherProblem(input)} onClick={() => { setAskCredit(false); void save(); }}>تسجيل بالآجل</Button></div>}>
+        <div className="grid gap-3 text-[14px]">
+          <p>{paidSum ? <>المدفوع <b className="num" dir="ltr">{fmt(paidSum)}</b>، والباقي <b className="num" dir="ltr">{fmt(amount + vat - paidSum)}</b> هيتسجل آجل</> : <>مفيش مبلغ مدفوع، فالمصروف كله <b className="num" dir="ltr">{fmt(amount + vat)}</b> هيتسجل آجل</>}{sup ? <> على المورد <b>{sup.name}</b>.</> : "."}</p>
+          {sup ? null : <AccountSelect fin={fin} label="آجل على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />}
+          {d.creditId || sup ? (voucherProblem(input) ? <span className="text-[13px] font-semibold text-danger">{voucherProblem(input)}</span> : null) : null}
+        </div>
+      </Dialog>
     </Dialog>
   );
 }

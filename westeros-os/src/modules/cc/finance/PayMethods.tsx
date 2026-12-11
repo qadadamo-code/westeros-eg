@@ -2,7 +2,7 @@
  * طرق الدفع (Mohammed 2026-11-24): تعريف طرق الدفع في البيع (بتظهر في دفع الكاشير) وفي الشراء والمصاريف،
  * وكل طريقة مربوطة بحساب خزينة أو بنك، وتتفعل أو تتقفل.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -85,7 +85,7 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
           <table className="w-full min-w-[980px] text-[13.5px]">
             <thead>
               <tr className="border-b border-line text-[12.5px] text-muted">
-                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}{side === "sales" ? <th className="p-2 text-start">يفتح الدرج</th> : null}{side === "sales" ? <th className="p-2 text-start">قنوات البيع</th> : null}{side === "sales" ? <th className="p-2 text-start">متحددة أول ما الدفع يفتح في</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th><th className="p-2 text-start">مفعلة</th><th className="p-2 text-start">الفروع</th><th />
+                <th className="p-2 text-start">الطريقة</th>{side === "sales" ? <th className="p-2 text-start">نوعها في الكاشير</th> : null}{side === "sales" ? <th className="p-2 text-start">يفتح الدرج</th> : null}{side === "sales" ? <th className="p-2 text-start">قنوات البيع</th> : null}{side === "sales" ? <th className="p-2 text-start">متحددة أول ما الدفع يفتح في</th> : null}<th className="p-2 text-start">الخزينة أو البنك</th>{side === "buying" ? <th className="p-2 text-start">التلقائية</th> : null}<th className="p-2 text-start">مفعلة</th><th className="p-2 text-start">الفروع</th><th />
               </tr>
             </thead>
             <tbody>
@@ -101,6 +101,8 @@ export function PayMethods({ side, can }: { side: PaySide; can: boolean }) {
                     void save(list.map((x) => (x.id === m.id ? { ...x, defaultFor: ids, channelIds: x.channelIds?.length ? [...new Set([...x.channelIds, ...ids])] : x.channelIds } : added.length ? { ...x, defaultFor: (x.defaultFor ?? []).filter((c) => !added.includes(c)) } : x)));
                   }} /></td> : null}
                   <td className="p-2"><Select aria-label="الحساب" disabled={!can} value={m.accountId} onChange={(e) => edit(m, { accountId: e.target.value })} options={accountOptions} /></td>
+                  {/* الطريقة التلقائية في فواتير الشراء والمصاريف (Saqr 2026-12-11 19:48): واحدة بس */}
+                  {side === "buying" ? <td className="p-2"><Switch checked={!!m.isDefault} disabled={!can} onChange={(v) => void save(list.map((x) => ({ ...x, isDefault: x.id === m.id ? v : v ? false : x.isDefault })))} label="الطريقة التلقائية" /></td> : null}
                   <td className="p-2"><Switch checked={m.active} disabled={!can} onChange={(v) => edit(m, { active: v })} label="مفعلة" /></td>
                   <td className="p-2"><BranchChips off={m.offBranches} disabled={!can} onChange={(off) => edit(m, { offBranches: off })} /></td>
                   <td className="p-2 text-end">{can ? <IconButton size="sm" label="حذف الطريقة" onClick={() => void save(list.filter((x) => x.id !== m.id))}><Trash2 /></IconButton> : null}</td>
@@ -145,7 +147,7 @@ export function useBuyMethods(settings: Partial<import("@/data/financeTypes").Fi
   return useMemo(() => {
     const list = payMethodsOf(settings, "buying").filter((m) => m.active && m.accountId && (!branchId || !m.offBranches?.includes(branchId)));
     const kind = (m: PayMethodDef) => accounts.find((a) => a.id === m.accountId)?.kind;
-    const cash = list.find((m) => /كاش|نقد/.test(m.name) && kind(m) === "cash") ?? list.find((m) => kind(m) === "cash") ?? list[0] ?? null;
+    const cash = list.find((m) => m.isDefault) ?? list.find((m) => /كاش|نقد/.test(m.name) && kind(m) === "cash") ?? list.find((m) => kind(m) === "cash") ?? list[0] ?? null;
     return { list, cash };
   }, [settings, accounts, branchId]);
 }
@@ -154,14 +156,20 @@ export function useBuyMethods(settings: Partial<import("@/data/financeTypes").Fi
  * طريقة الدفع في فواتير الشراء والمصاريف. «توزيع على أكتر من طريقة» (Saqr 2026-12-11) بيفتح مربع زي مربع الدفع في الكاشير:
  * كل الطرق قدامك ولكل واحدة خانة مبلغ وزرار «الباقي»، والأولى اللي فيها مبلغ هي الطريقة الأساسية والباقي توزيع.
  */
-export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint, onExtra, extraText }: {
+export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint, onExtra, extraText, onPaid, creditText }: {
   methods: { list: PayMethodDef[]; cash: PayMethodDef | null };
   method: string; moneyId: string; onPick: (name: string, accountId: string) => void;
   splits: { moneyId: string; amount: string }[]; onSplits: (rows: { moneyId: string; amount: string }[]) => void;
   total: number; hint?: import("react").ReactNode;
   /** المدفوع أكتر من الفاتورة (Saqr 2026-12-11 19:31): الفاتورة تاخد قيمتها، والزيادة من كل طريقة بترجع هنا (سند صرف على حساب المورد) */
   onExtra?: (rows: { moneyId: string; amount: number }[]) => void; extraText?: string;
+  /**
+   * الطريقة التلقائية بس (Saqr 2026-12-11 19:48): خانة واحدة فيها قيمة الفاتورة كاملة، و«توزيع طرق الدفع» يفتح كل الطرق.
+   * كل المدفوع بالطريقة بيرجع هنا؛ أقل من الفاتورة = الباقي آجل (creditText بيوصفه).
+   */
+  onPaid?: (rows: { moneyId: string; amount: number }[]) => void; creditText?: string;
 }) {
+  const [spread, setSpread] = useState(() => !onPaid || splits.length > 0);
   const cur = methods.list.find((m) => m.name === method && m.accountId === moneyId) ?? methods.list.find((m) => m.accountId === moneyId) ?? null;
   // المبالغ بالطريقة (بالحساب)، والأساسية خانتها = الإجمالي ناقص الباقيين لحد ما حد يكتب فيها
   const [amt, setAmt] = useState<Record<string, string>>(() => Object.fromEntries(splits.map((r) => [r.moneyId, r.amount])));
@@ -188,28 +196,38 @@ export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits
     onExtra?.(extra);
   };
   const sum = methods.list.reduce((x, m) => x + fromText(shown(m)), 0);
+  const paidKey = methods.list.map((m) => `${m.accountId}:${fromText(shown(m))}`).join("|");
+  useEffect(() => {
+    onPaid?.(methods.list.map((m) => ({ moneyId: m.accountId, amount: fromText(shown(m)) })).filter((x) => x.amount > 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paidKey]);
+  const main = cur ?? methods.cash ?? methods.list[0];
+  const rows = spread ? methods.list : main ? [main] : [];
   /** الطريقة دي بس بكل المبلغ */
   const only = (m: PayMethodDef) => { setAmt({}); onPick(m.name, m.accountId); onSplits([]); onExtra?.([]); };
   return (
     <div className="grid gap-2 sm:col-span-2">
-      <span className="text-[13px] font-semibold text-muted">طريقة الدفع</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold text-muted">{spread ? "طرق الدفع" : "طريقة الدفع"}</span>
+        {onPaid ? <Button type="button" variant={spread ? "ghost" : "outline"} size="sm" onClick={() => { if (spread && main) only(main); setSpread(!spread); }}>{spread ? "طريقة واحدة" : "توزيع طرق الدفع"}</Button> : null}
+      </div>
       {/* المربع ظاهر علطول (Saqr 2026-12-11 19:29): حتى الطريقة الواحدة ليها خانة مبلغ، ودوسة على اسم الطريقة = كل المبلغ عليها */}
       <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 p-2.5">
-          {methods.list.map((m) => {
+          {rows.map((m) => {
             const v = shown(m);
             const on = fromText(v) > 0;
             return (
               <div key={m.id} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${on ? "bg-brass-soft" : ""}`}>
-                <button type="button" title="الطريقة دي بس بكل المبلغ" onClick={() => only(m)} className={`min-w-0 flex-1 truncate text-start text-[14px] font-semibold ${on ? "text-brass-text" : ""}`}>{m.name}</button>
+                <button type="button" title="الطريقة دي بس بكل المبلغ" disabled={!spread} onClick={() => only(m)} className={`min-w-0 flex-1 truncate text-start text-[14px] font-semibold ${on ? "text-brass-text" : ""}`}>{m.name}</button>
                 <input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="0" value={v} onChange={(e) => apply({ ...Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])), [m.accountId]: e.target.value })}
                   className="num h-10 w-32 rounded-lg border border-line bg-surface px-2 text-end text-[15px] outline-none focus:border-brass" />
-                <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => { const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}>الباقي</Button>
+                {spread ? <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => { const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}>الباقي</Button> : null}
               </div>
             );
           })}
-          <div className={`flex items-center justify-between gap-2 px-2 pt-1 text-[13px] font-semibold ${sum === total ? "text-ok" : sum > total && onExtra ? "text-brass-text" : "text-danger"}`}>
+          <div className={`flex items-center justify-between gap-2 px-2 pt-1 text-[13px] font-semibold ${sum === total ? "text-ok" : (sum > total && onExtra) || (sum < total && creditText) ? "text-brass-text" : "text-danger"}`}>
             <span>المدفوع <span className="num">{fmt(sum)}</span> من <span className="num">{fmt(total)}</span></span>
-            <span>{sum === total ? "تمام ✓" : sum > total ? (onExtra ? `الزيادة ${fmt(sum - total)} ${extraText ?? "تتسجل سند صرف على حساب المورد"}` : `زيادة ${fmt(sum - total)}`) : `لسه ${fmt(total - sum)} مش موزعين`}</span>
+            <span>{sum === total ? "تمام ✓" : sum > total ? (onExtra ? `الزيادة ${fmt(sum - total)} ${extraText ?? "تتسجل سند صرف على حساب المورد"}` : `زيادة ${fmt(sum - total)}`) : creditText ? (sum ? `الباقي ${fmt(total - sum)} ${creditText}` : `مفيش مبلغ: الفاتورة كلها ${creditText}`) : `لسه ${fmt(total - sum)} مش موزعين`}</span>
           </div>
         </div>
       {hint ? <div className="text-[12.5px] text-muted">{hint}</div> : null}
