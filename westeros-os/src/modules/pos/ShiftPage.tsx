@@ -229,8 +229,17 @@ export default function ShiftPage() {
     setDlg(null);
     toast({ title: kind === "no_sale" ? L("الدرج اتفتح واتسجل", "Drawer opened (logged)") : L("اتسجلت", "Recorded"), tone: "success" });
   };
-  const close = async (counted: Units) => {
+  // تنبيه العجز قبل الإقفال (Saqr 2026-12-11): العجز بيترحّل على حساب الموظف صاحب الوردية بقيمته
+  const [short, setShort] = useState<null | { counted: Units; amount: Units }>(null);
+  const close = async (counted: Units, sure = false) => {
     if (!shift) return;
+    const expected = xr?.cash.expected ?? null;
+    if (!sure && expected != null && counted < expected) {
+      setDlg(null);
+      setShort({ counted, amount: (expected - counted) as Units });
+      return;
+    }
+    setShort(null);
     setDlg(null);
     try {
       const r = await closeShift(db, shift, counted, closeMode === "carry" ? carried : undefined, openPairs);
@@ -408,6 +417,14 @@ export default function ShiftPage() {
       {seeDayClose ? <DayClosePanel branchId={sessionBranch ?? shift?.branchId ?? null} categoryName={catName} /> : null}
 
       <OpenShiftDialog open={dlg === "open"} onClose={() => setDlg(null)} device={device} onOpened={() => setDlg(null)} />
+      <Dialog open={!!short} onClose={() => setShort(null)} size="sm" title={L("فيه عجز في الصندوق", "Cash short")}
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => (setShort(null), setDlg("count"))}>{L("رجوع وعِد تاني", "Count again")}</Button><Button variant="danger" icon={<Lock className="size-4" />} onClick={() => short && void close(short.counted, true)}>{L("اقفل الوردية", "Close shift")}</Button></div>}>
+        <div className="grid gap-2 rounded-xl border border-danger/40 bg-danger-soft p-4 text-center">
+          <span className="text-[13px] text-muted">{L("قيمة العجز", "Short by")}</span>
+          <b className="num text-[28px] text-danger">{short ? formatMoney(short.amount, { lang }) : ""}</b>
+          <span className="text-[14px]">{L(`العجز ده هيترحّل على حساب الموظف صاحب الوردية: ${shift?.openedBy ? (names.get(shift.openedBy)?.name ?? "") : ""}، ويتخصم من مرتبه.`, "This shortage is charged to the shift owner's employee account.")}</span>
+        </div>
+      </Dialog>
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} onDone={(u) => void close(u)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
       <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />

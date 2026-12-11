@@ -86,7 +86,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const closes = useDayCloses(branchId, device);
   const openDay = openDayStart(closes);
   const openShifts = useLive("shifts", { where: { status: "open", device, ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
-  const [ask, setAsk] = useState<null | { open: number; total: number }>(null);
+  const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[] }>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
   // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
@@ -123,7 +123,10 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
     setPick(null);
     await loadPlans().catch(() => setPlans([]));
-    setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) });
+    // عجز ورديات اليوم على حساب صاحب كل وردية (Saqr 2026-12-11)
+    const done = (await db.list("shifts", { where: { device, status: "closed", branchId } })).filter((x) => (x.closedAt ?? "") >= openDay.fromAt && (x.difference ?? 0) < 0);
+    const shorts = done.map((x) => ({ name: x.openedBy ? (names.get(x.openedBy)?.name ?? "") : "", amount: -(x.difference ?? 0), z: x.zNumber }));
+    setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0), shorts });
   };
   const confirm = async () => {
     if (!branchId) return;
@@ -188,6 +191,12 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
                 </div>
               );
             })}
+          </div>
+        ) : null}
+        {ask?.shorts.length ? (
+          <div className="mb-3 grid gap-1 rounded-xl border border-danger/40 bg-danger-soft p-3 text-[13px]">
+            <b className="text-danger">عجز في الصندوق بيترحّل على حساب الموظف صاحب الوردية:</b>
+            {ask.shorts.map((x, i) => <span key={i}>Z{x.z ?? ""} · {x.name || "صاحب الوردية"}: <b className="num">{formatMoney(x.amount as Units, { lang: "ar" })}</b></span>)}
           </div>
         ) : null}
         {ask?.open ? <p className="text-[14px]">فيه {ask.open} فاتورة مفتوحة ({formatMoney(ask.total, { lang: "ar" })}) هتترحل لليوم الجديد.</p> : <p className="text-[14px] text-muted">مفيش فواتير مفتوحة.</p>}
