@@ -1,0 +1,242 @@
+/**
+ * لينك الطلب أونلاين (التسويق، Saqr 2026-12-11): the customer orders from /app/r/<slug>, the order waits at the branch's
+ * cashier, and once accepted it is a normal order on the delivery / takeaway channel (prices, offers and points worked
+ * out by the till itself). Cloud: guest_shop / guest_online_place / guest_online_status (migration 0115).
+ * Local (demo): the same rules on the browser's own rows.
+ */
+import type { Repo } from "@/data/repo";
+import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
+import type { MfgLists, OnlineSetup } from "@/data/productionTypes";
+import { channelsOf, levelPrice, soldOn, type SalesChannelDef } from "@/data/channels";
+import { rowFromDb } from "@/data/supabase/SupabaseAdapter";
+import type { Units } from "@/lib/money";
+import { modsAtLevel } from "../menu/sideOptions";
+import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
+
+export const DEFAULT_ONLINE: OnlineSetup = {
+  on: false,
+  delivery: true,
+  takeaway: true,
+  branchId: null,
+  deliveryChannelId: null,
+  takeawayChannelId: null,
+  minOrder: 0,
+  welcome: "اطلب أونلاين وهنوصلك لحد الباب",
+  catIds: [],
+  payCard: false,
+  firstOrder: { on: false, kind: "pct", value: 10 },
+};
+
+export const onlineOf = (lists: Pick<MfgLists, "online"> | null | undefined): OnlineSetup => ({
+  ...DEFAULT_ONLINE,
+  ...(lists?.online ?? {}),
+  firstOrder: { ...DEFAULT_ONLINE.firstOrder, ...(lists?.online?.firstOrder ?? {}) },
+});
+
+/** the ordering link of a restaurant */
+export const shopUrl = (slug: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${import.meta.env.BASE_URL ?? "/"}r/${slug}`;
+
+export type ShopZone = Pick<DeliveryZoneRow, "id" | "slug" | "branchId" | "name" | "fee" | "minOrder" | "freeOver" | "etaMin" | "etaMax" | "sort">;
+export type ShopBranch = Pick<Branch, "id" | "name" | "address" | "phone" | "isDefault" | "isCentral" | "openingHours">;
+export interface Shop {
+  restaurant: { id: string; slug: string; name: { ar: string; en: string } | string; phone: string | null; currency: string; brandColor: string };
+  online: OnlineSetup;
+  lists: Pick<MfgLists, "sideOptions" | "sideOptionsByBranch" | "offGroups" | "itemOffMods">;
+  settings: Pick<Settings, "salesChannels" | "tax">;
+  branches: ShopBranch[];
+  zones: ShopZone[];
+  cats: MenuCategory[];
+  items: MenuItem[];
+  groups: ModifierGroup[];
+  mods: Modifier[];
+}
+
+export type OnlineStage = "new" | "accepted" | "preparing" | "ready" | "on_way" | "done" | "rejected" | "cancelled" | "void";
+export interface OnlineStatus {
+  id: string;
+  code: string;
+  status: OnlineOrder["status"];
+  reason: string;
+  mode: OnlineOrder["mode"];
+  createdAt: string;
+  number: number | null;
+  stage: OnlineStage;
+  branch: { name: { ar: string; en: string }; phone: string | null; address: { ar: string; en: string } } | null;
+}
+
+export interface PlaceInput {
+  mode: "delivery" | "takeaway";
+  customer: { name: string; phone: string };
+  address?: { zoneId: string; address: string; notes: string } | null;
+  branchId?: string | null;
+  lines: { itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[];
+  note: string;
+  payment: "cash" | "card";
+  coupon: string;
+  total: number;
+}
+
+type Rpc = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
+async function rpc<T>(repo: Repo, fn: string, args: Record<string, unknown>): Promise<T> {
+  const c = (repo as unknown as { client?: Rpc }).client;
+  if (!c) throw new Error("no_backend");
+  const { data, error } = await c.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+const camel = <T,>(rows: unknown): T[] => (Array.isArray(rows) ? rows.map((r) => rowFromDb<T>(r as Record<string, unknown>)) : []);
+
+export async function fetchShop(repo: Repo, slug: string): Promise<Shop | null> {
+  if (repo.kind !== "local") {
+    const v = await rpc<Record<string, unknown> | null>(repo, "guest_shop", { p_slug: slug });
+    if (!v) return null;
+    const lists = (v.lists ?? {}) as Shop["lists"];
+    return {
+      restaurant: v.restaurant as Shop["restaurant"],
+      online: onlineOf({ online: v.online as OnlineSetup }),
+      lists,
+      settings: { salesChannels: ((v.settings as { salesChannels?: SalesChannelDef[] })?.salesChannels ?? []) as SalesChannelDef[], tax: (v.settings as { tax?: Settings["tax"] })?.tax as Settings["tax"] },
+      branches: (v.branches ?? []) as ShopBranch[],
+      zones: (v.zones ?? []) as ShopZone[],
+      cats: camel<MenuCategory>(v.cats),
+      items: camel<MenuItem>(v.items).map((i) => ({ ...i, modifierGroupIds: i.modifierGroupIds ?? [] })),
+      groups: camel<ModifierGroup>(v.groups),
+      mods: camel<Modifier>(v.mods),
+    };
+  }
+  const [r] = await repo.list("restaurants", { where: { slug } });
+  if (!r) return null;
+  const rid = r.id;
+  const [mfg, settings, branches, zones, cats, items, groups, mods] = await Promise.all([
+    repo.list("mfgSettings", { where: { restaurantId: rid } }),
+    repo.list("settings", { where: { restaurantId: rid } }),
+    repo.list("branches", { where: { restaurantId: rid } }),
+    repo.list("deliveryZones", { where: { restaurantId: rid } }),
+    repo.list("menuCategories", { where: { restaurantId: rid } }),
+    repo.list("menuItems", { where: { restaurantId: rid } }),
+    repo.list("modifierGroups", { where: { restaurantId: rid } }),
+    repo.list("modifiers", { where: { restaurantId: rid } }),
+  ]);
+  const lists = (mfg[0]?.lists ?? {}) as MfgLists;
+  const s = settings[0];
+  const bySort = <T extends { sort: number }>(a: T, b: T) => a.sort - b.sort;
+  return {
+    restaurant: { id: rid, slug: r.slug, name: r.name, phone: r.phone, currency: r.currency, brandColor: r.brandColor },
+    online: onlineOf(lists),
+    lists: { sideOptions: lists.sideOptions ?? [], sideOptionsByBranch: lists.sideOptionsByBranch ?? {}, offGroups: lists.offGroups ?? [], itemOffMods: lists.itemOffMods ?? {} },
+    settings: { salesChannels: s?.salesChannels ?? [], tax: s?.tax as Settings["tax"] },
+    branches: branches.map((b) => ({ id: b.id, name: b.name, address: b.address, phone: b.phone, isDefault: b.isDefault, isCentral: !!b.isCentral, openingHours: b.openingHours })),
+    zones: zones.filter((z) => z.active).sort(bySort).map((z) => ({ id: z.id, slug: z.slug, branchId: z.branchId, name: z.name, fee: z.fee, minOrder: z.minOrder, freeOver: z.freeOver, etaMin: z.etaMin, etaMax: z.etaMax, sort: z.sort })),
+    cats: cats.filter((c) => c.active).sort(bySort),
+    items: items.filter((i) => i.active).sort(bySort).map(({ cost: _c, ...i }) => ({ ...i, cost: null })),
+    groups: groups.sort(bySort),
+    mods: mods.sort(bySort),
+  };
+}
+
+const ERRORS: Record<string, string> = {
+  ordering_disabled: "الطلب أونلاين متوقف دلوقتي",
+  bad_mode: "نوع الطلب ده مش متاح",
+  bad_customer: "اكتب اسمك ورقم موبايل صحيح",
+  too_many_orders: "بعت طلبات كتير ورا بعض، استنى شوية",
+  empty_order: "السلة فاضية",
+  bad_address: "اختار المنطقة واكتب العنوان",
+  item_unavailable: "فيه صنف خلص دلوقتي، شيله من السلة",
+  bad_qty: "الكمية مش صحيحة",
+  bad_modifier: "فيه اختيار مش متاح دلوقتي",
+  not_found: "المطعم مش موجود",
+};
+export const placeError = (e: unknown) => {
+  const m = String((e as Error)?.message ?? e);
+  return Object.entries(ERRORS).find(([k]) => m.includes(k))?.[1] ?? "حصلت مشكلة، جرّب تاني";
+};
+
+export const egPhone = (p: string): string | null => {
+  const d = p.replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/\D/g, "");
+  if (/^01[0125]\d{8}$/.test(d)) return d;
+  if (/^201[0125]\d{8}$/.test(d)) return "0" + d.slice(2);
+  if (/^00201[0125]\d{8}$/.test(d)) return "0" + d.slice(4);
+  return /^\d{8,15}$/.test(d) ? d : null;
+};
+
+const code5 = () => Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, "X");
+
+export async function placeOnline(repo: Repo, slug: string, input: PlaceInput): Promise<{ id: string; code: string }> {
+  if (repo.kind !== "local") return rpc(repo, "guest_online_place", { p_slug: slug, p_order: input });
+  const shop = await fetchShop(repo, slug);
+  if (!shop) throw new Error("not_found");
+  if (!shop.online.on) throw new Error("ordering_disabled");
+  if (!shop.online[input.mode]) throw new Error("bad_mode");
+  const phone = egPhone(input.customer.phone);
+  const name = input.customer.name.trim().slice(0, 80);
+  if (!phone || !name) throw new Error("bad_customer");
+  if (!input.lines.length || input.lines.length > 60) throw new Error("empty_order");
+  for (const l of input.lines) if (!shop.items.some((i) => i.id === l.itemId && i.available)) throw new Error("item_unavailable");
+  const zone = input.mode === "delivery" ? shop.zones.find((z) => z.id === input.address?.zoneId) : null;
+  if (input.mode === "delivery" && (!zone || !input.address?.address.trim())) throw new Error("bad_address");
+  const main = mainBranchOf(shop.branches);
+  const branchId = (input.mode === "delivery" ? zone?.branchId : input.branchId) ?? shop.online.branchId ?? main;
+  const code = code5();
+  const row = await repo.insert("onlineOrders", {
+    restaurantId: shop.restaurant.id, branchId, code, status: "new", mode: input.mode, customer: { name, phone },
+    address: zone && input.address ? { zoneId: zone.id, area: zone.name.ar, address: input.address.address.trim().slice(0, 200), notes: input.address.notes.slice(0, 200), fee: zone.fee } : null,
+    lines: input.lines.map((l) => ({ itemId: l.itemId, qty: Math.max(1, Math.min(50, l.qty)), mods: l.mods, notes: l.notes.slice(0, 200) })),
+    note: input.note.slice(0, 300), payment: input.payment, coupon: input.coupon.trim().toUpperCase().slice(0, 40), totalEst: Math.max(0, Math.round(input.total)) as Units,
+    orderId: null, checkId: null, reason: "", handledBy: null, handledAt: null,
+  } as never);
+  return { id: (row as OnlineOrder).id, code };
+}
+
+export async function onlineStatus(repo: Repo, slug: string, id: string): Promise<OnlineStatus | null> {
+  if (repo.kind !== "local") return rpc<OnlineStatus | null>(repo, "guest_online_status", { p_slug: slug, p_id: id });
+  const oo = await repo.get("onlineOrders", id);
+  if (!oo) return null;
+  const b = oo.branchId ? await repo.get("branches", oo.branchId) : null;
+  let stage: OnlineStage = oo.status;
+  let number: number | null = null;
+  if (oo.orderId) {
+    const o = await repo.get("orders", oo.orderId);
+    const items = (await repo.list("orderItems", { where: { orderId: oo.orderId } })).filter((i) => i.status !== "void");
+    number = o?.number ?? null;
+    const done = (s: string) => s === "ready" || s === "served";
+    stage = !o || o.status === "void" ? "void"
+      : o.deliveryStatus === "delivered" || (o.status === "closed" && oo.mode === "takeaway") ? "done"
+      : o.deliveryStatus === "picked_up" ? "on_way"
+      : items.length && items.every((i) => done(i.status)) ? "ready"
+      : items.some((i) => i.status !== "new") ? "preparing" : "accepted";
+  }
+  return { id: oo.id, code: oo.code, status: oo.status, reason: oo.reason, mode: oo.mode, createdAt: oo.createdAt, number, stage, branch: b ? { name: b.name, phone: b.phone, address: b.address } : null };
+}
+
+/* ── the menu the page shows: same rules as the cashier for the channel ── */
+
+export function shopChannel(shop: Pick<Shop, "settings" | "online">, mode: "delivery" | "takeaway"): SalesChannelDef | null {
+  const list = channelsOf(shop.settings);
+  const id = mode === "delivery" ? shop.online.deliveryChannelId : shop.online.takeawayChannelId;
+  return list.find((c) => c.id === id) ?? list.find((c) => c.kind === mode && c.visible) ?? list.find((c) => c.kind === mode) ?? null;
+}
+
+export function shopMenu(shop: Shop, mode: "delivery" | "takeaway", branchId: string | null) {
+  const main = mainBranchOf(shop.branches);
+  const on = onMenuOf(branchId, main);
+  const channel = shopChannel(shop, mode);
+  const lv = channel?.level ?? 1;
+  const off = new Set(shop.lists.offGroups ?? []);
+  const cats = shop.cats.filter((c) => on(c) && (!shop.online.catIds.length || shop.online.catIds.includes(c.id)));
+  const shown = new Set(cats.map((c) => c.id));
+  const items = shop.items
+    .filter((i) => on(i) && shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))
+    .map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
+  const groups = shop.groups.filter((g) => on(g) && !off.has(g.id));
+  const gids = new Set(groups.map((g) => g.id));
+  const mods = modsAtLevel(shop.lists, branchId, shop.mods.filter((m) => gids.has(m.groupId)), lv);
+  return { channel, cats: cats.filter((c) => items.some((i) => i.categoryId === c.id)), items, groups, mods };
+}
+
+/** one unit of an item with its options (item discount and option discount off) */
+export const unitPrice = (item: Pick<MenuItem, "price" | "discount">, mods: { m: Pick<Modifier, "price" | "discount">; qty: number }[]) =>
+  item.price - (item.discount ?? 0) + mods.reduce((a, x) => a + (x.m.price - (x.m.discount ?? 0)) * x.qty, 0);
+
+/** the delivery fee of an area for a subtotal (free above its threshold) */
+export const zoneFeeFor = (z: Pick<ShopZone, "fee" | "freeOver"> | null | undefined, sub: number) => (!z ? 0 : z.freeOver && z.freeOver > 0 && sub >= z.freeOver ? 0 : z.fee);

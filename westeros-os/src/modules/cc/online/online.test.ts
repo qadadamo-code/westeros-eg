@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { firstOrderDiscount, rebuildLines } from "./accept";
+import { DEFAULT_ONLINE, egPhone, onlineOf, unitPrice, zoneFeeFor } from "./setup";
+
+const item = (id: string, price: number, discount = 0) => ({ id, price, discount, modifierGroupIds: [] }) as never;
+const mod = (id: string, price: number) => ({ id, groupId: "g", price }) as never;
+
+describe("online ordering", () => {
+  it("fills defaults", () => {
+    expect(onlineOf(null)).toEqual(DEFAULT_ONLINE);
+    expect(onlineOf({ online: { on: true, firstOrder: { on: true } } as never }).firstOrder).toEqual({ on: true, kind: "pct", value: 10 });
+  });
+  it("normalises phones", () => {
+    expect(egPhone("+20 101 234 5678")).toBe("01012345678");
+    expect(egPhone("٠١٠١٢٣٤٥٦٧٨")).toBe("01012345678");
+    expect(egPhone("123")).toBeNull();
+  });
+  it("prices a unit with options and discounts", () => {
+    expect(unitPrice({ price: 100, discount: 10 }, [{ m: { price: 5, discount: 0 }, qty: 2 }])).toBe(100);
+  });
+  it("free delivery above the threshold", () => {
+    expect(zoneFeeFor({ fee: 30, freeOver: 500 }, 499)).toBe(30);
+    expect(zoneFeeFor({ fee: 30, freeOver: 500 }, 500)).toBe(0);
+    expect(zoneFeeFor(null, 100)).toBe(0);
+  });
+  it("rebuilds lines and repeats options by qty, skipping what is gone", () => {
+    const r = rebuildLines({ lines: [{ itemId: "a", qty: 2, mods: [{ id: "m", qty: 3 }, { id: "gone", qty: 1 }], notes: "x" }, { itemId: "old", qty: 1, mods: [], notes: "" }] },
+      { items: [item("a", 100)], mods: [mod("m", 5)] });
+    expect(r.missed).toBe(2);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0].modifiers.map((m) => m.id)).toEqual(["m", "m", "m"]);
+    expect(r.lines[0].qty).toBe(2);
+  });
+  it("first-order discount", () => {
+    expect(firstOrderDiscount(DEFAULT_ONLINE)).toBeNull();
+    expect(firstOrderDiscount({ ...DEFAULT_ONLINE, firstOrder: { on: true, kind: "pct", value: 15 } })).toEqual({ kind: "percent", rate: 1500 });
+    expect(firstOrderDiscount({ ...DEFAULT_ONLINE, firstOrder: { on: true, kind: "amount", value: 20 } })?.kind).toBe("amount");
+  });
+});

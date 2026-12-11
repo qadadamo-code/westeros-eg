@@ -99,6 +99,7 @@ const LISTED: Area[] = [
   { id: "marketing.giftcards", screen: "cc-marketing", label: "كروت الهدايا", acts: ["view", "add"], note: "الإضافة: بيع كارت هدية." },
   { id: "marketing.loyalty", screen: "cc-marketing", label: "الولاء (النقاط والمستويات والمكافآت)", acts: ["view", "edit"] },
   { id: "marketing.customers", screen: "cc-marketing", label: "الزبائن والنقاط", acts: ["view"] },
+  { id: "marketing.online", screen: "cc-marketing", label: "الطلب أونلاين (اللينك واعداداته)", acts: ["view", "edit"] },
   { id: "marketing.staff", screen: "cc-marketing", label: "خصومات ووجبات الموظفين", acts: ["view"] },
 
   { id: "pos", screen: "cc-pos", label: "الكاشير", acts: ["view"], note: "البيع والدفع والوردية. الخصومات والإلغاء بعد الإرسال بموافقة مدير." },

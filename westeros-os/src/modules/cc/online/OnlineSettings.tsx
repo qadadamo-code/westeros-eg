@@ -1,0 +1,111 @@
+/** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
+import { useState } from "react";
+import { Check, Copy, Globe, Share2 } from "lucide-react";
+import { useSession } from "@/auth/session";
+import { useDb, useLive } from "@/data/hooks";
+import { channelsOf } from "@/data/channels";
+import type { OnlineSetup } from "@/data/productionTypes";
+import { cn } from "@/lib/cn";
+import { Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { QrSvg } from "@/modules/guest/qr/QrSvg";
+import { useMenu } from "@/modules/pos/usePos";
+import { Head } from "../Help";
+import { listsOf } from "../lib";
+import { onlineOf, shopUrl } from "./setup";
+
+export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const { restaurant, branches } = useSession();
+  const mfg = useLive("mfgSettings").data[0];
+  const settings = useLive("settings").data[0];
+  const zones = useLive("deliveryZones").data.filter((z) => z.active);
+  const menu = useMenu();
+  const o = onlineOf(listsOf(mfg));
+  const [copied, setCopied] = useState(false);
+  const put = async (p: Partial<OnlineSetup>) => {
+    if (readOnly || !mfg) return;
+    const lists = listsOf(mfg);
+    await db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...o, ...p } } });
+  };
+  const url = restaurant?.slug ? shopUrl(restaurant.slug) : "";
+  const channels = channelsOf(settings);
+  const chOpts = (kind: "delivery" | "takeaway") => [{ value: "", label: "أول قناة من النوع ده" }, ...channels.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }))];
+  const tills = branches.filter((b) => !b.isCentral);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { toast({ tone: "warn", title: "انسخ اللينك يدوي" }); }
+  };
+  const wa = `https://wa.me/?text=${encodeURIComponent(`اطلب من ${restaurant?.name.ar ?? "المطعم"} أونلاين: ${url}`)}`;
+
+  return (
+    <div className="grid gap-4">
+      <Card className="grid gap-3 p-4">
+        <Head icon={<Globe />} title="لينك الطلب أونلاين" help="الزبون يطلب من موبايله (توصيل أو استلام)، الطلب بيرن عند كاشير الفرع في زرار «أونلاين»، والكاشير يقبله فيتفتح ويتبعت للمطبخ، أو يرفضه بسبب. الأسعار والعروض والنقاط بتتحسب في الكاشير زي أي طلب." />
+        <Switch label="اللينك شغال والزباين يقدروا يطلبوا" checked={o.on} disabled={readOnly} onChange={(on) => void put({ on })} />
+        {url ? (
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface-2 p-3">
+            <div className="rounded-xl bg-white p-1.5"><QrSvg value={url} fg="#000" className="size-24" /></div>
+            <div className="grid min-w-0 flex-1 gap-2">
+              <a href={url} target="_blank" rel="noreferrer" className="num truncate text-[13px] text-primary underline" dir="ltr">{url}</a>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={copy} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-semibold">{copied ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}{copied ? "اتنسخ" : "انسخ اللينك"}</button>
+                <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-semibold"><Share2 className="size-4" />ابعته واتساب</a>
+              </div>
+              <p className="text-[12px] text-muted">حطه في بايو انستجرام وفيسبوك وحالة الواتساب، واطبع الـQR على الشنط والمنيو.</p>
+            </div>
+          </div>
+        ) : null}
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head title="نوع الطلب والفرع" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Switch label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
+          <Switch label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
+          {o.delivery ? <Select label="قناة البيع لطلبات التوصيل" value={o.deliveryChannelId ?? ""} options={chOpts("delivery")} disabled={readOnly} onChange={(e) => void put({ deliveryChannelId: e.target.value || null })} /> : null}
+          {o.takeaway ? <Select label="قناة البيع لطلبات الاستلام" value={o.takeawayChannelId ?? ""} options={chOpts("takeaway")} disabled={readOnly} onChange={(e) => void put({ takeawayChannelId: e.target.value || null })} /> : null}
+          {tills.length > 1 ? <Select label="الفرع اللي بيستقبل الطلبات" value={o.branchId ?? ""} options={[{ value: "", label: "الفرع الرئيسي" }, ...tills.map((b) => ({ value: b.id, label: b.name.ar }))]} disabled={readOnly} onChange={(e) => void put({ branchId: e.target.value || null })} /> : null}
+        </div>
+        <p className="text-[12.5px] text-muted">علشان طلبات اللينك تظهر لوحدها في التقارير، اعمل قناة بيع اسمها «أونلاين» (من الحسابات ← قنوات البيع) واختارها هنا. منطقة التوصيل المربوطة بفرع بتروح لفرعها. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head title="الطلب والدفع" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
+          <Input label="جملة الترحيب" defaultValue={o.welcome} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== o.welcome && void put({ welcome: e.target.value.trim() })} />
+          <Switch label="الزبون يقدر يختار «كارت عند الاستلام»" checked={o.payCard} disabled={readOnly} onChange={(payCard) => void put({ payCard })} />
+        </div>
+        <p className="text-[12.5px] text-muted">الدفع عند الاستلام (كاش أو كارت مع المندوب). الدفع أونلاين بالكارت محتاج ربط بشركة دفع، ومش مفعّل علشان مفيش تكلفة زيادة.</p>
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />
+        <Switch label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} />
+        {o.firstOrder.on ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Segmented label="نوع الخصم" value={o.firstOrder.kind} onChange={(kind) => void put({ firstOrder: { ...o.firstOrder, kind } })} options={[{ value: "pct", label: "نسبة ٪" }, { value: "amount", label: "مبلغ" }]} />
+            <Input label={o.firstOrder.kind === "pct" ? "النسبة ٪" : "المبلغ (جنيه)"} inputMode="decimal" dir="ltr" defaultValue={String(o.firstOrder.value)} key={o.firstOrder.kind} disabled={readOnly}
+              onBlur={(e) => void put({ firstOrder: { ...o.firstOrder, value: Math.max(0, Math.min(o.firstOrder.kind === "pct" ? 100 : 1e6, Number(e.target.value) || 0)) } })} />
+          </div>
+        ) : null}
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head title="المنيو على اللينك" help="اختار الفئات اللي تظهر. لو مفيش ولا فئة متعلّمة، كل فئات المنيو بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
+        <div className="flex flex-wrap gap-2">
+          {menu.cats.map((c) => {
+            const on = o.catIds.includes(c.id);
+            return (
+              <button key={c.id} type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
+                className={cn("inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-semibold", on ? "border-primary bg-primary-soft text-primary" : "border-line bg-surface")}>
+                {on ? <Check className="size-4" /> : null}
+                {c.name.ar || c.name.en}
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}

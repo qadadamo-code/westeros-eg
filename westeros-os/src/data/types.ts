@@ -1196,6 +1196,7 @@ export interface Collections {
   staffTaskLog: StaffTaskLog;
   staffPush: StaffPush;
   staffRequests: StaffRequest;
+  onlineOrders: OnlineOrder;
   supportTickets: SupportTicket;
   opsSettings: OpsSettings;
   opsAcks: OpsAck;
@@ -1322,6 +1323,7 @@ export const TABLE_NAMES: { [C in CollectionName]: string } = {
   staffTaskLog: "staff_task_log",
   staffPush: "staff_push",
   staffRequests: "staff_requests",
+  onlineOrders: "online_orders",
   supportTickets: "support_tickets",
   opsSettings: "ops_settings",
   opsAcks: "ops_acks",
@@ -1409,6 +1411,28 @@ export interface StaffRequest extends TenantRow {
   amount: Units;
   data: Record<string, unknown>;
   createdBy: string | null;
+}
+
+/** طلب من لينك الطلب أونلاين (0115_online_orders.sql): بيستنى الكاشير يقبله، وبعد القبول بيبقى طلب عادي (orderId/checkId) */
+export interface OnlineOrder extends TenantRow {
+  branchId: string | null;
+  /** short code the customer sees until the order has its number */
+  code: string;
+  status: "new" | "accepted" | "rejected" | "cancelled";
+  mode: "delivery" | "takeaway";
+  customer: { name: string; phone: string };
+  address: { zoneId: string; area: string; address: string; notes: string; fee: Units } | null;
+  lines: { itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[];
+  note: string;
+  payment: "cash" | "card";
+  coupon: string;
+  /** the total the page showed the customer (the real one is worked out at the till) */
+  totalEst: Units;
+  orderId: string | null;
+  checkId: string | null;
+  reason: string;
+  handledBy: string | null;
+  handledAt: string | null;
 }
 
 export interface PrintJob extends TenantRow {

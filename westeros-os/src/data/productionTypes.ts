@@ -259,6 +259,25 @@ export interface StoreTypeDef {
   name: string;
   temp: number | null;
 }
+/** لينك الطلب أونلاين (Saqr 2026-12-11): /app/r/<slug> */
+export interface OnlineSetup {
+  on: boolean;
+  delivery: boolean;
+  takeaway: boolean;
+  /** the branch that gets the orders (an area's own branch wins for delivery); null = the main branch */
+  branchId: string | null;
+  deliveryChannelId: string | null;
+  takeawayChannelId: string | null;
+  /** أقل طلب، بالجنيه */
+  minOrder: number;
+  welcome: string;
+  /** categories shown; empty = all */
+  catIds: string[];
+  payCard: boolean;
+  /** خصم أول طلب أونلاين للزبون الجديد */
+  firstOrder: { on: boolean; kind: "pct" | "amount"; value: number };
+}
+
 export interface MfgLists {
   /** الكاشير والكول سنتر بيفتحوا على الأجهزة المسجلة بس (Saqr 2026-12-04, اعدادات التشغيل > الكاشير) */
   posDevicesOnly?: boolean;
@@ -286,6 +305,8 @@ export interface MfgLists {
   /** ستيكرات الأعمال اليومية في المطبخ (Saqr 2026-12-10): الأصناف ومدة صلاحيتها بالساعات، وتصميم الستيكر */
   dailyLabels?: { id: string; name: string; hours: number; afterOpen?: boolean; active?: boolean }[];
   dailyLabelDesign?: 1 | 2;
+  /** لينك الطلب أونلاين (التسويق 2026-12-11) */
+  online?: OnlineSetup;
   /** خيارات مخفية عن صنف واحد (Saqr 2026-12-04 23:05): itemId → ids of options of its linked groups it doesn't offer */
   itemOffMods?: Record<string, string[]>;
   /** أصناف اتحذفت بعد ما اتباع منها (Saqr 2026-12-05): الصف بيفضل علشان الفواتير القديمة، ومخفي من كل الشاشات */

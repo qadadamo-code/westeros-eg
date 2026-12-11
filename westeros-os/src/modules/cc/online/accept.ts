@@ -1,0 +1,92 @@
+/**
+ * قبول طلب أونلاين عند الكاشير: نفس طريقة الكول سنتر. الزبون بيتلاقي برقمه (أو بيتسجل)، الطلب بيتفتح على قناة التوصيل أو
+ * التيك أواي بأسعارها، بخصم أول طلب لو مفعّل، وبيتبعت للمطبخ؛ والدفع عند الاستلام زي أي طلب توصيل.
+ */
+import type { Db } from "@/data/hooks";
+import type { Customer, DeliveryInfo, Discount, MenuCategory, MenuItem, Modifier, OnlineOrder } from "@/data/types";
+import type { OnlineSetup } from "@/data/productionTypes";
+import type { SalesChannelDef } from "@/data/channels";
+import { major, type Units } from "@/lib/money";
+import { nowIso } from "@/lib/time";
+import { addLine, loadTicket, openTicket, sendToKitchen, setBillDiscount, setTicketMeta } from "@/modules/pos/ops";
+import { unitPrice, zoneFeeFor } from "./setup";
+
+export interface AcceptMenu {
+  cats: MenuCategory[];
+  /** the items at the channel's price level */
+  items: MenuItem[];
+  /** the options at the channel's price level */
+  mods: Modifier[];
+  /** every menu item (boxes and their parts) */
+  all: MenuItem[];
+}
+
+/** the lines the till can still make: items and options no longer on sale are left out (and counted) */
+export function rebuildLines(oo: Pick<OnlineOrder, "lines">, menu: Pick<AcceptMenu, "items" | "mods">) {
+  let missed = 0;
+  const lines: { item: MenuItem; modifiers: Modifier[]; qty: number; notes: string }[] = [];
+  for (const l of oo.lines) {
+    const item = menu.items.find((i) => i.id === l.itemId);
+    if (!item) { missed++; continue; }
+    const modifiers: Modifier[] = [];
+    for (const x of l.mods ?? []) {
+      const m = menu.mods.find((mm) => mm.id === x.id);
+      if (!m) { missed++; continue; }
+      for (let k = 0; k < Math.max(1, Math.min(20, x.qty || 1)); k++) modifiers.push(m);
+    }
+    lines.push({ item, modifiers, qty: l.qty, notes: l.notes ?? "" });
+  }
+  return { lines, missed };
+}
+
+export const firstOrderDiscount = (s: OnlineSetup): Discount | null =>
+  !s.firstOrder.on || !(s.firstOrder.value > 0) ? null
+    : s.firstOrder.kind === "amount" ? { kind: "amount", value: major(s.firstOrder.value) } : { kind: "percent", rate: Math.min(10_000, Math.round(s.firstOrder.value * 100)) };
+
+export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: SalesChannelDef | null; setup: OnlineSetup; staffId: string | null }) {
+  const { lines, missed } = rebuildLines(oo, ctx.menu);
+  if (!lines.length) throw new Error("ولا صنف من الطلب متاح دلوقتي");
+  // الزبون برقمه
+  const [found] = await db.list("customers", { where: { phone: oo.customer.phone }, limit: 1 });
+  const addr: DeliveryInfo | null = oo.mode === "delivery" && oo.address
+    ? { address: oo.address.address, area: oo.address.area, notes: oo.address.notes, lat: null, lng: null, zoneId: oo.address.zoneId, fee: oo.address.fee }
+    : null;
+  let customer: Customer | null = found ?? null;
+  const prior = customer ? (await db.list("orders", { where: { customerId: customer.id }, limit: 1 })).length : 0;
+  if (!customer) {
+    customer = await db.insert("customers", { phone: oo.customer.phone, name: oo.customer.name, email: null, visits: 0, lastVisitAt: null, totalSpent: 0 as Units, loyaltyPoints: 0, tags: ["online"], notes: "", birthday: null, addresses: addr ? [addr] : [] });
+  } else if (addr && !customer.addresses.some((a) => a.address === addr.address)) {
+    await db.update("customers", customer.id, { addresses: [addr, ...customer.addresses].slice(0, 30), ...(customer.name ? {} : { name: oo.customer.name }) });
+  }
+  const sub = lines.reduce((a, l) => a + unitPrice(l.item, l.modifiers.map((m) => ({ m, qty: 1 }))) * l.qty, 0);
+  let fee = 0;
+  if (addr?.zoneId) {
+    const z = await db.get("deliveryZones", addr.zoneId);
+    fee = z ? zoneFeeFor(z, sub) : oo.address?.fee ?? 0;
+  }
+  const { check, order } = await openTicket(db, {
+    mode: oo.mode, pickup: oo.mode === "takeaway", tableIds: [], guests: 1, customerId: customer.id, deliveryFee: fee, delivery: addr,
+    pickupAt: null, source: "online", channelId: ctx.channel?.id ?? null, driverId: null,
+  });
+  for (const l of lines) await addLine(db, { orderId: order.id, checkId: check.id, items: [], tableId: null }, { item: l.item, modifiers: l.modifiers, qty: l.qty, notes: l.notes, seat: null, course: 1, separate: true }, ctx.menu.cats, ctx.menu.all);
+  const disc = prior === 0 ? firstOrderDiscount(ctx.setup) : null;
+  if (disc) await setBillDiscount(db, check.id, disc, "خصم أول طلب أونلاين", ctx.staffId);
+  const t = await loadTicket(db, check.id);
+  if (t) {
+    const note = [
+      `أونلاين ${oo.code}`,
+      oo.payment === "card" ? "الدفع: كارت عند الاستلام" : "الدفع: كاش عند الاستلام",
+      oo.coupon ? `كوبون: ${oo.coupon}` : "",
+      missed ? `${missed} صنف/اختيار مش متاح اتشال` : "",
+      oo.note,
+    ].filter(Boolean).join(" · ");
+    await setTicketMeta(db, t, { note });
+    await sendToKitchen(db, t, undefined, { background: true });
+  }
+  await db.update("onlineOrders", oo.id, { status: "accepted", orderId: order.id, checkId: check.id, handledBy: ctx.staffId, handledAt: nowIso() });
+  return { checkId: check.id, number: order.number, missed, firstOrder: !!disc };
+}
+
+export async function rejectOnline(db: Db, oo: OnlineOrder, reason: string, staffId: string | null) {
+  await db.update("onlineOrders", oo.id, { status: "rejected", reason: reason.trim().slice(0, 200), handledBy: staffId, handledAt: nowIso() });
+}

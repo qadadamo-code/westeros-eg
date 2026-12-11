@@ -58,6 +58,7 @@ import { closeCheck, paidAfterTake, refundOpenPayment, refundSale, takePayment, 
 import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/ClosedBillActions";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
 import { SellGiftDialog } from "@/modules/cc/marketing/GiftCards";
+import { OnlineInbox } from "@/modules/cc/online/Inbox";
 import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useThisDevice } from "@/modules/cc/devices/model";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
@@ -1238,6 +1239,8 @@ export default function Register() {
         {captain ? null : <Button size="sm" variant="secondary" icon={<Gift className="size-4" />} onClick={() => setDlg("gift")}>
           {L("كارت هدية", "Gift card")}
         </Button>}
+        {/* طلبات لينك الطلب أونلاين (التسويق 2026-12-11) */}
+        {captain ? null : <OnlineInbox onOpen={(id) => (id === activeId ? undefined : leave(() => setActiveId(id)))} />}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
         <ScreenSize wide={wide} zoom={zoomSet} />
