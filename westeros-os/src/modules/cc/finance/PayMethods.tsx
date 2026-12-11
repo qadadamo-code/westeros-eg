@@ -154,14 +154,15 @@ export function useBuyMethods(settings: Partial<import("@/data/financeTypes").Fi
  * طريقة الدفع في فواتير الشراء والمصاريف. «توزيع على أكتر من طريقة» (Saqr 2026-12-11) بيفتح مربع زي مربع الدفع في الكاشير:
  * كل الطرق قدامك ولكل واحدة خانة مبلغ وزرار «الباقي»، والأولى اللي فيها مبلغ هي الطريقة الأساسية والباقي توزيع.
  */
-export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint }: {
+export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint, onExtra, extraText }: {
   methods: { list: PayMethodDef[]; cash: PayMethodDef | null };
   method: string; moneyId: string; onPick: (name: string, accountId: string) => void;
   splits: { moneyId: string; amount: string }[]; onSplits: (rows: { moneyId: string; amount: string }[]) => void;
   total: number; hint?: import("react").ReactNode;
+  /** المدفوع أكتر من الفاتورة (Saqr 2026-12-11 19:31): الفاتورة تاخد قيمتها، والزيادة من كل طريقة بترجع هنا (سند صرف على حساب المورد) */
+  onExtra?: (rows: { moneyId: string; amount: number }[]) => void; extraText?: string;
 }) {
   const cur = methods.list.find((m) => m.name === method && m.accountId === moneyId) ?? methods.list.find((m) => m.accountId === moneyId) ?? null;
-  const [split, setSplit] = useState(splits.length > 0);
   // المبالغ بالطريقة (بالحساب)، والأساسية خانتها = الإجمالي ناقص الباقيين لحد ما حد يكتب فيها
   const [amt, setAmt] = useState<Record<string, string>>(() => Object.fromEntries(splits.map((r) => [r.moneyId, r.amount])));
   const others = (acc: string, a = amt) => Object.entries(a).filter(([k]) => k !== acc).reduce((x, [, v]) => x + fromText(v), 0);
@@ -171,42 +172,47 @@ export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits
     const used = methods.list.filter((m) => fromText(next[m.accountId] ?? "") > 0);
     const main = used.find((m) => m.accountId === moneyId) ?? used[0] ?? cur ?? methods.list[0];
     if (main && main.accountId !== moneyId) onPick(main.name, main.accountId);
-    onSplits(used.filter((m) => m.accountId !== main?.accountId).map((m) => ({ moneyId: m.accountId, amount: next[m.accountId] })));
+    // الفاتورة بتاخد من الأساسية الأول وبعدين الباقيين لحد ما تكمل، واللي يزيد = سند صرف للمورد
+    let left = total;
+    const inv: { moneyId: string; amount: string }[] = [];
+    const extra: { moneyId: string; amount: number }[] = [];
+    for (const m of [main, ...used.filter((x) => x.accountId !== main?.accountId)]) {
+      if (!m) continue;
+      const a = fromText(next[m.accountId] ?? "");
+      const take = onExtra ? Math.min(a, Math.max(0, left)) : a;
+      left -= take;
+      if (m.accountId !== main?.accountId && take > 0) inv.push({ moneyId: m.accountId, amount: toText(take) });
+      if (a - take > 0) extra.push({ moneyId: m.accountId, amount: a - take });
+    }
+    onSplits(inv);
+    onExtra?.(extra);
   };
   const sum = methods.list.reduce((x, m) => x + fromText(shown(m)), 0);
-  const tile = (m: PayMethodDef, on: boolean, click: () => void) => (
-    <button key={m.id} type="button" aria-pressed={on} onClick={click}
-      className={`h-12 min-w-24 rounded-xl border px-3 text-[14px] font-semibold transition-colors ${on ? "border-brass bg-brass-soft text-brass-text ring-1 ring-brass/40" : "border-line bg-surface-2 text-ink hover:border-brass/50"}`}>{m.name}</button>
-  );
-  const open = () => { setSplit(true); setAmt(moneyId ? { [moneyId]: toText(total) } : {}); };
-  const close = () => { setSplit(false); setAmt({}); onSplits([]); };
+  /** الطريقة دي بس بكل المبلغ */
+  const only = (m: PayMethodDef) => { setAmt({}); onPick(m.name, m.accountId); onSplits([]); onExtra?.([]); };
   return (
     <div className="grid gap-2 sm:col-span-2">
       <span className="text-[13px] font-semibold text-muted">طريقة الدفع</span>
-      {!split ? <div className="flex flex-wrap gap-2">{methods.list.map((m) => tile(m, cur?.id === m.id, () => onPick(m.name, m.accountId)))}</div> : (
-        <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 p-2.5">
+      {/* المربع ظاهر علطول (Saqr 2026-12-11 19:29): حتى الطريقة الواحدة ليها خانة مبلغ، ودوسة على اسم الطريقة = كل المبلغ عليها */}
+      <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 p-2.5">
           {methods.list.map((m) => {
             const v = shown(m);
             const on = fromText(v) > 0;
             return (
               <div key={m.id} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${on ? "bg-brass-soft" : ""}`}>
-                <span className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${on ? "text-brass-text" : ""}`}>{m.name}</span>
+                <button type="button" title="الطريقة دي بس بكل المبلغ" onClick={() => only(m)} className={`min-w-0 flex-1 truncate text-start text-[14px] font-semibold ${on ? "text-brass-text" : ""}`}>{m.name}</button>
                 <input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="0" value={v} onChange={(e) => apply({ ...Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])), [m.accountId]: e.target.value })}
                   className="num h-10 w-32 rounded-lg border border-line bg-surface px-2 text-end text-[15px] outline-none focus:border-brass" />
                 <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => { const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}>الباقي</Button>
               </div>
             );
           })}
-          <div className={`flex items-center justify-between px-2 pt-1 text-[13px] font-semibold ${sum === total ? "text-ok" : "text-danger"}`}>
-            <span>الموزع <span className="num">{fmt(sum)}</span> من <span className="num">{fmt(total)}</span></span>
-            <span>{sum === total ? "تمام ✓" : sum > total ? `زيادة ${fmt(sum - total)}` : `لسه ${fmt(total - sum)} مش موزعين`}</span>
+          <div className={`flex items-center justify-between gap-2 px-2 pt-1 text-[13px] font-semibold ${sum === total ? "text-ok" : sum > total && onExtra ? "text-brass-text" : "text-danger"}`}>
+            <span>المدفوع <span className="num">{fmt(sum)}</span> من <span className="num">{fmt(total)}</span></span>
+            <span>{sum === total ? "تمام ✓" : sum > total ? (onExtra ? `الزيادة ${fmt(sum - total)} ${extraText ?? "تتسجل سند صرف على حساب المورد"}` : `زيادة ${fmt(sum - total)}`) : `لسه ${fmt(total - sum)} مش موزعين`}</span>
           </div>
         </div>
-      )}
       {hint ? <div className="text-[12.5px] text-muted">{hint}</div> : null}
-      {methods.list.length > 1 ? (
-        <div>{split ? <Button type="button" variant="ghost" size="sm" onClick={close}>طريقة واحدة بس</Button> : <Button type="button" variant="outline" size="sm" onClick={open}>+ توزيع على أكتر من طريقة</Button>}</div>
-      ) : null}
     </div>
   );
 }

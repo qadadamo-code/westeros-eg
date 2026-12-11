@@ -317,6 +317,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const discount = fromText(d.discount);
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
   const [splits, setSplits] = useState<SplitRow[]>([]);
+  const [extra, setExtra] = useState<{ moneyId: string; amount: number }[]>([]);
   const paySplits = mode === "invoice" && splits.length ? splitsOf(splits) : undefined;
   // العملة (Saqr 2026-12-10): الفاتورة بالعملة الأساسية؛ من خزينة بعملة تانية يظهر سعر التحويل وكام خرج بعملتها
   const multiCur = (fin.settings.currencies ?? []).length > 0;
@@ -360,7 +361,10 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: d.payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
       const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment: d.payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
-      toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}` : `تم تسجيل المرتجع ${doc.code}` });
+      // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
+      const over = mode === "invoice" && d.payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
+      if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
+      toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
@@ -516,7 +520,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
           {drawer ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">الدفع من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div> : <>
             <Segmented label="الدفع" block value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "cash", label: "نقدي" }, { value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />
             {noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}
-            {d.payment === "cash" && mode === "invoice" && buy.list.length ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} /> : null}
+            {d.payment === "cash" && mode === "invoice" && buy.list.length ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} onExtra={supplier ? setExtra : undefined} /> : null}
             {d.payment === "cash" && !(mode === "invoice" && buy.list.length) ? <>
               {mode === "invoice" ? <BuyMethodSelect settings={fin.settings} value={d.payMethod} onPick={(name, acc) => setD({ ...d, payMethod: name, moneyId: acc ?? d.moneyId })} /> : null}
               <Select label={mode === "invoice" ? "من خزينة أو بنك" : "إلى خزينة أو بنك"} value={d.moneyId} hint={moneyHint} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
