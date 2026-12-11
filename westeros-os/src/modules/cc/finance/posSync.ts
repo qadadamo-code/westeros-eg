@@ -240,12 +240,28 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const shifts = (await db.list("shifts", { where: { status: "closed" } })).filter((s) => s.closedAt && cairoDay(s.openedAt) >= from).sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
   const diffs = posted(SHIFT_DIFF_SRC);
   for (const s of shifts) {
-    if (!s.difference || diffs.has(s.id) || done.has(s.id)) continue;
-    try {
-      await postShiftDiff(db, s, tillOf(s), memberRows.find((m) => m.id === s.openedBy) ?? null);
-      out.posted++;
-    } catch (e) {
-      out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+    if (done.has(s.id)) continue;
+    const owner = memberRows.find((m) => m.id === s.openedBy) ?? null;
+    if (s.difference && !diffs.has(s.id)) {
+      try {
+        await postShiftDiff(db, s, tillOf(s), owner);
+        out.posted++;
+      } catch (e) {
+        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    // عدّ طرق الدفع التانية (Saqr 2026-12-12): عجز أي طريقة على الموظف، والفائض على «فائض الورديات»
+    for (const m of ((s.zReport as { methodCounts?: { key: string; label: string; payMethodId: string | null; difference: number }[] } | null)?.methodCounts ?? [])) {
+      const src = `${s.id}:${m.key}`;
+      if (!m.difference || diffs.has(src)) continue;
+      const acc = m.payMethodId ? pmAccount.get(m.payMethodId) : null;
+      if (!acc) { out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: طريقة ${m.label} من غير حساب`); continue; }
+      try {
+        await postShiftDiff(db, { ...s, difference: m.difference as Units }, acc, owner, { src, label: m.label });
+        out.posted++;
+      } catch (e) {
+        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""} ${m.label}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
   j = await journalContext(db);
@@ -286,11 +302,11 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
  * عجز وفائض الوردية (Saqr 2026-12-09): العجز بيتقيد على حساب صاحب الوردية (سلف وعهد الموظفين، فبيتخصم من مرتبه)،
  * والفائض على «فائض الورديات» في الإيرادات الأخرى. Safe to run again: one entry per shift.
  */
-async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string; name: string } | null): Promise<void> {
+async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string; name: string } | null, method?: { src: string; label: string }): Promise<void> {
   const d = s.difference ?? 0;
   if (!d) return;
   const b = { branchId: s.branchId };
-  const label = `وردية ${s.device} Z${s.zNumber ?? ""}`.trim();
+  const label = `${method ? `${method.label} ` : ""}وردية ${s.device} Z${s.zNumber ?? ""}`.trim();
   let other: string;
   if (d < 0) {
     const finId = owner ? await finEmployeeOf(db, owner.id) : null;
@@ -305,7 +321,7 @@ async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string
   const lines = d < 0
     ? [{ account: other, debit: -d as Units, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: -d as Units, memo, ...b }]
     : [{ account: till, debit: d as Units, credit: 0 as Units, memo, ...b }, { account: other, debit: 0 as Units, credit: d as Units, memo, ...b }];
-  await postSystem(db, { date: cairoDay(s.closedAt ?? s.openedAt), memo, lines, branchId: s.branchId, kind: "auto", sourceType: SHIFT_DIFF_SRC, sourceId: s.id }, await journalContext(db));
+  await postSystem(db, { date: cairoDay(s.closedAt ?? s.openedAt), memo, lines, branchId: s.branchId, kind: "auto", sourceType: SHIFT_DIFF_SRC, sourceId: method?.src ?? s.id }, await journalContext(db));
 }
 
 /** إيداع وصرف درج الكاشير بيترحّلوا فوراً (Saqr 2026-12-09): الصرف على «مدفوعات درج الكاشير تحت التسوية» لحد ما تتسجل له فاتورة أو سند (Saqr 2026-12-10)، والإيداع على «إيداعات درج الكاشير تحت التسوية». */

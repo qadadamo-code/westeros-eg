@@ -22,6 +22,7 @@ import { priceItems, toTaxProfile } from "@/data/pricing";
 import type { DeliveryMethod } from "@/data/financeTypes";
 import type { CashMoveKind, Check, LedgerEntry, Order, Payment, PaymentMethod, Receipt, ReceiptBill, Settings, Shift } from "@/data/types";
 import { methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
+import type { MethodCount } from "./methodCount";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
@@ -387,6 +388,8 @@ export interface ZReportU {
   driverFees?: Units;
   /** طرق الدفع بالمرتجع، تطبيقات التوصيل، رسوم التوصيل، الفواتير المفتوحة لكل نوع (Saqr 2026-12-06) */
   detail?: ZDetail;
+  /** عدّ طرق الدفع التانية عند الإقفال (Saqr 2026-12-12) */
+  methodCounts?: MethodCount[];
 }
 
 /**
@@ -465,7 +468,7 @@ export async function loadZDetail(db: Db, receipts: Receipt[], open: { check: Ch
   }
 }
 
-export async function closeShift(db: Db, shift: Shift, counted: Units, carried?: ZReportU["carried"], open: { check: Check; order: Order | null }[] = []) {
+export async function closeShift(db: Db, shift: Shift, counted: Units, carried?: ZReportU["carried"], open: { check: Check; order: Order | null }[] = [], methodCounts: MethodCount[] = []) {
   const [own, loose] = await Promise.all([db.list("receipts", { where: { shiftId: shift.id } }), db.list("receipts", looseReceipts(shift))]);
   const receipts = [...own, ...loose];
   const moves = await db.list("cashMovements", { where: { shiftId: shift.id } });
@@ -475,7 +478,7 @@ export async function closeShift(db: Db, shift: Shift, counted: Units, carried?:
   const zNumber = (prev[0]?.zNumber ?? 0) + 1;
   const mineR = receipts.filter((r) => r.shiftId === shift.id || (!r.shiftId && r.issuedAt <= closedAt));
   const detail = await loadZDetail(db, mineR, open);
-  const zu: ZReportU = withDriverFees({ ...zToUnits(z), ...(carried?.count ? { carried } : {}), ...(detail ? { detail } : {}) }, await shiftDriverFees(db, receipts));
+  const zu: ZReportU = withDriverFees({ ...zToUnits(z), ...(carried?.count ? { carried } : {}), ...(detail ? { detail } : {}), ...(methodCounts.length ? { methodCounts } : {}) }, await shiftDriverFees(db, receipts));
   const row = await db.update("shifts", shift.id, {
     status: "closed", closedAt, closedBy: db.actorId, countedCash: toPiastre(counted), expectedCash: zu.cash.expected, difference: zu.cash.difference, zNumber, zReport: zu as unknown as Record<string, unknown>,
   });
