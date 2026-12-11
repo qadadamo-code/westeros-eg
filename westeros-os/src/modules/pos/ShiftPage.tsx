@@ -126,7 +126,7 @@ export default function ShiftPage() {
   const moves = useLive("cashMovements", { where: { shiftId: shift?.id ?? "-" }, orderBy: [{ field: "createdAt", dir: "desc" }] }, { enabled: !!shift }).data;
   // ورديات سابقة = ورديات يوم الشغل بس (Saqr 2026-12-04); the day starts 5 AM Cairo
   // بعد إقفال اليوم الورديات السابقة بتبقى ورديات اليوم الجديد بس (Saqr 2026-12-06): from the closes, live
-  const dayCloses = useDayCloses(sessionBranch ?? shift?.branchId ?? null);
+  const dayCloses = useDayCloses(sessionBranch ?? shift?.branchId ?? null, device);
   const dayFrom = openDayStart(dayCloses).fromAt;
   const history = useLive("shifts", { where: { device, status: "closed" }, gte: { closedAt: dayFrom }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 20 }).data;
   const [dlg, setDlg] = useState<null | "open" | "count" | "device" | CashMoveKind>(null);

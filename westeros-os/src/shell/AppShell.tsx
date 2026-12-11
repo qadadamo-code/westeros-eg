@@ -1,7 +1,7 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
-import { useWorkDaysSync } from "@/modules/pos/workDays";
+import { savedDeviceCode, useWorkDaysSync } from "@/modules/pos/workDays";
 import { deviceLockMinutes } from "./AccountDialogs";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -94,7 +94,7 @@ function ShellCommands() {
 
 /** يوم الشغل من إقفال اليوم (Saqr 2026-12-05): every report asks the closed days of the branch in view */
 function WorkDays() {
-  useWorkDaysSync(useSession().branchId);
+  useWorkDaysSync(useSession().branchId, savedDeviceCode());
   return null;
 }
 

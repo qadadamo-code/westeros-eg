@@ -252,9 +252,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
 
   // ٤) فواتير البيع المقفولة بتترحّل بعد إقفال اليوم (Saqr 2026-12-09)، كل فاتورة بقيد لوحدها على حساب طريقة الدفع بتاعتها، بتاريخ يوم الشغل
   const sold = posted(SALE_SRC);
-  const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
+  const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string; device?: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
   for (const c of closes.sort((a, b) => a.toAt.localeCompare(b.toAt))) {
-    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId));
+    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && (!c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase()));
     for (const r of rows) {
       if (sold.has(r.id) || credit.has(r.id) || (r.shiftId && done.has(r.shiftId))) continue;
       try {
