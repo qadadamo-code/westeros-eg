@@ -7,7 +7,7 @@
 import type { Repo } from "@/data/repo";
 import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
 import type { MfgLists, OnlineSetup } from "@/data/productionTypes";
-import { channelsOf, levelPrice, soldOn, type SalesChannelDef } from "@/data/channels";
+import { channelsOf, soldOn, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { rowFromDb } from "@/data/supabase/SupabaseAdapter";
 import type { Units } from "@/lib/money";
 import { modsAtLevel } from "../menu/sideOptions";
@@ -227,7 +227,7 @@ export function shopMenu(shop: Shop, mode: "delivery" | "takeaway", branchId: st
   const shown = new Set(cats.map((c) => c.id));
   const items = shop.items
     .filter((i) => on(i) && shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))
-    .map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
+    .map((i) => (!priced(channel) ? i : { ...i, price: channelPrice(i, channel), discount: 0 as Units }));
   const groups = shop.groups.filter((g) => on(g) && !off.has(g.id));
   const gids = new Set(groups.map((g) => g.id));
   const mods = modsAtLevel(shop.lists, branchId, shop.mods.filter((m) => gids.has(m.groupId)), lv);

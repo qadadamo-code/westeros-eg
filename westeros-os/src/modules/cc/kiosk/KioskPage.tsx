@@ -11,7 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, Utensils, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import { channelFor, channelsOf, levelPrice, soldOn } from "@/data/channels";
+import { channelFor, channelsOf, soldOn, priced, channelPrice } from "@/data/channels";
 import type { MenuItem, Modifier, OrderItem, OrderMode } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { cn } from "@/lib/cn";
@@ -60,11 +60,10 @@ function KioskScreen() {
   }, [settings, mode, k.dineChannelId, k.takeawayChannelId]);
   const cats = useMemo(() => menu.cats.filter((c) => !k.catIds.length || k.catIds.includes(c.id)), [menu.cats, k.catIds]);
   const items = useMemo(() => {
-    const lv = channel?.level ?? 1;
     const shown = new Set(cats.map((c) => c.id));
     return menu.items
       .filter((i) => shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))
-      .map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
+      .map((i) => (!priced(channel) ? i : { ...i, price: channelPrice(i, channel), discount: 0 as Units }));
   }, [menu.items, cats, channel, branchId]);
   const mods = useMemo(() => modsAtLevel(lists, branchId, menu.mods, channel?.level ?? 1), [lists, branchId, menu.mods, channel?.level]);
   const curCat = cat && cats.some((c) => c.id === cat) ? cat : cats[0]?.id ?? null;

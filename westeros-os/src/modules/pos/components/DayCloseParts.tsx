@@ -24,6 +24,8 @@ import { major, UNITS_PER_MAJOR, type Units } from "@/lib/money";
 import { useDevices } from "@/modules/cc/devices/model";
 import { boxOf } from "../safeMoves";
 import { useSafeMoveFlow } from "./SafeParts";
+import { partnerDebt } from "@/modules/cc/partners/debt";
+import { debtLevel, partnersOf, settlesLater } from "@/modules/cc/partners/model";
 
 /** ترحيل إقفال اليوم لكل جهاز رئيسي (Saqr 2026-12-08): المعدود في آخر وردية، واللي يفضل في الصندوق (افتراضي من اعدادات الجهاز) */
 type BoxPlan = { row: StaffRequest; name: string; counted: Units; kept: string };
@@ -86,7 +88,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const closes = useDayCloses(branchId, device);
   const openDay = openDayStart(closes);
   const openShifts = useLive("shifts", { where: { status: "open", device, ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
-  const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[] }>(null);
+  const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[]; companies?: { name: string; count: number; total: number; debt: number; max: number; level: "ok" | "near" | "over" }[] }>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
   // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
@@ -126,7 +128,16 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     // عجز ورديات اليوم على حساب صاحب كل وردية (Saqr 2026-12-11)
     const done = (await db.list("shifts", { where: { device, status: "closed", branchId } })).filter((x) => (x.closedAt ?? "") >= openDay.fromAt && (x.difference ?? 0) < 0);
     const shorts = done.map((x) => ({ name: x.openedBy ? (names.get(x.openedBy)?.name ?? "") : "", amount: -(x.difference ?? 0), z: x.zNumber }));
-    setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0), shorts });
+    // فواتير شركات التوصيل اللي لسه ما اتحصّلتش (Saqr 2026-12-11)
+    const companies: NonNullable<typeof ask>["companies"] = [];
+    try {
+      const fin = (await db.list("finSettings"))[0];
+      for (const p of partnersOf(fin?.data as never).filter((x) => x.active && x.kind === "fleet" && settlesLater(x) && x.payMethodIds?.length)) {
+        const d = await partnerDebt(db, p);
+        if (d.debt > 0 || d.unposted.count) companies.push({ name: p.name, count: d.unposted.count, total: d.unposted.total, debt: d.debt, max: p.maxDebt ?? 0, level: debtLevel(p, d.debt) });
+      }
+    } catch { /* the accounts are not set up yet */ }
+    setAsk({ open: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0), shorts, companies });
   };
   const confirm = async () => {
     if (!branchId) return;
@@ -197,6 +208,17 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
           <div className="mb-3 grid gap-1 rounded-xl border border-danger/40 bg-danger-soft p-3 text-[13px]">
             <b className="text-danger">عجز في الصندوق بيترحّل على حساب الموظف صاحب الوردية:</b>
             {ask.shorts.map((x, i) => <span key={i}>Z{x.z ?? ""} · {x.name || "صاحب الوردية"}: <b className="num">{formatMoney(x.amount as Units, { lang: "ar" })}</b></span>)}
+          </div>
+        ) : null}
+        {ask?.companies?.length ? (
+          <div className="mb-3 grid gap-1 rounded-xl border border-warn/40 bg-warn-soft p-3 text-[13px]">
+            <b className="text-warn">فلوس مع شركات التوصيل لسه ما اتحصّلتش:</b>
+            {ask.companies.map((x, i) => (
+              <span key={i} className={x.level === "over" ? "font-semibold text-danger" : ""}>
+                {x.name}: {x.count ? <>{x.count} فاتورة لسه ما اترحّلتش (<b className="num">{formatMoney(x.total as Units, { lang: "ar" })}</b>) · </> : null}الرصيد عليهم <b className="num">{formatMoney(x.debt as Units, { lang: "ar" })}</b>
+                {x.max ? <> من حد <span className="num">{formatMoney(x.max as Units, { lang: "ar" })}</span>{x.level === "over" ? " (عدّى الحد)" : x.level === "near" ? " (قرب من الحد)" : ""}</> : null}
+              </span>
+            ))}
           </div>
         ) : null}
         {ask?.open ? <p className="text-[14px]">فيه {ask.open} فاتورة مفتوحة ({formatMoney(ask.total, { lang: "ar" })}) هتترحل لليوم الجديد.</p> : <p className="text-[14px] text-muted">مفيش فواتير مفتوحة.</p>}

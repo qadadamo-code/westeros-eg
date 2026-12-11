@@ -33,7 +33,7 @@ export interface TenderInput {
 
 /** a tender on the dialog: a payment method defined in الحسابات (each with its till / bank), else the plain ones */
 interface TenderOpt { key: string; label: string; method: PaymentMethod; payMethodId: string | null; isDefault?: boolean }
-function useTenderOpts(plain: PaymentMethod[], channelId: string | null): TenderOpt[] {
+function useTenderOpts(plain: PaymentMethod[], channelId: string | null, providerId: string | null = null): TenderOpt[] {
   const { lang } = useT();
   const fs = useLive("finSettings").data[0];
   const { branchId } = useSession();
@@ -41,19 +41,24 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null): Tender
     // كل فرع له طرق دفع خاصة بيه (Saqr 2026-11-24)
     // وكل قناة بيع ليها طرق الدفع بتاعتها والطريقة الافتراضية (Saqr 2026-12-04, طلبات)
     // a channel some methods are set for (طلبات) shows only those methods
-    const here = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId));
+    const all = activePayMethods(fs?.data, "sales").filter((m) => onInBranch(m, branchId));
+    // «على حساب شركة التوصيل» (Saqr 2026-12-11): بس لطلبات الشركة دي، ومتحددة
+    const here = all.filter((m) => !m.providerIds?.length);
+    const mine = providerId ? all.filter((m) => m.providerIds?.includes(providerId)) : [];
     const own = channelId ? here.filter((m) => m.channelIds?.includes(channelId)) : [];
-    const defined = own.length ? own : here.filter((m) => onChannel(m, channelId));
+    const defined = [...(own.length ? own : here.filter((m) => onChannel(m, channelId))), ...mine];
     // كارت الهدية (التسويق 2026-12-11): بيظهر دايماً جنب طرق الدفع المعرفة، فلوسه من «كروت هدايا مستحقة»
     const gift: TenderOpt[] = plain.includes("gift_card") ? [{ key: "gift_card", label: METHOD_LABEL.gift_card[lang], method: "gift_card", payMethodId: null }] : [];
-    return defined.length ? [...defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: !!channelId && !!m.defaultFor?.includes(channelId) })), ...gift] : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
-  }, [fs, lang, plain, branchId, channelId]);
+    return defined.length ? [...defined.map((m) => ({ key: m.id, label: m.name, method: tenderOf(m), payMethodId: m.id, isDefault: mine.includes(m) || (!!channelId && !!m.defaultFor?.includes(channelId) && !mine.length) })), ...gift] : plain.map((m) => ({ key: m, label: METHOD_LABEL[m][lang], method: m, payMethodId: null }));
+  }, [fs, lang, plain, branchId, channelId, providerId]);
 }
 
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
 export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
 
-export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, staffOff, channelId = null }: {
+export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, staffOff, channelId = null, providerId = null }: {
+  /** مقدم خدمة التوصيل بتاع الطلب: طريقة «على حساب الشركة» بتاعته */
+  providerId?: string | null;
   /** قناة البيع: طرق الدفع بتاعتها بس، والافتراضية متحددة */
   channelId?: string | null;
   delivery?: PayDelivery | null;
@@ -83,7 +88,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const due = remaining(total, captured);
   const shareIdx = shares ? Math.min(captured.filter((p) => p.splitLabel).length, shares.amounts.length - 1) : -1;
   const shareDue = shares && shareIdx >= 0 ? Math.min(due, shares.amounts[shareIdx]) : due;
-  const tenderOpts = useTenderOpts(TENDERS, channelId);
+  const tenderOpts = useTenderOpts(TENDERS, channelId, providerId);
   const opts = useMemo(() => [...tenderOpts, ...(staff ? [{ key: "employee", label: `على حساب ${staff.name}`, method: "employee" as PaymentMethod, payMethodId: null }] : []), ...(credit ? [{ key: "customer", label: `آجل على ${credit.name}`, method: "customer" as PaymentMethod, payMethodId: null }] : [])], [tenderOpts, staff, credit]);
   const [sel, setSel] = useState<string>("cash");
   const opt = opts.find((o) => o.key === sel) ?? opts[0];
@@ -154,7 +159,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
-          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} account={staff ? { label: `على حساب ${staff.name}`, onAsk: staff.onAsk } : credit ? { label: `آجل على ${credit.name}`, onAsk: credit.onAsk } : null} /> : null}
+          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} providerId={providerId} account={staff ? { label: `على حساب ${staff.name}`, onAsk: staff.onAsk } : credit ? { label: `آجل على ${credit.name}`, onAsk: credit.onAsk } : null} /> : null}
 
           {shares ? (
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -333,9 +338,9 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
  * Each part is taken as its own payment, so the receipt lists every method and its amount.
  */
 const SPLIT_METHODS: PaymentMethod[] = ["cash", "card", "wallet", "instapay"];
-function SplitTender({ due, busy, onTender, channelId, account = null }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null; /** على حساب الموظف / آجل الزبون: takes what the other methods leave (Saqr 2026-12-09) */ account?: { label: string; onAsk: (amount: Units) => void } | null }) {
+function SplitTender({ due, busy, onTender, channelId, providerId = null, account = null }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null; providerId?: string | null; /** على حساب الموظف / آجل الزبون: takes what the other methods leave (Saqr 2026-12-09) */ account?: { label: string; onAsk: (amount: Units) => void } | null }) {
   const { L, lang } = useT();
-  const opts = useTenderOpts(SPLIT_METHODS, channelId);
+  const opts = useTenderOpts(SPLIT_METHODS, channelId, providerId);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Record<string, string>>({});
   const amt = (x: Record<string, string>, k: string) => toPiastre(major(Number(x[k] || 0)));

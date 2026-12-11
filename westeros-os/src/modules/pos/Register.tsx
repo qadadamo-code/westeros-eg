@@ -3,7 +3,7 @@
  * Keyboard: S search · N new · K send · H hold · P pay · D discount · X split · T transfer · O open checks.
  */
 import { useBoxCashWarn } from "./safeMoves";
-import { channelFor, channelsOf, levelPrice, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef } from "@/data/channels";
+import { channelFor, channelsOf, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { DayCloseLock } from "./components/DayCloseParts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
@@ -75,10 +75,14 @@ import { busyPagers, cashierPicksTable, hallOf, needsPager, pickupUrl } from "@/
 import { PagerDialog } from "./components/PagerDialog";
 import { EDIT_REASON } from "@/modules/cc/print/alerts";
 import { workDayStart } from "@/lib/workDay";
+import { usePartnerDebts, usePartners } from "@/modules/cc/partners/usePartnerDebts";
 
 const ACTIVE_KEY = "sufra-os.pos.active";
 type Kind = "dine_in" | "takeaway" | "pickup" | "delivery";
 const NEW_DRAFT = (kind: Kind = "dine_in"): TicketDraft => ({ mode: kind === "pickup" ? "takeaway" : kind, pickup: kind === "pickup", tableIds: [], guests: kind === "dine_in" ? 2 : 1, customerId: null, deliveryFee: 0, delivery: null, pickupAt: null });
+
+/** طلب التطبيق محتاج كود: قناة تطبيق (إلا لو الكود اتقفل)، أو قناة توصيل لتطبيق «توريد طلبات بس» (Saqr 2026-12-11) */
+const needsCode = (c: SalesChannelDef) => (c.kind === "aggregator" ? c.askCode !== false : !!c.askCode);
 
 export default function Register() {
   const { L, loc, lang } = useT();
@@ -225,6 +229,11 @@ export default function Register() {
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
     return { fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
   }, [check, orders, finSettings, drivers]);
+  // شركات التوصيل (Saqr 2026-12-11): مديونية الشركة اللي مناديبها شايلين الكاش، بالنسبة لحدها
+  const partners = usePartners();
+  const limited = useMemo(() => partners.filter((p) => p.active && p.kind === "fleet" && (p.maxDebt ?? 0) > 0), [partners]);
+  const partnerDebts = usePartnerDebts(limited);
+  const fleetOf = (providerId: string | null | undefined) => (providerId ? limited.find((p) => p.deliveryMethodId === providerId) ?? null : null);
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
   const [closedDel, setClosedDel] = useState<{ customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: number; pickupAt: null; driverId: string | null; channelName: string | null } | null>(null);
   const [closedDelOpen, setClosedDelOpen] = useState(false);
@@ -308,8 +317,8 @@ export default function Register() {
   const visibleChannels = channelsOf(settings).filter((c) => c.visible && onInBranch(c, session.branchId) && (!captain || c.kind === "dine_in"));
   const startChannel = (c: SalesChannelDef, ref?: string) => {
     setChOpen(false);
-    // an aggregator order needs the app's order code first (Mohammed 2026-11-24)
-    if (c.kind === "aggregator" && !ref) {
+    // an aggregator order needs the app's order code first (Mohammed 2026-11-24); a delivery channel of an app too (Saqr 2026-12-11)
+    if (needsCode(c) && !ref) {
       setAggRef("");
       setAggCh(c);
       return;
@@ -317,7 +326,7 @@ export default function Register() {
     setAggCh(null);
     setActiveId(null);
     setShares(null);
-    const d: TicketDraft = { ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : {}) };
+    const d: TicketDraft = { ...NEW_DRAFT(modeOf(c.kind)), channelId: c.id, ...(c.kind === "aggregator" ? { source: "aggregator" as const, externalRef: ref ?? null } : ref ? { externalRef: ref } : {}) };
     setDraft(d);
     // نظام الصالة (Saqr 2026-11-29): the cashier picks the table only in خدمة كاملة
     if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("table");
@@ -356,10 +365,9 @@ export default function Register() {
   const channel = check ? channelFor(settings, order) : channelsOf(settings).find((c) => c.id === draft.channelId) ?? channelFor(settings, { mode: draft.mode, channelId: null });
   /** the menu of the channel: items switched off for it are gone, and each shows the channel's price */
   const channelItems = useMemo(() => {
-    const lv = channel?.level ?? 1;
     // كل فرع له منيو خاص بيه: items switched off for this branch are gone too
     const br = session.branchId;
-    return menu.items.filter((i) => soldOn(i, channel) && !(br && (i.offBranches ?? []).includes(br))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
+    return menu.items.filter((i) => soldOn(i, channel) && !(br && (i.offBranches ?? []).includes(br))).map((i) => (!priced(channel) ? i : { ...i, price: channelPrice(i, channel), discount: 0 as Units }));
   }, [menu.items, channel, session.branchId]);
   const orderRef = check ? order?.externalRef : draft.externalRef;
 
@@ -537,13 +545,13 @@ export default function Register() {
       if (!t) return;
       if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("moveTable");
       else if (c.kind === "delivery") setDlg("customer");
-      else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
+      else if (needsCode(c)) (setCodeVal(""), setDlg("code"));
       await run(() => changeChannel(db, t, c, menu.items));
       toast({ title: L(`الطلب اتحول لـ ${c.name}`, `Order moved to ${c.name}`), tone: "success" });
       return;
     }
     if (c.kind === "dine_in" && cashierPicksTable(hall)) setDlg("table");
-    else if (c.kind === "aggregator") (setCodeVal(""), setDlg("code"));
+    else if (needsCode(c)) (setCodeVal(""), setDlg("code"));
   };
   const saveCode = async () => {
     const v = codeVal.trim();
@@ -983,6 +991,17 @@ export default function Register() {
   };
   const tender = async (t: TenderInput) => {
     if (!check) return;
+    // فوق حد مديونية الشركة: رقم سري لمدير قبل ما الطلب يتسجل على حسابها
+    const onPartner = t.payMethodId ? payMethodsOf((finSettings?.data ?? {}) as never, "sales").find((m) => m.id === t.payMethodId)?.partnerId : null;
+    const fp = onPartner ? limited.find((p) => p.id === onPartner) : null;
+    const owed = fp ? partnerDebts.get(fp.id)?.debt ?? 0 : 0;
+    if (fp && owed + t.amount > (fp.maxDebt ?? 0)) {
+      if (fp.pinOverLimit) {
+        const who = await approve({ kind: "shift.other" }, `على حساب ${fp.name} فوق حد المديونية`, policy, `عليهم ${formatMoney(owed as Units, { lang })} من حد ${formatMoney((fp.maxDebt ?? 0) as Units, { lang })}`);
+        if (!who) return;
+        void db.audit("partner.over_limit", "checks", check.id, { partner: fp.name, owed, amount: t.amount }, who.id).catch(() => undefined);
+      } else toast({ tone: "warn", title: `${fp.name} عدّت حد المديونية`, description: `عليهم ${formatMoney(owed as Units, { lang })}: حصّل منهم قبل ما تسلّم طلبات تانية`, duration: 8000 });
+    }
     // gift card: take what the card covers, debit its balance (marketing/ops)
     if (t.method === "gift_card") {
       const ok = await run(() => redeemGiftCard(db, check, t.reference ?? "", t.amount, (p) => takePayment(db, check, p)));
@@ -994,7 +1013,7 @@ export default function Register() {
     const paid = paidAfterTake(check.id) ?? (await db.get("checks", check.id))?.paid ?? 0;
     // دفع مش كاش لطلب توصيل (Saqr 2026-12-03): المندوب ما حصّلش كاش، فبياخد خدمته كاش من الصندوق. الخدمة دي
     // متخصومة من كاش الوردية أصلاً (Z)، فهنا رسالة وفتح الدرج بس.
-    const fee = paid >= check.total && t.method !== "cash" && payDelivery && payDelivery.mode === "daily" && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
+    const fee = paid >= check.total && t.method !== "cash" && !pm?.partnerId && payDelivery && payDelivery.mode === "daily" && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
     if (paid >= check.total) await finish();
     if (fee) {
       setDriverPay({ amount: fee.party, who: fee.who, number: order?.number ?? null });
@@ -1155,9 +1174,26 @@ export default function Register() {
           <Hash /> <span className="num truncate">{orderRef ? `${L("كود الطلب", "Order code")}: ${orderRef}` : L("اكتب كود الطلب", "Enter the order code")}</span>
         </button>
       ) : chKind === "delivery" ? (
-        <button type="button" onClick={() => setDlg("customer")} className={chip}>
-          <Bike /> <span className="truncate">{delivery?.address ? [delivery.area || delivery.address, driverName].filter(Boolean).join(" · ") : L("بيانات التوصيل", "Delivery details")}</span>
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setDlg("customer")} className={cn(chip, "flex-1")}>
+            <Bike /> <span className="truncate">{delivery?.address ? [delivery.area || delivery.address, driverName].filter(Boolean).join(" · ") : L("بيانات التوصيل", "Delivery details")}</span>
+          </button>
+          {(() => {
+            const fp = fleetOf(delivery?.providerId);
+            const d = fp ? partnerDebts.get(fp.id) : null;
+            return fp && d && d.level !== "ok" ? (
+              <span className={cn(chip, d.level === "over" ? "border-danger bg-danger-soft text-danger" : "border-warn bg-warn-soft text-warn")} title={`عليهم ${formatMoney(d.debt, { lang })} من حد ${formatMoney((fp.maxDebt ?? 0) as Units, { lang })}`}>
+                <span className="truncate">{fp.name}: {d.level === "over" ? L("عدّت الحد", "over limit") : L("قربت من الحد", "near limit")}</span>
+              </span>
+            ) : null;
+          })()}
+          {/* تطبيق «توريد طلبات بس»: كود طلب التطبيق جنب بيانات التوصيل */}
+          {channel?.askCode ? (
+            <button type="button" onClick={() => (setCodeVal(orderRef ?? ""), setDlg("code"))} className={chip}>
+              <Hash /> <span className="num truncate">{orderRef || L("كود الطلب", "Code")}</span>
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -1505,6 +1541,7 @@ export default function Register() {
       />
       <PaymentDialog
         channelId={channel?.id ?? null}
+        providerId={order?.delivery?.providerId ?? null}
         open={dlg === "pay"}
         onClose={() => setDlg(null)}
         check={check}

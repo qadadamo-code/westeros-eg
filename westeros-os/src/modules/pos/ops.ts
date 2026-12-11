@@ -3,7 +3,7 @@
  * kitchen display and other tablets see each change live. Totals are always recomputed with @finance/tax.
  */
 import { inChunks } from "@/lib/batch";
-import { channelFor, levelPrice } from "@/data/channels";
+import { channelFor, priced, channelPrice } from "@/data/channels";
 import type { Db } from "@/data/hooks";
 import { nextOrderNumber, recomputeCheck, releaseOrderNumber, setTableStatus } from "@/data/ops";
 import { listSoon } from "@/data/quick";
@@ -107,7 +107,7 @@ export async function addLine(db: Db, t: { orderId: string; checkId: string; ite
   const [order, settingsRows] = same ? [null, []] : await Promise.all([db.get("orders", t.orderId), listSoon(db, "settings")]);
   // قنوات البيع: the order's channel picks the item's first, second or third price
   const ch = order ? channelFor(settingsRows[0], order) : null;
-  const unitPrice = !order ? x.item.price : ch && ch.level !== 1 ? levelPrice(x.item, ch.level) : priceFor(x.item, channelOf(order.mode, order.source), order.branchId);
+  const unitPrice = !order ? x.item.price : ch && priced(ch) ? channelPrice(x.item, ch) : priceFor(x.item, channelOf(order.mode, order.source), order.branchId);
   if (same) row = await db.update("orderItems", same.id, { qty: same.qty + x.qty });
   else
     row = await db.insert("orderItems", {
@@ -361,7 +361,7 @@ export async function setTicketMeta(db: Db, t: Ticket, patch: { guests?: number;
  * the channel's price. What belongs to the old type goes (a table off a non dine-in order, the address off a non delivery
  * one, the app code off a non app one).
  */
-export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "dine_in" | "takeaway" | "delivery" | "aggregator"; level: 1 | 2 | 3 }, menu: MenuItem[]) {
+export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "dine_in" | "takeaway" | "delivery" | "aggregator"; level: 1 | 2 | 3; askCode?: boolean; markupPct?: number }, menu: MenuItem[]) {
   const mode: OrderMode = ch.kind === "aggregator" ? "takeaway" : ch.kind;
   const source: OrderSource | undefined = ch.kind === "aggregator" ? "aggregator" : undefined;
   // كل الكتابات مع بعض (Saqr 2026-12-10: تحويل القناة كان بطيء)
@@ -372,13 +372,13 @@ export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "
       ...(source ? { source } : o.source === "aggregator" ? { source: "pos" as OrderSource } : {}),
       ...(mode !== "dine_in" ? { tableIds: [] } : {}),
       ...(mode !== "delivery" ? { delivery: null, deliveryFee: 0, deliveryStatus: null, driverId: null } : { deliveryStatus: o.deliveryStatus ?? "pending" }),
-      ...(ch.kind !== "aggregator" ? { externalRef: null } : {}),
+      ...(ch.kind !== "aggregator" && !ch.askCode ? { externalRef: null } : {}),
     }));
     const next = { ...o, mode, channelId: ch.id, source: source ?? (o.source === "aggregator" ? "pos" : o.source) } as Order;
     for (const i of t.items.filter((x) => x.orderId === o.id && x.status !== "void")) {
       const item = menu.find((m) => m.id === i.itemId);
       if (!item) continue;
-      const unitPrice = ch.level !== 1 ? levelPrice(item, ch.level) : priceFor(item, channelOf(next.mode, next.source), next.branchId);
+      const unitPrice = priced(ch) ? channelPrice(item, ch) : priceFor(item, channelOf(next.mode, next.source), next.branchId);
       if (unitPrice !== i.unitPrice) writes.push(db.update("orderItems", i.id, { unitPrice, discount: Math.min(i.discount, unitPrice * i.qty) }));
     }
   }

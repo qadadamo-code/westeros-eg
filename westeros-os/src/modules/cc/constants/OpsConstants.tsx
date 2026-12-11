@@ -12,6 +12,8 @@ import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
+const PartnersPage = lazy(() => import("../partners/PartnersPage"));
+const Settlements = lazy(() => import("../partners/Settlements"));
 import { kioskOf } from "../kiosk/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
@@ -37,7 +39,7 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
 const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
-type Sub = "devices" | "printers" | "settings" | "labels";
+type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "settle";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -48,7 +50,8 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const p0 = params.get("part") as Part | null;
   const guard = useDraftGuard();
   const [part, setPart] = useState<Part>(p0 && PARTS.includes(p0) ? p0 : "cashier");
-  const [sub, setSub] = useState<Sub>("devices");
+  const s0 = params.get("sub") as Sub | null;
+  const [sub, setSub] = useState<Sub>(s0 ?? "devices");
   const db = useDb();
   const { branches, branchId } = useSession();
   const lists = listsOf(settings);
@@ -61,7 +64,8 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
     : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
-    : part === "delivery" || part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
+    : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }, { value: "settle", label: "تسويات الشركات" }]
+    : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
   const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
   const P = { setup, save, readOnly };
@@ -88,6 +92,8 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
         : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
+        : s === "partners" ? <Suspense fallback={<Skeleton className="h-40" />}><PartnersPage readOnly={readOnly} /></Suspense>
+        : s === "settle" ? <Suspense fallback={<Skeleton className="h-40" />}><Settlements readOnly={readOnly} /></Suspense>
         : <Delivery {...P} />}
     </div>
   );

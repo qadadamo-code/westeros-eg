@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bike, Check, Globe, Phone, Store, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import { channelsOf, levelPrice, onInBranch, soldOn } from "@/data/channels";
+import { channelsOf, onInBranch, soldOn, priced, channelPrice } from "@/data/channels";
 import type { Modifier, OnlineOrder } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { cn } from "@/lib/cn";
@@ -76,7 +76,7 @@ function InboxDialog({ mine, setup, onClose, onOpen }: { mine: OnlineOrder[]; se
   const menuFor = (mode: OnlineOrder["mode"]): AcceptMenu & { channel: ReturnType<typeof channelFor> } => {
     const channel = channelFor(mode);
     const lv = channel?.level ?? 1;
-    const items = menu.items.filter((i) => soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId))).map((i) => (lv === 1 ? i : { ...i, price: levelPrice(i, lv), discount: 0 as Units }));
+    const items = menu.items.filter((i) => soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId))).map((i) => (!priced(channel) ? i : { ...i, price: channelPrice(i, channel), discount: 0 as Units }));
     return { channel, cats: menu.cats, items, mods: modsAtLevel(listsOf(mfg), branchId, menu.mods, lv), all: menu.items };
   };
   const nameOf = (id: string) => menu.items.find((i) => i.id === id)?.name.ar ?? "صنف";

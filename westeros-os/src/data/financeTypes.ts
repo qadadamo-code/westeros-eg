@@ -159,6 +159,8 @@ export interface FinSettingsData {
   delivery?: { methods: DeliveryMethod[] };
   /** طرق الدفع (Mohammed 2026-11-24): في البيع (الكاشير) وفي الشراء والمصاريف، كل طريقة مربوطة بحساب خزينة أو بنك */
   payMethods?: { sales?: PayMethodDef[]; buying?: PayMethodDef[] };
+  /** شركات التوصيل والتطبيقات (Saqr 2026-12-11), see modules/cc/partners/model */
+  partners?: import("@/modules/cc/partners/model").Partner[];
 }
 
 /** طريقة دفع: اسمها، نوعها في الكاشير (للبيع)، والخزينة أو البنك اللي فلوسها بتروح له، ومفعلة ولا لأ */
@@ -177,6 +179,10 @@ export interface PayMethodDef {
   channelIds?: string[];
   /** البيع: القنوات اللي الطريقة بتبقى متحددة فيها أول ما شاشة الدفع تفتح */
   defaultFor?: string[];
+  /** البيع: بتظهر بس لما مقدم خدمة التوصيل بتاع الطلب واحد من دول، وبتبقى متحددة (على حساب شركة توصيل خارجية) */
+  providerIds?: string[];
+  /** شركات التوصيل والتطبيقات: الشركة اللي الطريقة بتاعتها */
+  partnerId?: string;
 }
 
 /** طريقة توصيل: who delivers, how the fee is collected, and whose share of the fee is it. */
@@ -210,6 +216,10 @@ export interface DeliveryMethod {
   branchIds?: string[];
   /** الاختيار التلقائي في شاشة الكاشير (Saqr 2026-11-29) */
   isDefault?: boolean;
+  /** شركات التوصيل والتطبيقات: الشركة الخارجية اللي الطريقة بتاعتها */
+  partnerId?: string;
+  /** مناديب الشركة شغالين من برنامجنا (تتبع) */
+  inApp?: boolean;
 }
 
 /** One row per restaurant. */
