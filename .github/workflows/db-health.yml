@@ -19,7 +19,7 @@ jobs:
       - name: Activity and locks
         run: |
           sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=0 -X -c "set statement_timeout='60s'" \
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=0 -X -c "set statement_timeout='120s'" \
             -c "select pid, usename, application_name, state, wait_event_type, wait_event, now()-xact_start as xage, now()-query_start as age, left(query,140) as q from pg_stat_activity where state is not null and state <> 'idle' and pid <> pg_backend_pid() order by xact_start" \
             -c "select pid, mode, relation::regclass::text as rel, granted from pg_locks where locktype='relation' and mode like '%Exclusive%' limit 40" \
             -c "select l.pid, l.mode, l.granted, c.relname from pg_locks l left join pg_class c on c.oid=l.relation where not l.granted" \
@@ -28,6 +28,8 @@ jobs:
             -c "select relname, n_live_tup, n_dead_tup, seq_scan, idx_scan, pg_size_pretty(pg_total_relation_size(relid)) from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 12" \
             -c "select indexrelname from pg_stat_user_indexes where relname='print_jobs'" \
             -c "select left(query,200) q, calls, round(mean_exec_time) ms from extensions.pg_stat_statements where query ilike '%print_jobs%' order by mean_exec_time desc limit 5" \
+            -c "select table_name, count(*) n, pg_size_pretty(sum(pg_column_size(before)+pg_column_size(after))) sz, min(created_at)::date first from public.change_log group by 1 order by sum(pg_column_size(before)+pg_column_size(after)) desc limit 12" \
+            -c "select pg_size_pretty(pg_database_size(current_database())) as db" \
             -c "select now()"
       - name: API reachability
         run: |
