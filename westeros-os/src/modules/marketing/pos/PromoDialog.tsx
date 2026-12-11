@@ -17,7 +17,8 @@ import { applyToCheck, clearCheckPromos, evaluateCheck, inputFromApplied, rulesO
 import { SellGiftCardDialog } from "../GiftCardsPage";
 import { captureLead } from "@/modules/customers/crm";
 
-export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: boolean; onClose: () => void; check: Check | null; onAttachCustomer: (customerId: string) => Promise<void> | void }) {
+/** `onReward`: a كود مكافأة الاستطلاع typed or scanned in the coupon box is redeemed by the till (returns an error or null) */
+export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }: { open: boolean; onClose: () => void; check: Check | null; onAttachCustomer: (customerId: string) => Promise<void> | void; onReward?: (code: string) => Promise<string | null> }) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const { toast } = useToast();
@@ -62,8 +63,23 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: 
   const balance = (customer?.loyaltyPoints ?? 0) - pendingRewardPts;
   const due = check ? check.subtotal - check.discountTotal : 0;
   const maxPts = customer ? maxRedeemable(Math.max(0, balance), due, rules) : 0;
-  const findCustomer = async () => {
-    const raw = lookup.trim().replace(/^SUFRA:/i, "");
+  /** a coupon typed or scanned: a survey reward code goes to the till, anything else joins the coupons on the bill */
+  const addCode = async (rawCode: string) => {
+    const c = normalizeCode(rawCode);
+    if (!c) return;
+    setCode("");
+    if (onReward) {
+      const [hit] = await db.list("orders", { where: { rewardCode: c }, limit: 1 });
+      if (hit) {
+        const e = await onReward(c);
+        if (e) setErr(e);
+        return;
+      }
+    }
+    setInput((x) => ({ ...x, codes: [...new Set([...x.codes, c])] }));
+  };
+  const findCustomer = async (scanned?: string) => {
+    const raw = (scanned ?? lookup).trim().replace(/^[A-Z]+:/i, "");
     const phone = normalizePhone(raw);
     const hit = phone ? customers.find((c) => c.phone === phone && !c.mergedInto) : customers.find((c) => c.referralCode === raw.toUpperCase());
     if (hit) {
@@ -132,7 +148,7 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: 
             ) : (
               <div className="flex gap-2">
                 <Input wrapClassName="flex-1" icon={<ScanLine />} value={lookup} onChange={(e) => setLookup(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void findCustomer()} placeholder={L("موبايل العميل أو امسح QR الولاء", "Guest mobile or scan the loyalty QR")} aria-label={L("العميل", "Customer")} dir="ltr" />
-                <ScanButton title={L("امسح كارت الزبون", "Scan guest card")} onScan={(t) => { setLookup(t); }} />
+                <ScanButton title={L("امسح كارت الزبون", "Scan guest card")} onScan={(t) => void findCustomer(t)} />
                 <Button variant="secondary" onClick={() => void findCustomer()} disabled={!lookup.trim()}>{L("ربط", "Attach")}</Button>
               </div>
             )}
@@ -165,9 +181,9 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer }: { open: 
           <section className="grid gap-2">
             <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-2"><Ticket className="size-4 text-primary" />{L("كوبون", "Coupon")}</p>
             <div className="flex gap-2">
-              <Input wrapClassName="flex-1" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) { setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(code)])] }); setCode(""); } }} placeholder="SAVE15" aria-label={L("كوبون", "Coupon")} className="uppercase" autoFocus />
-              <ScanButton title={L("امسح الكوبون", "Scan coupon")} onScan={(t) => setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(t)])] })} />
-              <Button variant="secondary" disabled={!code.trim()} onClick={() => { setInput({ ...input, codes: [...new Set([...input.codes, normalizeCode(code)])] }); setCode(""); }}>{L("ضيف", "Add")}</Button>
+              <Input wrapClassName="flex-1" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) void addCode(code); }} placeholder="SAVE15" aria-label={L("كوبون", "Coupon")} className="uppercase" autoFocus />
+              <ScanButton title={L("امسح الكوبون", "Scan coupon")} onScan={(t) => void addCode(t)} />
+              <Button variant="secondary" disabled={!code.trim()} onClick={() => void addCode(code)}>{L("ضيف", "Add")}</Button>
             </div>
             {input.codes.length ? (
               <div className="flex flex-wrap gap-1.5">

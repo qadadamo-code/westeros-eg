@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, BellRing, Check, ChefHat, Copy, Gift, PartyPopper, Star } from "lucide-react";
 import { useRepo } from "@/data/hooks";
+import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
 import { fetchPickup, qrOf, subscribePickup, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
@@ -258,7 +259,8 @@ function RewardCard({ reward }: { reward: PickupReward }) {
       <button type="button" onClick={() => void navigator.clipboard?.writeText(reward.code).then(() => setCopied(true), () => undefined)} className="num mx-auto mt-3 flex items-center gap-2 rounded-xl bg-black/40 px-5 py-2 text-[30px] font-black tracking-[0.3em] text-[#d4b46a]" dir="ltr">
         {reward.code} <Copy className="size-5 opacity-60" />
       </button>
-      <p className="mt-2 text-[12.5px] text-white/60">{copied ? "اتنسخ" : "ورّي الكود للكاشير في طلبك الجاي"} · مرة واحدة · لحد {exp.toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}</p>
+      {reward.usedAt ? null : <div className="mx-auto mt-3 w-fit rounded-2xl bg-white p-2"><QrSvg value={reward.code} fg="#000" className="size-28" /></div>}
+      <p className="mt-2 text-[12.5px] text-white/60">{copied ? "اتنسخ" : "ورّي الكود أو الـQR للكاشير في طلبك الجاي"} · مرة واحدة · لحد {exp.toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}</p>
       {reward.usedAt ? <p className="mt-1 text-[12.5px] font-bold text-red-300">الكود ده اتستخدم</p> : null}
     </section>
   );

@@ -1476,6 +1476,7 @@ export default function Register() {
         open={dlg === "promo"}
         onClose={() => setDlg(null)}
         check={check}
+        onReward={hall.qr.on && hall.qr.reward.on ? redeemReward : undefined}
         onAttachCustomer={async (customerId) => {
           const t = await loadTicket(db, check!.id);
           if (t) await run(() => setTicketMeta(db, t, { customerId }));

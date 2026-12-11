@@ -11,6 +11,10 @@ export default defineModule({
   description: { ar: "عروض وخصومات، كوبونات، كروت هدايا ولوحة التسويق", en: "Offers, coupons, gift cards and the marketing dashboard" },
   permission: "marketing.view",
   nav: { path: "/marketing", group: "service", order: 7.5 },
-  routes: [{ path: "/marketing/*", element: lazy(() => import("./MarketingPage")) }],
+  routes: [
+    { path: "/marketing/*", element: lazy(() => import("./MarketingPage")) },
+    // كارت الولاء للزبون على موبايله (الاشتراك في النادي بنقاط ترحيب، ورصيده ومستواه)
+    { path: "/r/:restaurantSlug/me", element: lazy(() => import("@/modules/marketing/guest/LoyaltyCardPage")), layout: "guest" },
+  ],
   keywords: ["تسويق", "عرض", "عروض", "خصم", "كوبون", "كارت هدية", "marketing", "offer", "coupon", "gift card"],
 });

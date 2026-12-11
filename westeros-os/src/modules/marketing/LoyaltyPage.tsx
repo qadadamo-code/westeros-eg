@@ -10,10 +10,12 @@ import { Badge, Button, IconButton, Select, Switch, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
-export default function LoyaltyPage() {
+/** `canEdit` replaces the role check (التسويق in the Cost Control app); `noStamps` hides كروت الأختام (Saqr chose points) */
+export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; noStamps?: boolean } = {}) {
   const { L, lang, loc } = useT();
   const db = useDb();
-  const { can } = useSession();
+  const session = useSession();
+  const can = (x: Parameters<typeof session.can>[0]) => canEdit ?? session.can(x);
   const { toast } = useToast();
   const saved = useLive("loyaltyPrograms").data[0] ?? null;
   const customers = useLive("customers").data;
@@ -127,15 +129,15 @@ export default function LoyaltyPage() {
         <ul className="grid gap-3">{p.tiers.map(tierRow)}</ul>
       </Section>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Section title={L("كروت الأختام", "Stamp cards")} icon={<Stamp />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ stampCards: [...p.stampCards, { id: `stamp${Date.now().toString(36)}`, name: { ar: "اشتري ٥ والسادس مجانًا", en: "Buy 5, the 6th free" }, itemIds: [], categoryIds: [], required: 6, rewardItemId: null, active: true }] })}>{L("كارت", "Card")}</Button> : null}>
+      <div className={noStamps ? "grid gap-5" : "grid gap-5 xl:grid-cols-2"}>
+        {noStamps ? null : <Section title={L("كروت الأختام", "Stamp cards")} icon={<Stamp />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ stampCards: [...p.stampCards, { id: `stamp${Date.now().toString(36)}`, name: { ar: "اشتري ٥ والسادس مجانًا", en: "Buy 5, the 6th free" }, itemIds: [], categoryIds: [], required: 6, rewardItemId: null, active: true }] })}>{L("كارت", "Card")}</Button> : null}>
           <ul className="grid gap-3">
             {p.stampCards.map((s, i) => (
               <StampEditor key={s.id} s={s} menu={menu.map((m) => ({ value: m.id, label: loc(m.name) }))} onChange={(v) => set({ stampCards: p.stampCards.map((x, j) => (j === i ? v : x)) })} onRemove={() => set({ stampCards: p.stampCards.filter((_, j) => j !== i) })} />
             ))}
             {!p.stampCards.length ? <p className="text-[13.5px] text-muted">{L("مثلًا: اشرب ٩ قهوة والعاشرة علينا", "e.g. drink 9 coffees, the 10th is on us")}</p> : null}
           </ul>
-        </Section>
+        </Section>}
         <Section title={L("المكافآت", "Rewards")} icon={<Gift />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ rewards: [...p.rewards, { id: `rw${Date.now().toString(36)}`, name: { ar: "مكافأة", en: "Reward" }, cost: 300, kind: "amount", value: major(75), itemId: null, active: true }] })}>{L("مكافأة", "Reward")}</Button> : null}>
           <ul className="grid gap-3">
             {p.rewards.map((r, i) => (

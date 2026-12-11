@@ -97,6 +97,9 @@ const LISTED: Area[] = [
   { id: "marketing.offers", screen: "cc-marketing", label: "العروض والخصومات", acts: ["view", "add", "edit"], note: "عروض تلقائية بتتطبق في الكاشير: خصم ٪ أو مبلغ، اشتري وخد، كومبو، صنف مجاني، توصيل مجاني، بوقت أو أيام." },
   { id: "marketing.coupons", screen: "cc-marketing", label: "الكوبونات", acts: ["view", "add", "edit"], note: "كود مشترك أو أكواد شخصية بتتكتب في الكاشير." },
   { id: "marketing.giftcards", screen: "cc-marketing", label: "كروت الهدايا", acts: ["view", "add"], note: "الإضافة: بيع كارت هدية." },
+  { id: "marketing.loyalty", screen: "cc-marketing", label: "الولاء (النقاط والمستويات والمكافآت)", acts: ["view", "edit"] },
+  { id: "marketing.customers", screen: "cc-marketing", label: "الزبائن والنقاط", acts: ["view"] },
+  { id: "marketing.staff", screen: "cc-marketing", label: "خصومات ووجبات الموظفين", acts: ["view"] },
 
   { id: "pos", screen: "cc-pos", label: "الكاشير", acts: ["view"], note: "البيع والدفع والوردية. الخصومات والإلغاء بعد الإرسال بموافقة مدير." },
   { id: "pos.resend", screen: "cc-pos", label: "إعادة الإرسال للمطبخ", acts: ["view"], note: "الكاشير يقدر يبعت نفس الطلب للمطبخ أكتر من مرة من زرار ابعت، فتتطبع طلبية المطبخ تاني." },

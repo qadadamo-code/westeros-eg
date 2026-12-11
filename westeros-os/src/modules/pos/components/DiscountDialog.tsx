@@ -1,4 +1,5 @@
 /** Bill discount: % or amount, with a reason. Above the restaurant's limit the caller asks for a manager PIN. */
+import { ScanButton } from "@/modules/cc/marketing/ScanButton";
 import { useEffect, useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import type { Discount } from "@/data/types";
@@ -81,6 +82,7 @@ export function DiscountDialog({ open, onClose, base, current, currentReason, li
             <div className="flex gap-2">
               <input value={code} onChange={(e) => (setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12)), setCodeErr(null))} dir="ltr" aria-label={L("كود المكافأة", "Reward code")} placeholder="AB12CD"
                 className="num h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-center tracking-widest outline-none focus:border-primary" />
+              <ScanButton title={L("امسح كود المكافأة", "Scan reward code")} onScan={async (t) => { const c = t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); setCode(c); setBusy(true); const err = await onReward(c).finally(() => setBusy(false)); setCodeErr(err); }} />
               <Button variant="outline" disabled={code.length < 4 || busy} onClick={async () => { setBusy(true); const err = await onReward(code).finally(() => setBusy(false)); setCodeErr(err); }}>{L("استخدم", "Use")}</Button>
             </div>
             {codeErr ? <span className="text-[12.5px] text-danger">{codeErr}</span> : null}

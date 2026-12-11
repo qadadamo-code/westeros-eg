@@ -20,7 +20,8 @@ import { dmy, err, money } from "../hr/ui";
 import { fmt } from "../finance/ui";
 import { useLateness } from "../hr/useLateness";
 import { DAY_KIND } from "../hr/lateness";
-import { AlarmClock } from "lucide-react";
+import { AlarmClock, CreditCard } from "lucide-react";
+import { MyCard } from "../marketing/MyCard";
 
 /** تأخيري وخصمي الشهر ده (زي بلانت): مرات التأخير والدقايق والغياب وأيام الخصم، ويوم بيوم للأيام اللي عليها خصم أو عذر. */
 function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
@@ -58,7 +59,7 @@ function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   );
 }
 
-type Tab = "time" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay";
+type Tab = "time" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
 
 export default function MePage() {
   const hrx = useHrx();
@@ -81,6 +82,7 @@ export default function MePage() {
           { value: "reviews", label: "تقييمي", icon: <Award /> },
           { value: "warnings", label: "إنذاراتي", icon: <Gavel />, badge: unacked || undefined },
           { value: "pay", label: "راتبي", icon: <Wallet /> },
+          { value: "card", label: "كارتي", icon: <CreditCard /> },
         ]} />
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyWeek /><MyAttendance /></> : null}
       {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
@@ -89,6 +91,7 @@ export default function MePage() {
       {tab === "reviews" ? <MyReviews hrx={hrx} rows={mine(K.evaluation)} /> : null}
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
       {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} /> : null}
+      {tab === "card" ? <MyCard memberId={me.id} name={me.name} /> : null}
     </div>
   );
 }
