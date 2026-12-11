@@ -242,7 +242,8 @@ export function usePrintRenderer() {
         await db.update("printJobs", j.id, chunks ? { data: chunks, payload: {}, status: "queued" } : { status: "queued" });
       }
     };
-    const t = setInterval(() => void look().catch(() => undefined), 4_000);
+    // كل 10 ثواني ومش لما الشاشة مخفية: الطلبات المتكررة من كل الشاشات خلّصت رصيد القاعدة (2026-12-12)
+    const t = setInterval(() => document.visibilityState !== "hidden" && void look().catch(() => undefined), 10_000);
     return () => clearInterval(t);
   }, [on, canDraw, branchId, settings]); // eslint-disable-line react-hooks/exhaustive-deps
 }

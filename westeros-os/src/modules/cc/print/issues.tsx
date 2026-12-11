@@ -54,7 +54,7 @@ export function useKitchenPrintIssues() {
         .then((l) => (setJobs(l.filter((j) => j.kind === "kitchen" || (!!staffId && j.createdBy === staffId))), setNow(Date.now())))
         .catch(() => undefined);
     look();
-    const t = setInterval(look, 6_000);
+    const t = setInterval(() => document.visibilityState !== "hidden" && look(), 15_000);
     return () => clearInterval(t);
   }, [db, branchId, on, staffId]);
   const issues = useMemo<PrintIssue[]>(
