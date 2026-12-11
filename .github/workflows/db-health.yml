@@ -1,7 +1,6 @@
 name: DB health
 
-# Read-only check of the Westeros OS database (what is running or waiting on locks), then asks the API to reload its
-# schema cache. Changes no data.
+# Read-only check of the Westeros OS database (what is running or waiting on locks), read only. Changes no data.
 on:
   push:
     branches: [claude/project-thread-erj3kt]
