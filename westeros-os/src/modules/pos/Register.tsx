@@ -232,7 +232,7 @@ export default function Register() {
     if (!o || !m) return null;
     const { party } = feeSplit(m, o.deliveryFee);
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
-    return { fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
+    return { orderId: o.id, delivery: o.delivery, partner: !!m.partnerId, fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
   }, [check, orders, finSettings, drivers]);
   // شركات التوصيل (Saqr 2026-12-11): مديونية الشركة اللي مناديبها شايلين الكاش، بالنسبة لحدها
   const partners = usePartners();
@@ -1022,12 +1022,14 @@ export default function Register() {
     const paid = paidAfterTake(check.id) ?? (await db.get("checks", check.id))?.paid ?? 0;
     // دفع مش كاش لطلب توصيل (Saqr 2026-12-03): المندوب ما حصّلش كاش، فبياخد خدمته كاش من الصندوق. الخدمة دي
     // متخصومة من كاش الوردية أصلاً (Z)، فهنا رسالة وفتح الدرج بس.
-    const fee = paid >= check.total && t.method !== "cash" && !pm?.partnerId && payDelivery && payDelivery.mode === "daily" && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
+    const fee = paid >= check.total && t.method !== "cash" && !pm?.partnerId && payDelivery && (payDelivery.mode === "daily" || (payDelivery.mode === "monthly" && payDelivery.partner)) && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
     if (paid >= check.total) await finish();
     if (fee) {
       setDriverPay({ amount: fee.party, who: fee.who, number: order?.number ?? null });
       void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
       void db.audit("drawer.driver_fee", "checks", check.id, { amount: fee.party, method: t.method }).catch(() => undefined);
+      // مندوب شركة توصيل باشتراك شهري (سبيد، Saqr 2026-12-12): اتدفع له من الدرج، فبيتخصم من الوردية ومش بيتحسب في التسوية
+      if (fee.mode === "monthly" && fee.delivery) void db.update("orders", fee.orderId, { delivery: { ...fee.delivery, feeAtTill: fee.party } }).catch(() => undefined);
     }
   };
   // آجل على حساب الزبون (Saqr 2026-12-09): نفس خطوات الموظف، بس الموافقة من مدير عنده «البيع الآجل للزبائن»

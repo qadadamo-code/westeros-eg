@@ -401,7 +401,7 @@ export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payme
     const o = orders.find((x) => x.checkId === r.checkId && x.mode === "delivery");
     const m = o ? methods.find((x) => x.id === o.delivery?.providerId) : null;
     if (!o || !m || !o.deliveryFee) continue;
-    sum += takenAtTill(m, o.deliveryFee);
+    sum += takenAtTill(m, o.deliveryFee) || (o.delivery?.feeAtTill ?? 0);
   }
   return sum as Units;
 }

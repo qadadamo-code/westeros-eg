@@ -346,6 +346,8 @@ export interface DeliveryInfo {
   zoneId?: string | null;
   /** the last delivery fee paid for this address: the cashier sees it first next time (Saqr 2026-12-02) */
   fee?: Units | null;
+  /** رسوم مندوب شركة التوصيل اتدفعت له من الدرج لأن الطلب اتدفع من غير كاش (Saqr 2026-12-12): بتتخصم من الوردية ومش بتتحسب في التسوية مع الشركة */
+  feeAtTill?: Units | null;
 }
 
 export interface Order extends TenantRow {

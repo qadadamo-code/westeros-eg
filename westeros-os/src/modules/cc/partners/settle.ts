@@ -17,7 +17,7 @@ export const SETTLE_SRC = "partner-settle";
 const cairoDay = (iso: string) => new Date(Date.parse(iso) + 2 * 3_600_000).toISOString().slice(0, 10);
 const startOf = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 2 * 3_600_000).toISOString();
 
-export interface PartnerOrder { orderId: string; code: string; number: number; day: string; total: number; deliveryFee: number }
+export interface PartnerOrder { orderId: string; code: string; number: number; day: string; total: number; deliveryFee: number; feeAtTill?: number }
 
 /** طلبات الشركة في الفترة: تطبيق = طلبات قناته، شركة توصيل = الطلبات اللي اتسلمت لها */
 export async function partnerOrders(db: Db, p: Partner, from: string, to: string): Promise<PartnerOrder[]> {
@@ -28,7 +28,7 @@ export async function partnerOrders(db: Db, p: Partner, from: string, to: string
   const byId = new Map(checks.map((c) => [c.id, c]));
   return mine.map((o) => {
     const c = o.checkId ? byId.get(o.checkId) : undefined;
-    return { orderId: o.id, code: (o.externalRef ?? "").trim() || String(o.number), number: o.number, day: cairoDay(o.createdAt), total: c?.status === "void" ? 0 : c?.total ?? 0, deliveryFee: o.deliveryFee ?? 0 };
+    return { orderId: o.id, code: (o.externalRef ?? "").trim() || String(o.number), number: o.number, day: cairoDay(o.createdAt), total: c?.status === "void" ? 0 : c?.total ?? 0, deliveryFee: o.deliveryFee ?? 0, feeAtTill: o.delivery?.feeAtTill ?? 0 };
   }).sort((a, b) => a.day.localeCompare(b.day) || a.number - b.number);
 }
 

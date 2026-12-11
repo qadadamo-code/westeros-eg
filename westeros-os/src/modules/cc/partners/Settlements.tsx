@@ -51,7 +51,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const d = p ? debts.get(p.id) : undefined;
   const gross = (orders ?? []).reduce((a, o) => a + o.total, 0);
   const comm = p && p.kind === "app" ? commissionOf(p, orders ?? []) : null;
-  const fees = p && p.kind === "fleet" ? (orders ?? []).reduce((a, o) => a + fleetFee(p, o), 0) : 0;
+  const fees = p && p.kind === "fleet" ? (orders ?? []).reduce((a, o) => a + Math.max(0, fleetFee(p, o) - (o.feeAtTill ?? 0)), 0) : 0;
   const ages = d ? aging(d.open, today()) : null;
   const rows = useMemo(() => (theirs && orders ? matchStatement(orders.map((o) => ({ code: o.code, total: o.total })), theirs.map((t) => ({ ...t, total: major(t.total) }))) : null), [theirs, orders]);
 
