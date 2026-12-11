@@ -51,7 +51,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const d = p ? debts.get(p.id) : undefined;
   const gross = (orders ?? []).reduce((a, o) => a + o.total, 0);
   const comm = p && p.kind === "app" ? commissionOf(p, orders ?? []) : null;
-  const fees = p && p.kind === "fleet" ? (orders ?? []).reduce((a, o) => a + fleetFee(p, o), 0) + (p.feeModel === "monthly" ? (p.monthlyFee ?? 0) : 0) : 0;
+  const fees = p && p.kind === "fleet" ? (orders ?? []).reduce((a, o) => a + fleetFee(p, o), 0) : 0;
   const ages = d ? aging(d.open, today()) : null;
   const rows = useMemo(() => (theirs && orders ? matchStatement(orders.map((o) => ({ code: o.code, total: o.total })), theirs.map((t) => ({ ...t, total: major(t.total) }))) : null), [theirs, orders]);
 
@@ -64,7 +64,8 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
       `الفترة: ${from} إلى ${to}`,
       `عدد الطلبات: ${orders?.length ?? 0}`,
       `إجمالي الطلبات: ${fmt(gross as Units)}`,
-      comm ? `العمولة المتوقعة (شاملة الضريبة): ${fmt(comm.total)}` : fees ? `رسوم التوصيل: ${fmt(fees as Units)}` : "",
+      comm ? `العمولة المتوقعة (شاملة الضريبة): ${fmt(comm.total)}` : fees ? `رسوم التوصيل (مع المناديب): ${fmt(fees as Units)}` : "",
+      p.kind === "fleet" && p.feeModel === "monthly" && p.monthlyFee ? `الاشتراك الشهري: ${fmt(p.monthlyFee)}` : "",
       d ? `الرصيد المستحق عليكم: ${fmt(d.debt)}` : "",
     ].filter(Boolean);
     const phone = (p.phone ?? "").replace(/\D/g, "").replace(/^0/, "20");

@@ -160,7 +160,8 @@ export function commissionOf(p: Partner, orders: { total: number; day: string }[
 export function fleetFee(p: Partner, bill: { total: number; deliveryFee: number }): Units {
   if (p.feeModel === "order") return (p.feeValue ?? 0) as Units;
   if (p.feeModel === "pct") return Math.round((bill.total * (p.feePct ?? 0)) / 100) as Units;
-  if (p.feeModel === "monthly") return 0 as Units;
+  // اشتراك شهري ومناديبهم بياخدوا رسوم التوصيل (Saqr 2026-12-11 22:17): الرسوم دي برضه مش بتتورّد لنا
+  if (p.feeModel === "monthly") return (p.feeTo === "company" ? bill.deliveryFee : 0) as Units;
   return (p.feeTo === "company" ? bill.deliveryFee : 0) as Units;
 }
 
