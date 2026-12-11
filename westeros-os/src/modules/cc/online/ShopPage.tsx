@@ -167,7 +167,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
                       </span>
                     </span>
                     <span className="relative shrink-0">
-                      {(i.imageUrl ?? menuPhoto(i.name.ar)) ? <img src={i.imageUrl ?? menuPhoto(i.name.ar)} alt="" loading="lazy" className="size-24 rounded-xl object-cover" /> : <span className="grid size-24 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-7 text-muted" /></span>}
+                      {(i.imageUrl ?? menuPhoto(i.name.ar)) ? <img src={i.imageUrl ?? menuPhoto(i.name.ar) ?? undefined} alt="" loading="lazy" className="size-24 rounded-xl object-cover" /> : <span className="grid size-24 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-7 text-muted" /></span>}
                       <span className={cn("absolute -bottom-1.5 start-1/2 grid h-8 min-w-8 -translate-x-1/2 place-items-center rounded-full px-2 text-[14px] font-black shadow", n ? "bg-brass text-black" : "border border-line bg-surface")}>{n ? <span className="num">{n}</span> : <Plus className="size-4" />}</span>
                     </span>
                   </button>
@@ -263,7 +263,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
         </div>
       }>
       <div className="grid gap-5" dir="rtl">
-        {item && (item.imageUrl ?? menuPhoto(item.name.ar)) ? <img src={item.imageUrl ?? menuPhoto(item.name.ar)} alt="" className="h-44 w-full rounded-2xl object-cover" /> : null}
+        {item && (item.imageUrl ?? menuPhoto(item.name.ar)) ? <img src={item.imageUrl ?? menuPhoto(item.name.ar) ?? undefined} alt="" className="h-44 w-full rounded-2xl object-cover" /> : null}
         {itemGroups.map((g) => {
           const bad = tried && total(g.id) < groupNeed(g);
           return (
