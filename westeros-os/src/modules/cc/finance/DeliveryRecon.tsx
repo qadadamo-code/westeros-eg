@@ -28,7 +28,9 @@ const monthName = (m: string) => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { mo
 export default function DeliveryRecon() {
   const fin = useFinance();
   const docs = useLive("finDocs", { where: { kind: SETTLEMENT } }).data;
-  const accounts = useMemo(() => waitingAccounts(fin.ix.ordered()), [fin.ix]);
+  // شركات التوصيل والتطبيقات ليها «تسويات الشركات» (Saqr 2026-12-11)، فهنا الفيزا والمحافظ بس
+  const partnerAcc = useMemo(() => new Set(((fin.settings as { partners?: { receivableId?: string | null }[] }).partners ?? []).map((p) => p.receivableId).filter(Boolean)), [fin.settings]);
+  const accounts = useMemo(() => waitingAccounts(fin.ix.ordered()).filter((a) => !partnerAcc.has(a.id)), [fin.ix, partnerAcc]);
   // طلبات أول شي لو موجود
   const first = accounts.find((a) => /طلبات|talabat/i.test(`${a.name.ar} ${a.name.en}`)) ?? accounts[0];
   const [accountId, setAccountId] = useState("");

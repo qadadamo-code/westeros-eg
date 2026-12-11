@@ -13,7 +13,6 @@ const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
 const PartnersPage = lazy(() => import("../partners/PartnersPage"));
-const Settlements = lazy(() => import("../partners/Settlements"));
 import { kioskOf } from "../kiosk/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
@@ -64,7 +63,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
     : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
-    : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }, { value: "settle", label: "تسويات الشركات" }]
+    : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
   const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
@@ -93,7 +92,6 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
         : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
         : s === "partners" ? <Suspense fallback={<Skeleton className="h-40" />}><PartnersPage readOnly={readOnly} /></Suspense>
-        : s === "settle" ? <Suspense fallback={<Skeleton className="h-40" />}><Settlements readOnly={readOnly} /></Suspense>
         : <Delivery {...P} />}
     </div>
   );

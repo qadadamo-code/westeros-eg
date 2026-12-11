@@ -4,18 +4,18 @@
  * order code, and recording the payout / collection in one click (./settle).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, MessageCircle, Wallet } from "lucide-react";
+import { AlertTriangle, Bike, FileSpreadsheet, MessageCircle, Smartphone, Wallet } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { Units } from "@/lib/money";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, Input, Select, Skeleton, useToast } from "@/ui";
+import { Badge, Button, Card, Dialog, Input, Segmented, useToast } from "@/ui";
 import { MoneyInput } from "@/modules/marketing/ui";
 import { Head } from "../Help";
 import { readTable, sheetCode, sheetNumber } from "../xlsx";
 import { AccountSelect, addDays, fmt, today } from "../finance/ui";
 import { useFinance } from "../finance/useFinance";
 import { major } from "@/lib/money";
-import { aging, commissionOf, fleetFee, matchStatement, type MatchRow, type Partner } from "./model";
+import { APP_MODE_LABEL, CYCLE_LABEL, FEE_MODEL_LABEL, aging, commissionOf, fleetFee, matchStatement, type MatchRow, type Partner } from "./model";
 import { partnerOrders, recordSettlement, settledTotal, type PartnerOrder } from "./settle";
 import { usePartnerDebts, usePartners } from "./usePartnerDebts";
 
@@ -27,9 +27,11 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const db = useDb();
   const list = usePartners().filter((p) => p.receivableId || p.active);
   const [id, setId] = useState("");
+  const [kind, setKind] = useState<Partner["kind"]>("app");
   const [bump, setBump] = useState(0);
   const debts = usePartnerDebts(list, bump);
-  const p = list.find((x) => x.id === id) ?? list[0];
+  const shown = list.filter((x) => x.kind === kind);
+  const p = shown.find((x) => x.id === id) ?? shown[0];
   const [from, setFrom] = useState(addDays(today(), -7));
   const [to, setTo] = useState(today());
   const [orders, setOrders] = useState<PartnerOrder[] | null>(null);
@@ -53,8 +55,8 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const ages = d ? aging(d.open, today()) : null;
   const rows = useMemo(() => (theirs && orders ? matchStatement(orders.map((o) => ({ code: o.code, total: o.total })), theirs.map((t) => ({ ...t, total: major(t.total) }))) : null), [theirs, orders]);
 
-  if (!list.length) return <Card className="p-4 text-[13px] text-muted">فعّل شركة أو تطبيق الأول من «شركات التوصيل والتطبيقات».</Card>;
-  if (!p) return <Skeleton className="h-40" />;
+  if (!list.length) return <Card className="p-4 text-[13px] text-muted">فعّل شركة أو تطبيق الأول من اعدادات التشغيل ← التوصيل ← «شركات التوصيل والتطبيقات».</Card>;
+  const alerts = list.filter((x) => debts.get(x.id) && debts.get(x.id)!.level !== "ok");
 
   const statement = () => {
     const lines = [
@@ -79,12 +81,41 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
     } catch { toast({ tone: "error", title: "الملف ما اتقراش" }); }
   };
 
+  const header = (
+    <>
+      {alerts.length ? (
+        <div className="grid gap-1 rounded-2xl border border-danger/40 bg-danger-soft p-3 text-[13.5px]">
+          <b className="flex items-center gap-1.5 text-danger"><AlertTriangle className="size-4" />مديونيات قربت أو عدّت الحد</b>
+          {alerts.map((x) => { const d = debts.get(x.id)!; return (
+            <button key={x.id} type="button" onClick={() => { setKind(x.kind); setId(x.id); setTheirs(null); }} className={cn("text-start", d.level === "over" ? "font-semibold text-danger" : "text-warn")}>
+              {x.name}: عليهم <span className="num">{fmt(d.debt)}</span> من حد <span className="num">{fmt((x.maxDebt ?? 0) as Units)}</span> · {d.level === "over" ? "عدّت الحد: حصّل منهم" : "قربت من الحد"}
+            </button>
+          ); })}
+        </div>
+      ) : null}
+      <Segmented label="النوع" value={kind} onChange={(k) => { setKind(k); setId(""); setTheirs(null); }} options={[{ value: "app", label: "تطبيقات الطلبات", icon: <Smartphone /> }, { value: "fleet", label: "شركات التوصيل", icon: <Bike /> }]} />
+      {shown.length ? (
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map((x) => { const d = debts.get(x.id); return (
+            <button key={x.id} type="button" onClick={() => { setId(x.id); setTheirs(null); }} className={cn("grid gap-1 rounded-2xl border bg-surface p-3 text-start", x.id === p?.id ? "border-primary ring-2 ring-primary/30" : "border-line", d?.level === "over" && "border-danger", d?.level === "near" && "border-warn")}>
+              <span className="flex items-center gap-2"><b className="flex-1 truncate text-[14.5px]">{x.name}</b>{x.active ? null : <Badge size="sm">متوقفة</Badge>}</span>
+              <span className="text-[12px] text-muted">{x.kind === "app" ? APP_MODE_LABEL[x.appMode ?? "full"] : FEE_MODEL_LABEL[x.feeModel ?? "order"]} · {CYCLE_LABEL[x.cycle ?? "weekly"]}</span>
+              <span className={cn("text-[13px]", d?.level === "over" ? "font-semibold text-danger" : d?.level === "near" ? "text-warn" : "")}>الرصيد عليهم: <b className="num">{fmt((d?.debt ?? 0) as Units)}</b></span>
+            </button>
+          ); })}
+        </div>
+      ) : <Card className="p-4 text-[13px] text-muted">مفيش {kind === "app" ? "تطبيقات" : "شركات توصيل"} مفعّلة.</Card>}
+    </>
+  );
+  if (!p) return <div className="grid gap-4">{header}</div>;
+
   return (
     <div className="grid gap-4">
+      {header}
       <Card className="grid gap-3 p-4">
-        <Head icon={<Wallet />} title="تسويات الشركات" help="رصيد كل شركة (اللي اترحّل في الحسابات + الفواتير اللي لسه ما اترحّلتش)، أعمار المديونية، وتسجيل التحويل أو التوريد بقيد واحد." />
+        <Head icon={<Wallet />} title={`تسوية ${p.name}`} help="الرصيد = اللي اترحّل في الحسابات + الفواتير اللي لسه ما اترحّلتش. التحويل أو التوريد بيتسجل بقيد واحد بيخصم العمولة أو الرسوم." />
+        <p className="text-[12.5px] text-muted">{p.kind === "app" ? `${APP_MODE_LABEL[p.appMode ?? "full"]} · عمولة ${p.commissionPct ?? 0}٪${p.fixedFee ? ` + ${fmt(p.fixedFee)} للطلب` : ""} + ضريبة ${p.commissionVatPct ?? 0}٪ · بيحوّل ${CYCLE_LABEL[p.cycle ?? "weekly"]}` : `${FEE_MODEL_LABEL[p.feeModel ?? "order"]} · بيورّد ${CYCLE_LABEL[p.cycle ?? "weekly"]}${p.maxDebt ? ` · حد المديونية ${fmt(p.maxDebt)}` : ""}`}</p>
         <div className="flex flex-wrap items-end gap-2">
-          <Select label="الشركة" className="w-52" value={p.id} onChange={(e) => { setId(e.target.value); setTheirs(null); }} options={list.map((x) => ({ value: x.id, label: x.name }))} />
           <Input label="من" type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} wrapClassName="w-40" />
           <Input label="إلى" type="date" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} wrapClassName="w-40" />
         </div>
