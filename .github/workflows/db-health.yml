@@ -28,7 +28,8 @@ jobs:
             -c "select relname, n_live_tup, n_dead_tup, seq_scan, idx_scan, pg_size_pretty(pg_total_relation_size(relid)) from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 12" \
             -c "select indexrelname from pg_stat_user_indexes where relname='print_jobs'" \
             -c "select left(query,200) q, calls, round(mean_exec_time) ms from extensions.pg_stat_statements where query ilike '%print_jobs%' order by mean_exec_time desc limit 5" \
-            -c "select table_name, count(*) n, pg_size_pretty(sum(pg_column_size(before)+pg_column_size(after))) sz, min(created_at)::date first from public.change_log group by 1 order by sum(pg_column_size(before)+pg_column_size(after)) desc limit 12" \
+            -c "select table_name, count(*)*100 n_est, pg_size_pretty(100*sum(coalesce(pg_column_size(before),0)+coalesce(pg_column_size(after),0))) sz_est, min(created_at)::date first from public.change_log tablesample system (1) group by 1 order by 3 desc limit 15" \
+            -c "select (select created_at from public.change_log order by id limit 1) first_at, (select reltuples::bigint from pg_class where oid='public.change_log'::regclass) est_rows" \
             -c "select pg_size_pretty(pg_database_size(current_database())) as db" \
             -c "select now()"
       - name: API reachability
