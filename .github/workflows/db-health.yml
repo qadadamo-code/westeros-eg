@@ -30,6 +30,10 @@ jobs:
             -c "select left(query,200) q, calls, round(mean_exec_time) ms from extensions.pg_stat_statements where query ilike '%print_jobs%' order by mean_exec_time desc limit 5" \
             -c "select table_name, count(*)*100 n_est, pg_size_pretty(100*sum(coalesce(pg_column_size(before),0)+coalesce(pg_column_size(after),0))) sz_est, min(created_at)::date first from public.change_log tablesample system (1) group by 1 order by 3 desc limit 15" \
             -c "select (select created_at from public.change_log order by id limit 1) first_at, (select reltuples::bigint from pg_class where oid='public.change_log'::regclass) est_rows" \
+            -c "select o.number, o.created_at, left((to_jsonb(o) - 'id' - 'restaurant_id')::text, 600) o from public.orders o where o.created_at > now() - interval '3 hours' and o.mode = 'delivery' order by o.created_at desc limit 4" \
+            -c "select left((to_jsonb(p) - 'restaurant_id')::text, 400) p from public.payments p join public.orders o on o.check_id = p.check_id where o.created_at > now() - interval '3 hours' and o.mode = 'delivery' order by p.created_at desc limit 8" \
+            -c "select left(m::text, 500) from public.fin_settings f, jsonb_array_elements(f.data #> '{delivery,methods}') m" \
+            -c "select created_at, action, left(coalesce(data::text,''),200) from public.audit_log where action like 'drawer.%' and created_at > now() - interval '3 hours' order by created_at desc limit 5" \
             -c "select pg_size_pretty(pg_database_size(current_database())) as db" \
             -c "select now()"
       - name: API reachability
