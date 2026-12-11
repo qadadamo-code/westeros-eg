@@ -160,3 +160,37 @@ describe("till shifts in الحسابات", () => {
   });
 });
 
+
+describe("كروت الهدايا في الحسابات", () => {
+  it("books a sold card as owed to the guest (cash through the drawer, card from its account) and a bill paid by it against that", async () => {
+    await repo.ready();
+    const { sellGiftCardAtTill } = await import("../marketing/gift");
+    const { settingsOf } = await import("./ops");
+    const t0 = new Date(Date.now() - 1000).toISOString();
+    const shift = await openShift(db, "GIFT1", major(100));
+    const cash = await sellGiftCardAtTill(db, { amount: major(300), how: "cash", shift, days: 365, buyer: null, recipient: null });
+    await sellGiftCardAtTill(db, { amount: major(200), how: "card", shift, days: 0, buyer: { name: "س", phone: "0100" }, recipient: null });
+    await expect(sellGiftCardAtTill(db, { amount: major(50), how: "cash", shift: null, days: 0, buyer: null, recipient: null })).rejects.toThrow();
+    const c = await sell("takeaway", [[0, 1]]);
+    const pay = Math.min(c.total, major(300));
+    await takePayment(db, c, { method: "gift_card", amount: pay, tip: 0, tendered: null, reference: cash.code });
+    if (c.total > pay) await takePayment(db, c, { method: "cash", amount: c.total - pay, tip: 0, tendered: c.total - pay });
+    await closeCheck(db, c.id, { shift, device: "GIFT1" });
+    await closeDay(t0);
+    const r = await syncShifts(db, boss);
+    expect(r.problems).toEqual([]);
+    const accs = await db.list("finAccounts");
+    const links = settingsOf((await db.list("finSettings"))[0]).links;
+    const liab = accs.find((a) => a.code === links.giftcards)!;
+    expect(liab.name.ar).toBe("كروت هدايا مستحقة");
+    const entries = await db.list("finEntries");
+    expect(entries.every(balanced)).toBe(true);
+    const bal = (id: string) => entries.flatMap((e) => e.lines).filter((l) => l.account === id).reduce((t, l) => t + l.credit - l.debit, 0);
+    expect(bal(liab.id)).toBe(major(500) - pay);
+    // the cash card is not a pending drawer deposit
+    const deposits = accs.find((a) => a.code === links["drawer.in"]);
+    const giftIn = entries.find((e) => e.sourceType === DRAWER_SRC && e.memo.includes(cash.code))!;
+    expect(giftIn.lines.some((l) => l.account === deposits?.id)).toBe(false);
+    expect((await syncShifts(db, boss)).posted).toBe(0);
+  });
+});

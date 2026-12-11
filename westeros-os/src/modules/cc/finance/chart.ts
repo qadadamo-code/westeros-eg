@@ -73,6 +73,7 @@ export const DEFAULT_TREE: SeedAccount[] = [
   a("2108", "بضاعة مستلمة لم تصل فاتورتها", "Goods received not invoiced", { key: "purchases.accrued", auto: true }),
   a("2109", "رسوم توصيل مستحقة للغير", "Delivery fees payable", { key: "delivery.fees.payable" }),
   a("2110", "إيداعات درج الكاشير تحت التسوية", "Cash drawer deposits pending", { key: "drawer.in" }),
+  a("2111", "كروت هدايا مستحقة", "Gift cards outstanding", { key: "giftcards" }),
   a("22", "التزامات طويلة الأجل", "Long-term liabilities", { cashflow: "financing" }),
   a("2201", "قروض", "Loans", { cashflow: "financing", key: "loans" }),
 

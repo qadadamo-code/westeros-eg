@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { BadgePercent, Clock3, Copy, KeyRound, Pencil, Plus, Ticket, Zap } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -41,9 +41,15 @@ export function describePromo(p: Pick<Promotion, "type" | "value" | "minSpend" |
   return [base, p.minSpend ? L(`فوق ${m(p.minSpend)}`, `over ${m(p.minSpend)}`) : null, p.maxDiscount ? L(`لحد ${m(p.maxDiscount)}`, `up to ${m(p.maxDiscount)}`) : null].filter(Boolean).join(" · ");
 }
 
-export default function PromotionsPage() {
+export type PromoDraft = Draft;
+/**
+ * `kind` keeps the page to one kind (العروض / الكوبونات in التسويق of the Cost Control app); `canEdit` replaces the
+ * role check there (the tab's detailed permissions); `Extra` is drawn under the editor's form (هامش الربح بعد الخصم).
+ */
+export default function PromotionsPage({ kind, canEdit, Extra }: { kind?: "auto" | "coupon"; canEdit?: boolean; Extra?: ComponentType<{ draft: Draft }> } = {}) {
   const { L, lang, loc } = useT();
-  const { can } = useSession();
+  const session = useSession();
+  const can = (p: Parameters<typeof session.can>[0]) => canEdit ?? session.can(p);
   const promos = useLive("promotions", { orderBy: [{ field: "priority" }] }).data;
   const reds = useLive("promoRedemptions", { where: { status: "redeemed" } }).data;
   const codes = useLive("couponCodes").data;
@@ -52,7 +58,7 @@ export default function PromotionsPage() {
   const [gen, setGen] = useState<Promotion | null>(null);
   const now = new Date();
 
-  const rows = promos.filter((p) => (tab === "all" ? p.active : tab === "off" ? !p.active : p.active && p.kind === tab));
+  const rows = promos.filter((p) => (!kind || p.kind === kind) && (tab === "all" ? p.active : tab === "off" ? !p.active : p.active && p.kind === tab));
   const byPromo = useMemo(() => {
     const m = new Map<string, { n: number; disc: number; rev: number }>();
     for (const r of reds) {
@@ -126,16 +132,15 @@ export default function PromotionsPage() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "all", label: L("الشغّال", "Active"), badge: promos.filter((p) => p.active).length },
-            { value: "auto", label: L("تلقائي", "Automatic") },
-            { value: "coupon", label: L("كوبونات", "Coupons") },
+            { value: "all", label: L("الشغّال", "Active"), badge: promos.filter((p) => p.active && (!kind || p.kind === kind)).length },
+            ...(kind ? [] : [{ value: "auto" as const, label: L("تلقائي", "Automatic") }, { value: "coupon" as const, label: L("كوبونات", "Coupons") }]),
             { value: "off", label: L("متوقف", "Paused") },
           ]}
         />
         <div className="flex-1" />
         {can("marketing.manage") ? (
-          <Button icon={<Plus className="size-4" />} onClick={() => setEdit(blank())}>
-            {L("عرض جديد", "New offer")}
+          <Button icon={<Plus className="size-4" />} onClick={() => setEdit({ ...blank(), ...(kind ? { kind } : {}) })}>
+            {kind === "coupon" ? L("كوبون جديد", "New coupon") : L("عرض جديد", "New offer")}
           </Button>
         ) : null}
       </div>
@@ -143,13 +148,13 @@ export default function PromotionsPage() {
       <div className="overflow-hidden rounded-[20px] border border-line bg-surface shadow-sf-sm">
         <Table columns={cols} rows={rows} rowKey={(p) => p.id} onRowClick={can("marketing.manage") ? (p) => setEdit({ ...p }) : undefined} caption={L("العروض", "Offers")} empty={<EmptyState compact icon={<BadgePercent />} title={L("مفيش عروض هنا", "No offers here")} />} />
       </div>
-      <PromoEditor draft={edit} onClose={() => setEdit(null)} />
+      <PromoEditor draft={edit} onClose={() => setEdit(null)} Extra={Extra} />
       <CodesDialog promo={gen} onClose={() => setGen(null)} />
     </div>
   );
 }
 
-function PromoEditor({ draft, onClose }: { draft: Draft | null; onClose: () => void }) {
+function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: () => void; Extra?: ComponentType<{ draft: Draft }> }) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const { toast } = useToast();
@@ -200,7 +205,7 @@ function PromoEditor({ draft, onClose }: { draft: Draft | null; onClose: () => v
         <div className="grid content-start gap-4">
           <LocalizedInput label={L("اسم العرض", "Offer name")} value={d.name} onChange={(v) => set({ name: v })} />
           <Segmented block label={L("النوع", "Kind")} value={d.kind} onChange={(k) => set({ kind: k })} options={[{ value: "coupon", label: L("كوبون بكود", "Coupon code"), icon: <Ticket /> }, { value: "auto", label: L("عرض تلقائي", "Automatic"), icon: <Zap /> }]} />
-          {d.kind === "coupon" ? <Input label={L("الكود المشترك (سيبه فاضي للأكواد الشخصية)", "Shared code (leave empty for unique codes)")} dir="ltr" value={d.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() })} placeholder="SUFRA15" /> : null}
+          {d.kind === "coupon" ? <Input label={L("الكود المشترك (سيبه فاضي للأكواد الشخصية)", "Shared code (leave empty for unique codes)")} dir="ltr" value={d.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() })} placeholder="SAVE15" /> : null}
           <Select label={L("نوع الخصم", "Discount type")} value={d.type} onChange={(e) => set({ type: e.target.value as PromoType, value: e.target.value === "percent" ? 1000 : e.target.value === "bogo" ? 10_000 : e.target.value === "free_item" ? 1 : e.target.value === "free_delivery" ? 0 : major(50) })} options={(Object.keys(TYPE_LABEL) as PromoType[]).map((t) => ({ value: t, label: loc(TYPE_LABEL[t]) }))} />
           <div className="grid gap-3 sm:grid-cols-2">
             {d.type === "percent" ? <NumberInput label={L("النسبة", "Percent")} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} /> : null}
@@ -219,6 +224,7 @@ function PromoEditor({ draft, onClose }: { draft: Draft | null; onClose: () => v
             <NumberInput label={L("لكل زبون", "Per customer")} value={d.limits?.perCustomer ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, perCustomer: n ? Math.round(n) : null } })} />
             <NumberInput label={L("الأولوية", "Priority")} value={d.priority} hint={L("الأقل يتطبق الأول", "lower applies first")} onChange={(n) => set({ priority: Math.round(n) })} />
           </div>
+          {Extra ? <Extra draft={{ ...d, target: target.itemIds.length || target.categoryIds.length ? target : null }} /> : null}
           <div className="grid gap-1 rounded-2xl bg-surface-2 px-4 py-2">
             <Switch checked={d.stackable} onChange={(v) => set({ stackable: v })} label={L("يتجمع مع عروض تانية", "Combines with other offers")} />
             <Switch checked={!!d.firstOrderOnly} onChange={(v) => set({ firstOrderOnly: v })} label={L("لأول طلب بس", "First order only")} />

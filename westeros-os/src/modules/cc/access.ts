@@ -93,6 +93,11 @@ const LISTED: Area[] = [
   { id: "hr.settings", screen: "cc-hr", label: "إعدادات الموارد البشرية", acts: ["view", "edit"] },
   { id: "menu", screen: "cc-menu", label: "المنيو", acts: ["view", "add", "edit", "delete"], note: "الفئات والأصناف ومجموعات الخيارات وأسعارها، والاستيراد من Bonbell." },
 
+  { id: "marketing.dashboard", screen: "cc-marketing", label: "لوحة التسويق", acts: ["view"] },
+  { id: "marketing.offers", screen: "cc-marketing", label: "العروض والخصومات", acts: ["view", "add", "edit"], note: "عروض تلقائية بتتطبق في الكاشير: خصم ٪ أو مبلغ، اشتري وخد، كومبو، صنف مجاني، توصيل مجاني، بوقت أو أيام." },
+  { id: "marketing.coupons", screen: "cc-marketing", label: "الكوبونات", acts: ["view", "add", "edit"], note: "كود مشترك أو أكواد شخصية بتتكتب في الكاشير." },
+  { id: "marketing.giftcards", screen: "cc-marketing", label: "كروت الهدايا", acts: ["view", "add"], note: "الإضافة: بيع كارت هدية." },
+
   { id: "pos", screen: "cc-pos", label: "الكاشير", acts: ["view"], note: "البيع والدفع والوردية. الخصومات والإلغاء بعد الإرسال بموافقة مدير." },
   { id: "pos.resend", screen: "cc-pos", label: "إعادة الإرسال للمطبخ", acts: ["view"], note: "الكاشير يقدر يبعت نفس الطلب للمطبخ أكتر من مرة من زرار ابعت، فتتطبع طلبية المطبخ تاني." },
   { id: "orders", screen: "cc-orders", label: "الطلبات", acts: ["view"] },

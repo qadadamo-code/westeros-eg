@@ -149,6 +149,7 @@ export const SCREENS: { id: string; label: string }[] = [
   { id: "cc-hr", label: "الموارد البشرية" },
   ...(FINANCE_ON ? [{ id: "cc-finance", label: "الحسابات" }, { id: "cc-delivery", label: "خدمة التوصيل" }] : []),
   { id: "cc-menu", label: "المنيو" },
+  { id: "cc-marketing", label: "التسويق" },
   { id: "cc-pos", label: "الكاشير" },
   { id: "cc-callcenter", label: "الكول سنتر" },
   { id: "cc-orders", label: "الطلبات" },
@@ -166,7 +167,7 @@ export const POS_SCREENS = ["cc-pos", "cc-orders", "cc-kitchen"];
 const ROLE_SCREENS: Record<MfgUserType["role"], string[]> = {
   kitchen: ["cc-summary", "cc-stores", "cc-catalog", "cc-mfg"],
   chef: ["cc-summary", "cc-stores", "cc-catalog", "cc-constants", "cc-mfg"],
-  manager: ["cc-summary", "cc-stores", "cc-catalog", "cc-constants", "cc-mfg", "cc-menu", ...POS_SCREENS, "cc-opsset"],
+  manager: ["cc-summary", "cc-stores", "cc-catalog", "cc-constants", "cc-mfg", "cc-menu", "cc-marketing", ...POS_SCREENS, "cc-opsset"],
   cashier: ["cc-summary", ...POS_SCREENS],
   admin: SCREENS.map((x) => x.id),
 };
@@ -193,7 +194,7 @@ export function roleForScreens(screens: string[], current: MfgUserType["role"]):
   if (till) return current === "admin" || current === "cashier" ? "manager" : LEVELS.indexOf(current) >= LEVELS.indexOf("manager") ? current : "manager";
   if (current === "cashier") current = "kitchen";
   // الحسابات is read and written by the manager level and above
-  if (screens.includes("cc-finance") || screens.includes("cc-delivery") || screens.includes("cc-hr")) return current === "admin" ? "manager" : LEVELS.indexOf(current) >= LEVELS.indexOf("manager") ? current : "manager";
+  if (screens.includes("cc-finance") || screens.includes("cc-delivery") || screens.includes("cc-hr") || screens.includes("cc-marketing")) return current === "admin" ? "manager" : LEVELS.indexOf(current) >= LEVELS.indexOf("manager") ? current : "manager";
   const min: MfgUserType["role"] = screens.some((x) => x === "cc-stores" || x === "cc-catalog" || x === "cc-constants" || x === "cc-menu") ? "chef" : "kitchen";
   const cur = current === "admin" ? "manager" : current;
   return LEVELS.indexOf(cur) >= LEVELS.indexOf(min) ? cur : min;

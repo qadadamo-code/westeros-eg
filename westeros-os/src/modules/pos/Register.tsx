@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -57,6 +57,7 @@ import { creditProblem, owedBy } from "@/modules/cc/finance/customerCredit";
 import { closeCheck, paidAfterTake, refundOpenPayment, refundSale, takePayment, voidPayment } from "./sale";
 import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/ClosedBillActions";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
+import { SellGiftDialog } from "@/modules/cc/marketing/GiftCards";
 import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useThisDevice } from "@/modules/cc/devices/model";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
@@ -207,7 +208,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay" | "gift">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -1233,6 +1234,10 @@ export default function Register() {
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
           {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
         </Button>}
+        {/* بيع كارت هدية (التسويق 2026-12-11): التزام للزبون مش مبيعات */}
+        {captain ? null : <Button size="sm" variant="secondary" icon={<Gift className="size-4" />} onClick={() => setDlg("gift")}>
+          {L("كارت هدية", "Gift card")}
+        </Button>}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
         <ScreenSize wide={wide} zoom={zoomSet} />
@@ -1466,6 +1471,7 @@ export default function Register() {
         onApply={(d, r) => void applyDiscount(d, r)}
         onReward={hall.qr.on && hall.qr.reward.on ? redeemReward : undefined}
       />
+      <SellGiftDialog open={dlg === "gift"} onClose={() => setDlg(null)} />
       <PromoDialog
         open={dlg === "promo"}
         onClose={() => setDlg(null)}

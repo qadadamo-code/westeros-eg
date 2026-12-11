@@ -25,7 +25,7 @@ export const POS_FROM = "2026-11-23";
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "كاش", card: "فيزا", wallet: "محفظة", instapay: "انستاباي", online: "دفع أونلاين", gift_card: "كارت هدية", employee: "على حساب موظف", customer: "آجل على حساب زبون" };
 /** the account each payment method lands on (ربط الحسابات); cash goes to the branch's till */
-const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: null, employee: null, customer: null };
+const METHOD_KEY: Record<PaymentMethod, string | null> = { cash: null, card: "wallet.card", wallet: "wallet.vodafone", instapay: "wallet.instapay", online: "wallet.card", gift_card: "giftcards", employee: null, customer: null };
 const CHANNEL_OF: Record<string, string> = { "dine-in": "sales.dinein", takeaway: "sales.takeaway", delivery: "sales.delivery" };
 
 type Ctx = Awaited<ReturnType<typeof journalContext>>;
@@ -106,6 +106,11 @@ export const SHIFT_DIFF_SRC = "pos-shift-diff";
 export const DRAWER_SRC = "pos-drawer";
 /** فاتورة بيع مقفولة بتترحّل لوحدها بعد إقفال اليوم (Saqr 2026-12-09) */
 export const SALE_SRC = "pos-sale";
+/** بيع كارت هدية بطريقة دفع غير الكاش (التسويق 2026-12-11): sourceId = the issue's giftCardTxns id */
+export const GIFT_SRC = "gift-sale";
+/** the reason of the drawer's paid-in when a gift card is sold for cash: its entry goes to «كروت هدايا مستحقة» */
+export const GIFT_REASON = "بيع كارت هدية";
+export const isGiftReason = (r: string | null | undefined) => !!r && r.startsWith(GIFT_REASON);
 /** the shifts whose sales are in الحسابات: per-receipt entries (meta.shiftId) or the older shift summary */
 export const postedShiftEntries = (entries: Pick<FinEntry, "id" | "sourceType" | "reversedBy" | "meta">[]) => {
   const m = new Map<string, string>();
@@ -122,6 +127,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   if (!j.accounts.length) return { posted: 0, problems: ["شجرة الحسابات لسه ما اتعملتش"] };
   if (!start) return { posted: 0, problems: ["اختار تاريخ بداية القيود التلقائية من إعدادات الحسابات الأول"] };
   const from = start > POS_FROM ? start : POS_FROM;
+  // كروت الهدايا: البيع التزام والدفع بالكارت بيقلله (مش كاش في الدرج)
+  const giftIssues = (await db.list("giftCardTxns", { where: { kind: "issue" } })).filter((t) => cairoDay(t.createdAt) >= from);
+  if (giftIssues.length) { await ensureKeyAccounts(db, ["giftcards"]); j = await journalContext(db); }
   const done = new Set((await db.list("finDocs", { where: { kind: SALES_DAY } })).filter((d) => d.status === "posted").map((d) => salesOf(d).shiftId).filter(Boolean));
   const finData = (await db.list("finSettings"))[0]?.data ?? {};
   const methods = methodsOf(finData);
@@ -176,6 +184,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   // ١) البيع على حساب موظف أو آجل على زبون بيترحّل فوراً (Saqr 2026-12-09)، مش مستني إقفال الوردية
   const credit = posted(CREDIT_SRC);
   const recent = (await db.list("receipts", { gte: { issuedAt: `${from}T00:00:00.000Z` } })).filter((r) => cairoDay(r.issuedAt) >= from).sort((x, y) => x.issuedAt.localeCompare(y.issuedAt));
+  if (!giftIssues.length && recent.some((r) => r.payments.some((p) => p.method === "gift_card"))) { await ensureKeyAccounts(db, ["giftcards"]); j = await journalContext(db); }
   const creditSc = new Set(recent.filter((r) => r.kind === "SC" && isCredit(r)).map((r) => r.id));
   const shiftCache = new Map<string, Shift | null>();
   for (const r of recent) {
@@ -205,6 +214,25 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     out.posted += await postDrawerMoves(db, from, tillOf);
   } catch (e) {
     out.problems.push(`إيداع وصرف الدرج: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  j = await journalContext(db);
+
+  // ٢ب) كارت هدية اتباع بفيزا أو محفظة: من حساب طريقة الدفع لـ«كروت هدايا مستحقة» (الكاش بييجي من إيداع الدرج فوق)
+  const gifts = posted(GIFT_SRC);
+  for (const t of giftIssues) {
+    const how = t.note.startsWith("pm:") ? t.note.slice(3) : t.note;
+    if (gifts.has(t.id) || !how || how === "cash" || how === "online") continue;
+    try {
+      const card = await db.get("giftCards", t.giftCardId);
+      const acc = pmAccount.get(how) && j.byId.has(pmAccount.get(how)!) ? pmAccount.get(how)! : METHOD_KEY[how as PaymentMethod] ? linkedAccount(j, METHOD_KEY[how as PaymentMethod]!) : null;
+      if (!acc) throw new JournalError("طريقة الدفع مش مربوطة بحساب");
+      const memo = `بيع كارت هدية ${card?.code ?? ""}`.trim();
+      await postSystem(db, { date: cairoDay(t.createdAt), memo, lines: [{ account: acc, debit: t.amount, credit: 0 as Units, memo }, { account: linkedAccount(j, "giftcards"), debit: 0 as Units, credit: t.amount, memo }], branchId: null, kind: "auto", sourceType: GIFT_SRC, sourceId: t.id }, j);
+      gifts.add(t.id);
+      out.posted++;
+    } catch (e) {
+      out.problems.push(`كارت هدية: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   j = await journalContext(db);
 
@@ -297,8 +325,10 @@ async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "de
     const s = shifts.get(m.shiftId);
     if (!s) continue;
     const till = tillOf(s);
-    const other = linkedAccount(j, m.kind === "out" ? "drawer.pending" : "drawer.in");
-    const memo = `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
+    const gift = m.kind === "in" && isGiftReason(m.reason);
+    if (gift && !j.settings.links.giftcards) { await ensureKeyAccounts(db, ["giftcards"]); j = await journalContext(db); }
+    const other = linkedAccount(j, gift ? "giftcards" : m.kind === "out" ? "drawer.pending" : "drawer.in");
+    const memo = gift ? `${m.reason} · درج ${s.device}` : `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
     const b = { branchId: m.branchId };
     const lines = m.kind === "out"
       ? [{ account: other, debit: m.amount, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: m.amount, memo, ...b }]
