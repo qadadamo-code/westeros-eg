@@ -38,7 +38,7 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
 const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
-type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "settle";
+type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "drivers";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -63,7 +63,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
     : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
-    : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
+    : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "zones", label: "مناطق التوصيل" }, { value: "drivers", label: "المناديب" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
   const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
@@ -91,6 +91,8 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
         : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
+        : s === "zones" ? <DeliverySection part="zones" />
+        : s === "drivers" ? <DeliverySection part="drivers" />
         : s === "partners" ? <Suspense fallback={<Skeleton className="h-40" />}><PartnersPage readOnly={readOnly} /></Suspense>
         : <Delivery {...P} />}
     </div>
@@ -148,15 +150,15 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
     <Input key={k} label={`${label} (${unit})`} inputMode="numeric" dir="ltr" defaultValue={String(r[k])} disabled={readOnly} hint={hint} onBlur={(e) => set(k, e.target.value)} />
   );
   return (
-    <Card className="grid gap-3 p-4">
-      <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر من لوكيشن الفرع ولوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة وبيتلون بيها المتأخر في شاشة المشرف." />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {field("pickupM", "الاستلام مسموح في حدود", "متر", "من لوكيشن الفرع (لينك موقع الفرع في المخازن والفروع)")}
-        {field("dropM", "التسليم مسموح في حدود", "متر", "من لوكيشن الزبون اللي اتسجل في الطلب")}
-        {field("unassignedMin", "طلب من غير مندوب بعد", "دقيقة", "من وقت فتح الطلب")}
-        {field("latePickupMin", "تأخير المندوب في الاستلام بعد", "دقيقة", "من وقت ما الطلب يجهز")}
-        {field("lateRoadMin", "تأخير في التسليم بعد", "دقيقة", "من وقت الاستلام")}
-        {field("staleGpsMin", "الموقع مقطوع لو أقدم من", "دقيقة")}
+    <Card className="grid gap-2 p-4">
+      <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر: الاستلام من لوكيشن الفرع، والتسليم من لوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة: الطلب من غير مندوب من وقت فتحه، تأخير الاستلام من وقت ما يجهز، تأخير التسليم من وقت الاستلام، وبيتلون بيها المتأخر في شاشة المشرف." />
+      <div className="grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3 [&_input]:h-9 [&_input]:text-[14px] [&_label]:text-[12px]">
+        {field("pickupM", "الاستلام في حدود", "متر")}
+        {field("dropM", "التسليم في حدود", "متر")}
+        {field("unassignedMin", "من غير مندوب بعد", "دقيقة")}
+        {field("latePickupMin", "تأخير الاستلام بعد", "دقيقة")}
+        {field("lateRoadMin", "تأخير التسليم بعد", "دقيقة")}
+        {field("staleGpsMin", "الموقع مقطوع بعد", "دقيقة")}
       </div>
     </Card>
   );

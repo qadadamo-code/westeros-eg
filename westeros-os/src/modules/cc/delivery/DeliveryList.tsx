@@ -14,7 +14,7 @@ import { useFinance, type Fin } from "../finance/useFinance";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 
-export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
+export default function DeliveryList({ readOnly, methodsOnly }: { readOnly: boolean; methodsOnly?: boolean }) {
   const fin = useFinance();
   const db = useDb();
   const { toast } = useToast();
@@ -39,7 +39,7 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card>
-        <CardHeader icon={<Truck />} title="مقدم خدمة التوصيل" subtitle="لكل مقدم خدمة: مين بيوصل، إزاي الرسوم بتتحسب وبتتحصل، الرسوم لصالح مين ونسبة التحصيل. الباقي بيروح لحساب الإيرادات." />
+        <CardHeader icon={<Truck />} title="مقدم خدمة التوصيل" subtitle={methodsOnly ? "اللي الكاشير بيختار منه في طلب التوصيل: شركات التوصيل المفعّلة، و«توصيل المطعم» لو عندك موظفين توصيل (اختياري)." : "لكل مقدم خدمة: مين بيوصل، إزاي الرسوم بتتحسب وبتتحصل، الرسوم لصالح مين ونسبة التحصيل. الباقي بيروح لحساب الإيرادات."} />
         {methods.some((m) => m.active) ? (
           <div className="px-5 pb-3">
             {/* الاختيار التلقائي في الكاشير من هنا على طول (Saqr 2026-12-02) */}
@@ -67,8 +67,9 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
                 {m.isDefault ? <Badge size="sm" tone="ok">تلقائي في الكاشير</Badge> : null}
                 {(m.branchIds ?? []).length ? <Badge size="sm" tone="neutral">{(m.branchIds ?? []).length} فرع</Badge> : null}
                 <span className="flex-1" />
+                {methodsOnly && m.type === "external" ? <span className="text-[12px] text-muted">بتتعدّل من «شركات التوصيل والتطبيقات»</span> : <>
                 <IconButton label="تعديل" disabled={readOnly} onClick={() => setMethod(m)}><Pencil /></IconButton>
-                <IconButton label="حذف" disabled={readOnly} onClick={() => setDrop({ kind: "method", m })}><Trash2 /></IconButton>
+                <IconButton label="حذف" disabled={readOnly} onClick={() => setDrop({ kind: "method", m })}><Trash2 /></IconButton></>}
               </div>
               <p className="text-[13.5px] text-muted">
                 {m.type === "external" ? `${m.company} · ${COLLECTION_LABEL[m.collection]}${m.collection === "monthly" ? ` · ${fmt(m.monthlyFee)} ج.م في الشهر` : ""}` : "تحصيل مع فاتورة الزبون"}
@@ -77,14 +78,16 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
               <p className="text-[13.5px]">{feeAccountText(m)}</p>
             </li>
           ))}
-          {methods.length ? null : <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted">لسه مفيش مقدم خدمة توصيل. أضف توصيل المطعم أو شركة التوصيل اللي بتتعامل معاها.</li>}
+          {methods.length ? null : <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted">لسه مفيش مقدم خدمة توصيل. فعّل شركة توصيل من «شركات التوصيل والتطبيقات»، أو أضف توصيل المطعم لو عندك موظفين توصيل.</li>}
         </ul>
-        <div className="px-5 pb-5"><Button variant="outline" icon={<Plus />} disabled={readOnly} onClick={() => setMethod(newMethod(uuid()))}>مقدم خدمة جديد</Button></div>
+        <div className="px-5 pb-5">{methodsOnly
+          ? <Button variant="outline" icon={<Plus />} disabled={readOnly} onClick={() => setMethod({ ...newMethod(uuid()), type: "own", name: "توصيل المطعم", beneficiary: BENEFICIARIES.own[0] })}>إضافة توصيل المطعم (لو عندك موظفين توصيل)</Button>
+          : <Button variant="outline" icon={<Plus />} disabled={readOnly} onClick={() => setMethod(newMethod(uuid()))}>مقدم خدمة جديد</Button>}</div>
       </Card>
 
-      <ZonesCard readOnly={readOnly} />
+      {methodsOnly ? null : <ZonesCard readOnly={readOnly} />}
 
-      <Card>
+      {methodsOnly ? null : <Card>
         <CardHeader icon={<Bike />} title="مندوبو التوصيل" subtitle="كل مندوب له حساب ذمم في الأصول المتداولة: الطلبات اللي استلمها وما حاسبش عليها بتتسجل عليه لحد ما يحاسب، ونصيبه من رسوم التوصيل بيتسجل لصالحه." />
         <ul className="grid gap-2 px-5 pb-3">
           {drivers.map((d) => {
@@ -110,9 +113,9 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
           {drivers.length ? null : <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted">لسه مفيش مندوبين.</li>}
         </ul>
         <div className="px-5 pb-5"><Button variant="outline" icon={<Plus />} disabled={readOnly} onClick={() => setDriver("new")}>مندوب جديد</Button></div>
-      </Card>
+      </Card>}
 
-      {method ? <MethodDialog key={method.id} start={method} all={methods} employees={employees} onClose={() => setMethod(null)} /> : null}
+      {method ? <MethodDialog key={method.id} start={method} all={methods} employees={employees} lockOwn={methodsOnly} onClose={() => setMethod(null)} /> : null}
       {driver ? <DriverDialog fin={fin} row={driver === "new" ? null : driver} methods={methods} employees={employees} onClose={() => setDriver(null)} /> : null}
       <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={remove} loading={busy} danger confirmLabel="حذف"
         title={drop?.kind === "method" ? `حذف ${drop.m.name}` : drop?.kind === "driver" ? `حذف ${drop.d.name}` : ""}
@@ -121,7 +124,8 @@ export default function DeliveryList({ readOnly }: { readOnly: boolean }) {
   );
 }
 
-function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMethod; all: DeliveryMethod[]; employees: FinDoc[]; onClose: () => void }) {
+/** feeOnly: شركة توصيل من «شركات التوصيل والتطبيقات»: حساب الرسوم على الزبون بس (الباقي بيتعدّل من هناك). lockOwn: «توصيل المطعم» */
+export function MethodDialog({ start, all, employees, onClose, feeOnly, lockOwn }: { start: DeliveryMethod; all: DeliveryMethod[]; employees: FinDoc[]; onClose: () => void; feeOnly?: boolean; lockOwn?: boolean }) {
   const db = useDb();
   const { toast } = useToast();
   const [m, setM] = useState<DeliveryMethod>(start);
@@ -143,12 +147,12 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
     catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} size="lg" title={isNew ? "مقدم خدمة توصيل جديد" : `تعديل ${start.name}`}
+    <Dialog open onClose={onClose} size="lg" title={feeOnly ? `رسوم التوصيل على الزبون: ${start.name}` : isNew ? (lockOwn ? "توصيل المطعم" : "مقدم خدمة توصيل جديد") : `تعديل ${start.name}`}
       footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className="me-auto text-[13.5px]">{feeAccountText(v)}</span>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Input label="اسم مقدم الخدمة" autoFocus placeholder="مثلا: توصيل المطعم، مرسول" value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} />
-        <Select label="مين بيوصل" value={m.type} onChange={(e) => setType(e.target.value as DeliveryMethod["type"])} options={(Object.keys(TYPE_LABEL) as DeliveryMethod["type"][]).map((k) => ({ value: k, label: TYPE_LABEL[k] }))} />
-        {m.type === "external" ? (
+        {feeOnly ? null : <Input label="الاسم" autoFocus placeholder="مثلا: توصيل المطعم" value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} />}
+        {feeOnly || lockOwn ? null : <Select label="مين بيوصل" value={m.type} onChange={(e) => setType(e.target.value as DeliveryMethod["type"])} options={(Object.keys(TYPE_LABEL) as DeliveryMethod["type"][]).map((k) => ({ value: k, label: TYPE_LABEL[k] }))} />}
+        {m.type === "external" && !feeOnly ? (
           <>
             <Input label="اسم شركة التوصيل" value={m.company} onChange={(e) => setM({ ...m, company: e.target.value })} />
             <Select label="طريقة تحصيل الرسوم" value={m.collection} onChange={(e) => setM({ ...m, collection: e.target.value as DeliveryMethod["collection"] })} options={(Object.keys(COLLECTION_LABEL) as DeliveryMethod["collection"][]).map((k) => ({ value: k, label: COLLECTION_LABEL[k] }))} />
@@ -177,8 +181,10 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
                 </div>
               </div>
             ) : null}
+{feeOnly ? null : <>
             <Select label="تحصيل رسوم التوصيل لصالح" hint={m.beneficiary === "restaurant" ? "الرسوم بتدخل في المبيعات وفي المتوقع في الدرج عند تسليم الوردية" : undefined} value={m.beneficiary} onChange={(e) => setM({ ...m, beneficiary: e.target.value as DeliveryMethod["beneficiary"] })} options={BENEFICIARIES[m.type].map((k) => ({ value: k, label: BENEFICIARY_LABEL[k] }))} />
             {m.beneficiary === "restaurant" ? null : <Input label="نسبة التحصيل لصالحه" dir="ltr" inputMode="decimal" placeholder="100" value={pct} onChange={(e) => setPct(e.target.value)} end={<span className="text-muted">%</span>} hint="فاضي = 100%. نصيب المندوب ما بيدخلش في المبيعات ولا في المتوقع في الدرج عند تسليم الوردية، والباقي للمطعم." />}
+            </>}
           </>
         )}
         {m.beneficiary === "employees" && m.type === "own" ? (
@@ -193,7 +199,7 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
             </div>
           </div>
         ) : null}
-        <div className="grid gap-2 sm:col-span-2">
+        {feeOnly ? null : <><div className="grid gap-2 sm:col-span-2">
           <span className="text-[13.5px] font-semibold">الفروع اللي الشركة شغالة فيها</span>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={(m.branchIds ?? []).length ? "outline" : "primary"} onClick={() => setM({ ...m, branchIds: [] })}>كل الفروع</Button>
@@ -205,7 +211,7 @@ function MethodDialog({ start, all, employees, onClose }: { start: DeliveryMetho
           <span className="text-[12.5px] text-muted">مقدم الخدمة ومندوبينه بيظهروا في كاشير الفروع دي بس.</span>
         </div>
         <div className="sm:col-span-2"><Switch checked={m.active} onChange={(a) => setM({ ...m, active: a })} label="شغال (مفتاح التفعيل)" description="مقدم الخدمة الموقوف ما بيظهرش في الكاشير ولا مبيعات اليوم، وحركاته القديمة تفضل." /></div>
-        <div className="sm:col-span-2"><Switch checked={!!m.isDefault} onChange={(a) => setM({ ...m, isDefault: a })} label="اختيار تلقائي في الكاشير" description="بيتختار لوحده في طلب التوصيل الجديد في الكاشير، والكاشير يقدر يغيره." /></div>
+        <div className="sm:col-span-2"><Switch checked={!!m.isDefault} onChange={(a) => setM({ ...m, isDefault: a })} label="اختيار تلقائي في الكاشير" description="بيتختار لوحده في طلب التوصيل الجديد في الكاشير، والكاشير يقدر يغيره." /></div></>}
       </div>
     </Dialog>
   );

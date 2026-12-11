@@ -15,6 +15,9 @@ import { MoneyInput } from "@/modules/marketing/ui";
 import { Head } from "../Help";
 import { AccountSelect, Confirm, fmt } from "../finance/ui";
 import { useFinance } from "../finance/useFinance";
+import { FEE_BASIS_LABEL, methodsOf } from "../finance/delivery";
+import { EMPLOYEE } from "../finance/payroll";
+import { MethodDialog } from "../delivery/DeliveryList";
 import { activatePartner, migrateLegacy, savePartner, stopPartner } from "./activate";
 import { APP_MODE_LABEL, CYCLE_LABEL, FEE_MODEL_LABEL, KIND_LABEL, KNOWN, PRICE_LABEL, knownFor, newPartner, partnerProblem, partnersOf, type Cycle, type Partner, type PartnerKind, type PriceMode } from "./model";
 import { usePartnerDebts } from "./usePartnerDebts";
@@ -151,6 +154,10 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
+  const [fees, setFees] = useState(false);
+  const methods = methodsOf(fin.settings);
+  const method = methods.find((m) => m.id === p.deliveryMethodId);
+  const employees = useLive("finDocs").data.filter((d) => d.kind === "employee" || d.kind === EMPLOYEE);
   const put = (x: Partial<Partner>) => setP((o) => ({ ...o, ...x }));
   const app = p.kind === "app";
   const problem = partnerProblem(p, all);
@@ -240,6 +247,7 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
         {p.feeModel === "pct" ? <Input label="النسبة ٪ من الفاتورة" inputMode="decimal" dir="ltr" value={String(p.feePct ?? "")} disabled={readOnly} onChange={(e) => put({ feePct: num(e.target.value) })} /> : null}
         {p.feeModel === "monthly" ? <MoneyInput label="الاشتراك الشهري" value={(p.monthlyFee ?? 0) as Units} onChange={(monthlyFee) => put({ monthlyFee })} /> : null}
         {p.feeModel === "area" || p.feeModel === "km" ? <p className="text-[12.5px] text-muted">رسوم كل طلب بتيجي من رسوم التوصيل اللي على الفاتورة ({p.feeModel === "area" ? "مناطق التوصيل وأسعارها" : "أسعار المسافة في طريقة التوصيل"}).</p> : null}
+        {p.deliveryMethodId && method ? <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setFees(true)}>رسوم التوصيل على الزبون: {FEE_BASIS_LABEL[method.feeBasis ?? "area"]}</Button> : <p className="text-[12.5px] text-muted">رسوم التوصيل على الزبون (منطقة / مسافة / ثابت) بتتظبط بعد التفعيل من «تعديل».</p>}
         <Switch label="رسومهم بتتخصم من اللي بيورّدوه" checked={p.deductFees !== false} disabled={readOnly} onChange={(deductFees) => put({ deductFees })} />
       </div>
     ),
@@ -304,6 +312,7 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
       <div className="mb-3 flex gap-1">{STEPS.map((s, i) => <button key={s} type="button" onClick={() => setStep(i)} className={cn("h-1.5 flex-1 rounded-full", i <= step ? "bg-primary" : "bg-line")} aria-label={s} />)}</div>
       <h3 className="mb-3 text-[14px] font-bold">{STEPS[step]}</h3>
       {body[step]}
+      {fees && method ? <MethodDialog start={method} all={methods} employees={employees} feeOnly onClose={() => setFees(false)} /> : null}
     </Dialog>
   );
 }
