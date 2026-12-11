@@ -23,20 +23,13 @@ const REASONS = ["الصنف خلص", "المنطقة بعيدة", "زحمة ج�
 const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? "دلوقتي" : `من ${m} دقيقة`; };
 
 export function OnlineInbox({ onOpen }: { onOpen?: (checkId: string) => void }) {
-  const { branchId, staff } = useSession();
-  const db = useDb();
+  const { branchId } = useSession();
   const { toast } = useToast();
   const mfg = useLive("mfgSettings").data[0];
   const setup = onlineOf(listsOf(mfg));
   const rows = useLive("onlineOrders", { where: { status: "new" }, orderBy: [{ field: "createdAt" }] }).data;
   const mine = useMemo(() => rows.filter((r) => !branchId || !r.branchId || r.branchId === branchId), [rows, branchId]);
-  const settings = useSettings();
-  const menu = useMenu();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<OnlineOrder | null>(null);
-  const [reason, setReason] = useState("");
-
   // a new order rings (and opens the list when nothing else is open)
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -51,6 +44,29 @@ export function OnlineInbox({ onOpen }: { onOpen?: (checkId: string) => void }) 
     seen.current = ids;
   }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const u = () => unlockAudio(); window.addEventListener("pointerdown", u, { once: true }); return () => window.removeEventListener("pointerdown", u); }, []);
+
+  if (!setup.on && !mine.length) return null;
+  return (
+    <>
+      <Button size="sm" variant={mine.length ? "brass" : "secondary"} icon={<Globe className="size-4" />} onClick={() => setOpen(true)} data-online-inbox>
+        أونلاين {mine.length ? <span className="num rounded-full bg-black/20 px-1.5 text-[12px]">{mine.length}</span> : null}
+      </Button>
+      {open ? <InboxDialog mine={mine} setup={setup} onClose={() => setOpen(false)} onOpen={onOpen} /> : null}
+    </>
+  );
+}
+
+/** the list and accepting: the menu is read only while it is open (Saqr 2026-12-11: the till must stay light) */
+function InboxDialog({ mine, setup, onClose, onOpen }: { mine: OnlineOrder[]; setup: ReturnType<typeof onlineOf>; onClose: () => void; onOpen?: (checkId: string) => void }) {
+  const { branchId, staff } = useSession();
+  const db = useDb();
+  const { toast } = useToast();
+  const mfg = useLive("mfgSettings").data[0];
+  const settings = useSettings();
+  const menu = useMenu();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<OnlineOrder | null>(null);
+  const [reason, setReason] = useState("");
 
   const channelFor = (mode: OnlineOrder["mode"]) => {
     const list = channelsOf(settings).filter((c) => onInBranch(c, branchId));
@@ -72,7 +88,7 @@ export function OnlineInbox({ onOpen }: { onOpen?: (checkId: string) => void }) 
       const m = menuFor(oo.mode);
       const r = await acceptOnline(db, oo, { menu: m, channel: m.channel, setup, staffId: staff?.id ?? null });
       toast({ tone: r.missed ? "warn" : "success", title: `طلب ${r.number} اتقبل واتبعت للمطبخ`, description: [r.firstOrder ? "اتطبق خصم أول طلب" : "", r.missed ? `${r.missed} صنف/اختيار مش متاح اتشال` : ""].filter(Boolean).join(" · ") || undefined });
-      if (mine.length <= 1) setOpen(false);
+      if (mine.length <= 1) onClose();
       onOpen?.(r.checkId);
     } catch (e) {
       toast({ tone: "error", title: "تعذر قبول الطلب", description: e instanceof Error ? e.message : String(e) });
@@ -93,13 +109,9 @@ export function OnlineInbox({ onOpen }: { onOpen?: (checkId: string) => void }) 
     }
   };
 
-  if (!setup.on && !mine.length) return null;
   return (
     <>
-      <Button size="sm" variant={mine.length ? "brass" : "secondary"} icon={<Globe className="size-4" />} onClick={() => setOpen(true)} className={cn(mine.length && "animate-pulse")} data-online-inbox>
-        أونلاين {mine.length ? <span className="num rounded-full bg-black/20 px-1.5 text-[12px]">{mine.length}</span> : null}
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} size="lg" title="طلبات أونلاين جديدة" description="اقبل الطلب يتفتح ويتبعت للمطبخ على طول">
+      <Dialog open onClose={onClose} size="lg" title="طلبات أونلاين جديدة" description="اقبل الطلب يتفتح ويتبعت للمطبخ على طول">
         {!mine.length ? <EmptyState icon={<Globe />} title="مفيش طلبات جديدة" body="أول ما زبون يطلب من اللينك هيظهر هنا ويرن" /> : (
           <ul className="grid gap-3">
             {mine.map((oo) => (
