@@ -19,6 +19,7 @@ import { arrive, deliver, navUrl, pickUp, PROBLEMS, reportProblem, waUrl, type P
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { say, setVoiceOn, unlockAudio, useDriverAlerts, voiceOn } from "./voice";
 import { TrackButton } from "./TrackButton";
+import { driverPoints } from "./reports";
 import { uploadHallMedia } from "../hall/media";
 
 const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "متصل", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح" } as const;
@@ -49,6 +50,8 @@ export default function DriverScreen() {
   const today = new Date().toDateString();
   const doneToday = done.filter((r) => r.o.dispatch?.deliveredAt && new Date(r.o.dispatch.deliveredAt).toDateString() === today);
   const allowance = me ? allowanceFor(allowanceOf(driverOf(me).allowance), doneToday.map((r) => ({ deliveredAt: r.o.dispatch!.deliveredAt!, to: customerPoint(r.o) })), shop) : 0;
+  const feedback = useLive("guestFeedback").data;
+  const points = me ? driverPoints(doneToday.map((r) => r.o), me.id, rules.lateRoadMin + 20, new Map(feedback.filter((f) => f.orderId).map((f) => [f.orderId!, f.stars]))).points : 0;
   useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late })));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -132,7 +135,7 @@ export default function DriverScreen() {
           <button type="button" aria-label={voice ? "اقفل الصوت" : "شغّل الصوت"} onClick={() => { const v = !voice; setVoice(v); setVoiceOn(v); if (v) say("الصوت شغال", false); }} className="grid size-10 shrink-0 place-items-center rounded-full border border-line">{voice ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-muted" />}</button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-muted">✅ {doneToday.length} النهارده{allowance ? <> · بدلك <span className="num">{money(allowance)}</span></> : null}</span>
+          <span className="text-[14px] font-semibold text-muted">✅ {doneToday.length} النهارده{points ? <> · ⭐ <span className="num">{points}</span> نقطة</> : null}{allowance ? <> · بدلك <span className="num">{money(allowance)}</span></> : null}</span>
           <Badge tone={gps.state === "sharing" ? "ok" : gps.state === "waiting" ? "warn" : "danger"} dot pulse={gps.state === "sharing"} icon={<Satellite />}>{GPS_TEXT[gps.state]}</Badge>
         </div>
       </div>

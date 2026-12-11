@@ -17,6 +17,7 @@ import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wall
 import { AllowancePost } from "./AllowancePost";
 import { TrackButton } from "./TrackButton";
 import { suggestDriver, type SuggestDriver } from "./suggest";
+import { DeliveryReports } from "./DeliveryReports";
 import { say, setVoiceOn, unlockAudio, voiceOn } from "./voice";
 import { useMay } from "../useAccess";
 import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
@@ -235,6 +236,7 @@ export default function SupervisorPage() {
           {canEdit ? <div className="px-5 pb-5"><AllowancePost drivers={drivers} shop={shop} /></div> : null}
         </Card>
       )}
+      {tab === "report" ? <DeliveryReports orders={rows.map((r) => r.o)} drivers={drivers} lateMin={rules.lateRoadMin + 20} feedback={feedback} /> : null}
     </div>
   );
 }
