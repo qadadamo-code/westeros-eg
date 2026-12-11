@@ -9,9 +9,10 @@ import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, MenuItem, MenuSeparator, Popover, Select, Switch, Textarea, useToast } from "@/ui";
 import { ExcelImport } from "../catalog/Import";
 import { ExportButton, ReadOnly } from "../ui";
-import { IMPORT_FIELDS, importAccounts, loadDefaultChart, mergeAccounts, moveAccount, removeAccount, saveAccount, type AccountFields } from "./ops";
+import { IMPORT_FIELDS, importAccounts, loadDefaultChart, mergeAccounts, moveAccount, removeAccount, saveAccount, twinOf, type AccountFields } from "./ops";
+import Ledger from "./Ledger";
 import { useFinPerms } from "./perms";
-import { balanceOf, CASHFLOWS, deleteProblem, isDebit, KINDS, MAX_LEVEL, movement, moveProblem, nextCode, rollup, typeInfo, TYPES, usageOf } from "./tree";
+import { balanceOf, CASHFLOWS, deleteProblem, duplicateOf, isDebit, KINDS, MAX_LEVEL, movement, moveProblem, nextCode, rollup, typeInfo, TYPES, usageOf } from "./tree";
 import { AccountSelect, Amount, BranchSelect, fmt, fromText, periodLabel, periodOf, PeriodPicker, PrintButton, printTable, toText, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { baseOf, currencyName, isForeign } from "./currency";
@@ -36,6 +37,7 @@ export default function Chart() {
   const [move, setMove] = useState<FinAccount | null>(null);
   const [merge, setMerge] = useState<FinAccount | null>(null);
   const [del, setDel] = useState<FinAccount | null>(null);
+  const [stmt, setStmt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { ix, accounts } = fin;
@@ -112,6 +114,7 @@ export default function Chart() {
                 const kids = ix.kids(a.code).length;
                 const bal = balanceOf(a.type, rolled.get(a.code));
                 const warn = alertOf(a, bal);
+                const dup = duplicateOf(a, accounts);
                 return (
                   <tr key={a.id} className={cn("group hover:bg-surface-2", !a.active && "opacity-55")}>
                     <td className="border-b border-line/60 py-2 pe-3" style={{ paddingInlineStart: 12 + (lvl - 1) * 22 }}>
@@ -121,7 +124,7 @@ export default function Chart() {
                             {expanded.has(a.code) || filtering ? <ChevronDown className="size-4" /> : <ChevronLeft className="size-4" />}
                           </button>
                         ) : <span className="size-6 shrink-0" />}
-                        <button type="button" className="flex min-w-0 items-center gap-2 text-start" onClick={() => (a.postable ? nav(`/finance/reports/ledger?account=${a.id}`) : toggle(a.code))}>
+                        <button type="button" className="flex min-w-0 items-center gap-2 text-start" onClick={() => (a.postable ? setStmt(a.id) : toggle(a.code))}>
                           <span className="num shrink-0 text-muted" dir="ltr">{a.code}</span>
                           <span className={cn("truncate", !a.postable && "font-bold", lvl === 1 && "text-[15.5px]")}>{a.name.ar}</span>
                         </button>
@@ -131,6 +134,7 @@ export default function Chart() {
                         {a.branchId ? <Badge size="sm" tone="neutral">{fin.branchName(a.branchId)}</Badge> : null}
                         {a.postable && isForeign(a, fin.settings) ? <Badge size="sm" tone="brass">{a.currency}</Badge> : null}
                         {warn ? <Badge size="sm" tone="warn">{warn}</Badge> : null}
+                        {dup ? <span title={`نفس شغل الحساب ${dup.code} · ${dup.name.ar}`}><Badge size="sm" tone="warn">مكرر مع {dup.code}</Badge></span> : null}
                       </span>
                     </td>
                     <td className="hidden border-b border-line/60 px-3 py-2 text-muted md:table-cell">{typeInfo(a.type).ar}</td>
@@ -140,7 +144,7 @@ export default function Chart() {
                       <Popover align="end" width="w-56" trigger={({ props }) => <IconButton label={`إجراءات ${a.name.ar}`} size="sm" {...props}><MoreVertical /></IconButton>}>
                         {(close) => (
                           <>
-                            {a.postable ? <MenuItem icon={<FileText />} onClick={() => { close(); nav(`/finance/reports/ledger?account=${a.id}`); }}>كشف حساب</MenuItem> : null}
+                            {a.postable ? <MenuItem icon={<FileText />} onClick={() => { close(); setStmt(a.id); }}>كشف حساب</MenuItem> : null}
                             {canEdit && lvl < MAX_LEVEL ? <MenuItem icon={<Plus />} onClick={() => { close(); setEdit({ row: null, parent: a.code }); }}>إضافة حساب فرعي</MenuItem> : null}
                             {canEdit ? <MenuItem icon={<Pencil />} onClick={() => { close(); setEdit({ row: a, parent: a.parentCode }); }}>تعديل</MenuItem> : null}
                             {canEdit && a.parentCode && !a.system ? <MenuItem icon={<Power />} onClick={() => { close(); void run(() => db.update("finAccounts", a.id, { active: !a.active }), a.active ? "تم إيقاف الحساب" : "تم تفعيل الحساب"); }}>{a.active ? "إيقاف" : "تفعيل"}</MenuItem> : null}
@@ -165,6 +169,12 @@ export default function Chart() {
       {move ? <MoveDialog key={move.id} fin={fin} row={move} onClose={() => setMove(null)} /> : null}
       {merge ? <MergeDialog key={merge.id} fin={fin} row={merge} onClose={() => setMerge(null)} /> : null}
       {del ? <DeleteDialog key={del.id} fin={fin} row={del} onClose={() => setDel(null)} /> : null}
+      {stmt ? (
+        <Dialog open onClose={() => setStmt(null)} size="2xl" title="كشف حساب"
+          footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => nav(`/finance/reports/ledger?account=${stmt}`)}>فتح في صفحة كاملة</Button><Button onClick={() => setStmt(null)}>رجوع للشجرة</Button></div>}>
+          <Ledger account={stmt} onAccount={(v) => v && setStmt(v)} />
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -280,11 +290,12 @@ function MergeDialog({ fin, row, onClose }: { fin: Fin; row: FinAccount; onClose
 function DeleteDialog({ fin, row, onClose }: { fin: Fin; row: FinAccount; onClose: () => void }) {
   const db = useDb();
   const { busy, act } = useAct(onClose);
-  const problem = deleteProblem(row, usageOf(row, fin.accounts, fin.entries));
+  const twin = twinOf(row, fin.accounts, { data: fin.settings } as never);
+  const problem = deleteProblem(row, usageOf(row, fin.accounts, fin.entries), !!twin);
   return (
     <Dialog open onClose={onClose} size="sm" title={`حذف ${row.code} · ${row.name.ar}`}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{problem ? "إغلاق" : "إلغاء"}</Button>{problem ? null : <Button variant="danger" loading={busy} onClick={() => act(() => removeAccount(db, row), "تم حذف الحساب")}>حذف</Button>}</div>}>
-      <p className="text-[14.5px]">{problem || "الحساب ليس عليه حركات وليس تحته حسابات. هل تريد حذفه؟ تقدر ترجعه من السجل والاسترجاع."}</p>
+      <p className="text-[14.5px]">{problem || (twin ? `ده حساب مكرر وفاضي، وشغله بيتعمل على الحساب ${twin.code} · ${twin.name.ar}. هل تريد حذفه؟ تقدر ترجعه من السجل والاسترجاع.` : "الحساب ليس عليه حركات وليس تحته حسابات. هل تريد حذفه؟ تقدر ترجعه من السجل والاسترجاع.")}</p>
     </Dialog>
   );
 }

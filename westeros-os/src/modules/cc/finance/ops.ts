@@ -57,12 +57,23 @@ async function relink(db: Db, from: string, to: string) {
 
 export async function removeAccount(db: Db, row: FinAccount) {
   const accounts = await db.list("finAccounts");
-  const problem = deleteProblem(row, usageOf(row, accounts, await db.list("finEntries")));
+  const [set] = await db.list("finSettings");
+  const twin = twinOf(row, accounts, set);
+  const problem = deleteProblem(row, usageOf(row, accounts, await db.list("finEntries")), !!twin);
   if (problem) throw new ChartError(problem);
+  // the job (ربط الحسابات) passes to the account that stays
+  if (twin && row.system && settingsOf(set).links[row.system] === row.code) await saveSettings(db, { links: { ...(set?.data?.links ?? {}), [row.system]: twin.code } });
   await db.remove("finAccounts", row.id);
   // a parent left without children takes entries again
   const parent = accounts.find((x) => x.code === row.parentCode);
   if (parent && parent.parentCode && !accounts.some((x) => x.parentCode === parent.code && x.id !== row.id)) await db.update("finAccounts", parent.id, { postable: true });
+}
+
+/** The account that keeps a system account's job when this one is a spare copy (same key); none when settings use this one by id. */
+export function twinOf(row: FinAccount, accounts: FinAccount[], set: FinSettings | null | undefined): FinAccount | undefined {
+  if (!row.system || !row.parentCode) return undefined;
+  if (set && JSON.stringify(set.data ?? {}).includes(row.id)) return undefined;
+  return accounts.find((x) => x.id !== row.id && x.system === row.system);
 }
 
 /** نقل: the account and everything under it go under another parent of the same type and take codes there; lines follow by id. */
@@ -108,7 +119,10 @@ export async function mergeAccounts(db: Db, from: FinAccount, into: FinAccount):
 /** تحميل الشجرة الجاهزة: adds the codes that are missing, never touches an account that exists. */
 export async function loadDefaultChart(db: Db): Promise<number> {
   const existing = await db.list("finAccounts");
-  const rows = seedRows(new Set(existing.map((x) => x.code)));
+  // a key or a name already in the chart (maybe under another code the owner chose) is not added again
+  const keys = new Set(existing.map((x) => x.system).filter(Boolean));
+  const names = new Set(existing.map((x) => `${x.type}|${x.name.ar.trim()}`));
+  const rows = seedRows(new Set(existing.map((x) => x.code))).filter((r) => !(r.system && keys.has(r.system)) && !(r.parentCode && names.has(`${r.type}|${r.name.ar.trim()}`)));
   const have = new Map(existing.map((x) => [x.code, x]));
   // parents first, and only under a parent that exists and can be one
   let n = 0;

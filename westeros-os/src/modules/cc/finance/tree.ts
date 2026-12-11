@@ -117,9 +117,16 @@ export function usageOf(acc: Pick<Acc, "id" | "code">, accounts: Acc[], entries:
   return { lines, children: accounts.filter((x) => x.parentCode === acc.code).length };
 }
 /** Why an account cannot be deleted; "" when it can. */
-export function deleteProblem(acc: Acc, u: Usage): string {
+/** Another account doing the same job: same system key, or same name and type (a ready-tree copy of one the owner already made). */
+export function duplicateOf<A extends Acc>(acc: A, accounts: A[]): A | undefined {
+  if (!acc.parentCode) return undefined;
+  const name = acc.name.ar.trim();
+  return accounts.find((x) => x.id !== acc.id && x.parentCode && ((acc.system && x.system === acc.system) || (x.type === acc.type && x.name.ar.trim() === name)));
+}
+/** A system account may go only when it is a spare copy: another account has its key and no setting points at it. */
+export function deleteProblem(acc: Acc, u: Usage, spare = false): string {
   if (!acc.parentCode) return "الحسابات الرئيسية الستة لا تحذف";
-  if (acc.system) return "حساب نظام مربوط بقسم في السيستم، لا يحذف. تقدر تغير اسمه فقط.";
+  if (acc.system && !spare) return "حساب نظام مربوط بقسم في السيستم، لا يحذف. تقدر تغير اسمه فقط.";
   if (u.children) return "الحساب تحته حسابات فرعية. احذفها أو انقلها أولا.";
   if (u.lines) return "الحساب عليه حركات، لا يحذف. تقدر توقفه بدل الحذف.";
   return "";
