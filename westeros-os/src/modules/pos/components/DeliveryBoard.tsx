@@ -99,7 +99,9 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
   );
   const total = shown.reduce((a, r) => a + r.total, 0) as Units;
   // صافي التحصيل للفواتير اللي في الفلتر (Saqr 2026-12-10): الإجمالي ناقص نصيب مقدم الخدمة من رسوم التوصيل
-  const net = Math.max(0, shown.reduce((a, r) => a + r.total - (feeShare ? feeShare(r.o) : 0), 0)) as Units;
+  // الفواتير المقفولة اتحصلت خلاص (Saqr 2026-12-11 21:49): صافي التحصيل = الباقي على الفواتير المفتوحة بس
+  const net = shown.reduce((a, r) => a + (r.on ? Math.max(0, r.total - (r.c?.paid ?? 0) - (feeShare ? feeShare(r.o) : 0)) : 0), 0) as Units;
+  const got = shown.reduce((a, r) => a + (r.on ? r.c?.paid ?? 0 : r.total), 0) as Units;
   const filtered = !!(term || inv || st || drv);
 
 
@@ -117,7 +119,8 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13.5px]">
           <span className="text-muted">{filtered ? L(`${shown.length} من ${rows.length} طلب`, `${shown.length} of ${rows.length}`) : L(`${rows.length} طلب`, `${rows.length} orders`)}</span>
           <span className="font-semibold">{L("إجمالي الفواتير", "Total")}: <span className="num">{formatMoney(total, { lang })}</span></span>
-          <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("صافي التحصيل للفواتير", "Net to collect")}: <span className="num">{formatMoney(net, { lang })}</span></span>
+          <span className="font-semibold text-ok">{L("اتحصّل", "Collected")}: <span className="num">{formatMoney(got, { lang })}</span></span>
+          <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("صافي الباقي تحصيله", "Net to collect")}: <span className="num">{formatMoney(net, { lang })}</span></span>
         </div>
         {shown.length ? (
           <div className="grid gap-1.5">
