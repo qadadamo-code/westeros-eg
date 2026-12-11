@@ -1,34 +1,56 @@
 /**
- * شاشة المندوب (Saqr 2026-12-02): طلباته بس، الموقع بيتبعت طول ما الشاشة مفتوحة، «استلمت» من الفرع و«سلمت» عند الزبون
- * في حدود المسافة اللي في اعدادات التشغيل > التوصيل، والاتصال وواتساب والخريطة. اللاسلكي من الزرار الأصفر.
+ * شاشة المندوب «زر واحد» (Saqr 2026-12-11، المرحلة 1 من تطوير التوصيل): طلب واحد قدامه في المرة، وزرار كبير بالخطوة الجاية بس
+ * (استلمت ← وصلت للزبون ← سلّمت وخدت الفلوس)، بالصور والألوان والأرقام الكبيرة، وصوت عربي واهتزاز. المبلغ المطلوب تحصيله
+ * بخط كبير، ومحفظة الكاش اللي معاه وحدها، وبدله النهارده، ووقت الوصول المتوقع، وزر «مشكلة» بيبلغ المشرف فورًا.
+ * «استلمت» من الفرع و«وصلت» عند الزبون في حدود المسافة اللي في اعدادات التشغيل > التوصيل (من 2026-12-02).
  */
-import { useState } from "react";
-import { Bike, CheckCircle2, MapPin, Navigation, Package, Phone, MessageCircle, Satellite } from "lucide-react";
-import { useDb } from "@/data/hooks";
+import { useRef, useState } from "react";
+import { Bike, Satellite, Volume2, VolumeX } from "lucide-react";
+import { useDb, useLive } from "@/data/hooks";
 import { useSession } from "@/auth/session";
+import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
-import { Badge, Button, Card, EmptyState, useToast } from "@/ui";
+import { Badge, Dialog, EmptyState, useToast } from "@/ui";
 import { useRiderGps } from "@/modules/delivery/useRiderGps";
-import { driverOf } from "../finance/delivery";
+import { driverOf, methodsOf, takenAtTill } from "../finance/delivery";
 import { canAt, customerPoint, metersBetween } from "./rules";
-import { STAGE_LABEL, useDispatch, type DRow } from "./useDispatch";
-import { deliver, navUrl, pickUp, waUrl } from "./ops";
+import { useDispatch, type DRow } from "./useDispatch";
+import { arrive, deliver, navUrl, pickUp, PROBLEMS, reportProblem, waUrl, type ProblemKind } from "./ops";
+import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
+import { say, setVoiceOn, unlockAudio, useDriverAlerts, voiceOn } from "./voice";
 
-const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "الموقع شغال", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح على الجهاز ده" } as const;
+const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "متصل", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح" } as const;
+const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
+const STEPS = [{ icon: "🏪", label: "المطبخ" }, { icon: "📦", label: "استلمت" }, { icon: "🛵", label: "في الطريق" }, { icon: "🏠", label: "وصلت" }, { icon: "💵", label: "سلّمت" }];
+/** رقم الخطوة الحالية: 0 في المطبخ، 1 جاهز، 2 في الطريق، 3 وصل للزبون */
+const stepOf = (r: DRow) => (r.stage === "road" ? (r.o.dispatch?.arrivedAt ? 3 : 2) : r.stage === "pass" ? 1 : 0);
+const rank = (r: DRow) => (r.stage === "road" ? 0 : r.stage === "pass" ? 1 : 2);
 
 export default function DriverScreen() {
   const db = useDb();
   const { staff } = useSession();
   const { toast } = useToast();
-  const { rows, drivers, rules, shop } = useDispatch();
+  const { rows, drivers, rules, shop, now } = useDispatch();
   const me = drivers.find((d) => staff && driverOf(d).memberId === staff.id) ?? null;
   const mine = me ? rows.filter((r) => r.o.driverId === me.id && r.stage !== "new") : [];
-  const active = mine.filter((r) => r.stage !== "delivered").sort((a, b) => a.o.openedAt.localeCompare(b.o.openedAt));
+  const active = mine.filter((r) => r.stage !== "delivered").sort((a, b) => rank(a) - rank(b) || a.o.openedAt.localeCompare(b.o.openedAt));
   const done = mine.filter((r) => r.stage === "delivered");
+  const cur = active[0] ?? null;
   const onRoad = active.some((r) => r.stage === "road");
   const gps = useRiderGps(db, me && staff ? staff.id : null, !!me, onRoad || active.some((r) => r.stage === "pass"));
   const fix = gps.last ? { lat: gps.last.lat, lng: gps.last.lng, accuracy: gps.last.accuracy } : null;
-  const [busy, setBusy] = useState("");
+  const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
+  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee">) => { const m = methods.find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const wallet = me ? walletOf(rows, me.id, share) : null;
+  const level = wallet ? cashLevel(wallet.cash, rules.maxCash ?? 0) : "ok";
+  const today = new Date().toDateString();
+  const doneToday = done.filter((r) => r.o.dispatch?.deliveredAt && new Date(r.o.dispatch.deliveredAt).toDateString() === today);
+  const allowance = me ? allowanceFor(allowanceOf(driverOf(me).allowance), doneToday.map((r) => ({ deliveredAt: r.o.dispatch!.deliveredAt!, to: customerPoint(r.o) })), shop) : 0;
+  useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late })));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const [voice, setVoice] = useState(voiceOn());
+  const unlocked = useRef(false);
 
   if (!me)
     return (
@@ -37,58 +59,132 @@ export default function DriverScreen() {
       </div>
     );
 
-  const act = async (r: DRow, kind: "pickup" | "drop") => {
-    const check = canAt(kind, rules, fix, kind === "pickup" ? shop : customerPoint(r.o));
-    if (!check.ok) return toast({ tone: "error", title: kind === "pickup" ? "مش في الفرع" : "مش عند الزبون", description: check.reason });
-    setBusy(r.o.id);
+  const step = cur ? stepOf(cur) : 0;
+  const go = async () => {
+    if (!cur || busy) return;
+    const kind = step === 1 ? "pickup" : step === 2 ? "drop" : null;
+    if (step === 1 && level === "over") return say("ورّد الفلوس للكاشير الأول"), toast({ tone: "error", title: "ورّد الفلوس الأول", description: `معاك ${money(wallet!.cash)}، أكتر من الحد. ورّدهم للكاشير وبعدين خد الطلب.` });
+    if (kind) {
+      const check = canAt(kind, rules, fix, kind === "pickup" ? shop : customerPoint(cur.o));
+      if (!check.ok) return toast({ tone: "error", title: kind === "pickup" ? "مش في الفرع" : "مش عند الزبون", description: check.reason });
+    }
+    setBusy(true);
     try {
-      await (kind === "pickup" ? pickUp(db, r.o) : deliver(db, r.o));
-      toast({ tone: "success", title: kind === "pickup" ? "اتسجل الاستلام" : "اتسجل التسليم" });
+      if (step === 1) await pickUp(db, cur.o, cur.readyAt);
+      else if (step === 2) await arrive(db, cur.o);
+      else if (step === 3) await deliver(db, cur.o, { collected: cur.due, at: fix ? { lat: fix.lat, lng: fix.lng } : null });
+      navigator.vibrate?.(80);
+      toast({ tone: "success", title: step === 1 ? "اتسجل الاستلام" : step === 2 ? "اتسجل الوصول" : "اتسجل التسليم" });
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error)?.message ?? e) });
     } finally {
-      setBusy("");
+      setBusy(false);
     }
   };
+  const flag = async (k: ProblemKind | null) => {
+    if (!cur) return;
+    setProblem(false);
+    try {
+      await reportProblem(db, cur.o, k);
+      toast({ tone: k ? "warn" : "success", title: k ? "المشرف اتبلّغ" : "تمام، كمّل" });
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الإرسال", description: String((e as Error)?.message ?? e) });
+    }
+  };
+  const btn = !cur ? null
+    : step === 0 ? { icon: "⏳", text: "الطلب لسه في المطبخ", cls: "bg-surface-2 text-muted", off: true }
+    : step === 1 ? { icon: "📦", text: "استلمت الطلب", cls: "bg-brass text-black", off: false }
+    : step === 2 ? { icon: "🏠", text: "وصلت للزبون", cls: "bg-info text-white", off: false }
+    : { icon: cur.due > 0 ? "💵" : "✅", text: cur.due > 0 ? "سلّمت وخدت الفلوس" : "سلّمت", cls: "bg-ok text-white", off: false };
+  const cp = cur ? customerPoint(cur.o) : null;
+  const km = cur && cp ? (fix && cur.stage === "road" ? metersBetween(fix, cp) : shop ? metersBetween(shop, cp) : null) : null;
+  const left = cur ? minsLeft(cur.eta, now) : null;
+  const pr = cur?.o.dispatch?.problem ? PROBLEMS[cur.o.dispatch.problem.kind] : null;
 
   return (
-    <div className="mx-auto grid max-w-lg gap-3 p-3 pb-24">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-[20px] font-bold">{me.name}</h1>
-          <p className="text-[13px] text-muted">النهارده: {done.length} اتسلم · {active.length} معاك</p>
+    <div className="mx-auto grid max-w-lg gap-3 p-3 pb-24" onPointerDown={() => { if (!unlocked.current) { unlocked.current = true; unlockAudio(); } }}>
+      <div className="grid gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="min-w-0 truncate text-[22px] font-black">{me.name}</h1>
+          <button type="button" aria-label={voice ? "اقفل الصوت" : "شغّل الصوت"} onClick={() => { const v = !voice; setVoice(v); setVoiceOn(v); if (v) say("الصوت شغال", false); }} className="grid size-10 shrink-0 place-items-center rounded-full border border-line">{voice ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-muted" />}</button>
         </div>
-        <Badge tone={gps.state === "sharing" ? "ok" : gps.state === "waiting" ? "warn" : "danger"} dot pulse={gps.state === "sharing"} icon={<Satellite />}>{GPS_TEXT[gps.state]}</Badge>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-muted">✅ {doneToday.length} النهارده{allowance ? <> · بدلك <span className="num">{money(allowance)}</span></> : null}</span>
+          <Badge tone={gps.state === "sharing" ? "ok" : gps.state === "waiting" ? "warn" : "danger"} dot pulse={gps.state === "sharing"} icon={<Satellite />}>{GPS_TEXT[gps.state]}</Badge>
+        </div>
       </div>
-      {active.length ? active.map((r) => {
-        const cp = customerPoint(r.o);
-        const away = fix ? (r.stage === "road" ? (cp ? metersBetween(fix, cp) : null) : shop ? metersBetween(fix, shop) : null) : null;
-        return (
-          <Card key={r.o.id} className={r.late ? "grid gap-2.5 border-danger p-4" : "grid gap-2.5 p-4"}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[18px] font-bold">#{r.o.number}</span>
-              <Badge tone={r.stage === "pass" ? "brass" : r.stage === "road" ? "info" : "neutral"}>{STAGE_LABEL[r.stage]}{r.stage !== "kitchen" ? ` · ${r.mins} د` : ""}</Badge>
+
+      {/* محفظة المندوب: الكاش اللي معاه دلوقتي، ولو عدّى الحد يورّد قبل ما ياخد طلب جديد */}
+      {wallet && wallet.cash > 0 ? (
+        <div className={cn("flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3", level === "over" ? "border-danger bg-danger-soft" : level === "near" ? "border-warn bg-warn-soft" : "border-line bg-surface")}>
+          <span className="text-[15px] font-bold">💵 معاك</span>
+          <span className="text-end">
+            <span className="num block text-[24px] font-black leading-none">{money(wallet.cash)}</span>
+            {wallet.keep ? <span className="text-[12px] text-muted">ورّد <span className="num">{money(wallet.net)}</span> (نصيبك <span className="num">{money(wallet.keep)}</span>)</span> : null}
+          </span>
+        </div>
+      ) : null}
+      {level === "over" ? <div className="rounded-2xl bg-danger px-4 py-3 text-center text-[17px] font-black text-white">ورّد الفلوس للكاشير قبل ما تاخد طلب جديد</div> : null}
+
+      {cur && btn ? (
+        <div className={cn("grid gap-3 rounded-3xl border-2 bg-surface p-4 shadow-sm", cur.late ? "border-danger" : pr ? "border-warn" : "border-line")}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[26px] font-black">طلب <span className="num">{cur.o.number}</span></span>
+            <span className="flex items-center gap-1.5">
+              {left != null ? <span className={cn("num rounded-full px-3 py-1 text-[15px] font-bold", cur.late ? "bg-danger text-white" : "bg-surface-2")}>⏱ {left} د</span> : null}
+              {active.length > 1 ? <span className="rounded-full bg-primary-soft px-2.5 py-1 text-[13px] font-bold text-primary">+{active.length - 1} بعده</span> : null}
+            </span>
+          </div>
+          <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-2 py-2" aria-label="خطوات الطلب">
+            {STEPS.map((s, i) => (
+              <span key={s.label} className={cn("grid flex-1 justify-items-center gap-0.5 text-[11px] font-semibold", i < step + 1 ? "text-ok" : i === step + 1 ? "text-ink" : "text-muted opacity-50")}>
+                <span className={cn("text-[22px] leading-none", i === step + 1 && "animate-bounce")}>{i <= step ? "✅" : s.icon}</span>
+                {s.label}
+              </span>
+            ))}
+          </div>
+          <div className="grid justify-items-center rounded-2xl bg-brass-soft px-3 py-3 text-center">
+            {cur.due > 0 ? (
+              <>
+                <span className="text-[16px] font-bold">حصّل من الزبون</span>
+                <span className="num text-[44px] font-black leading-tight text-brass-text">{money(cur.due)}</span>
+              </>
+            ) : <span className="py-2 text-[26px] font-black text-ok">✅ مدفوع، ما تحصّلش حاجة</span>}
+          </div>
+          <div className="grid gap-1 text-[16px]">
+            <span className="font-bold">👤 {cur.cust || "زبون"}</span>
+            <span>📍 {[cur.o.delivery?.area, cur.o.delivery?.address].filter(Boolean).join(" · ") || "—"}{km != null ? <span className="num text-muted"> · {(km / 1000).toFixed(1)} كم</span> : null}</span>
+            {cur.o.delivery?.notes ? <span className="text-[14px] text-muted">📝 {cur.o.delivery.notes}</span> : null}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <a aria-label="اتصل" className={cn("grid justify-items-center gap-1 rounded-2xl border border-line py-3 text-[14px] font-bold", !cur.phone && "pointer-events-none opacity-40")} href={cur.phone ? `tel:${cur.phone}` : undefined}><span className="text-[28px]">📞</span>اتصل</a>
+            <a aria-label="واتساب" className={cn("grid justify-items-center gap-1 rounded-2xl border border-line py-3 text-[14px] font-bold", !cur.phone && "pointer-events-none opacity-40")} href={cur.phone ? waUrl(cur.phone) : undefined} target="_blank" rel="noreferrer"><span className="text-[28px]">💬</span>واتساب</a>
+            <a aria-label="الطريق" className="grid justify-items-center gap-1 rounded-2xl border border-line py-3 text-[14px] font-bold" href={navUrl(cur.o)} target="_blank" rel="noreferrer"><span className="text-[28px]">🗺️</span>الطريق</a>
+          </div>
+          {pr ? (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-warn-soft px-3 py-2 text-[15px] font-bold">
+              <span>{pr.icon} {pr.label}: المشرف اتبلّغ</span>
+              <button type="button" className="rounded-xl bg-ok px-3 py-1.5 text-[14px] text-white" onClick={() => void flag(null)}>اتحلّت</button>
             </div>
-            <div className="grid gap-1 text-[14.5px]">
-              <span className="font-semibold">{r.cust || "زبون"} {r.phone ? <span className="num text-muted" dir="ltr">{r.phone}</span> : null}</span>
-              <span className="flex items-start gap-1.5"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" />{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</span>
-              {r.o.delivery?.notes ? <span className="text-[13px] text-muted">{r.o.delivery.notes}</span> : null}
-              <span className="flex flex-wrap gap-x-4 font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{formatMoney(r.total as Units, { lang: "ar" })}</span></span><span>رسوم التوصيل: <span className="num">{formatMoney((r.o.deliveryFee ?? 0) as Units, { lang: "ar" })}</span></span></span>
-              {away != null ? <span className="text-[12.5px] text-muted">{r.stage === "road" ? "بعيد عن الزبون" : "بعيد عن الفرع"} {away} متر</span> : null}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {r.phone ? <a className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-[14px] font-semibold" href={`tel:${r.phone}`}><Phone className="size-4" />اتصال</a> : null}
-              {r.phone ? <a className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-[14px] font-semibold" href={waUrl(r.phone)} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a> : null}
-              <a className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-[14px] font-semibold" href={navUrl(r.o)} target="_blank" rel="noreferrer"><Navigation className="size-4" />الخريطة</a>
-            </div>
-            {r.stage === "road" ? (
-              <Button size="lg" block icon={<CheckCircle2 />} loading={busy === r.o.id} onClick={() => void act(r, "drop")}>سلمت</Button>
-            ) : (
-              <Button size="lg" block variant="brass" icon={<Package />} loading={busy === r.o.id} disabled={r.stage !== "pass"} onClick={() => void act(r, "pickup")}>{r.stage === "pass" ? "استلمت" : "لسه في المطبخ"}</Button>
-            )}
-          </Card>
-        );
-      }) : <EmptyState icon={<Bike />} title="مفيش طلبات معاك دلوقتي" body="أول ما المشرف أو الكاشير يحطلك طلب هيظهر هنا." />}
+          ) : null}
+          <button type="button" disabled={btn.off || busy} onClick={() => void go()} className={cn("flex min-h-[76px] items-center justify-center gap-3 rounded-3xl text-[24px] font-black shadow-md transition active:scale-[0.98] disabled:shadow-none", btn.cls, busy && "opacity-70")}>
+            <span className="text-[32px]">{btn.icon}</span>{busy ? "…" : btn.text}
+          </button>
+          {step >= 2 ? <button type="button" onClick={() => setProblem(true)} className="h-12 rounded-2xl border-2 border-warn text-[17px] font-bold text-warn">⚠ مشكلة</button> : null}
+        </div>
+      ) : (
+        <EmptyState icon={<Bike />} title="مفيش طلبات معاك دلوقتي" body="أول ما يتحطلك طلب هتسمع «عندك طلب جديد»." />
+      )}
+
+      <Dialog open={problem} onClose={() => setProblem(false)} title="إيه المشكلة؟">
+        <div className="grid gap-2">
+          {(Object.keys(PROBLEMS) as ProblemKind[]).map((k) => (
+            <button key={k} type="button" onClick={() => void flag(k)} className="flex items-center gap-3 rounded-2xl border-2 border-line px-4 py-4 text-[20px] font-bold hover:border-warn">
+              <span className="text-[34px]">{PROBLEMS[k].icon}</span>{PROBLEMS[k].label}
+            </button>
+          ))}
+        </div>
+      </Dialog>
     </div>
   );
 }

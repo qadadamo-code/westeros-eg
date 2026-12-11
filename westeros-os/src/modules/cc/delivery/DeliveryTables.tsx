@@ -161,7 +161,7 @@ export function DriversTable({ readOnly }: { readOnly: boolean }) {
       const affiliation = comp ? "company" : emp ? "employee" : x?.affiliation ?? (companies.length && !employees.length ? "company" : "employee");
       const data = {
         role, title: x?.title ?? "", nationalId: (r["الرقم القومي"] ?? "").trim() || x?.nationalId || "", bike: (r["رقم المكنة"] ?? "").trim() || x?.bike || "", phone: (r["التليفون"] ?? "").trim() || x?.phone || "",
-        affiliation, companyMethodId: comp?.id ?? x?.companyMethodId ?? "", employeeId: emp?.id ?? x?.employeeId ?? "", note: x?.note ?? "", memberId: x?.memberId ?? "",
+        affiliation, companyMethodId: comp?.id ?? x?.companyMethodId ?? "", employeeId: emp?.id ?? x?.employeeId ?? "", note: x?.note ?? "", memberId: x?.memberId ?? "", allowance: x?.allowance,
       } as const;
       const active = (r["الحالة"] ?? "").trim() ? !/موقوف|متوقف|لا|no|0/i.test(r["الحالة"]) : cur ? cur.status === "active" : true;
       (cur ? plan.updated : plan.added).push({ code, name: name || cur!.name });

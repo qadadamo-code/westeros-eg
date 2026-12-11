@@ -12,7 +12,9 @@ import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
 import { driverOf, methodsOf, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
-import { assignDriver } from "./ops";
+import { assignDriver, PROBLEMS, reportProblem } from "./ops";
+import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
+import { AllowancePost } from "./AllowancePost";
 import { useMay } from "../useAccess";
 import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
 
@@ -32,6 +34,8 @@ export default function SupervisorPage() {
   const may = useMay();
   const canEdit = may("dispatch", "edit");
   const admin = useDriversAdmin();
+  // تقرير المندوبين (Saqr 2026-12-03): الفواتير اللي مع المندوب ومش مدفوعة، والخدمة اللي أخدها من خزنة المطعم
+  const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
 
   const pins = useMemo<MapPin[]>(() => {
     const p: MapPin[] = [];
@@ -47,7 +51,11 @@ export default function SupervisorPage() {
     return p;
   }, [shop, drivers, locations, live, rules.staleGpsMin, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const share = (o: Pick<(typeof rows)[number]["o"], "delivery" | "deliveryFee">) => { const m = methods.find((y) => y.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const walletFor = (id: string) => walletOf(rows, id, share);
   const assign = async (o: (typeof rows)[number]["o"], id: string) => {
+    // فوق حد الكاش (Saqr 2026-12-11): يورّد الأول قبل ما ياخد طلب جديد
+    if (id && cashLevel(walletFor(id).cash, rules.maxCash ?? 0) === "over") return toast({ tone: "error", title: "المندوب ده معاه كاش فوق الحد", description: "يورّد للكاشير الأول، أو اختار مندوب تاني." });
     try {
       await assignDriver(db, o, id || null);
     } catch (e) {
@@ -55,8 +63,7 @@ export default function SupervisorPage() {
     }
   };
   const lateCount = live.filter((r) => r.late).length;
-  // تقرير المندوبين (Saqr 2026-12-03): الفواتير اللي مع المندوب ومش مدفوعة، والخدمة اللي أخدها من خزنة المطعم
-  const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
+  const problems = live.filter((r) => r.o.dispatch?.problem).length;
   const money2 = (x: typeof drivers[number]) => {
     const mine = rows.filter((r) => r.o.driverId === x.id);
     const unpaid = mine.filter((r) => r.c && r.due > 0);
@@ -71,7 +78,10 @@ export default function SupervisorPage() {
     <div className="grid gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-bold">مشرف المندوبين</h1>
-        {lateCount ? <Badge tone="danger" icon={<AlertTriangle />}>{lateCount} متأخر</Badge> : null}
+        <span className="flex gap-1.5">
+          {problems ? <Badge tone="warn" icon={<AlertTriangle />}>{problems} مشكلة</Badge> : null}
+          {lateCount ? <Badge tone="danger" icon={<AlertTriangle />}>{lateCount} متأخر</Badge> : null}
+        </span>
       </div>
       <Tabs label="مشرف المندوبين" value={tab} onChange={setTab} items={[{ value: "live", label: "الطلبات والخريطة", icon: <MapIcon />, count: live.length }, { value: "drivers", label: "المندوبين", icon: <Users />, count: drivers.length }, { value: "report", label: "التقرير", icon: <BarChart3 /> }]} />
 
@@ -91,11 +101,19 @@ export default function SupervisorPage() {
                   <span className="flex gap-1.5">
                     <Badge tone={r.stage === "pass" ? "brass" : r.stage === "road" ? "info" : "neutral"}>{STAGE_LABEL[r.stage]} · {r.mins} د</Badge>
                     {r.late ? <Badge tone="danger">{LATE_LABEL[r.late]}</Badge> : null}
+                    {r.eta ? <Badge tone="neutral">⏱ يوصل بعد {minsLeft(r.eta, now)} د</Badge> : null}
                   </span>
                 </div>
+                {r.o.dispatch?.problem ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-warn-soft px-3 py-1.5 text-[14px] font-bold">
+                    <span>{PROBLEMS[r.o.dispatch.problem.kind].icon} {PROBLEMS[r.o.dispatch.problem.kind].label} · من {ago(r.o.dispatch.problem.at)} د</span>
+                    {r.phone ? <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="rounded-lg border border-line bg-surface px-2 py-0.5 text-[13px]">اتصل بالزبون</a> : null}
+                    <button type="button" onClick={(e) => { e.stopPropagation(); void reportProblem(db, r.o, null); }} className="rounded-lg bg-ok px-2 py-0.5 text-[13px] text-white">اتحلّت</button>
+                  </div>
+                ) : null}
                 <div className="text-[13px] text-ink-2">{[r.o.delivery?.address, r.o.delivery?.area].filter(Boolean).join(" · ") || "—"}</div>
                 <div className="flex flex-wrap gap-x-4 text-[13px] font-semibold"><span className="text-brass-text">التحصيل: <span className="num">{money(r.total)}</span></span><span>رسوم التوصيل: <span className="num">{money(r.o.deliveryFee ?? 0)}</span></span></div>
-                <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => ({ value: x.id, label: x.name }))]} />
+                <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => { const lv = cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0); return { value: x.id, label: `${x.name}${lv === "over" ? " (يورّد الأول)" : ""}` }; })]} />
               </Card>
             )) : <Card><EmptyState compact icon={<Bike />} title="مفيش طلبات توصيل في المطبخ أو في الطريق" body="الطلب بيظهر هنا أول ما يدخل المطبخ." /></Card>}
           </div>
@@ -125,6 +143,11 @@ export default function SupervisorPage() {
                     <Phone className="size-5" /><span className="num tracking-wide" dir="ltr">{dd.phone}</span>
                   </a>
                 ) : <div className="flex h-12 items-center justify-center rounded-xl border border-dashed border-line text-[13.5px] text-muted">مفيش رقم متسجل</div>}
+                {(() => {
+                  const w = walletFor(x.id);
+                  const lv = cashLevel(w.cash, rules.maxCash ?? 0);
+                  return w.cash > 0 ? <div className={cn("flex justify-between rounded-xl px-3 py-1.5 text-[14px] font-bold", lv === "over" ? "bg-danger-soft text-danger" : lv === "near" ? "bg-warn-soft" : "bg-surface-2")}><span>💵 معاه كاش{lv === "over" ? " (فوق الحد)" : ""}</span><span className="num">{money(w.cash)}</span></div> : null;
+                })()}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] text-ink-2">{theirs.length ? theirs.map((r) => `#${r.o.number} ${STAGE_LABEL[r.stage]}`).join(" · ") : "فاضي"}</span>
                   <Badge tone={!dd.memberId ? "neutral" : m == null ? "danger" : m >= rules.staleGpsMin ? "warn" : "ok"} dot>{!dd.memberId ? "مش مربوط بحساب دخول" : m == null ? "الموقع ما اتبعتش" : m >= rules.staleGpsMin ? `آخر موقع من ${m} د` : "الموقع شغال"}</Badge>
@@ -141,16 +164,17 @@ export default function SupervisorPage() {
           <div className="px-5 pb-2"><Segmented label="الفترة" value={days} onChange={setDays} options={[{ value: "1", label: "النهارده" }, { value: "7", label: "7 أيام" }, { value: "30", label: "30 يوم" }]} /></div>
           <div className="overflow-x-auto px-5 pb-5">
             <table className="w-full min-w-[760px] text-[14px]">
-              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th><th className="text-start">فواتير معه مش مدفوعة</th><th className="text-start">الخدمة المحصلة من المطعم</th></tr></thead>
+              <thead className="text-muted"><tr><th className="py-2 text-start">المندوب</th><th className="text-start">الطلبات</th><th className="text-start">اتسلم</th><th className="text-start">متوسط الطريق</th><th className="text-start">متأخر</th><th className="text-start">فواتير معه مش مدفوعة</th><th className="text-start">الخدمة المحصلة من المطعم</th><th className="text-start">بدل التوصيل</th></tr></thead>
               <tbody>
                 {drivers.map((x) => {
                   const r = driverReport(rows.map((y) => y.o), x.id, rules);
                   const m = money2(x);
-                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td><td className={cn("num", m.unpaid > 0 && "font-bold text-brass-text")}>{m.unpaid ? `${money(m.unpaid)} (${m.unpaidN})` : "—"}</td><td className="num">{m.taken ? money(m.taken) : "—"}</td></tr>;
+                  return <tr key={x.id} className="border-t border-line"><td className="py-2 font-semibold">{x.name}</td><td className="num">{r.orders}</td><td className="num">{r.delivered}</td><td className="num">{r.avgRoad != null ? `${r.avgRoad} د` : "—"}</td><td className={cn("num", r.late && "font-bold text-danger")}>{r.late}</td><td className={cn("num", m.unpaid > 0 && "font-bold text-brass-text")}>{m.unpaid ? `${money(m.unpaid)} (${m.unpaidN})` : "—"}</td><td className="num">{m.taken ? money(m.taken) : "—"}</td><td className="num">{(() => { const a = allowanceFor(allowanceOf(driverOf(x).allowance), rows.filter((y) => y.o.driverId === x.id && y.o.dispatch?.deliveredAt).map((y) => ({ deliveredAt: y.o.dispatch!.deliveredAt!, to: customerPoint(y.o) })), shop); return a ? money(a) : "—"; })()}</td></tr>;
                 })}
               </tbody>
             </table>
           </div>
+          {canEdit ? <div className="px-5 pb-5"><AllowancePost drivers={drivers} shop={shop} /></div> : null}
         </Card>
       )}
     </div>

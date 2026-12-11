@@ -191,6 +191,8 @@ export interface DriverData {
   accountId: string;
   /** حساب الدخول بتاعه (المستخدمين): بيفتح بيه «شاشة المندوب» (Saqr 2026-12-02) */
   memberId?: string;
+  /** بدل التوصيل (Saqr 2026-12-11): لكل طلب أو لكل كيلو أو ثابت لكل يوم، بيتحسب لوحده ويترحّل للمرتبات */
+  allowance?: { mode: "none" | "order" | "km" | "day"; value: number };
 }
 export const driverOf = (d: FinDoc): DriverData => ({ role: "driver", title: "", nationalId: "", bike: "", phone: "", affiliation: "employee", companyMethodId: "", employeeId: "", note: "", accountId: "", ...(d.data as Partial<DriverData>) });
 export const ROLE_LABEL: Record<DriverData["role"], string> = { driver: "مندوب توصيل", supervisor: "مشرف مندوبين" };

@@ -45,6 +45,8 @@ export interface TicketActions {
   payWith?: string | null;
   /** الوقت المتوقع لتجهيز الأوردر قبل الإرسال (Saqr 2026-11-26) */
   eta?: number | null;
+  /** طلب توصيل: الوقت لحد ما يوصل للزبون (Saqr 2026-12-11) */
+  etaDelivery?: boolean;
   onDiscount: () => void;
   onSplit: () => void;
   onTransfer: () => void;
@@ -232,7 +234,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
             <div className="relative grid">
             {sendable && a.eta ? (
               <span className="pointer-events-none absolute -top-3 start-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-warn px-2 py-0.5 text-[12px] font-bold text-white shadow rtl:translate-x-1/2" data-eta>
-                ⏱ {L(`حوالي ${a.eta} دقيقة`, `~${a.eta} min`)}
+                {a.etaDelivery ? "🛵" : "⏱"} {a.etaDelivery ? L(`يوصل في حوالي ${a.eta} دقيقة`, `Arrives in ~${a.eta} min`) : L(`حوالي ${a.eta} دقيقة`, `~${a.eta} min`)}
               </span>
             ) : null}
             <Button size="lg" variant={sendable ? "primary" : "secondary"} icon={sendable ? <Send className="size-5 flip-rtl" /> : <PauseCircle className="size-5" />} onClick={sendable ? a.onSend : a.onHold} disabled={busy || !check} className="px-3">

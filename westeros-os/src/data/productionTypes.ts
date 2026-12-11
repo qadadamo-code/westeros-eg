@@ -488,6 +488,8 @@ export interface DriverRules {
   staleGpsMin: number;
   /** الطلب من غير مندوب بعد كام دقيقة من فتحه = تنبيه للمشرف */
   unassignedMin: number;
+  /** أقصى كاش مع المندوب بالجنيه، لو عدّاه يورّد قبل ما ياخد طلب جديد (0 = من غير حد، Saqr 2026-12-11) */
+  maxCash?: number;
 }
 
 export interface KitchenTime {

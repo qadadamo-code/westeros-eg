@@ -47,6 +47,10 @@ import { BuyerDialog } from "@/modules/settings/zatca/BuyerDialog";
 import { OpenChecksDialog, TransferDialog, useCheckRows } from "./components/Checks";
 import { ClosedChecksDialog } from "./components/ClosedChecks";
 import { KitchenStrip } from "./components/KitchenStrip";
+import { useRoadStats } from "@/modules/cc/dispatch/useDispatch";
+import { roadMinutes } from "@/modules/cc/dispatch/wallet";
+import { branchPoint } from "@/modules/cc/dispatch/rules";
+import { HandoverDialog } from "@/modules/cc/dispatch/Handover";
 import { DeliveryBoard } from "./components/DeliveryBoard";
 import { ShiftBranch } from "./components/ShiftBranch";
 import { OpenShiftDialog } from "./components/OpenShiftDialog";
@@ -214,7 +218,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay" | "gift">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay" | "gift" | "handover">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -479,6 +483,10 @@ export default function Register() {
     return [...cats].sort((a, b) => (at.get(a.id) ?? posOrder.length + a.sort) - (at.get(b.id) ?? posOrder.length + b.sort));
   }, [menu.cats, posOrder, posColors]);
   const stockOf = useBranchStock(session.branchId, menu.items);
+  // وقت الوصول المتوقع للزبون (تطوير التوصيل 2026-12-11): وقت المطبخ + انتظار المندوب + الطريق من متوسط المنطقة أو المسافة
+  const roadStats = useRoadStats(session.branchId ?? null);
+  const zonesLive = useLive("deliveryZones").data;
+  const branchesLive = useLive("branches").data;
   // الوقت المتوقع للأوردر الجديد فوق زر الإرسال (Saqr 2026-11-26): refreshed as lines change and every 20s
   const [eta, setEta] = useState<number | null>(null);
   const toSend = items.filter((i) => i.status === "new");
@@ -1209,7 +1217,8 @@ export default function Register() {
       className="@container h-full"
       printFailed={kitchenIssues.failedItems}
       incomplete={incomplete}
-      eta={eta}
+      eta={eta != null && order?.mode === "delivery" ? eta + Math.min(roadStats?.wait ?? 3, 10) + roadMinutes(order, roadStats, branchPoint(branchesLive.find((b) => b.id === session.branchId) ?? null), zonesLive.find((z) => z.id === order.delivery?.zoneId) ?? null) : eta}
+      etaDelivery={order?.mode === "delivery"}
       onLine={(it) => {
         if (blockedOut()) return;
         // a line not sent yet opens the extras, edits and notes straight away (Saqr 2026-12-04); a sent one opens void/discount
@@ -1272,6 +1281,8 @@ export default function Register() {
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
           {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
         </Button>}
+        {/* توريد المندوب (تطوير التوصيل 2026-12-11): فواتيره اللي حصّلها تتقفل كاش مرة واحدة برقمه السري */}
+        {captain || !drivers.length ? null : <Button size="sm" variant="secondary" onClick={() => setDlg("handover")}>💵 {L("توريد المندوب", "Driver cash-in")}</Button>}
         {/* بيع كارت هدية (التسويق 2026-12-11): التزام للزبون مش مبيعات */}
         {captain ? null : <Button size="sm" variant="secondary" icon={<Gift className="size-4" />} onClick={() => setDlg("gift")}>
           {L("كارت هدية", "Gift card")}
@@ -1584,6 +1595,7 @@ export default function Register() {
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
       <DeliveryBoard feeShare={(o) => { const m = methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
+      <HandoverDialog open={dlg === "handover"} onClose={() => setDlg(null)} shift={shift ?? null} device={device} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />
       <ReceiptDialog
         open={!!receipt}

@@ -954,6 +954,10 @@ export interface DispatchInfo {
   aggregator: { id: AggregatorId; ref: string; commissionBps: number; theirRider: boolean } | null;
   /** last "delayed" notice sent */
   delayedAt: string | null;
+  /** زر «مشكلة» في شاشة المندوب (Saqr 2026-12-11) */
+  problem?: { kind: "no_answer" | "address" | "refused"; at: string } | null;
+  /** مكان المندوب لما داس «سلّمت» */
+  dropAt?: { lat: number; lng: number } | null;
 }
 
 export interface DeliverySettings {
