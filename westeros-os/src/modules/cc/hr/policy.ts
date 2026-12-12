@@ -7,6 +7,7 @@
  * Pure (tested in policy.test.ts).
  */
 import { fullRules, type MonthRules } from "./lateness";
+import { pointsLines, pointsRulesOf } from "./points";
 import { payOf, type HrSettings, type Penalty, type PayRules, type Policy, type PolicyArticle, type PolicyNotice } from "./model";
 
 export const LAW = "قانون العمل المصري رقم 14 لسنة 2025";
@@ -117,7 +118,7 @@ export function payLines(p: PayRules): string[] {
 
 /** مادة «الحضور والرواتب» الحية، من القواعد الحالية */
 export function rulesArticle(s: HrSettings, graceMin: number): PolicyArticle {
-  return a("rules", "الحضور والتأخير والرواتب (من القواعد الحالية)", [...latenessLines(s.lateness, graceMin, s.monthDays), ...payLines(payOf(s))].join("\n"));
+  return a("rules", "الحضور والتأخير والرواتب والنقاط (من القواعد الحالية)", [...latenessLines(s.lateness, graceMin, s.monthDays), ...payLines(payOf(s)), ...pointsLines(pointsRulesOf(s.points))].join("\n"));
 }
 
 /** اللي اتغير بين نسختين من القواعد (سطور النسخة الجديدة اللي مش موجودة في القديمة) */

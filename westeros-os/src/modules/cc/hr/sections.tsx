@@ -1,5 +1,5 @@
 /** أقسام الموارد البشرية: the same list feeds the drop-down under الموارد البشرية in the main menu and the section bar inside the page. */
-import { BookOpen, Fingerprint, AlarmClock, PackageCheck, Repeat, Smartphone, Award, BarChart3, BookOpenCheck, Briefcase, CalendarDays, ClipboardCheck, Clock, FileSignature, FileText, Gavel, IdCard, Inbox, LayoutDashboard, LogOut, Network, Settings2, UserPlus, Users, Wallet } from "lucide-react";
+import { FileSpreadsheet, BookOpen, Star, Fingerprint, AlarmClock, PackageCheck, Repeat, Smartphone, Award, BarChart3, BookOpenCheck, Briefcase, CalendarDays, ClipboardCheck, Clock, FileSignature, FileText, Gavel, IdCard, Inbox, LayoutDashboard, LogOut, Network, Settings2, UserPlus, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 
@@ -17,6 +17,7 @@ export const ALL_SECTIONS: HrSection[] = [
     { to: "/hr/contracts", label: "العقود والمستندات", icon: <FileSignature />, area: "hr.contracts" },
     { to: "/hr/devices", label: "أجهزة الموظفين", icon: <Smartphone />, area: "hr.employees" },
     { to: "/hr/custody", label: "العهدة", icon: <PackageCheck />, area: "hr.employees" },
+    { to: "/hr/archive", label: "الموظفين من الشيت وسجلهم القديم", icon: <FileSpreadsheet />, area: "hr.employees" },
     { to: "/hr/payslips", label: "قسائم الرواتب", icon: <Wallet />, area: "hr.payslips" },
   ]),
   sec("org", "الهيكل والوظائف", Network, [
@@ -39,6 +40,7 @@ export const ALL_SECTIONS: HrSection[] = [
   ]),
   sec("growth", "التقييم والتدريب", Award, [
     { to: "/hr/evaluations", label: "التقييم والأداء", icon: <Award />, area: "hr.evaluations" },
+    { to: "/hr/points", label: "النقاط والمكافآت", icon: <Star />, area: "hr.evaluations" },
     { to: "/hr/training", label: "التدريب", icon: <BookOpenCheck />, area: "hr.training" },
   ]),
   sec("discipline", "الإنذارات ونهاية الخدمة", Gavel, [

@@ -28,11 +28,13 @@ const Fields = lazy(() => import("./Fields"));
 const StaffDevices = lazy(() => import("./StaffDevices"));
 const Shifts = lazy(() => import("./Shifts"));
 const Custody = lazy(() => import("./Custody"));
+const Archive = lazy(() => import("./Archive"));
 const Schedule = lazy(() => import("@/modules/staff/SchedulePage"));
 const Attendance = lazy(() => import("./AttendanceTab"));
 const Lateness = lazy(() => import("./Lateness"));
 const PolicyPage = lazy(() => import("./Policy"));
 const Punch = lazy(() => import("./Punch"));
+const Points = lazy(() => import("./Points"));
 
 function HrNav({ groups, current }: { groups: HrSection[]; current: HrSection }) {
   return (
@@ -91,9 +93,11 @@ export default function HrPage() {
           <Route path="devices" element={gate("hr.employees", <StaffDevices />)} />
           <Route path="shifts" element={gate("hr.schedule", <Shifts />)} />
           <Route path="custody" element={gate("hr.employees", <Custody />)} />
+          <Route path="archive" element={gate("hr.employees", <Archive />)} />
           <Route path="schedule" element={gate("hr.schedule", <Schedule />)} />
           <Route path="attendance" element={gate("hr.attendance", <Attendance />)} />
           <Route path="lateness" element={gate("hr.attendance", <Lateness />)} />
+          <Route path="points" element={gate("hr.evaluations", <Points />)} />
           <Route path="punch" element={gate("hr.attendance", <Punch />)} />
           <Route path="policy" element={gate("hr.settings", <PolicyPage />)} />
           <Route path="requests" element={gate("hr.requests", <Requests />)} />

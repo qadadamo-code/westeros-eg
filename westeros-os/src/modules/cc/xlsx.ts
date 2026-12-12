@@ -28,7 +28,7 @@ async function unzip(buf: ArrayBuffer): Promise<Map<string, Uint8Array>> {
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const raw = bytes.subarray(start, start + size);
-    if (/^xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)$/.test(name)) out.set(name, method === 0 ? raw : await inflate(raw));
+    if (/^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)$/.test(name)) out.set(name, method === 0 ? raw : await inflate(raw));
     p += 46 + nameLen + extraLen + commentLen;
   }
   return out;
@@ -40,13 +40,8 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-async function readXlsx(buf: ArrayBuffer): Promise<string[][]> {
-  const parts = await unzip(buf);
-  const dec = new TextDecoder();
-  const xml = (name: string) => new DOMParser().parseFromString(dec.decode(parts.get(name) ?? new Uint8Array()), "application/xml");
-  const shared = parts.has("xl/sharedStrings.xml") ? [...xml("xl/sharedStrings.xml").getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent ?? "").join("")) : [];
-  const sheetName = [...parts.keys()].filter((k) => k.startsWith("xl/worksheets/")).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
-  if (!sheetName) throw new Error("the file has no sheet");
+type Xml = (name: string) => Document;
+function sheetRows(xml: Xml, shared: string[], sheetName: string): string[][] {
   const rows: string[][] = [];
   for (const r of xml(sheetName).getElementsByTagName("row")) {
     const row: string[] = [];
@@ -59,6 +54,32 @@ async function readXlsx(buf: ArrayBuffer): Promise<string[][]> {
     rows.push(Array.from(row, (x) => (x ?? "").trim()));
   }
   return rows.filter((r) => r.some((x) => x));
+}
+async function openXlsx(buf: ArrayBuffer) {
+  const parts = await unzip(buf);
+  const dec = new TextDecoder();
+  const xml: Xml = (name) => new DOMParser().parseFromString(dec.decode(parts.get(name) ?? new Uint8Array()), "application/xml");
+  const shared = parts.has("xl/sharedStrings.xml") ? [...xml("xl/sharedStrings.xml").getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent ?? "").join("")) : [];
+  return { parts, xml, shared };
+}
+async function readXlsx(buf: ArrayBuffer): Promise<string[][]> {
+  const { parts, xml, shared } = await openXlsx(buf);
+  const sheetName = [...parts.keys()].filter((k) => k.startsWith("xl/worksheets/")).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+  if (!sheetName) throw new Error("the file has no sheet");
+  return sheetRows(xml, shared, sheetName);
+}
+/** Every sheet of an .xlsx by its tab name (dates and times come as Excel serial numbers). */
+export async function readWorkbook(file: File): Promise<Map<string, string[][]>> {
+  const { parts, xml, shared } = await openXlsx(await file.arrayBuffer());
+  const rels = new Map<string, string>();
+  for (const r of xml("xl/_rels/workbook.xml.rels").getElementsByTagName("Relationship")) rels.set(r.getAttribute("Id") ?? "", (r.getAttribute("Target") ?? "").replace(/^\/?(xl\/)?/, "xl/"));
+  const out = new Map<string, string[][]>();
+  for (const s of xml("xl/workbook.xml").getElementsByTagName("sheet")) {
+    const rid = s.getAttribute("r:id") ?? [...s.attributes].find((a) => a.name.endsWith(":id"))?.value ?? "";
+    const path = rels.get(rid);
+    if (path && parts.has(path)) out.set((s.getAttribute("name") ?? "").trim(), sheetRows(xml, shared, path));
+  }
+  return out;
 }
 
 export function parseCsv(text: string): string[][] {

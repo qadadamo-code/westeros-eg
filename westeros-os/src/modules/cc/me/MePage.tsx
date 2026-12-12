@@ -26,6 +26,7 @@ import { DAY_KIND } from "../hr/lateness";
 import { AlarmClock, CreditCard } from "lucide-react";
 import { MyCard } from "../marketing/MyCard";
 import { PolicyView } from "../hr/Policy";
+import { MyPoints } from "../hr/MyPoints";
 import { useHr } from "@/modules/hr/useHr";
 import { Scale } from "lucide-react";
 
@@ -65,7 +66,7 @@ function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   );
 }
 
-type Tab = "time" | "policy" | "contract" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
+type Tab = "time" | "points" | "policy" | "contract" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
 
 export default function MePage() {
   const hrx = useHrx();
@@ -98,6 +99,7 @@ export default function MePage() {
           { value: "warnings", label: "إنذاراتي", icon: <Gavel />, badge: unacked || undefined },
           { value: "pay", label: "راتبي", icon: <Wallet /> },
           { value: "card", label: "كارتي", icon: <CreditCard /> },
+          { value: "points", label: "نقاطي", icon: <Award /> },
           { value: "policy", label: "اللائحة", icon: <Scale /> },
         ]} />
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
@@ -109,6 +111,7 @@ export default function MePage() {
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
       {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} /> : null}
       {tab === "card" ? <MyCard memberId={me.id} name={me.name} /> : null}
+      {tab === "points" ? <MyPoints hrx={hrx} memberId={me.id} /> : null}
       {tab === "policy" ? <PolicyView s={hrx.settings} graceMin={hrRules.graceMin} /> : null}
     </div>
   );
