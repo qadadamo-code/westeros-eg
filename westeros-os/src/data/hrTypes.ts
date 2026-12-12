@@ -110,6 +110,11 @@ export interface ShiftSwap {
   status: SwapStatus;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** swap = تبديل (back_shift_id = شيفت الزميل اللي هاخده) · give = الزميل ياخد شيفتي · off = راحة والزميل يغطي (0125) */
+  kind?: "swap" | "give" | "off";
+  backShiftId?: string | null;
+  /** شيفتين ورا بعض: بعد موافقة الزميل لازم الإدارة توافق */
+  needsManager?: boolean;
 }
 
 export type PunchKind = "in" | "out" | "break_start" | "break_end";

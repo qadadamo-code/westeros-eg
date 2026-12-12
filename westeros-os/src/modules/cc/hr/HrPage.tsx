@@ -26,6 +26,7 @@ const Exit = lazy(() => import("./Exit"));
 const Settings = lazy(() => import("./Settings"));
 const Fields = lazy(() => import("./Fields"));
 const StaffDevices = lazy(() => import("./StaffDevices"));
+const Shifts = lazy(() => import("./Shifts"));
 const Schedule = lazy(() => import("@/modules/staff/SchedulePage"));
 const Attendance = lazy(() => import("./AttendanceTab"));
 const Lateness = lazy(() => import("./Lateness"));
@@ -85,6 +86,7 @@ export default function HrPage() {
           <Route path="recruit" element={gate("hr.recruit", <Recruit />)} />
           <Route path="onboarding" element={gate("hr.onboard", <Onboarding />)} />
           <Route path="devices" element={gate("hr.employees", <StaffDevices />)} />
+          <Route path="shifts" element={gate("hr.schedule", <Shifts />)} />
           <Route path="schedule" element={gate("hr.schedule", <Schedule />)} />
           <Route path="attendance" element={gate("hr.attendance", <Attendance />)} />
           <Route path="lateness" element={gate("hr.attendance", <Lateness />)} />

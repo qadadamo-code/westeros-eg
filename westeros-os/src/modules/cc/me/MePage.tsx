@@ -10,7 +10,8 @@ import { MyTasks } from "../tasks/MyTasks";
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Segmented, useToast } from "@/ui";
 import { PageHeader } from "@/shell/PageHeader";
 import { cn } from "@/lib/cn";
-import { ClockCard, MyAttendance, MyWeek } from "@/modules/hr/MePage";
+import { ClockCard, MyAttendance } from "@/modules/hr/MePage";
+import { MyShifts } from "../hr/MyShifts";
 import { ACTION_LABEL, K, activeOpts, dataOf, evalBand, leaveUsed, quizScore, spanDays, type CourseData, type EvaluationData, type PayslipData, type ProgressData, type RequestData, type WarningData } from "../hr/model";
 import { useHrx, type Hrx } from "../hr/useHrx";
 import { NewRequestDialog, REQ_STATUS } from "../hr/Requests";
@@ -84,7 +85,7 @@ export default function MePage() {
           { value: "pay", label: "راتبي", icon: <Wallet /> },
           { value: "card", label: "كارتي", icon: <CreditCard /> },
         ]} />
-      {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyWeek /><MyAttendance /></> : null}
+      {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
       {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
       {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} /> : null}
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}
