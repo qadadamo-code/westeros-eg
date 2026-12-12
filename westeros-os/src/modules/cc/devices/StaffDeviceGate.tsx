@@ -104,13 +104,13 @@ function Blocked({ stand, name, phone, otherLabel, onAsk, onOut }: { stand: "pen
         ) : (
           <>
             <Smartphone className="mx-auto size-10 text-gold" />
-            <h2 className="text-[18px] font-bold">{stand === "other" ? "حسابك مربوط بجهاز تاني" : "اعتماد الجهاز ده"}</h2>
+            <h2 className="text-[18px] font-bold">اعتماد الجهاز ده</h2>
             <p className="text-[14px] text-muted">
-              {stand === "other" ? `حسابك بيفتح من جهازك المعتمد${otherLabel ? ` (${otherLabel})` : ""}. لو غيّرت موبايلك اطلب تغيير الجهاز والإدارة توافق.` : `أهلاً ${name}. حسابك بيفتح من موبايلك أنت بس. اكتب رقم موبايلك والإدارة تعتمد الجهاز.`}
+              أهلاً {name}. حسابك بيفتح من موبايلك أنت بس. اكتب رقم موبايلك والإدارة تعتمد الجهاز.
             </p>
             <Input label="رقم موبايلك" value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="tel" dir="ltr" className="num" />
             {err ? <p className="text-[13px] text-danger">{err}</p> : null}
-            <Button onClick={() => void send()} disabled={busy}>{stand === "other" ? "اطلب تغيير الجهاز" : "ابعت طلب الاعتماد"}</Button>
+            <Button onClick={() => void send()} disabled={busy}>ابعت طلب الاعتماد</Button>
           </>
         )}
         <Button variant="ghost" onClick={onOut}><LogOut className="size-4" /> خروج</Button>
