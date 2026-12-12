@@ -1,5 +1,5 @@
 /** the tabs of التصنيع this employee may see; the page and the phone menu both use them */
-import { CalendarCheck, BarChart3, BookOpenCheck, ChefHat, ClipboardList, PlusCircle, UtensilsCrossed } from "lucide-react";
+import { Percent, CalendarCheck, BarChart3, BookOpenCheck, ChefHat, ClipboardList, PlusCircle, UtensilsCrossed } from "lucide-react";
 import { useTabs } from "../useAccess";
 
 export function useMfgTabs() {
@@ -9,6 +9,7 @@ export function useMfgTabs() {
           { to: "/manufacturing/plan", label: "خطة اليوم", icon: <CalendarCheck />, area: "mfg.make" },
           { to: "/manufacturing/recipes", label: "الوصفات", icon: <BookOpenCheck />, area: "mfg.recipes" },
           { to: "/manufacturing/log", label: "سجل التشغيلات", icon: <ClipboardList />, area: "mfg.log" },
+          { to: "/manufacturing/yield", label: "اختبار العائد", icon: <Percent />, area: "mfg.log" },
           { to: "/manufacturing/products", label: "المنتجات المصنعة", icon: <ChefHat />, area: "catalog.products" },
           { to: "/manufacturing/sale", label: "أصناف البيع", icon: <UtensilsCrossed />, area: "catalog.sale" },
           { to: "/manufacturing/summary", label: "الملخص", icon: <BarChart3 />, area: "mfg.summary" },
