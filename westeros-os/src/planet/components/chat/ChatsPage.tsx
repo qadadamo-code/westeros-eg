@@ -657,7 +657,7 @@ export default function ChatsPage() {
                 onSearchClose={() => setSearchOpen(false)}
                 jumpTo={jumpTo}
                 onJumped={() => setJumpTo(null)}
-                topics
+                topics={false}
                 topicJump={topicJump && topicJump.chat === active.key ? topicJump : null}
                 topSlot={canUseChatPosts ? (
                   <ChatPostsSection convKey={active.key} convName={active.title} open={postsOpen} setOpen={setPostsOpen}
