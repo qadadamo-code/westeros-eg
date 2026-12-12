@@ -8,6 +8,7 @@ import { periodBounds } from "@/modules/hr/lib/tz";
 import { K, dataOf, excusesLateness, type RequestData } from "./model";
 import { monthLines, monthSum, requestDates, type DayLine, type MonthSum } from "./lateness";
 import type { Hrx } from "./useHrx";
+import { PUNCH_DEFAULT, applyPunchRule } from "./punchRules";
 
 const OLD_LEAVE: LeaveType[] = ["annual", "casual", "sick", "unpaid", "hajj", "maternity", "other"];
 
@@ -44,7 +45,9 @@ export function useLateness(hrx: Hrx, month: string, only?: string): { rows: Per
     const data = { shifts, punches, leaves: [...leaves, ...hrLeaves] };
     const people = only ? [only] : hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && !["unpaid", "suspended", "ended"].includes(hrx.fileOfMember(m.id).empStatus)).map((m) => m.id);
     return people.map((id) => {
-      const lines = monthLines(evaluateRange(id, from, to, data, hr.rules, hr.tz, hr.now), hr.rules, hrx.settings.lateness, excused.get(id) ?? new Map(), permits.get(id) ?? new Set());
+      const rule = hrx.settings.punchRules?.[hrx.jobOf(id)?.id ?? ""] ?? hrx.settings.punchDefault ?? PUNCH_DEFAULT;
+      const own = { ...data, punches: applyPunchRule(punches.filter((p) => p.membershipId === id), rule, hr.tz) };
+      const lines = monthLines(evaluateRange(id, from, to, own, hr.rules, hr.tz, hr.now), hr.rules, hrx.settings.lateness, excused.get(id) ?? new Map(), permits.get(id) ?? new Set());
       return { memberId: id, lines, sum: monthSum(lines) };
     }).filter((r) => only || r.sum.scheduled > 0 || r.sum.leave > 0);
   }, [hrx, shifts, punches, leaves, from, to, only, hr.rules, hr.tz, hr.now]);

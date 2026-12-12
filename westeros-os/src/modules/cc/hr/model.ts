@@ -140,6 +140,9 @@ export interface HrSettings {
   pay?: PayRules;
   /** لائحة العمل الداخلية: المواد + تنبيهات التعديلات اللي بتظهر للموظفين */
   policy?: Policy;
+  /** مصدر البصمة لكل وظيفة (job id) والافتراضي لأي وظيفة مش متحددة */
+  punchRules?: Record<string, import("./punchRules").PunchRule>;
+  punchDefault?: import("./punchRules").PunchRule;
 }
 
 export interface PayRules {
