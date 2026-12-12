@@ -31,8 +31,67 @@ export interface TaskTpl { id: string; text: string; who: string; dueDay: number
 export interface Checklist extends Opt { tasks: TaskTpl[] }
 export interface Gratuity { fromYears: number; months: number }
 
+/**
+ * قواعد كل نوع تعاقد (Mohammed 2026-12-12): الساعات والراحات والإجازات والإضافي والتعويضات، وبنود زيادة تتضاف وتتشال.
+ * أي قيمة مخالفة لقانون العمل (14 لسنة 2025) بتتحفظ عادي وبيظهر جنبها تنبيه (lawIssues).
+ */
+export interface ContractRule {
+  pay: "monthly" | "daily" | "hourly";
+  hoursPerDay: number;
+  workDaysPerWeek: number;
+  /** الراحة: أيام في الأسبوع، أو رصيد أيام في الشهر يوزعها الموظف */
+  offMode: "weekly" | "monthly";
+  offDays: number;
+  annualFirst: number;
+  annualAfter: number;
+  annualSenior: number;
+  casualDays: number;
+  overtimeDay: number;
+  overtimeNight: number;
+  /** أجر يوم الأجازة الرسمية لو اشتغل (×) */
+  holidayPay: number;
+  probationDays: number;
+  noticeDays: number;
+  insurance: boolean;
+  /** يقدر يشتغل شيفتين ورا بعض لو زميله في إجازة معتمدة */
+  doubleShiftCover: boolean;
+  /** بنود زيادة في العقد */
+  clauses: { id: string; title: string; text: string }[];
+}
+export const RULE_BASE: ContractRule = {
+  pay: "monthly", hoursPerDay: 8, workDaysPerWeek: 6, offMode: "monthly", offDays: 4, annualFirst: 15, annualAfter: 21, annualSenior: 30, casualDays: 7,
+  overtimeDay: 50, overtimeNight: 50, holidayPay: 2, probationDays: 90, noticeDays: 30, insurance: true, doubleShiftCover: true, clauses: [],
+};
+export const DEFAULT_RULES: Record<string, Partial<ContractRule>> = {
+  part: { hoursPerDay: 5 },
+  daily: { pay: "daily", insurance: true, annualFirst: 0, annualAfter: 0, annualSenior: 0, casualDays: 0, offMode: "weekly", offDays: 1, probationDays: 0, noticeDays: 0 },
+  trainee: { insurance: false, annualFirst: 0, annualAfter: 0, annualSenior: 0 },
+};
+export const ruleOf = (s: Pick<HrSettings, "contractRules">, typeId: string | null | undefined): ContractRule => ({ ...RULE_BASE, ...(DEFAULT_RULES[typeId ?? ""] ?? {}), ...(s.contractRules?.[typeId ?? ""] ?? {}) });
+
+/** what in a rule goes against the Labour Law 14/2025 (saved anyway, shown as a warning) */
+export function lawIssues(r: ContractRule): { key: keyof ContractRule; text: string }[] {
+  const out: { key: keyof ContractRule; text: string }[] = [];
+  if (r.hoursPerDay > 10) out.push({ key: "hoursPerDay", text: "القانون: مش أكتر من 10 ساعات في اليوم في كل الأحوال" });
+  else if (r.hoursPerDay > 8) out.push({ key: "hoursPerDay", text: "القانون: 8 ساعات في اليوم (الزيادة إضافي)" });
+  if (r.hoursPerDay * r.workDaysPerWeek > 48) out.push({ key: "workDaysPerWeek", text: "القانون: مش أكتر من 48 ساعة في الأسبوع" });
+  if (r.offMode === "weekly" ? r.offDays < 1 : r.offDays < 4) out.push({ key: "offDays", text: "القانون: يوم راحة مدفوع كل أسبوع على الأقل (حوالي 4 في الشهر)" });
+  if (r.annualFirst < 15) out.push({ key: "annualFirst", text: "القانون: 15 يوم إجازة سنوية في أول سنة" });
+  if (r.annualAfter < 21) out.push({ key: "annualAfter", text: "القانون: 21 يوم من السنة التانية" });
+  if (r.annualSenior < 30) out.push({ key: "annualSenior", text: "القانون: 30 يوم بعد 10 سنين خدمة أو سن 50" });
+  if (r.casualDays > 7) out.push({ key: "casualDays", text: "القانون: العارضة 7 أيام وبتتخصم من السنوية" });
+  if (r.overtimeDay < 35) out.push({ key: "overtimeDay", text: "القانون: الإضافي النهاري +35% على الأقل" });
+  if (r.overtimeNight < 70) out.push({ key: "overtimeNight", text: "القانون: الإضافي الليلي +70% على الأقل" });
+  if (r.holidayPay < 2) out.push({ key: "holidayPay", text: "القانون: الشغل في الأجازة الرسمية بأجر مضاعف أو يوم بداله" });
+  if (r.probationDays > 90) out.push({ key: "probationDays", text: "القانون: فترة التجربة مش أكتر من 3 شهور" });
+  if (!r.insurance) out.push({ key: "insurance", text: "القانون: التأمينات الاجتماعية إلزامية لكل عامل، حتى اليومية" });
+  return out;
+}
+
 export interface HrSettings {
   contractTypes: Opt[];
+  /** قواعد كل نوع تعاقد بالـ id بتاعه (ruleOf بيكمّل الناقص) */
+  contractRules?: Record<string, Partial<ContractRule>>;
   docTypes: (Opt & { expires: boolean; required: boolean })[];
   leaveTypes: LeaveType[];
   requestTypes: RequestType[];
@@ -140,9 +199,10 @@ export const optName = (l: Opt[], id: string | null | undefined, none = "—") =
 
 /* ───────── records ───────── */
 
-export type EmpStatus = "active" | "probation" | "notice" | "suspended" | "ended";
+export type EmpStatus = "active" | "probation" | "notice" | "leave" | "unpaid" | "suspended" | "ended";
 export const EMP_STATUS: Record<EmpStatus, { label: string; tone: "ok" | "info" | "warn" | "danger" | "neutral" }> = {
   active: { label: "على رأس العمل", tone: "ok" }, probation: { label: "فترة تجربة", tone: "info" }, notice: { label: "فترة إخطار", tone: "warn" },
+  leave: { label: "في إجازة", tone: "info" }, unpaid: { label: "إجازة بدون أجر", tone: "warn" },
   suspended: { label: "موقوف", tone: "danger" }, ended: { label: "انتهت خدمته", tone: "neutral" },
 };
 /** ملف الموظف في الموارد البشرية (one per membership): what the users card does not hold */
@@ -151,6 +211,12 @@ export interface FileData {
   /** the employee in الحسابات > الرواتب (fin_docs kind employee) */
   finEmployeeId: string | null;
   employeeNo: string; probationEnd: string | null; empStatus: EmpStatus;
+  /** المستخدم اتعتمد كموظف (Mohammed 2026-12-12): مش كل مستخدم موظف (مندوب، مورد…). undefined = اللي ليه ملف قديم موظف */
+  employee?: boolean;
+  /** نوع التعاقد الحالي (من العقد) */
+  contractTypeId?: string | null;
+  /** شيفت الوظيفة اللي متسكّن عليه */
+  shiftId?: string | null;
   phone: string; email: string; address: string; maritalStatus: string; children: number; education: string;
   bank: string; iban: string; skills: string; custom: Record<string, string>;
   /** Mohammed 2026-12-12: الجنس، ومحافظة الميلاد من الرقم القومي، وصورة البطاقة أو جواز السفر */

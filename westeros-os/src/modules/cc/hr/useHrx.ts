@@ -43,6 +43,8 @@ export function useHrx() {
     const mine = new Set(myBranches.map((b) => b.id));
     /** the employees this user may see: all branches, or the ones working in their branches (no workplace = every branch) */
     const visible = members.filter((m) => allBranches || !m.branchIds.length || m.branchIds.some((b) => mine.has(b)));
+    /** اتعتمد كموظف: علامة الملف، أو (للملفات القديمة) إن ليه ملف في الموارد البشرية */
+    const isEmployee = (id: string | null | undefined): boolean => { const r = id ? fileRows.get(id) : undefined; if (!r) return false; const e = (r.data as { employee?: boolean }).employee; return e ?? true; };
     const name = (id: string | null | undefined) => memberById.get(id ?? "")?.name ?? "—";
     const roleName = (id: string | null | undefined) => roles.find((r) => r.id === id)?.name ?? "—";
     const deptOf = (memberId: string) => departments.find((d) => d.id === fileOfMember(memberId).departmentId) ?? null;
@@ -65,7 +67,7 @@ export function useHrx() {
     const branchName = (id: string | null | undefined) => branchRows.find((b) => b.id === id)?.name.ar ?? "كل الفروع";
     const workplace = (m: Membership) => (m.branchIds.length ? m.branchIds.map(branchName).join("، ") : "كل الفروع");
     return {
-      loading: docsLive.loading, docs, by, settingsRow, settings, members, visible, memberById, profileBy, fileRows, fileOfMember, departments, jobs, grades,
+      loading: docsLive.loading, docs, by, isEmployee, settingsRow, settings, members, visible, memberById, profileBy, fileRows, fileOfMember, departments, jobs, grades,
       lists, roles, roleName, name, deptOf, jobOf, ctx, may, staff, finDocs, finById, salaryOf, branches, branchName, workplace, today: todayCairo(),
       jobData: (j: HrDoc) => dataOf<JobData>(j),
     };

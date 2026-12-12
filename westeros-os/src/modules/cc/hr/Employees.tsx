@@ -8,7 +8,7 @@ import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { Toolbar } from "../finance/ui";
 import { EMP_STATUS, K, addDays, fileOf, serviceYears, type EmpStatus } from "./model";
-import { saveDoc, setRole } from "./ops";
+import { makeEmployee, saveDoc, setRole } from "./ops";
 import { useHrx, type Hrx } from "./useHrx";
 import { dmy, err, SearchBox, Sel } from "./ui";
 
@@ -23,6 +23,8 @@ export function missingDocs(hrx: Hrx, memberId: string): string[] {
 export default function Employees() {
   const hrx = useHrx();
   const nav = useNavigate();
+  const db = useDb();
+  const { toast } = useToast();
   const rights = useArea();
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
@@ -33,6 +35,8 @@ export default function Employees() {
   const rows = useMemo(() => hrx.visible.filter((m) => {
     const f = hrx.fileOfMember(m.id);
     const st: EmpStatus = !m.active ? "ended" : f.empStatus;
+    if (status === "users") return !hrx.isEmployee(m.id) && m.role !== "owner";
+    if (!hrx.isEmployee(m.id)) return false;
     if (status === "current" ? st === "ended" : status && st !== status) return false;
     if (dept && f.departmentId !== dept) return false;
     if (job && f.jobId !== job) return false;
@@ -48,7 +52,7 @@ export default function Employees() {
           <ExportButton file="الموظفين" head={["رقم الموظف", "الاسم", "القسم", "الوظيفة", "المدير المباشر", "مكان العمل", "التليفون", "الرقم القومي", "تاريخ التعيين", "الحالة"]} rows={exportRows} />
           {rights.add ? <Button icon={<Plus />} onClick={() => setAdding(true)}>موظف جديد</Button> : null}
         </>}>
-        <Sel label="الحالة" value={status} onChange={setStatus} options={[{ value: "current", label: "الموظفين الحاليين" }, { value: "", label: "الكل" }, ...Object.entries(EMP_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
+        <Sel label="الحالة" value={status} onChange={setStatus} options={[{ value: "current", label: "الموظفين الحاليين" }, { value: "", label: "الكل" }, { value: "users", label: "مستخدمين مش موظفين" }, ...Object.entries(EMP_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
         <Sel label="القسم" value={dept} onChange={setDept} options={[{ value: "", label: "كل الأقسام" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
         <Sel label="الوظيفة" value={job} onChange={setJob} options={[{ value: "", label: "كل الوظائف" }, ...hrx.jobs.map((d) => ({ value: d.id, label: d.name }))]} />
         {hrx.branches.length > 1 ? <Sel label="الفرع" value={branch} onChange={setBranch} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /> : null}
@@ -60,6 +64,7 @@ export default function Employees() {
             { key: "d", header: "القسم والوظيفة", cell: (m) => <span className="grid"><span>{hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar ?? "—"}</span><span className="text-[12px] text-muted">{hrx.deptOf(m.id)?.name ?? ""}</span></span> },
             { key: "w", header: "مكان العمل", hideOnMobile: true, cell: (m) => hrx.workplace(m) },
             { key: "h", header: "مدة الخدمة", hideOnMobile: true, cell: (m) => { const h = hrx.profileBy.get(m.id)?.hireDate; return h ? `${serviceYears(h, hrx.today).toFixed(1)} سنة` : "—"; } },
+            ...(status === "users" ? [{ key: "x", header: "", align: "end" as const, cell: (m: (typeof rows)[number]) => rights.edit ? <Button size="sm" onClick={(e) => { e.stopPropagation(); void makeEmployee(db, hrx, m.id, true).then(() => toast({ tone: "success", title: `${m.name} اتعتمد كموظف` })); }}>اعتماد كموظف</Button> : null }] : []),
             { key: "s", header: "الحالة", cell: (m) => { const st = EMP_STATUS[m.active ? hrx.fileOfMember(m.id).empStatus : "ended"]; const miss = missingDocs(hrx, m.id); return <span className="flex flex-wrap items-center gap-1"><Badge size="sm" tone={st.tone}>{st.label}</Badge>{miss.length && m.active ? <Badge size="sm" tone="warn" icon={<AlertTriangle />}>{miss.length} مستند ناقص</Badge> : null}</span>; } },
           ]} />
       </Card>
@@ -86,7 +91,7 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
       const m = await db.insert("memberships", { name: v.name.trim(), phone: v.phone.trim() || null, email: null, branchIds: v.branchId ? [v.branchId] : [], userId: null, role: role.role, color: "#F8BB18", hasPin: false, active: true, lastSeenAt: null } as never);
       await db.insert("staffProfiles", { membershipId: m.id, nationalId: null, birthDate: null, address: null, hireDate: v.hireDate, contractType: "probation", position: { ar: job?.name ?? "", en: "" }, deviceUserId: null, emergencyContact: null, notes: "", photoUrl: null, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null } as never);
       await setRole(db, hrx, m as never, role.id);
-      await saveDoc(db, null, { kind: K.file, memberId: m.id, name: v.name.trim(), branchId: v.branchId || null, status: "probation", data: { ...fileOf(null), jobId: v.jobId || null, departmentId: v.departmentId || (job ? hrx.jobData(job).departmentId : null), managerId: v.managerId || null, phone: v.phone.trim(), probationEnd: addDays(v.hireDate, hrx.settings.probationDays), empStatus: "probation" } as unknown as Record<string, unknown> });
+      await saveDoc(db, null, { kind: K.file, memberId: m.id, name: v.name.trim(), branchId: v.branchId || null, status: "probation", data: { ...fileOf(null), jobId: v.jobId || null, departmentId: v.departmentId || (job ? hrx.jobData(job).departmentId : null), managerId: v.managerId || null, phone: v.phone.trim(), probationEnd: addDays(v.hireDate, hrx.settings.probationDays), empStatus: "probation", employee: true } as unknown as Record<string, unknown> });
       toast({ tone: "success", title: "تم إضافة الموظف", description: "الرقم السري للدخول بيتحدد من المستخدمين." });
       onDone(m.id);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }

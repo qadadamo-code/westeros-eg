@@ -238,3 +238,14 @@ export async function loadJobCatalog(db: Db, jobs: HrDoc[], departments: HrDoc[]
   }
   return { jobs: nj, depts: nd, skipped };
 }
+
+/**
+ * اعتماد مستخدم كموظف أو إلغاؤه (Mohammed 2026-12-12): بيعمل له ملف لو مش موجود. الموظف بس اللي عليه مهام وشيفتات وعقد وحضور.
+ */
+export async function makeEmployee(db: Db, hrx: Hrx, memberId: string, on: boolean): Promise<void> {
+  const row = hrx.fileRows.get(memberId) ?? null;
+  const m = hrx.memberById.get(memberId);
+  if (row) await saveDoc(db, row, { kind: K.file, data: { employee: on } });
+  else await saveDoc(db, null, { kind: K.file, memberId, name: m?.name ?? "", branchId: m?.branchIds[0] ?? null, status: "active", data: { ...fileOf(null), phone: m?.phone ?? "", employee: on } as unknown as Record<string, unknown> });
+  if (on && !hrx.profileBy.get(memberId)) await db.insert("staffProfiles", { membershipId: memberId, nationalId: null, birthDate: null, address: null, hireDate: hrx.today, contractType: "probation", position: { ar: "", en: "" }, deviceUserId: null, emergencyContact: null, notes: "", photoUrl: null, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [], terminatedAt: null, terminationReason: null } as never);
+}

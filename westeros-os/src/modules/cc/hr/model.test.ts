@@ -58,3 +58,16 @@ describe("hr rules", () => {
     expect(e.map((x) => x.memberId)).toEqual(["d", "a"]);
   });
 });
+
+import { lawIssues as _law, ruleOf as _rule, RULE_BASE as _base } from "./model";
+describe("contract rules vs labour law", () => {
+  it("flags only what breaks the law", () => {
+    const keys = _law(_base).map((i) => i.key);
+    expect(keys).toEqual(["overtimeNight"]); // his 50% at night vs law 70%
+    expect(_law({ ..._base, hoursPerDay: 11 }).map((i) => i.text)[0]).toContain("10 ساعات");
+    expect(_law({ ..._base, offMode: "monthly", offDays: 2 }).some((i) => i.key === "offDays")).toBe(true);
+  });
+  it("fills a type's rule from defaults and saved values", () => {
+    expect(_rule({ contractRules: { daily: { hoursPerDay: 9 } } }, "daily")).toMatchObject({ pay: "daily", hoursPerDay: 9 });
+  });
+});

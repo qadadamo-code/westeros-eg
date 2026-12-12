@@ -11,7 +11,7 @@ import { decodeEgId } from "./egId";
 import { IdCardField } from "./IdCard";
 import { employeeOf } from "../finance/payroll";
 import { ACTION_LABEL, EMP_STATUS, K, dataOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
-import { linkFinEmployee, saveDoc, saveFile } from "./ops";
+import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
 import { CustomInputs, dmy, err, money, Sel, useRemove } from "./ui";
@@ -42,7 +42,8 @@ export default function EmployeeFile() {
           <p className="text-[14px] text-muted">{[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.deptOf(m.id)?.name, hrx.workplace(m)].filter(Boolean).join(" · ")}</p>
           <p className="text-[13px] text-muted">{p?.hireDate ? `اتعين ${dmy(p.hireDate)} · ${serviceYears(p.hireDate, hrx.today).toFixed(1)} سنة خدمة` : ""}{f.managerId ? ` · المدير المباشر: ${hrx.name(f.managerId)}` : ""}</p>
         </div>
-        {miss.length && m.active ? <Badge tone="warn">ناقص: {miss.join("، ")}</Badge> : null}
+        {miss.length && m.active && hrx.isEmployee(m.id) ? <Badge tone="warn">ناقص: {miss.join("، ")}</Badge> : null}
+        {areaEdit ? <EmployeeSwitch hrx={hrx} memberId={m.id} /> : null}
       </Card>
       <Segmented label="ملف الموظف" value={tab} onChange={setTab} options={[{ value: "info", label: "البيانات" }, { value: "pay", label: "الراتب" }, { value: "docs", label: "المستندات" }, { value: "record", label: "السجل" }]} />
       {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "pay" ? <Pay hrx={hrx} memberId={m.id} /> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
@@ -253,4 +254,14 @@ function Record({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       {rm.node}
     </div>
   );
+}
+
+/** اعتماد المستخدم كموظف أو إلغاؤه (Mohammed 2026-12-12) */
+function EmployeeSwitch({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const on = hrx.isEmployee(memberId);
+  return on
+    ? <Button size="sm" variant="ghost" onClick={() => { if (window.confirm("إلغاء اعتماده كموظف؟ هيفضل مستخدم بصلاحياته، والمهام والشيفتات والحضور مش هتتحسب عليه.")) void makeEmployee(db, hrx, memberId, false).then(() => toast({ tone: "success", title: "بقى مستخدم بس" })); }}>إلغاء اعتماده كموظف</Button>
+    : <Button size="sm" onClick={() => void makeEmployee(db, hrx, memberId, true).then(() => toast({ tone: "success", title: "اتعتمد كموظف" }))}>اعتماد كموظف</Button>;
 }

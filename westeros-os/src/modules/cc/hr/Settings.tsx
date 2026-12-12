@@ -7,6 +7,7 @@ import { GroupTitle } from "../finance/ui";
 import { ACTION_LABEL, type Checklist, type Criterion, type LeaveType, type Opt, type Penalty, type RequestType, type TaskTpl, type Violation, type HrSettings, newId, STEP_LABEL, type Approver } from "./model";
 import { saveSettings } from "./ops";
 import { useHrx } from "./useHrx";
+import { ContractRules } from "./ContractRules";
 import { err, ListEditor, ReadOnlyNote, Sel } from "./ui";
 
 const WHO = [{ value: "hr", label: "الموارد البشرية" }, { value: "direct", label: "المدير المباشر" }, { value: "employee", label: "الموظف نفسه" }];
@@ -31,6 +32,7 @@ export default function Settings() {
         <ListEditor title="أنواع المستندات" subtitle="المستندات اللي بتنتهي بيطلع لها تنبيه قبل انتهائها، والمطلوبة بتظهر ناقصة في ملف الموظف." readOnly={readOnly} items={s.docTypes} onSave={put("docTypes")}
           cols={[{ key: "name", label: "المستند", type: "text" }, { key: "expires", label: "له تاريخ انتهاء", type: "switch" }, { key: "required", label: "مطلوب", type: "switch" }]} blank={() => ({ id: "", name: "", active: true, expires: false, required: false })} />
       </div>
+      <ContractRules hrx={hrx} readOnly={readOnly} />
 
       <GroupTitle>الإجازات والطلبات</GroupTitle>
       <div className="grid items-start gap-5 lg:grid-cols-2">

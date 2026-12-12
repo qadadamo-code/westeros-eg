@@ -42,7 +42,7 @@ export function useLateness(hrx: Hrx, month: string, only?: string): { rows: Per
       excused.set(x.memberId, m);
     }
     const data = { shifts, punches, leaves: [...leaves, ...hrLeaves] };
-    const people = only ? [only] : hrx.visible.filter((m) => m.active).map((m) => m.id);
+    const people = only ? [only] : hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && !["unpaid", "suspended", "ended"].includes(hrx.fileOfMember(m.id).empStatus)).map((m) => m.id);
     return people.map((id) => {
       const lines = monthLines(evaluateRange(id, from, to, data, hr.rules, hr.tz, hr.now), hr.rules, hrx.settings.lateness, excused.get(id) ?? new Map(), permits.get(id) ?? new Set());
       return { memberId: id, lines, sum: monthSum(lines) };
