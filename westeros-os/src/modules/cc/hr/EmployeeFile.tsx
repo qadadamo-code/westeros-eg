@@ -1,7 +1,9 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, Building2, CalendarDays, FileText, History, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { AlarmClock, ArrowRight, Award, Building2, CalendarDays, FileText, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { FileAdvances, FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
+import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
 import { useDb } from "@/data/hooks";
 import type { StaffDocument } from "@/data/types";
@@ -11,7 +13,7 @@ import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
 import { IdCardField } from "./IdCard";
 import { employeeOf } from "../finance/payroll";
-import { ACTION_LABEL, EMP_STATUS, K, dataOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
+import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
 import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
@@ -23,7 +25,7 @@ import { rulesOf } from "../staffbuy/model";
 import { useSettled } from "@/pages/NotFound";
 import { PageFallback } from "@/shell/AppShell";
 
-type Tab = "info" | "pay" | "docs" | "record";
+type Tab = "info" | "time" | "leave" | "pay" | "points" | "custody" | "docs" | "record";
 
 export default function EmployeeFile() {
   const { memberId = "" } = useParams();
@@ -41,6 +43,10 @@ export default function EmployeeFile() {
   const years = p?.hireDate ? serviceYears(p.hireDate, hrx.today) : null;
   const dept = hrx.deptOf(m.id)?.name;
   const salary = hrx.salaryOf(m.id);
+  const pending = hrx.by(K.request).filter((d) => d.memberId === m.id && d.status === "pending").length;
+  const custody = openCustody(hrx, m.id).rows.length;
+  const annual = activeOpts(hrx.settings.leaveTypes).find((l) => l.id === "annual" && l.days > 0);
+  const annualLeft = annual ? annual.days - (leaveUsedOf(hrx, m.id, hrx.today.slice(0, 4)).get("annual") ?? 0) : null;
   return (
     <div className="grid gap-4">
       <Link to="/hr/employees" className="inline-flex w-max items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
@@ -55,11 +61,12 @@ export default function EmployeeFile() {
         tiles={<>
           <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={years != null ? years.toFixed(1) : "—"} sub={p?.hireDate ? `سنة · من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />
           <HeroTile icon={<Wallet />} label="الراتب" value={salary ? money(hrx, salary) : "—"} sub="شهري" />
+          {annualLeft != null ? <HeroTile icon={<Inbox />} label="رصيد الإجازة" value={annualLeft} sub={`من ${annual!.days} يوم`} /> : null}
           <HeroTile icon={<FileText />} label="مستندات ناقصة" value={hrx.isEmployee(m.id) ? miss.length : "—"} sub={!hrx.isEmployee(m.id) ? "مش موظف" : miss.length ? miss.slice(0, 2).join("، ") : "كاملة"} />
         </>} />
       {areaEdit ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[13px] text-muted shadow-sf-sm"><span className="flex-1">{hrx.isEmployee(m.id) ? "معتمد كموظف: المهام والشيفتات والحضور والرواتب بتتحسب عليه." : "مستخدم بس، لسه مش معتمد كموظف."}</span><EmployeeSwitch hrx={hrx} memberId={m.id} /></div> : null}
-      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "pay", label: "الراتب", icon: <Wallet /> }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
-      {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "pay" ? <Pay hrx={hrx} memberId={m.id} /> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
+      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب والسلف", icon: <Wallet /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
+      {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><FileAdvances hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
     </div>
   );
 }
@@ -180,7 +187,7 @@ function Pay({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         </div>
       </Card>
       <Card>
-        <CardHeader title="قسائم الراتب المنشورة" subtitle="الموظف بيشوفها على صفحته. بتتنشر من الموارد البشرية ← قسائم الرواتب." />
+        <CardHeader title="قسائم الراتب المنشورة" subtitle="الموظف بيشوفها على صفحته. بتتنشر لما الإدارة توافق على كشف الرواتب." />
         <ul className="grid gap-2 px-5 pb-5">
           {slips.map((s) => <li key={s.id} className="flex justify-between rounded-xl border border-line px-3 py-2 text-[14px]"><span>شهر {(s.data as { month?: string }).month}</span><b>{money(hrx, Number((s.data as { net?: number }).net ?? 0))}</b></li>)}
           {slips.length ? null : <li className="text-[13.5px] text-muted">مفيش قسائم.</li>}
