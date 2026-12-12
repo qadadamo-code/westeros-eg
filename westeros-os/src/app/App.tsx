@@ -1,3 +1,4 @@
+import { StaffDeviceGate } from "@/modules/cc/devices/StaffDeviceGate";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { createRepo } from "@/data";
@@ -71,6 +72,7 @@ function AppRoutes() {
   );
 }
 
+
 function Boot({ children }: { children: (repo: Repo) => ReactNode }) {
   const [repo, setRepo] = useState<Repo | null>(null);
   const [err, setErr] = useState<Error | null>(null);
@@ -95,6 +97,7 @@ function Root() {
                   <LockOverlay />
                   <Welcome />
                   <BioOffer />
+                  <StaffDeviceGate />
                 </CommandProvider>
               </ApprovalProvider>
             </SessionProvider>
