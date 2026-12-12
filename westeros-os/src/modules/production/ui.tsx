@@ -136,9 +136,14 @@ export function ItemPicker({ items, onPick, placeholder, exclude }: { items: Sto
  */
 const USE_LABEL: Record<LineUse, string> = { dine: "محلي بس", pickup: "استلام بس" };
 
-export function LinesEditor({ title, hint, lines, onChange, by = 1, items, itemById, unitCost, readOnly, whole, uses }: {
+export function LinesEditor({ title, hint, lines, onChange, by = 1, items, itemById, unitCost, readOnly, whole, uses, onScale }: {
   title: ReactNode; hint?: ReactNode; lines: MfgRecipeLine[]; onChange: (l: MfgRecipeLine[]) => void; by?: number; items: StockItem[]; itemById: Map<string, StockItem>; unitCost: (id: string) => Units; readOnly?: boolean; /** show each quantity rounded up to a whole number */ whole?: boolean;
   /** sale items: each line picks محلي / استلام / الاتنين (packaging of one kind of order) */ uses?: boolean;
+  /**
+   * the recipe stays as it is, but the chef may type the amount of any one ingredient and every other ingredient follows
+   * by the same ratios of the recipe (Saqr 2026-12-12): the new multiplier = typed amount ÷ the recipe's amount
+   */
+  onScale?: (by: number) => void;
 }) {
   const { L, lang, loc } = useT();
   const k = by > 0 ? by : 1;
@@ -180,7 +185,10 @@ export function LinesEditor({ title, hint, lines, onChange, by = 1, items, itemB
                     </select>
                   )
                 ) : null}
-                {readOnly ? (
+                {readOnly && onScale && l.qty > 0 ? (
+                  <Num className="w-32" value={r3(q(l))} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""}
+                    onChange={(v) => { if (v > 0) onScale(Math.round((v / l.qty) * 1_000_000) / 1_000_000); }} />
+                ) : readOnly ? (
                   <span className="num text-[14px] font-semibold">{r3(q(l))} {it ? BASE_NAME[it.baseUnit][lang] : ""}</span>
                 ) : (
                   <Num className="w-32" value={r3(l.qty * k)} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""} onChange={(v) => onChange(lines.map((x, j) => (j === i ? { ...x, qty: v / k } : x)))} />

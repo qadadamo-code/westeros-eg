@@ -364,7 +364,12 @@ export const mealOptionsOf = (prod: Prod): number[] => {
 function MealButtons({ options, value, onChange }: { options: number[]; value: number; onChange: (n: number) => void }) {
   const { L } = useT();
   // رقم حر جنب الأزرار الثابتة (Saqr 2026-11-25): a typed number wins until a button is pressed
-  const [custom, setCustom] = useState(() => (options.includes(value) ? "" : String(value)));
+  const [custom, setCustom] = useState(() => (options.includes(value) ? "" : String(r3(value))));
+  // the multiplier can also come from an ingredient's amount typed in the recipe: show it in the free box
+  useEffect(() => {
+    if (options.includes(value)) { if (custom && Number(custom) !== value) setCustom(""); return; }
+    if (Number(custom) !== value) setCustom(String(r3(value)));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="grid gap-1.5 sm:col-span-2">
       <span className="text-[13px] font-semibold text-ink-2">{L("عدد الوجبات", "Number of meals")} <span className="font-normal text-muted">· {L("يضرب كميات الوصفة", "Multiplies the recipe")}</span></span>
@@ -442,10 +447,12 @@ function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract
           </Block>
           <Block step={chosen ? 2 : 3} title={L("المكونات", "Ingredients")} hint={fixed ? "الكميات المطلوبة لهذه التشغيلة" : L("الكميات الفعلية التي دخلت هذه التشغيلة", "What actually went into this batch")}>
             <div className="grid gap-5">
-              <LinesEditor readOnly={fixed} title={L("الوصفة", "Recipe")} lines={lines} onChange={setLines} by={meals} items={recipeItems(prod, p.recipeType, p.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost} />
+              <LinesEditor readOnly={fixed} title={L("الوصفة", "Recipe")} lines={lines} onChange={setLines} by={meals} items={recipeItems(prod, p.recipeType, p.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost}
+                onScale={fixed ? setMeals : undefined}
+                hint={fixed && lines.some((l) => l.qty > 0) ? <>غيّر كمية أي مكوّن والباقي يتظبط بنفس نسب الوصفة{meals !== 1 ? <b className="num ms-1 text-brass-text">· × {r3(meals)} من الوصفة</b> : null}</> : undefined} />
               {fixed ? <MfgNotes text={p.mfgNotes} /> : null}
               <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} whole={wholePack} hint={fixed ? (method === "weight" ? "على الوزن الصافي بعد التجهيز، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط" : "على العدد الصافي الناتج. يدخل في التكلفة فقط") : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
-              {fixed ? (p.lines.length ? <p className="text-[12.5px] text-muted">الأرقام للعرض فقط. تعديل المكونات والباكيج يكون من الوصفات.</p> : <p className="text-[13px] font-semibold text-warn">الوصفة بدون مكونات، فالتكلفة هتطلع من غير مكونات. تقدر تضيفها من تبويب الوصفات.</p>) : <RecipeSwitch value={keep} onChange={setKeep} empty={!p.lines.length} />}
+              {fixed ? (p.lines.length ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <p className="text-[13px] font-semibold text-warn">الوصفة بدون مكونات، فالتكلفة هتطلع من غير مكونات. تقدر تضيفها من تبويب الوصفات.</p>) : <RecipeSwitch value={keep} onChange={setKeep} empty={!p.lines.length} />}
             </div>
           </Block>
         </>
@@ -540,7 +547,7 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
           </Block>
         );
       })}
-      {!rows.length ? null : fixed ? <p className="text-[12.5px] text-muted">الأرقام للعرض فقط. تعديل المكونات والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={rows.every((r) => !prod.productById.get(r.productId)?.lines.length)} />}
+      {!rows.length ? null : fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={rows.every((r) => !prod.productById.get(r.productId)?.lines.length)} />}
     </Layout>
   );
 }
@@ -678,7 +685,7 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" |
           <LinesEditor readOnly={fixed} title={L("مكونات الوصفة", "Recipe")} lines={lines} onChange={setLines} by={mixKg} items={recipeItems(prod, first?.recipeType ?? "main", first?.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost} />
           {fixed ? burgerNotes.map((n) => <MfgNotes key={n.id} text={n.text} title={burgerNotes.length > 1 ? n.name : undefined} />) : null}
           <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} hint={fixed ? "على إجمالي العدد الناتج. يدخل في التكلفة فقط" : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
-          {fixed ? <p className="text-[12.5px] text-muted">الأرقام للعرض فقط. تعديل المكونات والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={!first?.lines.length} />}
+          {fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={!first?.lines.length} />}
         </div>
       </Block>
       <Block step={3} title={L("العدد الناتج", "Patties made")} hint={L("نفس الكمية بتطلع كل الأصناف دي. اكتب عدد كل صنف، وسيب اللي ما اتصنعش صفر", "The same quantity makes all of these. Type each count; leave zero for what was not made")}>
