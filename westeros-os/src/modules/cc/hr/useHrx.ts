@@ -29,7 +29,12 @@ export function useHrx() {
     const memberById = new Map(members.map((m) => [m.id, m]));
     const profileBy = new Map<string, StaffProfile>(profiles.map((p) => [p.membershipId, p]));
     const fileRows = new Map<string, HrDoc>(by(K.file).filter((d) => d.memberId).map((d) => [d.memberId!, d]));
-    const fileOfMember = (id: string | null | undefined): FileData => fileOf(id ? fileRows.get(id) : null);
+    // رقم الموظف = كوده في المستخدمين (Mohammed 2026-12-12), not typed in HR; the old typed number stays for anyone without a code
+    const codes = mfg?.chefCodes ?? {};
+    const fileOfMember = (id: string | null | undefined): FileData => {
+      const f = fileOf(id ? fileRows.get(id) : null);
+      return id && codes[id] ? { ...f, employeeNo: String(codes[id]) } : f;
+    };
     const departments = by(K.department).sort((a, b) => a.name.localeCompare(b.name, "ar"));
     const jobs = by(K.job).sort((a, b) => a.name.localeCompare(b.name, "ar"));
     const grades = by(K.grade);

@@ -6,7 +6,9 @@ import { useDb } from "@/data/hooks";
 import type { StaffDocument } from "@/data/types";
 import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Textarea, useToast } from "@/ui";
 import { useArea } from "../useAccess";
-import { ImageField } from "../ui";
+import { ImageField, Result } from "../ui";
+import { decodeEgId } from "./egId";
+import { IdCardField } from "./IdCard";
 import { employeeOf } from "../finance/payroll";
 import { ACTION_LABEL, EMP_STATUS, K, dataOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
 import { linkFinEmployee, saveDoc, saveFile } from "./ops";
@@ -54,9 +56,10 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const edit = useArea().edit;
   const canJob = hrx.may("hr.jobs") || hrx.staff?.role === "owner";
   const p = hrx.profileBy.get(memberId);
-  const [f, setF] = useState<FileData>(hrx.fileOfMember(memberId));
+  const [f, setF] = useState<FileData>(() => { const x = hrx.fileOfMember(memberId); return { ...x, phone: x.phone || hrx.memberById.get(memberId)?.phone || "" }; });
   const [card, setCard] = useState({ nationalId: p?.nationalId ?? "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: p?.deviceUserId ?? "", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
   const [busy, setBusy] = useState(false);
+  const [rename, setRename] = useState("");
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
   const job = hrx.jobs.find((j) => j.id === f.jobId);
   const save = async () => {
@@ -69,11 +72,18 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       const c = { nationalId: card.nationalId.trim() || null, birthDate: card.birthDate || null, address: card.address.trim() || null, deviceUserId: card.deviceUserId.trim() || null, photoUrl: card.photoUrl, emergencyContact: card.emName.trim() || card.emPhone.trim() ? { name: card.emName.trim(), phone: card.emPhone.trim(), relation: card.emRelation.trim() } : null, ...(job ? { position: { ar: job.name, en: p?.position.en ?? "" } } : {}) };
       if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}) });
       else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
+      if (rename.trim() && mem && rename.trim() !== mem.name) await db.update("memberships", memberId, { name: rename.trim() });
+      setRename("");
       toast({ tone: "success", title: "تم الحفظ", description: r.roleChanged ? `الموظف خد صلاحيات دور "${hrx.roleName(job ? hrx.jobData(job).roleId : null)}"` : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   const t = (k: keyof FileData, label: string, ltr?: boolean) => <Input label={label} disabled={!edit} dir={ltr ? "ltr" : undefined} value={String(f[k] ?? "")} onChange={(e) => set({ [k]: e.target.value } as Partial<FileData>)} />;
   const c = (k: keyof typeof card, label: string, type?: string) => <Input label={label} disabled={!edit} type={type} dir={type === "date" || k.endsWith("Phone") || k === "nationalId" || k === "deviceUserId" ? "ltr" : undefined} value={String(card[k] ?? "")} onChange={(e) => setCard({ ...card, [k]: e.target.value })} />;
+  const code = hrx.fileOfMember(memberId).employeeNo;
+  const nid = decodeEgId(card.nationalId);
+  // the national id decides birth date, governorate and gender (Mohammed 2026-12-12)
+  const setNid = (v: string) => { const d = decodeEgId(v); setCard({ ...card, nationalId: v, ...(d ? { birthDate: d.birthDate } : {}) }); if (d) set({ gender: d.gender, birthGov: d.governorate }); };
+  const kind = f.idKind ?? "national";
   return (
     <Card>
       <CardHeader title="بيانات الموظف" action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={save}>حفظ</Button> : null} />
@@ -81,26 +91,30 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         <Sel label="القسم" disabled={!edit} value={f.departmentId ?? ""} onChange={(x) => set({ departmentId: x || null })} options={[{ value: "", label: "—" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
         <Sel label="الوظيفة" disabled={!edit || !canJob} hint={!canJob ? "تغيير الوظيفة محتاج صلاحية" : job && hrx.settings.jobSetsRole && hrx.jobData(job).roleId ? `الصلاحيات: ${hrx.roleName(hrx.jobData(job).roleId)}` : undefined} value={f.jobId ?? ""} onChange={(x) => { const j = hrx.jobs.find((y) => y.id === x); set({ jobId: x || null, ...(j && !f.departmentId ? { departmentId: hrx.jobData(j).departmentId } : {}), ...(j && hrx.jobData(j).gradeId ? { gradeId: hrx.jobData(j).gradeId } : {}) }); }} options={[{ value: "", label: "—" }, ...hrx.jobs.map((j) => ({ value: j.id, label: j.name }))]} />
         <Sel label="المدير المباشر" disabled={!edit} value={f.managerId ?? ""} onChange={(x) => set({ managerId: x || null })} options={[{ value: "", label: "—" }, ...hrx.members.filter((x) => x.active && x.id !== memberId).map((x) => ({ value: x.id, label: x.name }))]} />
-        <Sel label="الدرجة" disabled={!edit} value={f.gradeId ?? ""} onChange={(x) => set({ gradeId: x || null })} options={[{ value: "", label: "—" }, ...hrx.grades.map((g) => ({ value: g.id, label: g.name }))]} />
         <Sel label="حالة الموظف" disabled={!edit} value={f.empStatus} onChange={(x) => set({ empStatus: x as FileData["empStatus"] })} options={Object.entries(EMP_STATUS).filter(([k]) => k !== "ended").map(([value, s]) => ({ value, label: s.label }))} />
-        {t("employeeNo", "رقم الموظف", true)}
-        <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
+        <Result label="رقم الموظف">{code || <span className="text-[13px] font-normal text-muted">من كود المستخدم: اديله دور من المستخدمين</span>}</Result>
         {c("hireDate", "تاريخ التعيين", "date")}
-        {c("birthDate", "تاريخ الميلاد", "date")}
-        {c("nationalId", "الرقم القومي")}
-        {t("phone", "تليفون إضافي", true)}
-        {t("email", "الإيميل", true)}
-        {c("address", "العنوان")}
-        <Sel label="الحالة الاجتماعية" disabled={!edit} value={f.maritalStatus} onChange={(x) => set({ maritalStatus: x })} options={[{ value: "", label: "—" }, ...["أعزب", "متزوج", "مطلق", "أرمل"].map((x) => ({ value: x, label: x }))]} />
-        <Input label="عدد الأولاد" disabled={!edit} dir="ltr" value={String(f.children || "")} onChange={(e) => set({ children: Number(e.target.value) || 0 })} />
-        {t("education", "المؤهل الدراسي")}
+        <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
         {c("deviceUserId", "رقم البصمة على الجهاز")}
-        {t("bank", "البنك أو المحفظة")}
-        {t("iban", "رقم الحساب أو المحفظة", true)}
-        {c("emName", "شخص للطوارئ")}
-        {c("emPhone", "تليفون الطوارئ")}
-        {c("emRelation", "صلة القرابة")}
-        <div className="sm:col-span-2 lg:col-span-3"><Textarea label="المهارات" rows={2} disabled={!edit} value={f.skills} onChange={(e) => set({ skills: e.target.value })} /></div>
+        <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
+        {c("address", "العنوان")}
+        <Sel label="الجنس" disabled={!edit} value={f.gender ?? ""} onChange={(x) => set({ gender: x as FileData["gender"] })} options={[{ value: "", label: "—" }, { value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }]} />
+        {kind === "national" ? <Input label="الرقم القومي" disabled={!edit} dir="ltr" inputMode="numeric" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={card.nationalId.trim() && !nid ? "رقم قومي مش صحيح (14 رقم)" : undefined} /> : t("passportNo", "رقم جواز السفر", true)}
+        {kind === "national" && nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
+        {kind === "national" && nid ? <Input label="محافظة الميلاد (من الرقم القومي)" disabled value={nid.governorate} /> : null}
+        <div className="sm:col-span-2 lg:col-span-3">
+          <IdCardField kind={kind} front={f.idFront ?? null} back={f.idBack ?? null} edit={edit}
+            onKind={(k) => set({ idKind: k })}
+            onImages={(front, back) => set({ idFront: front, idBack: back })}
+            onRead={(r) => {
+              const d = r.kind === "national" ? decodeEgId(r.number) : null;
+              setF({ ...f, idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) });
+              setCard({ ...card, ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) });
+              if (r.useName) setRename(r.name);
+              toast({ tone: "default", title: "البيانات اتحطت", description: "دوس حفظ عشان تتسجل." });
+            }} />
+        </div>
+        {rename ? <div className="sm:col-span-2 lg:col-span-3"><Badge tone="info">اسم الموظف هيتغير لـ «{rename}» لما تحفظ</Badge> <button className="text-[13px] underline" onClick={() => setRename("")}>لأ، سيبه</button></div> : null}
         <CustomInputs fields={hrx.settings.customFields.file} values={f.custom ?? {}} onChange={(x) => set({ custom: x })} />
         {edit ? <div className="sm:col-span-2 lg:col-span-3"><ImageField value={card.photoUrl} onChange={(x) => setCard({ ...card, photoUrl: x })} /></div> : null}
       </div>
