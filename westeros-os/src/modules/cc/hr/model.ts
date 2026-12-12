@@ -16,6 +16,8 @@ export const K = {
   excuse: "excuse", attDeduct: "attdeduct",
   /** العهدة: صنف اتسلم لموظف (المسلّم والمستلم)، مفتوحة لحد ما ترجع أو تتحسب عليه */
   custody: "custody",
+  /** النقاط: حركة يدوية (المدير بسبب)، وقفل شهر نزّل المكافآت */
+  points: "points", pointsClose: "pointsclose",
 } as const;
 
 /* ───────── الإعدادات: every list is editable ───────── */
@@ -143,6 +145,8 @@ export interface HrSettings {
   /** مصدر البصمة لكل وظيفة (job id) والافتراضي لأي وظيفة مش متحددة */
   punchRules?: Record<string, import("./punchRules").PunchRule>;
   punchDefault?: import("./punchRules").PunchRule;
+  /** نظام النقاط والمكافآت (points.ts) */
+  points?: Partial<import("./points").PointsRules>;
 }
 
 export interface PayRules {
