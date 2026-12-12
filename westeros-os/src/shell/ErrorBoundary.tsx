@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; lang: Lang; 
         icon={<AlertTriangle />}
         title={translate(l, "error.title")}
         body={<>{translate(l, "error.body")}<span dir="ltr" className="mt-2 block break-all font-mono text-[11px] text-muted">{String(this.state.error?.message ?? this.state.error).slice(0, 240)}</span></>}
-        action={<Button onClick={() => (STALE.test(this.state.error?.message ?? "") ? window.location.reload() : this.setState({ error: null }))}>{translate(l, "common.retry")}</Button>}
+        action={<Button onClick={() => window.location.reload()}>{translate(l, "common.retry")}</Button>}
       />
     );
   }
