@@ -15,6 +15,7 @@ import { OpsTopBarPtt } from "@/modules/ops/shell";
 import { matchPath, useLocation } from "react-router-dom";
 import { modules } from "@/modules/registry";
 import { useBranch } from "@/auth/session";
+import { PlanetTopButtons } from "./PlanetLayout";
 
 export function TopBar({ title }: { title?: string }) {
   const { t, loc, toggleLang } = useT();
@@ -30,7 +31,7 @@ export function TopBar({ title }: { title?: string }) {
           <IconButton label="القائمة" onClick={openMobileMenu} className="-ms-1">
             <Menu />
           </IconButton>
-          <Mark className="size-8" />
+          <Mark className="hidden size-8 min-[400px]:block" />
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[15px] font-bold">{title}</p>
             {branch ? <p className="truncate text-[11.5px] text-muted">{loc(branch.name)}</p> : null}
@@ -53,6 +54,8 @@ export function TopBar({ title }: { title?: string }) {
         <div className="ms-auto flex items-center gap-1">
           {/* desktop push-to-talk (phones get the floating button) — src/modules/ops */}
           <OpsTopBarPtt />
+          {/* Planet CRM: turn this page into a bubble · split screen */}
+          <PlanetTopButtons />
           <IconButton label={t("common.search")} onClick={() => palette.setOpen(true)} className="lg:hidden">
             <Search />
           </IconButton>

@@ -25,6 +25,7 @@ import { OpsShellExtras } from "@/modules/ops/shell";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { SupplyAlerts } from "@/modules/cc/stores/SupplyAlerts";
 import { ReviewAlerts } from "@/modules/kitchen/ReviewAlerts";
+import { EmbeddedLayout, isEmbedded, PlanetPageArea } from "./PlanetLayout";
 
 const COLLAPSE_KEY = "sufra-os.sidebar";
 
@@ -98,7 +99,12 @@ function WorkDays() {
   return null;
 }
 
+/** inside a split-screen / bubble frame the page shows alone (Planet CRM ?embed=1) */
 export function AppShell() {
+  return isEmbedded() ? <EmbeddedLayout /> : <MainShell />;
+}
+
+function MainShell() {
   const [collapsed, setCollapsed] = useState(() => loadRaw(COLLAPSE_KEY) === "1");
   const [help, setHelp] = useState(false);
   const { lang } = useT();
@@ -130,6 +136,7 @@ export function AppShell() {
       {wide ? null : <Sidebar collapsed={collapsed} onToggle={toggle} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {wide ? null : <TopBar title={title} />}
+        <PlanetPageArea>
         <main id="main" tabIndex={-1} className={wide ? "flex-1 px-1.5 pt-1.5 pb-2 outline-none" : "flex-1 px-4 pt-5 pb-10 outline-none md:px-6 md:pt-6 md:pb-10 xl:px-8"}>
           {/* keyed entrance only: an exit animation would re-render the NEW route inside the old wrapper */}
           <motion.div key={loc.pathname.split("/")[1]} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 34 }}>
@@ -140,6 +147,7 @@ export function AppShell() {
               </ErrorBoundary>
           </motion.div>
         </main>
+        </PlanetPageArea>
       </div>
       {wide ? null : <MobileMenu />}
       {/* walkie-talkie runtime + floating PTT button + alert toasts (src/modules/ops) */}
