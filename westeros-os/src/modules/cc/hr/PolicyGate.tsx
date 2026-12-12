@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { BellRing } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useScope } from "@/data/hooks";
 import { Button, Card } from "@/ui";
 import { freeRole } from "../devices/staffDevice";
 import { K, settingsOf } from "./model";
@@ -17,9 +17,16 @@ const todayCairo = () => new Date().toLocaleDateString("en-CA", { timeZone: "Afr
 
 export function PolicyGate() {
   const s = useSession();
-  const db = useDb();
+  const { restaurantId } = useScope();
   const staff = s.status === "ready" ? s.staff : null;
-  const off = !staff || freeRole(staff.role);
+  // برا المطعم (شاشة القفل أو الدخول) مفيش قاعدة بيانات: ما نعملش حاجة
+  if (!restaurantId || !staff || freeRole(staff.role)) return null;
+  return <Gate staff={staff} />;
+}
+
+function Gate({ staff }: { staff: { id: string; name: string; role: string } }) {
+  const db = useDb();
+  const off = false;
   const settings = useLive("hrDocs", { where: { kind: K.settings } }, { enabled: !off });
   const acks = useLive("hrDocs", { where: { kind: K.ack, memberId: staff?.id ?? "-" } }, { enabled: !off });
   const [busy, setBusy] = useState(false);

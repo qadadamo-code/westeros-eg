@@ -6,13 +6,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Hourglass, LogOut, Smartphone } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useScope } from "@/data/hooks";
 import { Button, Card, Input } from "@/ui";
 import { listsOf } from "../lib";
 import { thisDeviceId, useThisDevice } from "./model";
 import { askDevice, deviceLabel, freeRole, samePhone, standOf, USER_DEVICE, userDeviceOf } from "./staffDevice";
 
 export function StaffDeviceGate() {
+  const { restaurantId } = useScope();
+  // من غير مطعم (شاشة الدخول) مفيش قاعدة بيانات
+  return restaurantId ? <Gate /> : null;
+}
+
+function Gate() {
   const s = useSession();
   const db = useDb();
   const staff = s.status === "ready" && s.method === "pin" ? s.staff : null;
