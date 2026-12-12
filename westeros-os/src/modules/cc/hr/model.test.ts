@@ -37,6 +37,15 @@ describe("hr rules", () => {
     expect(leaveUsed(reqs, DEFAULT_SETTINGS.requestTypes, "m", "2026").get("annual")).toBe(5);
   });
 
+  it("unapproved absence takes days off the annual balance (bylaws)", () => {
+    const att = [
+      doc({ kind: K.attDeduct, memberId: "m", status: "active", data: { month: "2026-03", absent: 2 } }),
+      doc({ kind: K.attDeduct, memberId: "m", status: "cancelled", data: { month: "2026-04", absent: 5 } }),
+      doc({ kind: K.attDeduct, memberId: "m", status: "active", data: { month: "2025-12", absent: 3 } }),
+    ];
+    expect(leaveUsed([], DEFAULT_SETTINGS.requestTypes, "m", "2026", { docs: att, days: 2 }).get("annual")).toBe(4);
+  });
+
   it("approval chain", () => {
     const type = DEFAULT_SETTINGS.requestTypes[0];
     const dec = (step: number, ok: boolean) => doc({ kind: K.decision, data: { step, ok } });

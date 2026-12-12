@@ -8,7 +8,7 @@ import { Badge, Button, Card, CardHeader, Dialog, Input, Segmented, Table, Texta
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { fromText, Toolbar } from "../finance/ui";
-import { K, STEP_LABEL, activeOpts, dataOf, leaveUsed, mayDecide, requestState, spanDays, type DecisionData, type RequestData } from "./model";
+import { K, STEP_LABEL, activeOpts, dataOf, leaveUsedOf, mayDecide, requestState, spanDays, type DecisionData, type RequestData } from "./model";
 import { decide, newRequest, requestRuleProblem } from "./ops";
 import { pendingFor } from "./usePending";
 import { useHrx, type Hrx } from "./useHrx";
@@ -84,7 +84,7 @@ function RequestDialog({ hrx, r, onClose }: { hrx: Hrx; r: HrDoc; onClose: () =>
   const st = requestState(type, decisions);
   const can = r.status === "pending" && !!hrx.staff && mayDecide(type?.steps[st.step], r.memberId ?? "", hrx.staff, hrx.ctx);
   const go = async (ok: boolean) => { setBusy(true); try { const after = await decide(db, hrx, r, ok, note); toast({ tone: "success", title: ok ? (after.status === "approved" ? "الطلب اتعتمد" : "اتوافق على الخطوة واتبعت للخطوة اللي بعدها") : "الطلب اترفض" }); onClose(); } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); } };
-  const used = type?.leaveTypeId && r.memberId ? leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, r.memberId, (d.from ?? hrx.today).slice(0, 4)).get(type.leaveTypeId) ?? 0 : null;
+  const used = type?.leaveTypeId && r.memberId ? leaveUsedOf(hrx, r.memberId, (d.from ?? hrx.today).slice(0, 4)).get(type.leaveTypeId) ?? 0 : null;
   const lt = hrx.settings.leaveTypes.find((l) => l.id === type?.leaveTypeId);
   return (
     <Dialog open onClose={onClose} size="lg" title={`${type?.name ?? r.name}: ${hrx.name(r.memberId)}`}
@@ -141,7 +141,7 @@ export function NewRequestDialog({ hrx, onClose, self, typeId }: { hrx: Hrx; onC
     catch (e) { toast({ tone: "error", title: "تعذر الإرسال", description: err(e) }); } finally { setBusy(false); }
   };
   const lt = hrx.settings.leaveTypes.find((l) => l.id === type?.leaveTypeId);
-  const used = lt && v.memberId ? leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, v.memberId, (v.from || hrx.today).slice(0, 4)).get(lt.id) ?? 0 : 0;
+  const used = lt && v.memberId ? leaveUsedOf(hrx, v.memberId, (v.from || hrx.today).slice(0, 4)).get(lt.id) ?? 0 : 0;
   return (
     <Dialog open onClose={onClose} size="lg" title={typeId && type ? type.name : self ? "طلب جديد" : "طلب لموظف"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>إرسال</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -164,13 +164,12 @@ export function NewRequestDialog({ hrx, onClose, self, typeId }: { hrx: Hrx; onC
 function Balances({ hrx }: { hrx: Hrx }) {
   const year = hrx.today.slice(0, 4);
   const types = activeOpts(hrx.settings.leaveTypes).filter((l) => l.days > 0);
-  const reqs = hrx.by(K.request);
   const people = hrx.visible.filter((m) => m.active);
   return (
     <Card>
-      <CardHeader icon={<Inbox />} title={`أرصدة الإجازات ${year}`} subtitle="الرصيد السنوي من الإعدادات ناقص الإجازات المعتمدة. الأيام المستخدمة / الرصيد." action={<ExportButton size="sm" file={`أرصدة الإجازات ${year}`} head={["الموظف", ...types.map((t) => `${t.name} (مستخدم)`), ...types.map((t) => `${t.name} (باقي)`)]} rows={() => people.map((m) => { const u = leaveUsed(reqs, hrx.settings.requestTypes, m.id, year); return [m.name, ...types.map((t) => u.get(t.id) ?? 0), ...types.map((t) => t.days - (u.get(t.id) ?? 0))]; })} />} />
+      <CardHeader icon={<Inbox />} title={`أرصدة الإجازات ${year}`} subtitle="الرصيد السنوي من الإعدادات ناقص الإجازات المعتمدة. الأيام المستخدمة / الرصيد." action={<ExportButton size="sm" file={`أرصدة الإجازات ${year}`} head={["الموظف", ...types.map((t) => `${t.name} (مستخدم)`), ...types.map((t) => `${t.name} (باقي)`)]} rows={() => people.map((m) => { const u = leaveUsedOf(hrx, m.id, year); return [m.name, ...types.map((t) => u.get(t.id) ?? 0), ...types.map((t) => t.days - (u.get(t.id) ?? 0))]; })} />} />
       <Table rows={people} rowKey={(m) => m.id} empty="مفيش موظفين."
-        columns={[{ key: "n", header: "الموظف", cell: (m) => m.name }, ...types.map((t) => ({ key: t.id, header: t.name, align: "center" as const, cell: (m: (typeof people)[number]) => { const u = leaveUsed(reqs, hrx.settings.requestTypes, m.id, year).get(t.id) ?? 0; return <span className={u > t.days ? "font-bold text-danger" : ""}>{u} / {t.days}</span>; } }))]} />
+        columns={[{ key: "n", header: "الموظف", cell: (m) => m.name }, ...types.map((t) => ({ key: t.id, header: t.name, align: "center" as const, cell: (m: (typeof people)[number]) => { const u = leaveUsedOf(hrx, m.id, year).get(t.id) ?? 0; return <span className={u > t.days ? "font-bold text-danger" : ""}>{u} / {t.days}</span>; } }))]} />
     </Card>
   );
 }

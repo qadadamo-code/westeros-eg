@@ -87,7 +87,7 @@ export const DEFAULT_HR: HrSettings = {
   weekStartsOn: 6,
   workHoursPerDay: 8,
   daysPerMonth: 30,
-  graceMin: 10,
+  graceMin: 15,
   lateTiers: [
     { fromMin: 15, days: 0.25 },
     { fromMin: 30, days: 0.5 },

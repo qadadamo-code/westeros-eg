@@ -93,7 +93,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
       ) : mgr ? (
         <div className="grid gap-3">
           <p className="text-center text-[14px]">المدير بيوافق بالنيابة عن <b>{who?.name}</b> على <b>{egp(amount)}</b></p>
-          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. موافقة المدير بتتجاوز ده.</p> : null}
+          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. اللائحة مش بتسمح بالسلفة دي، حتى بموافقة المدير.</p> : null}
           <p className="text-center text-[13.5px] font-semibold">رقم المدير السري</p>
           <PinPad onComplete={managerPin} error={err} size="md" />
           <Button variant="ghost" onClick={() => setMgr(false)}>رجوع</Button>
@@ -105,7 +105,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}</p> : rule?.left != null ? <p className="text-[13px] text-muted">المتاح له الشهر ده: {egp(rule.left)}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             <Button icon={<Smartphone />} disabled={!ready || !!rule?.problem} loading={busy} onClick={() => void sendToEmployee()}>يوافق من موبايله</Button>
-            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready} onClick={() => setMgr(true)}>المدير يوافق بداله</Button>
+            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready || !!rule?.problem} onClick={() => setMgr(true)}>المدير يوافق بداله</Button>
           </div>
         </div>
       )}

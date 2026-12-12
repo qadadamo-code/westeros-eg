@@ -9,7 +9,7 @@ import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { esc, fromText, printDoc, toText } from "../finance/ui";
 import { useActor } from "../finance/perms";
-import { K, addDays, dataOf, dayWage, gratuityOf, leaveUsed, optName, serviceYears, type ExitData, type TaskState } from "./model";
+import { K, addDays, dataOf, dayWage, gratuityOf, leaveUsedOf, optName, serviceYears, type ExitData, type TaskState } from "./model";
 import { finishExit, saveDoc } from "./ops";
 import { openCustody, type CustodyData } from "./Custody";
 import { TaskList } from "./Onboarding";
@@ -26,7 +26,7 @@ export function settlement(hrx: Hrx, memberId: string, lastDay: string) {
   const monthly = hrx.salaryOf(memberId);
   const wage = dayWage(monthly, hrx.settings.monthDays);
   const annual = hrx.settings.leaveTypes.find((l) => l.id === "annual") ?? hrx.settings.leaveTypes.find((l) => l.paid && l.days > 0);
-  const used = annual ? leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, memberId, lastDay.slice(0, 4)).get(annual.id) ?? 0 : 0;
+  const used = annual ? leaveUsedOf(hrx, memberId, lastDay.slice(0, 4)).get(annual.id) ?? 0 : 0;
   const monthFrac = (Number(lastDay.slice(5, 7)) - 1 + Number(lastDay.slice(8, 10)) / 30) / 12;
   const leaveDays = annual ? Math.max(0, Math.round((annual.days * monthFrac - used) * 10) / 10) : 0;
   const salaryDays = Number(lastDay.slice(8, 10)) || 0;

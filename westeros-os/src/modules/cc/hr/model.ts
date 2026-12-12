@@ -378,7 +378,7 @@ export function gratuityOf(rules: Gratuity[], years: number, monthly: Units): Un
 }
 
 /** leave used this year per leave type (approved leave requests) */
-export function leaveUsed(requests: HrDoc[], types: RequestType[], memberId: string, year: string): Map<string, number> {
+export function leaveUsed(requests: HrDoc[], types: RequestType[], memberId: string, year: string, unapproved?: { docs: HrDoc[]; days: number }): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of requests) {
     if (r.kind !== K.request || r.memberId !== memberId || r.status !== "approved") continue;
@@ -387,8 +387,21 @@ export function leaveUsed(requests: HrDoc[], types: RequestType[], memberId: str
     if (!lt || !(d.from ?? "").startsWith(year)) continue;
     out.set(lt, (out.get(lt) ?? 0) + spanDays(d.from, d.to));
   }
+  // اللائحة: الغياب من غير موافقة = خصم أيام من رصيد الإجازة السنوية (من خصومات الحضور اللي نزلت للشهر)
+  if (unapproved && unapproved.days > 0) {
+    let n = 0;
+    for (const r of unapproved.docs) {
+      if (r.kind !== K.attDeduct || r.memberId !== memberId || r.status === "cancelled") continue;
+      const d = r.data as { month?: string; absent?: number };
+      if ((d.month ?? "").startsWith(year)) n += Number(d.absent) || 0;
+    }
+    if (n) out.set("annual", (out.get("annual") ?? 0) + n * unapproved.days);
+  }
   return out;
 }
+/** leaveUsed + the bylaws' unapproved-absence penalty on the annual balance */
+export const leaveUsedOf = (hrx: { by: (k: string) => HrDoc[]; settings: HrSettings }, memberId: string, year: string) =>
+  leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, memberId, year, { docs: hrx.by(K.attDeduct), days: payOf(hrx.settings).unapprovedLeaveDays });
 
 /** who decides each step of a request; the step is open to anyone listed */
 export interface Ctx { directOf: (memberId: string) => string | null; headOf: (memberId: string) => string | null; roleOf: (memberId: string) => string | null; isHr: (memberId: string) => boolean }
