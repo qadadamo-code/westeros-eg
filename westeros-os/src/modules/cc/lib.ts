@@ -115,7 +115,7 @@ export const REQUEST_STATUS = {
   new: { ar: "جديد", tone: "neutral" },
   in_progress: { ar: "قيد التنفيذ", tone: "info" },
   postponed: { ar: "مؤجل", tone: "warn" },
-  sent: { ar: "تم الإرسال", tone: "brass" },
+  sent: { ar: "في الطريق", tone: "brass" },
   done: { ar: "تم الاستلام", tone: "ok" },
   rejected: { ar: "مرفوض", tone: "danger" },
 } as const;

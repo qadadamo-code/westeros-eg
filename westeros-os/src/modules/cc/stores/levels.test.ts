@@ -21,3 +21,14 @@ describe("stock limits per branch", () => {
     expect(lowIn([item], levels, locs, "b2").length).toBe(1);
   });
 });
+
+describe("auto supply", () => {
+  it("fills each item back to its ideal quantity, rounded up", async () => {
+    const { suggestSupply } = await import("./levels");
+    const raw = { id: "r", active: true, kind: "raw", baseUnit: "g", packs: [{ id: "buy", name: { ar: "كرتونة", en: "" }, factor: 10000 }], levels: { min: 0, par: 0, max: 0 }, branchLevels: { b: { min: 10000, par: 30000, max: 0 } } };
+    const made = { id: "m", active: true, kind: "prep", baseUnit: "g", packs: [], levels: { min: 0, par: 0, max: 0 }, branchLevels: { b: { min: 0, par: 5000, max: 0 } } };
+    const none = { id: "n", active: true, kind: "raw", baseUnit: "g", packs: [], levels: { min: 0, par: 0, max: 0 }, branchLevels: {} };
+    const levels = [{ locationId: "L", itemId: "r", qty: 12000 }, { locationId: "L", itemId: "m", qty: 3800 }] as never;
+    expect(suggestSupply([raw, made, none] as never, levels, [{ id: "L", branchId: "b" }], "b")).toEqual([{ itemId: "r", qty: 2 }, { itemId: "m", qty: 1.5 }]);
+  });
+});

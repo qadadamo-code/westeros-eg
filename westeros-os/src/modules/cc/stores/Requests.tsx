@@ -6,14 +6,14 @@ import { FirstOutHint, useLots } from "./Expiry";
 import { onlyLinked, useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { SourceEntry } from "../finance/SourceEntry";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarClock, CheckCircle2, PackageCheck, Play, Plus, Printer, Send, Truck } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, PackageCheck, Play, Plus, Printer, Send, Sparkles, Timer, Truck, Wand2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { StockRequest } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { labelSizes, saveLabelSize, savedLabelSize } from "@/modules/production/Label";
 import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, REQUEST_STATUS, requestOpen, storeTypeName, toLine } from "../lib";
 import { isManagement, memberCan } from "../perms";
@@ -21,7 +21,9 @@ import { Scanner } from "../Scanner";
 import { whName } from "./Moves";
 import { ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
-import { KIND_LABEL, lineKind, matchScan, mineLine, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, waitingToReceive, waitingToSend, type LineKind } from "./supply";
+import { suggestSupply } from "./levels";
+import { todayCairo } from "./Expiry";
+import { KIND_LABEL, SHORT_BY, lineKind, matchScan, mineLine, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, waitingToReceive, waitingToSend, type LineKind } from "./supply";
 import { printSupplyStickers, SupplyLabel, supplyStickers, type SupplySticker } from "./SupplyLabel";
 
 /** موعد التوريد: the day after the request's date */
@@ -50,8 +52,19 @@ export default function Requests() {
   }, [all, cc]);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const shown = useMemo(() => (onlyOpen ? rows.filter(requestOpen) : rows), [rows, onlyOpen]);
-  const [add, setAdd] = useState(false);
+  const [add, setAdd] = useState<false | { branch?: string; lines?: QtyLine[]; note?: string }>(false);
+  const [autoSet, setAutoSet] = useState(false);
   const [show, setShow] = useState<string | null>(null);
+  // طلب التوريد التلقائي: from its time, each branch of the employee with it on gets a ready draft (once a day: until a request is sent)
+  const drafts = useMemo(() => {
+    const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" });
+    const today = todayCairo();
+    const mineB = staff?.role === "owner" ? cc.branches.map((b) => b.id) : staff?.branchIds ?? [];
+    return Object.entries(cc.lists.autoSupply ?? {}).filter(([b, a]) => a.on && a.time <= now && mineB.includes(b) && cc.inView(b)
+      && !all.some((r) => r.kind === "supply" && r.branchId === b && new Date(r.at).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }) === today))
+      .map(([b]) => ({ branch: b, lines: suggestSupply([...cc.made, ...cc.raws], cc.levels, cc.locations, b).map((x) => ({ itemId: x.itemId, qty: x.qty })) }))
+      .filter((d) => d.lines.length);
+  }, [cc, all, staff]);
   const [act, setAct] = useState<{ id: string; mode: "handle" | "receive"; scan?: string } | null>(null);
   const [params, setParams] = useSearchParams();
   // a scanned supply sticker or a notification opens the request
@@ -88,13 +101,25 @@ export default function Requests() {
         <h2 className="text-[17px] font-bold">قائمة طلبات التوريد</h2>
         <div className="flex flex-wrap gap-2">
           <Button variant={onlyOpen ? "soft" : "outline"} onClick={() => setOnlyOpen((v) => !v)}>{onlyOpen ? "إظهار كل الطلبات" : "المفتوحة فقط"}</Button>
-          {can("inventory.count") && area.add ? <Button icon={<Plus />} onClick={() => setAdd(true)}>طلب توريد جديد</Button> : null}
+          {isManagement(cc.staff) ? <Button variant="outline" icon={<Timer />} onClick={() => setAutoSet(true)}>التوريد التلقائي</Button> : null}
+          {can("inventory.count") && area.add ? <Button icon={<Plus />} onClick={() => setAdd({})}>طلب توريد جديد</Button> : null}
         </div>
       </div>
+      {can("inventory.count") && area.add ? drafts.map((d) => (
+        <div key={d.branch} className="flex flex-wrap items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 px-4 py-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-brass text-white"><Sparkles className="size-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">مسودة التوريد التلقائي لـ {cc.branchName(d.branch)} جاهزة</span>
+            <span className="block text-[13px] text-muted"><span className="num">{d.lines.length}</span> صنف أقل من الكمية المثالية. راجع الكميات وابعت.</span>
+          </span>
+          <Button icon={<Send />} onClick={() => setAdd({ branch: d.branch, lines: d.lines, note: "طلب توريد تلقائي" })}>راجع وابعت</Button>
+        </div>
+      )) : null}
       <Card className="overflow-hidden">
         <Table columns={columns} rows={shown} rowKey={(r) => r.id} onRowClick={(r) => setShow(r.id)} empty={<EmptyState compact icon={<Truck />} title={onlyOpen ? "لا توجد طلبات مفتوحة" : "لا توجد طلبات توريد"} />} />
       </Card>
-      {add ? <RequestDialog cc={cc} number={Math.max(0, ...rows.map((r) => r.number)) + 1} onClose={() => setAdd(false)} /> : null}
+      {add ? <RequestDialog cc={cc} number={Math.max(0, ...all.filter((r) => r.kind === "supply").map((r) => r.number)) + 1} initial={add} onClose={() => setAdd(false)} /> : null}
+      {autoSet ? <AutoSupplyDialog cc={cc} onClose={() => setAutoSet(false)} /> : null}
       {current ? <RequestView cc={cc} row={current} onClose={() => setShow(null)} onAct={(mode) => { setShow(null); setAct({ id: current.id, mode }); }} /> : null}
       {acting && act?.mode === "handle" ? <HandleDialog cc={cc} row={acting} onClose={() => setAct(null)} /> : null}
       {acting && act?.mode === "receive" ? <ReceiveDialog cc={cc} row={acting} firstScan={act.scan} onClose={() => setAct(null)} /> : null}
@@ -102,7 +127,7 @@ export default function Requests() {
   );
 }
 
-function RequestDialog({ cc, number, onClose }: { cc: Cc; number: number; onClose: () => void }) {
+function RequestDialog({ cc, number, initial, onClose }: { cc: Cc; number: number; initial?: { branch?: string; lines?: QtyLine[]; note?: string }; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const [at, setAt] = useState(nowLocal);
@@ -112,9 +137,14 @@ function RequestDialog({ cc, number, onClose }: { cc: Cc; number: number; onClos
   // the branch: chosen only with the permission, else the employee's workplace
   const pick = memberCan(cc.staff, cc.lists, "supply.branch");
   const own = cc.staff?.branchIds[0] ?? (cc.branches.length === 1 ? cc.branches[0].id : "");
-  const [chosen, setChosen] = useState(own || ((cc.branches.find((b) => !b.isDefault) ?? cc.branches[0])?.id ?? ""));
-  const branch = pick ? chosen : own;
-  const [lines, setLines] = useState<QtyLine[]>([]);
+  const [chosen, setChosen] = useState(initial?.branch ?? (own || ((cc.branches.find((b) => !b.isDefault) ?? cc.branches[0])?.id ?? "")));
+  const branch = pick || initial?.branch ? chosen : own;
+  const [lines, setLines] = useState<QtyLine[]>(initial?.lines ?? []);
+  const suggest = () => {
+    const s = suggestSupply(items, cc.levels, cc.locations, branch);
+    if (!s.length) { toast({ tone: "warn", title: "كل الأصناف عند الكمية المثالية", description: "أو لسه ما اتحددتش حدود المخزون للفرع ده" }); return; }
+    setLines(s.map((x) => ({ itemId: x.itemId, qty: x.qty })));
+  };
   const [busy, setBusy] = useState(false);
   const items = useMemo(() => [...cc.made, ...cc.raws].filter((i) => i.active), [cc.made, cc.raws]);
   // what the warehouses outside the asking branch hold now
@@ -131,7 +161,7 @@ function RequestDialog({ cc, number, onClose }: { cc: Cc; number: number; onClos
       await db.insert("stockRequests", {
         kind: "supply", number, at: fromLocal(at), dueDate: due, branchLocationId: null, branchId: branch,
         lines: good.map((l) => { const it = cc.itemById.get(l.itemId)!; return { itemId: l.itemId, name: it.name, qty: l.qty, unit: lineUnit(it).label, kind: it.kind === "raw" ? "raw" as const : "made" as const }; }),
-        keeperId: cc.staff?.id ?? null, keeperName: cc.staff?.name ?? "", status: "new", note: "", toLocationId: null, receivedAt: null,
+        keeperId: cc.staff?.id ?? null, keeperName: cc.staff?.name ?? "", status: "new", note: initial?.note ?? "", toLocationId: null, receivedAt: null,
         sentAt: null, history: [{ at: new Date().toISOString(), by: cc.staff?.id ?? null, name: cc.staff?.name ?? "", action: "new" }],
       });
       toast({ tone: "success", title: "تم إرسال طلب التوريد", description: "وصل إشعار للموظفين المسؤولين حسب نوع المنتجات" });
@@ -157,7 +187,10 @@ function RequestDialog({ cc, number, onClose }: { cc: Cc; number: number; onClos
           <ReadOnly label="اسم الموظف">{cc.staff?.name ?? "—"}</ReadOnly>
         </div>
         <div className="grid gap-2">
-          <h3 className="text-[14.5px] font-bold">اختر المنتجات</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[14.5px] font-bold">اختر المنتجات</h3>
+            {branch ? <Button variant="secondary" size="sm" icon={<Wand2 />} onClick={suggest}>كمّل للكمية المثالية</Button> : null}
+          </div>
           <StockLines items={items} itemById={cc.itemById} lines={lines} onChange={setLines} available={available} qtyLabel="الكمية المطلوب توريدها" placeholder="أضف منتج: اكتب الاسم أو الكود" />
         </div>
       </div>
@@ -216,7 +249,7 @@ function RequestView({ cc, row, onClose, onAct }: { cc: Cc; row: StockRequest; o
                     <td className="px-3 py-2 text-muted">{KIND_LABEL[lineKind(l, cc.itemById)]}</td>
                     <td className="num px-3 py-2 text-end">{num(l.qty)} <span className="text-muted">{l.unit}</span></td>
                     <td className="num px-3 py-2 text-end">{l.sentQty == null ? <span className="text-muted">—</span> : num(l.sentQty)}</td>
-                    <td className={cn("num px-3 py-2 text-end", short && "font-bold text-danger")}>{l.receivedQty == null ? <span className="text-muted">—</span> : num(l.receivedQty)}</td>
+                    <td className={cn("num px-3 py-2 text-end", short && "font-bold text-danger")}>{l.receivedQty == null ? <span className="text-muted">—</span> : num(l.receivedQty)}{short && l.shortBy ? <span className="block text-[11.5px] font-semibold">فرق {num(l.shortQty ?? 0)} · {SHORT_BY[l.shortBy]}{l.shortNote ? ` · ${l.shortNote}` : ""}</span> : null}</td>
                     <td className="px-3 py-2 text-muted">{l.locationId ? loc(l.locationId) : "—"}</td>
                     <td className="px-3 py-2 text-muted">{l.toLocationId ? loc(l.toLocationId) : "—"}</td>
                   </tr>
@@ -391,6 +424,8 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); return it ? onlyLinked(cc.warehouses.filter((l) => l.branchId === row.branchId && (cc.fits(l, it) || !!tiedOf(it)?.includes(l.id))), tiedOf(it)) : []; };
   const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(lines.map((l) => [l.itemId, toFor(l.itemId)[0]?.id ?? ""])));
   const [busy, setBusy] = useState(false);
+  const [shortBy, setShortBy] = useState<Record<string, "driver" | "store" | "back">>({});
+  const [shortNote, setShortNote] = useState<Record<string, string>>({});
   const ctx = useMemo(() => ({
     itemById: cc.itemById,
     productByItem: new Map(cc.prod.products.map((p) => [p.stockItemId, p])),
@@ -424,7 +459,7 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const save = async () => {
     setBusy(true);
     try {
-      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [] }])));
+      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "" }])));
       toast({ tone: "success", title: "تم توثيق الاستلام", description: next.receivedAt ? "اتنقلت الكميات لمخازن الفرع" : "اتنقل اللي اتمسح. الباقي مستني الاستلام" });
       onClose();
     } catch (e) {
@@ -450,13 +485,27 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
                 const n = scans[l.itemId]?.length ?? 0;
                 const t = toFor(l.itemId);
                 return (
-                  <tr key={l.itemId} className={cn("border-t border-line", n && "bg-ok-soft/30")}>
+                  <Fragment key={l.itemId}>
+                  <tr className={cn("border-t border-line", n && "bg-ok-soft/30")}>
                     <td className="px-3 py-1.5"><span className="font-semibold">{l.name.ar}</span><span className="block text-[12px] text-muted">{KIND_LABEL[lineKind(l, cc.itemById) as LineKind]} · {l.unit}</span></td>
                     <td className="num px-3 py-1.5 text-end">{num(l.sentQty ?? 0)}</td>
                     <td className="num px-3 py-1.5 text-end">{n}</td>
                     <td className="px-3 py-1.5"><div className="w-28"><Input aria-label="الكمية المستلمة" inputMode="decimal" dir="ltr" disabled={!n} value={typed[l.itemId] ?? (n ? String(got[l.itemId] ?? 0) : "")} onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value.replace(/[^\d.]/g, "") }))} /></div></td>
                     <td className="px-3 py-1.5"><Select aria-label="يتخزن في" value={to[l.itemId] ?? ""} onChange={(e) => setTo((p) => ({ ...p, [l.itemId]: e.target.value }))} options={t.length ? t.map((o) => ({ value: o.id, label: o.name.ar })) : [{ value: "", label: "لا يوجد مخزن مناسب" }]} /></td>
                   </tr>
+                  {n && qtyOf(l.itemId) > 0 && qtyOf(l.itemId) < (l.sentQty ?? 0) - 1e-6 ? (
+                    <tr className="bg-warn-soft/40">
+                      <td colSpan={5} className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                          <span className="inline-flex items-center gap-1 font-bold text-warn"><AlertTriangle className="size-4" />فرق استلام {num((l.sentQty ?? 0) - qtyOf(l.itemId))} {l.unit}</span>
+                          <span className="text-muted">الفرق</span>
+                          <div className="w-52"><Select aria-label="الفرق على" value={shortBy[l.itemId] ?? "store"} onChange={(e) => setShortBy((p) => ({ ...p, [l.itemId]: e.target.value as "driver" | "store" | "back" }))} options={(Object.keys(SHORT_BY) as ("driver" | "store" | "back")[]).map((k) => ({ value: k, label: SHORT_BY[k] }))} /></div>
+                          <Input aria-label="ملاحظة الفرق" wrapClassName="min-w-40 flex-1" placeholder={(shortBy[l.itemId] ?? "store") === "driver" ? "اسم السواق" : "ملاحظة (اختياري)"} value={shortNote[l.itemId] ?? ""} onChange={(e) => setShortNote((p) => ({ ...p, [l.itemId]: e.target.value }))} />
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -464,6 +513,44 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
         </div>
         <p className="text-[13px] text-muted">المنتج اللي ماتمسحش ملصقه مش هيتنقل، ويفضل مستني الاستلام. الكمية بتتنقل من المخزن اللي اتبعتت منه لمخزن فرعك بعد التأكيد.</p>
       </div>
+    </Dialog>
+  );
+}
+
+/** طلب التوريد التلقائي لكل فرع: on/off and the time the draft is ready */
+function AutoSupplyDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const [cfg, setCfg] = useState<Record<string, { on: boolean; time: string }>>(() => ({ ...(cc.lists.autoSupply ?? {}) }));
+  const [busy, setBusy] = useState(false);
+  const branches = cc.branches.filter((b) => !b.isCentral);
+  const save = async () => {
+    if (!cc.prod.settings) return;
+    setBusy(true);
+    try {
+      await db.update("mfgSettings", cc.prod.settings.id, { lists: { ...cc.lists, autoSupply: cfg } });
+      toast({ tone: "success", title: "اتحفظ التوريد التلقائي" });
+      onClose();
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: msg(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} size="md" title="طلب التوريد التلقائي" description="كل يوم من الساعة اللي تحددها، النظام بيجهز لمدير الفرع مسودة طلب توريد من حدود المخزون (يكمّل كل صنف للكمية المثالية). المدير يراجع ويبعت بضغطة."
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!cc.prod.settings} onClick={save}>حفظ</Button></div>}>
+      <ul className="grid gap-2">
+        {(branches.length ? branches : cc.branches).map((b) => {
+          const c = cfg[b.id] ?? { on: false, time: "09:00" };
+          return (
+            <li key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-3 py-2.5">
+              <span className="min-w-0 flex-1"><Switch checked={c.on} onChange={(on) => setCfg((p) => ({ ...p, [b.id]: { ...c, on } }))} label={b.name.ar} /></span>
+              <Input aria-label={`ساعة ${b.name.ar}`} type="time" dir="ltr" wrapClassName="w-32" disabled={!c.on} value={c.time} onChange={(e) => setCfg((p) => ({ ...p, [b.id]: { ...c, time: e.target.value || "09:00" } }))} />
+            </li>
+          );
+        })}
+      </ul>
     </Dialog>
   );
 }

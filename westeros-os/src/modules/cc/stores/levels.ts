@@ -3,6 +3,7 @@
  * card: `branchLevels[branchId]`, falling back to `levels` (every branch) when a branch has none of its own.
  */
 import type { StockItem, StockLevel, StockLevels, StorageLocation } from "@/data/types";
+import { toLine } from "../lib";
 
 export type LevelState = "empty" | "below_min" | "below_par" | "ok" | "unset";
 
@@ -33,4 +34,24 @@ export function lowIn(items: StockItem[], levels: StockLevel[], locations: Pick<
   const q = branchQty(levels, locations, branchId);
   return items.filter((i) => i.active).map((i) => ({ item: i, qty: q.get(i.id) ?? 0, lv: levelsFor(i, branchId) }))
     .filter((r) => { const s = levelState(r.qty, r.lv); return s === "below_min" || (s === "empty" && r.lv.min > 0); });
+}
+
+/**
+ * طلب التوريد التلقائي: per item of the branch with limits, what brings it back to its ideal quantity, in the unit the
+ * request is typed in, rounded up (a whole storage unit of a raw material, half a kilo, a whole piece)
+ */
+export function suggestSupply(items: StockItem[], levels: StockLevel[], locations: Pick<StorageLocation, "id" | "branchId">[], branchId: string): { itemId: string; qty: number }[] {
+  const q = branchQty(levels, locations, branchId);
+  const out: { itemId: string; qty: number }[] = [];
+  for (const i of items) {
+    if (!i.active) continue;
+    const lv = levelsFor(i, branchId);
+    if (!(lv.min > 0) && !(lv.par > 0)) continue;
+    const need = toPar(q.get(i.id) ?? 0, lv);
+    if (!(need > 0)) continue;
+    const line = toLine(need, i);
+    const step = i.kind === "prep" && i.baseUnit !== "pc" ? 0.5 : 1;
+    out.push({ itemId: i.id, qty: Math.ceil(line / step - 1e-9) * step });
+  }
+  return out;
 }

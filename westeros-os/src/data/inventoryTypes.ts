@@ -121,6 +121,10 @@ export interface StockRequestLine {
   receivedQty?: number | null;
   /** the stickers scanned for this line (one entry per sticker, so a sticker is not counted twice) */
   scans?: string[];
+  /** فرق الاستلام (Saqr 2026-12-12): sent − received, and who carries it: the driver, the sending warehouse, or it went back (never left) */
+  shortQty?: number | null;
+  shortBy?: "driver" | "store" | "back" | null;
+  shortNote?: string;
   /** طلب شراء: the purchase invoice (finDocs) that entered this line's received quantity into the warehouse */
   invoiceId?: string | null;
 }

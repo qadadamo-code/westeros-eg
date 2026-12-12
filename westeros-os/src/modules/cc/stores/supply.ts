@@ -207,7 +207,9 @@ export function matchScan(req: StockRequest, scanned: Record<string, string[]>, 
  * The received quantity leaves the warehouse it was sent from and enters that warehouse. When every sent line is
  * received the request is تم الاستلام.
  */
-export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[] }>) {
+export const SHORT_BY: Record<"driver" | "store" | "back", string> = { driver: "على السواق", store: "على المخزن اللي بعت", back: "ما اتبعتش (فاضل في المخزن)" };
+
+export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[]; /** فرق الاستلام: who carries sent − received */ shortBy?: "driver" | "store" | "back"; shortNote?: string }>) {
   const req = await db.get("stockRequests", reqId);
   if (!req) throw new SupplyError("الطلب غير موجود");
   if (req.receivedAt) throw new SupplyError("الطلب اتستلم قبل كده");
@@ -238,10 +240,30 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
   const ref = { refType: "stock_request", refId: req.id, groupId: req.id };
   const out = await applyMoves(db, moves.map((m) => ({ itemId: m.item.id, locationId: m.from.id, branchId: m.from.branchId, kind: "transfer_out" as const, qty: -m.base, ...ref })), { items });
   await applyMoves(db, moves.map((m, i) => ({ itemId: m.item.id, locationId: m.to.id, branchId: m.to.branchId, kind: "transfer_in" as const, qty: m.base, value: Math.abs(out[i]?.value ?? 0), ...ref })), { items });
+  // فرق الاستلام (Saqr 2026-12-12): what was sent and never arrived leaves the sending warehouse as a loss on the driver
+  // or on that warehouse; «ما اتبعتش» leaves it where it is
+  const shorts = moves.map((m) => {
+    const g = got[m.line.itemId];
+    const short = Math.round(((m.line.sentQty ?? 0) - m.qty) * 1000) / 1000;
+    return { m, short: short > 1e-6 ? short : 0, by: short > 1e-6 ? g.shortBy ?? "back" : null, note: (g.shortNote ?? "").trim() };
+  });
+  const losses = shorts.filter((x) => x.short > 0 && x.by !== "back");
+  if (losses.length) {
+    const lossMoves = [];
+    for (const x of losses) {
+      const have = (await db.get("stockLevels", levelId(db.restaurantId, x.m.from.id, x.m.item.id)))?.qty ?? 0;
+      const base = Math.min(toBaseQty(x.short, x.m.item), Math.max(0, have));
+      if (base > 0) lossMoves.push({ itemId: x.m.item.id, locationId: x.m.from.id, branchId: x.m.from.branchId, kind: "waste" as const, qty: -base, reason: "other" as const,
+        note: `فرق استلام طلب توريد ${req.number} · ${SHORT_BY[x.by!]}${x.note ? ` · ${x.note}` : ""}`, refType: "supply_short", refId: req.id, groupId: req.id });
+    }
+    if (lossMoves.length) await applyMoves(db, lossMoves, { items });
+  }
+  const shortOf = new Map(shorts.map((x) => [x.m.line.itemId, x]));
   const byItem = new Map(moves.map((m) => [m.line.itemId, m]));
   const lines = req.lines.map((l) => {
     const m = byItem.get(l.itemId);
-    return m ? { ...l, receivedQty: m.qty, toLocationId: m.to.id, scans: m.scans } : l;
+    const x = shortOf.get(l.itemId);
+    return m ? { ...l, receivedQty: m.qty, toLocationId: m.to.id, scans: m.scans, ...(x?.short ? { shortQty: x.short, shortBy: x.by, shortNote: x.note } : {}) } : l;
   });
   const settled = lines.every((l) => l.receivedQty != null || (l.sentQty != null && !l.sentQty));
   return db.update("stockRequests", req.id, {
