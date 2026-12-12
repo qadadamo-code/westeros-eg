@@ -89,6 +89,12 @@ function Blocked({ stand, name, phone, otherLabel, onAsk, onOut }: { stand: "pen
             <h2 className="text-[18px] font-bold">في انتظار اعتماد الإدارة</h2>
             <p className="text-[14px] text-muted">أهلاً {name}. طلب اعتماد الجهاز ده وصل للإدارة، وأول ما يتعتمد هيفتح لوحده.</p>
           </>
+        ) : stand === "other" ? (
+          <>
+            <Smartphone className="mx-auto size-10 text-gold" />
+            <h2 className="text-[18px] font-bold">حسابك مربوط بجهاز تاني</h2>
+            <p className="text-[14px] text-muted">{name}، حسابك بيفتح من جهازك المعتمد{otherLabel ? ` (${otherLabel})` : ""} بس. لو غيّرت موبايلك، كلّم المدير يفك ربط الجهاز القديم الأول، وبعدها تقدر تطلب اعتماد الجهاز ده.</p>
+          </>
         ) : stand === "declined" ? (
           <>
             <Smartphone className="mx-auto size-10 text-danger" />

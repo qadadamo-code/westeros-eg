@@ -58,6 +58,8 @@ export function standOf(rows: StaffRequest[], memberId: string, deviceId: string
 export async function askDevice(db: Db, memberId: string, branchId: string | null, d: Omit<UserDeviceData, "decidedBy" | "decidedAt">): Promise<StaffRequest> {
   // one request per device (Saqr 2026-12-12 «مش تكون مكررة»): asking again updates the waiting one
   const rows = await db.list("staffRequests", { where: { kind: USER_DEVICE, memberId } }).catch(() => [] as StaffRequest[]);
+  // one approved device per employee: a new one only after the management unbinds the old (Saqr 2026-12-12)
+  if (rows.some((r) => r.status === "active" && userDeviceOf(r).deviceId !== d.deviceId)) throw new Error("عندك جهاز معتمد، المدير لازم يفك ربطه الأول");
   const same = rows.filter((r) => r.status === "pending" && userDeviceOf(r).deviceId === d.deviceId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (same[0]) {
     for (const o of same.slice(1)) await db.update("staffRequests", o.id, { status: "off" });

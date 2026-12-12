@@ -25,7 +25,10 @@ export function DeviceApprovalPrompt() {
   const { staff } = useSession();
   const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const can = !!staff && (staff.role === "owner" || staff.role === "admin" || (staff.role === "manager" && memberCan(staff, lists, "hr.approve")));
-  const rows = useLive("staffRequests", { where: { kind: USER_DEVICE, status: "pending" } }, { enabled: can }).data;
+  const live = useLive("staffRequests", { where: { kind: USER_DEVICE, status: ["pending", "active"] } }, { enabled: can }).data;
+  // an employee with an approved device can't get another until it is unbound: their old waiting requests don't pop up
+  const bound = new Set(live.filter((r) => r.status === "active").map((r) => r.memberId));
+  const rows = live.filter((r) => r.status === "pending" && !bound.has(r.memberId));
   const [, bump] = useState(0);
   // a device that registered by itself while the lock is off waits quietly on the devices page
   // one ask per employee: their NEWEST request is the phone in their hand now (approving an older one from another

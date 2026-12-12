@@ -39,7 +39,7 @@ export default function StaffDevices() {
   const approveAll = async () => {
     // one device per person: the newest request of each
     const seen = new Set<string>();
-    for (const r of pending) if (r.memberId && !seen.has(r.memberId)) { seen.add(r.memberId); await approveDevice(db, all, r, by); }
+    for (const r of pending) if (r.memberId && !seen.has(r.memberId) && !active.some((a) => a.memberId === r.memberId)) { seen.add(r.memberId); await approveDevice(db, all, r, by); }
     toast({ tone: "success", title: `اتعتمد ${seen.size} جهاز` });
   };
 
@@ -64,8 +64,8 @@ export default function StaffDevices() {
             { key: "p", header: "الموبايل", hideOnMobile: true, cell: (r) => { const d = userDeviceOf(r); return d.phone ? <span dir="ltr" className="num">{d.phone} {d.phoneOk ? "✓" : ""}</span> : d.auto ? <span className="text-muted">اتسجل لوحده</span> : "—"; } },
             { key: "t", header: "التاريخ", hideOnMobile: true, cell: (r) => when(r.createdAt) },
             { key: "s", header: "", align: "end", cell: (r) => !edit ? null : r.status === "pending" ? (
-              <span className="inline-flex gap-1"><Button size="sm" onClick={() => approve(r)}><Check className="size-4" /> اعتمد</Button><IconButton label="ارفض" onClick={() => void declineDevice(db, r, by)}><X /></IconButton></span>
-            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by)}><Unlink className="size-4" /> فك الربط</Button> : r.status === "declined" ? <span className="inline-flex items-center gap-1"><Badge size="sm">مرفوض</Badge><Button size="sm" variant="ghost" onClick={() => approve(r)}><Check className="size-4" /> اعتمده</Button></span> : <Badge size="sm">متوقف</Badge> },
+              <span className="inline-flex items-center gap-1">{active.some((a) => a.memberId === r.memberId) ? <Badge size="sm" tone="warn">فك ربط جهازه القديم الأول</Badge> : <Button size="sm" onClick={() => approve(r)}><Check className="size-4" /> اعتمد</Button>}<IconButton label="ارفض" onClick={() => void declineDevice(db, r, by)}><X /></IconButton></span>
+            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by)}><Unlink className="size-4" /> فك الربط</Button> : r.status === "declined" ? <span className="inline-flex items-center gap-1"><Badge size="sm">مرفوض</Badge>{active.some((a) => a.memberId === r.memberId) ? null : <Button size="sm" variant="ghost" onClick={() => approve(r)}><Check className="size-4" /> اعتمده</Button>}</span> : <Badge size="sm">متوقف</Badge> },
           ]} />
       </Card>
     </div>
