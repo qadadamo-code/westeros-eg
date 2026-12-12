@@ -232,7 +232,7 @@ export default function Register() {
     if (!o || !m) return null;
     const { party } = feeSplit(m, o.deliveryFee);
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
-    return { orderId: o.id, delivery: o.delivery, partner: !!m.partnerId, fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
+    return { orderId: o.id, delivery: o.delivery, partner: !!m.partnerId && m.viaDriver !== false, fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
   }, [check, orders, finSettings, drivers]);
   // شركات التوصيل (Saqr 2026-12-11): مديونية الشركة اللي مناديبها شايلين الكاش، بالنسبة لحدها
   const partners = usePartners();

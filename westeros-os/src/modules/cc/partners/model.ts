@@ -51,7 +51,14 @@ export interface Partner {
   /* ── شركة توصيل خارجية ── */
   /** إدارة مناديبهم: من برنامجنا (تتبع) أو من غير برنامجنا */
   driversInApp?: boolean;
-  /** التسعير مع الشركة */
+  /**
+   * طرق التحصيل مع الشركة (Saqr 2026-12-12): أكتر من طريقة مع بعض، كل واحدة بقيمتها؛ فاضي/null = مش مفعّلة.
+   * لو مش موجودة بتتحسب من النظام القديم (feeModel) في partsOf.
+   */
+  parts?: FeeParts;
+  /** نصيب الشركة من رسوم التوصيل بيتحصّل: مع المندوب (بياخده من الزبون) أو على الحساب (يتجمع للتسوية) */
+  collectVia?: "driver" | "account";
+  /** التسعير مع الشركة (القديم، اختيار واحد) */
   feeModel?: "order" | "area" | "km" | "pct" | "monthly";
   feeValue?: Units;
   feePct?: number;
@@ -87,6 +94,17 @@ export interface Partner {
   activatedAt?: string | null;
   /** اتنقلت من الإعدادات القديمة (طلبات / سبيد ديليفري) */
   migrated?: boolean;
+}
+
+export interface FeeParts {
+  /** اشتراك شهري ثابت */
+  monthly?: Units | null;
+  /** نسبة الشركة ٪ من رسوم التوصيل اللي على الفاتورة (100 = كلها) */
+  feeShare?: number | null;
+  /** نسبة ٪ من قيمة الطلب (من غير رسوم التوصيل) */
+  orderPct?: number | null;
+  /** مبلغ ثابت على كل طلب */
+  perOrder?: Units | null;
 }
 
 export const KIND_LABEL: Record<PartnerKind, string> = { app: "تطبيق طلبات", fleet: "شركة توصيل خارجية" };
@@ -156,13 +174,54 @@ export function commissionOf(p: Partner, orders: { total: number; day: string }[
   return { commission: c as Units, vat: v as Units, total: (c + v) as Units };
 }
 
-/** رسوم شركة التوصيل على طلب (سعر ثابت / نسبة)؛ المنطقة والكيلو بييجوا من رسوم التوصيل اللي على الفاتورة */
+/** طرق التحصيل المفعّلة؛ الشركات القديمة (اختيار واحد) بتتحول لنفس المعنى */
+export function partsOf(p: Partner): FeeParts {
+  if (p.parts) return p.parts;
+  const share = p.feeTo === "company" ? 100 : null;
+  switch (p.feeModel) {
+    case "order": return { perOrder: (p.feeValue ?? 0) as Units };
+    case "pct": return { orderPct: p.feePct ?? 0 };
+    case "monthly": return { monthly: (p.monthlyFee ?? 0) as Units, feeShare: share };
+    default: return { feeShare: share };
+  }
+}
+export const collectViaOf = (p: Partner): "driver" | "account" => p.collectVia ?? "driver";
+const on = (v: number | null | undefined): v is number => v != null && v > 0;
+
+/** تكلفة الشركة على طلب واحد، مقسومة: اللي المندوب بياخده من الزبون واللي بيتجمع على الحساب (الشهري برّه، مرة في الشهر) */
+export function fleetCost(p: Partner, bill: { total: number; deliveryFee: number }): { share: Units; pct: Units; fixed: Units; total: Units; viaDriver: Units; onAccount: Units } {
+  const x = partsOf(p);
+  const share = on(x.feeShare) ? Math.round((bill.deliveryFee * Math.min(100, x.feeShare)) / 100) : 0;
+  const pct = on(x.orderPct) ? Math.round((Math.max(0, bill.total - bill.deliveryFee) * x.orderPct) / 100) : 0;
+  const fixed = on(x.perOrder) ? x.perOrder : 0;
+  const viaDriver = collectViaOf(p) === "driver" ? share : 0;
+  const total = share + pct + fixed;
+  return { share: share as Units, pct: pct as Units, fixed: fixed as Units, total: total as Units, viaDriver: viaDriver as Units, onAccount: (total - viaDriver) as Units };
+}
+
+/** رسوم شركة التوصيل على طلب (كل الطرق ما عدا الاشتراك الشهري) */
 export function fleetFee(p: Partner, bill: { total: number; deliveryFee: number }): Units {
-  if (p.feeModel === "order") return (p.feeValue ?? 0) as Units;
-  if (p.feeModel === "pct") return Math.round((bill.total * (p.feePct ?? 0)) / 100) as Units;
-  // اشتراك شهري ومناديبهم بياخدوا رسوم التوصيل (Saqr 2026-12-11 22:17): الرسوم دي برضه مش بتتورّد لنا
-  if (p.feeModel === "monthly") return (p.feeTo === "company" ? bill.deliveryFee : 0) as Units;
-  return (p.feeTo === "company" ? bill.deliveryFee : 0) as Units;
+  return fleetCost(p, bill).total;
+}
+
+/** طرق التحصيل في سطر: «اشتراك 10,000 ج في الشهر + رسوم التوصيل كلها + 5٪ من الطلب + 10 ج للطلب» */
+export function partsText(p: Partner, money: (u: number) => string): string {
+  const x = partsOf(p);
+  const out: string[] = [];
+  if (on(x.monthly)) out.push(`اشتراك ${money(x.monthly)} في الشهر`);
+  if (on(x.feeShare)) out.push(x.feeShare >= 100 ? "رسوم التوصيل كلها" : `${x.feeShare}٪ من رسوم التوصيل`);
+  if (on(x.orderPct)) out.push(`${x.orderPct}٪ من قيمة الطلب`);
+  if (on(x.perOrder)) out.push(`${money(x.perOrder)} على كل طلب`);
+  return out.length ? out.join(" + ") : "من غير رسوم";
+}
+
+/** تكلفة التوصيل الفعلية للطلب الواحد في فترة (تقرير المقارنة بين الشركات) */
+export function costPerOrder(p: Partner, orders: { total: number; deliveryFee: number }[], months = 1): { count: number; perOrderFees: Units; monthly: Units; total: Units; each: Units } {
+  const fees = orders.reduce((a, o) => a + fleetFee(p, o), 0);
+  const x = partsOf(p);
+  const monthly = on(x.monthly) ? Math.round(x.monthly * months) : 0;
+  const total = fees + monthly;
+  return { count: orders.length, perOrderFees: fees as Units, monthly: monthly as Units, total: total as Units, each: (orders.length ? Math.round(total / orders.length) : 0) as Units };
 }
 
 /** أعمار المديونية: كل مبلغ لسه ما اتحصّلش حسب عمره بالأيام */

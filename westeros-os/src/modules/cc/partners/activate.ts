@@ -15,7 +15,8 @@ import { partyAccount } from "../finance/parties";
 import { saveSettings, settingsOf } from "../finance/ops";
 import { journalContext } from "../finance/journalOps";
 import { payMethodsOf } from "../finance/payMethods";
-import { newPartner, partnersOf, settlesLater, type Partner } from "./model";
+import { collectViaOf, newPartner, partnersOf, partsOf, settlesLater, type Partner } from "./model";
+import type { Units } from "@/lib/money";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -108,12 +109,15 @@ export async function activatePartner(db: Db, input: Partner, opts: { branches: 
   } else {
     // مقدم خدمة التوصيل
     const cur = methods.find((m) => m.id === p.deliveryMethodId);
+    const parts = partsOf(p), via = collectViaOf(p), share = Math.min(100, Math.max(0, parts.feeShare ?? 0));
     const base: DeliveryMethod = cur ?? { ...newMethod(uuid()), type: "external" };
     const dm: DeliveryMethod = {
       ...base, name: p.name, company: p.name, type: "external", active: true, branchIds: p.branchIds, partnerId: p.id, inApp: !!p.driversInApp,
-      collection: p.feeModel === "monthly" ? "monthly" : base.collection === "outside" ? "outside" : "daily",
-      monthlyFee: p.feeModel === "monthly" ? (p.monthlyFee ?? 0) : base.monthlyFee,
-      beneficiary: p.feeTo === "company" ? "company" : "restaurant", sharePct: p.feeTo === "company" ? 100 : 0,
+      // طرق التحصيل (Saqr 2026-12-12): نصيبهم من الرسوم = نسبة التحصيل؛ «على الحساب» بيتجمع (زي الشهري)، «مع المندوب» بيتاخد في الكاشير
+      collection: base.collection === "outside" ? "outside" : parts.monthly || via === "account" ? "monthly" : "daily",
+      monthlyFee: (parts.monthly ?? 0) as Units,
+      beneficiary: share > 0 ? "company" : "restaurant", sharePct: share,
+      viaDriver: via === "driver",
     };
     methods = cur ? methods.map((m) => (m.id === dm.id ? dm : m)) : [...methods, dm];
     p.deliveryMethodId = dm.id;

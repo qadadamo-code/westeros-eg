@@ -425,6 +425,7 @@ function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: U
   const driver = d.to === "driver" || d.to === "employees";
   const who = driver ? `${L("المندوب", "the driver")}${d.who ? ` ${d.who}` : ""}` : d.to === "company" ? d.who : L("المطعم", "the restaurant");
   const note = (t: string) => <p className="mt-1 rounded-xl bg-surface px-3 py-2 font-semibold text-ink">{t}</p>;
+  const big = (t: string, tone: "ok" | "take" | "pay") => <p className={cn("mt-1 rounded-xl px-3 py-2.5 text-center text-[17px] font-bold", tone === "ok" ? "bg-ok-soft text-ok" : tone === "take" ? "bg-primary/15 text-ink" : "bg-warn-soft text-warn")}>{t}</p>;
   if (d.mode === "outside")
     return (
       <div className="grid gap-1.5 rounded-2xl border border-brass/50 bg-brass-soft px-4 py-3 text-[13.5px]">
@@ -450,13 +451,12 @@ function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: U
               <span className="num">{f(d.fee - d.party)}</span>
             </div>
           ) : null}
-          {d.mode === "monthly" && d.partner && cash
-            ? note(L(`المندوب خد رسومه ${f(d.party)} من الزبون، فبيسلّم الصافي ${f(Math.max(0, due - d.party))}. الرسوم بتتخصم من كاش الوردية ومش بتتحسب في تسوية الشركة`, `The driver kept ${f(d.party)}; collect ${f(Math.max(0, due - d.party))}`))
-            : d.mode === "monthly"
-            ? note(L(`رسوم شهرية: المندوب بيحاسب على الفاتورة كاملة ${f(due)} من غير ما ياخد رسوم. نصيب ${who} بيتجمع في «رسوم التوصيل الشهرية» في المبيعات ويتصرف آخر الشهر`, `Monthly: the driver settles the whole bill ${f(due)}`))
+          {/* سطر واحد واضح للكاشير (Saqr 2026-12-12): خد من المندوب / ادفع للمندوب من الدرج / مفيش حاجة للمندوب */}
+          {d.mode === "monthly" && !d.partner
+            ? <>{big(L("مفيش حاجة للمندوب", "Nothing for the driver"), "ok")}{note(L(`رسوم ${who} على الحساب: بتتجمع وتتحاسب في التسوية. المندوب بيسلّم الفاتورة كاملة ${f(due)}`, `${who}'s fee is on account; the driver hands over the whole bill ${f(due)}`))}</>
             : cash
-              ? note(L(`تحصيل يومي: المندوب بيحاسب بالصافي ${f(Math.max(0, due - d.party))} وبياخد رسوم الخدمة ${f(d.party)}`, `Daily: the driver settles ${f(Math.max(0, due - d.party))} and keeps ${f(d.party)}`))
-              : note(L(`تحصيل يومي والدفع مش كاش: الزبون دفع الفاتورة كلها، فالمندوب بياخد رسوم الخدمة ${f(d.party)} من الدرج دلوقتي، وبتتخصم من الكاش المتوقع في الوردية`, `Daily, not cash: give the driver ${f(d.party)} from the drawer now`))}
+            ? <>{big(L(`خد من المندوب ${f(Math.max(0, due - d.party))}`, `Take ${f(Math.max(0, due - d.party))} from the driver`), "take")}{note(L(`المندوب خد رسوم التوصيل ${f(d.party)} من الزبون، فبيسلّم الصافي`, `The driver kept the fee ${f(d.party)} and hands over the net`))}</>
+            : <>{big(L(`ادفع للمندوب ${f(d.party)} من الدرج`, `Pay the driver ${f(d.party)} from the drawer`), "pay")}{note(L("الزبون دفع الفاتورة كلها مش كاش، فرسوم المندوب بتطلع من الدرج وبتتخصم من كاش الوردية", "The customer paid it all by non-cash; the driver's fee comes out of the drawer"))}</>}
         </>
       ) : (
         <p className="text-ink-2">{L("الرسوم كلها للمطعم", "The whole fee is the restaurant's")}</p>

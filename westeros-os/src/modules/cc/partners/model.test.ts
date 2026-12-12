@@ -25,7 +25,7 @@ describe("partners model", () => {
   it("fleet fee by model", () => {
     const p = { ...newPartner("f", "fleet", "سبيد"), feeModel: "order" as const, feeValue: U(25) };
     expect(fleetFee(p, { total: U(300), deliveryFee: U(30) })).toBe(U(25));
-    expect(fleetFee({ ...p, feeModel: "pct", feePct: 10 }, { total: U(300), deliveryFee: U(30) })).toBe(U(30));
+    expect(fleetFee({ ...p, feeModel: "pct", feePct: 10 }, { total: U(300), deliveryFee: U(30) })).toBe(U(27)); // ٪ من قيمة الطلب من غير رسوم التوصيل (Saqr 2026-12-12)
     expect(fleetFee({ ...p, feeModel: "area", feeTo: "company" }, { total: U(300), deliveryFee: U(30) })).toBe(U(30));
   });
 
@@ -54,5 +54,25 @@ describe("partners model", () => {
     expect(partnerProblem({ ...a, name: "x", payOnline: false, payCash: false }, [])).toMatch("طريقة دفع");
     expect(partnerProblem({ ...a, name: "x", pricing: { mode: "markup", pct: 0 } }, [])).toMatch("الزيادة");
     expect(partnerProblem({ ...a, name: "x" }, [])).toBe("");
+  });
+});
+
+import { costPerOrder, fleetCost, partsOf, partsText } from "./model";
+describe("delivery company with several fee parts (Saqr 2026-12-12)", () => {
+  const base = newPartner("s", "fleet", "سبيد");
+  const M = (n: number) => n * 100_000;
+  it("old single-choice companies keep their meaning", () => {
+    expect(partsOf({ ...base, feeModel: "monthly", monthlyFee: M(10000) as never, feeTo: "company" })).toEqual({ monthly: M(10000), feeShare: 100 });
+    expect(partsOf({ ...base, feeModel: "order", feeValue: M(25) as never })).toEqual({ perOrder: M(25) });
+  });
+  it("adds every enabled part and splits driver vs account", () => {
+    const p = { ...base, parts: { monthly: M(10000) as never, feeShare: 50, orderPct: 5, perOrder: M(3) as never }, collectVia: "driver" as const };
+    const c = fleetCost(p, { total: M(340), deliveryFee: M(40) });
+    expect(c).toMatchObject({ share: M(20), pct: M(15), fixed: M(3), total: M(38), viaDriver: M(20), onAccount: M(18) });
+    expect(fleetCost({ ...p, collectVia: "account" }, { total: M(340), deliveryFee: M(40) }).viaDriver).toBe(0);
+    expect(partsText(p, (u) => String(u / 100_000))).toBe("اشتراك 10000 في الشهر + 50٪ من رسوم التوصيل + 5٪ من قيمة الطلب + 3 على كل طلب");
+    const r = costPerOrder(p, [{ total: M(340), deliveryFee: M(40) }, { total: M(340), deliveryFee: M(40) }]);
+    expect(r.total).toBe(M(10000) + M(76));
+    expect(r.each).toBe(Math.round((M(10000) + M(76)) / 2));
   });
 });

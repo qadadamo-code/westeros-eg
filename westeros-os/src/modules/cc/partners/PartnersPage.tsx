@@ -3,11 +3,11 @@
  * خارجية), the known companies of the restaurant's country, «شركة تانية» (asks the type first), and a wizard that
  * activates the company (./activate). The old Talabat / Speed Delivery set-up is moved in on first open (migrateLegacy).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bike, Building2, Check, Plus, Power, Settings2, Smartphone, Store } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import type { Units } from "@/lib/money";
+import { major, type Units } from "@/lib/money";
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, Input, Segmented, Select, Skeleton, Switch, useToast } from "@/ui";
@@ -19,7 +19,7 @@ import { FEE_BASIS_LABEL, methodsOf } from "../finance/delivery";
 import { EMPLOYEE } from "../finance/payroll";
 import { MethodDialog } from "../delivery/DeliveryList";
 import { activatePartner, migrateLegacy, savePartner, stopPartner } from "./activate";
-import { APP_MODE_LABEL, CYCLE_LABEL, FEE_MODEL_LABEL, KIND_LABEL, KNOWN, PRICE_LABEL, knownFor, newPartner, partnerProblem, partnersOf, type Cycle, type Partner, type PartnerKind, type PriceMode } from "./model";
+import { APP_MODE_LABEL, CYCLE_LABEL, KIND_LABEL, collectViaOf, fleetCost, partsOf, partsText, type FeeParts, KNOWN, PRICE_LABEL, knownFor, newPartner, partnerProblem, partnersOf, type Cycle, type Partner, type PartnerKind, type PriceMode } from "./model";
 import { usePartnerDebts } from "./usePartnerDebts";
 
 const colorOf = (p: Pick<Partner, "known">) => KNOWN.find((k) => k.key === p.known)?.color ?? "#C9A227";
@@ -118,7 +118,7 @@ function PartnerCard({ p, debt, readOnly, onEdit }: { p: Partner; debt?: { debt:
         <Badge tone={p.active ? "ok" : "neutral"} size="sm">{p.active ? "شغالة" : "متوقفة"}</Badge>
       </div>
       <p className="text-[12.5px] text-muted">
-        {p.kind === "app" ? APP_MODE_LABEL[p.appMode ?? "full"] : `${p.driversInApp ? "مناديبهم على برنامجنا (تتبع)" : "تسليم من غير برنامجنا"} · ${FEE_MODEL_LABEL[p.feeModel ?? "order"]}`}
+        {p.kind === "app" ? APP_MODE_LABEL[p.appMode ?? "full"] : `${p.driversInApp ? "مناديبهم على برنامجنا (تتبع)" : "تسليم من غير برنامجنا"} · ${partsText(p, (u) => fmt(u as Units))}`}
         {" · "}التحاسب {CYCLE_LABEL[p.cycle ?? "weekly"]}
         {p.kind === "app" && p.commissionPct ? ` · عمولة ${p.commissionPct}٪` : ""}
       </p>
@@ -218,7 +218,6 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
             : "الطلب بيتسلّم لمندوبهم من غير تتبع، والكاشير بيقفل الفاتورة وقت الدفع (على حساب الشركة)."}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Select label="مين بيحصّل الكاش من الزبون" value={p.cashBy ?? "company"} disabled={readOnly} onChange={(e) => put({ cashBy: e.target.value as Partner["cashBy"] })} options={[{ value: "company", label: "مندوب الشركة (وبيورّده)" }, { value: "restaurant", label: "إحنا (مدفوع قبل التسليم)" }]} />
-            <Select label="رسوم التوصيل اللي على الفاتورة" value={p.feeTo ?? "company"} disabled={readOnly} onChange={(e) => put({ feeTo: e.target.value as Partner["feeTo"] })} options={[{ value: "company", label: "للشركة" }, { value: "restaurant", label: "لينا" }]} />
           </div>
         </>
       )}
@@ -242,11 +241,7 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
       </div>
     ) : (
       <div key="1" className="grid gap-3">
-        <Select label="التسعير مع الشركة" value={p.feeModel ?? "order"} disabled={readOnly} onChange={(e) => put({ feeModel: e.target.value as Partner["feeModel"] })} options={(Object.keys(FEE_MODEL_LABEL) as NonNullable<Partner["feeModel"]>[]).map((k) => ({ value: k, label: FEE_MODEL_LABEL[k] }))} />
-        {p.feeModel === "order" ? <MoneyInput label="سعر الطلب" value={(p.feeValue ?? 0) as Units} onChange={(feeValue) => put({ feeValue })} /> : null}
-        {p.feeModel === "pct" ? <Input label="النسبة ٪ من الفاتورة" inputMode="decimal" dir="ltr" value={String(p.feePct ?? "")} disabled={readOnly} onChange={(e) => put({ feePct: num(e.target.value) })} /> : null}
-        {p.feeModel === "monthly" ? <MoneyInput label="الاشتراك الشهري" value={(p.monthlyFee ?? 0) as Units} onChange={(monthlyFee) => put({ monthlyFee })} /> : null}
-        {p.feeModel === "area" || p.feeModel === "km" ? <p className="text-[12.5px] text-muted">رسوم كل طلب بتيجي من رسوم التوصيل اللي على الفاتورة ({p.feeModel === "area" ? "مناطق التوصيل وأسعارها" : "أسعار المسافة في طريقة التوصيل"}).</p> : null}
+        <FleetParts p={p} put={put} readOnly={readOnly} num={num} />
         {p.deliveryMethodId && method ? <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setFees(true)}>رسوم التوصيل على الزبون: {FEE_BASIS_LABEL[method.feeBasis ?? "area"]}</Button> : <p className="text-[12.5px] text-muted">رسوم التوصيل على الزبون (منطقة / مسافة / ثابت) بتتظبط بعد التفعيل من «تعديل».</p>}
         <Switch label="رسومهم بتتخصم من اللي بيورّدوه" checked={p.deductFees !== false} disabled={readOnly} onChange={(deductFees) => put({ deductFees })} />
       </div>
@@ -314,5 +309,60 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
       {body[step]}
       {fees && method ? <MethodDialog start={method} all={methods} employees={employees} feeOnly onClose={() => setFees(false)} /> : null}
     </Dialog>
+  );
+}
+
+/**
+ * طرق التحصيل مع شركة التوصيل (Saqr 2026-12-12): أكتر من طريقة مع بعض، كل واحدة بقيمتها، وطريقة تحصيل نصيبها من
+ * رسوم التوصيل (مع المندوب / على الحساب)، ومثال حي تحتها.
+ */
+function FleetParts({ p, put, readOnly, num }: { p: Partner; put: (x: Partial<Partner>) => void; readOnly: boolean; num: (s: string) => number }) {
+  const x = partsOf(p);
+  const set = (y: Partial<FeeParts>) => put({ parts: { ...x, ...y } });
+  const via = collectViaOf(p);
+  const [ex, setEx] = useState({ total: 300, fee: 40 });
+  const c = fleetCost(p, { total: major(ex.total + ex.fee), deliveryFee: major(ex.fee) });
+  const f = (u: number) => fmt(u as Units);
+  const row = (on: boolean, label: string, toggle: (v: boolean) => void, input: ReactNode) => (
+    <div className={cn("grid items-center gap-2 rounded-2xl border p-2.5 sm:grid-cols-[1fr_200px]", on ? "border-primary/50 bg-primary/5" : "border-line")}>
+      <Switch label={label} checked={on} disabled={readOnly} onChange={toggle} />
+      {on ? input : <span />}
+    </div>
+  );
+  return (
+    <div className="grid gap-2">
+      <p className="text-[13px] font-semibold">طرق التحصيل مع الشركة (اختار أكتر من واحدة)</p>
+      {row(x.monthly != null, "اشتراك شهري ثابت", (v) => set({ monthly: v ? (p.monthlyFee ?? 0) as Units : null }),
+        <MoneyInput label="الاشتراك في الشهر" value={(x.monthly ?? 0) as Units} onChange={(monthly) => set({ monthly })} />)}
+      {row(x.feeShare != null, "من رسوم التوصيل اللي على الفاتورة", (v) => set({ feeShare: v ? 100 : null }),
+        <Input label="نسبتهم ٪ (100 = الرسوم كلها)" inputMode="decimal" dir="ltr" value={String(x.feeShare ?? "")} disabled={readOnly} onChange={(e) => set({ feeShare: Math.min(100, num(e.target.value)) })} />)}
+      {row(x.orderPct != null, "نسبة من قيمة الطلب", (v) => set({ orderPct: v ? 0 : null }),
+        <Input label="النسبة ٪ من الطلب (من غير التوصيل)" inputMode="decimal" dir="ltr" value={String(x.orderPct ?? "")} disabled={readOnly} onChange={(e) => set({ orderPct: Math.min(100, num(e.target.value)) })} />)}
+      {row(x.perOrder != null, "مبلغ ثابت على كل طلب", (v) => set({ perOrder: v ? (p.feeValue ?? 0) as Units : null }),
+        <MoneyInput label="المبلغ للطلب" value={(x.perOrder ?? 0) as Units} onChange={(perOrder) => set({ perOrder })} />)}
+      {x.feeShare != null && x.feeShare > 0 ? (
+        <div className="grid gap-1.5 rounded-2xl border border-line p-2.5">
+          <span className="text-[13px] font-semibold">نصيبهم من رسوم التوصيل بيتحصّل</span>
+          <Segmented size="sm" label="طريقة التحصيل" value={via} onChange={(collectVia) => put({ collectVia })} options={[{ value: "driver", label: "مع المندوب" }, { value: "account", label: "على الحساب" }]} />
+          <p className="text-[12.5px] text-muted">{via === "driver"
+            ? "المندوب بياخد الرسوم من الزبون: الكاشير بيستلم الفاتورة من غير الرسوم، ولو الزبون دفع تحويل أو فيزا الكاشير بيدفع للمندوب رسومه من الدرج."
+            : "الكاشير بيستلم الفاتورة كاملة من المندوب، ونصيب الشركة بيتجمع على حسابها ويتخصم في التسوية."}</p>
+        </div>
+      ) : null}
+      <div className="grid gap-1.5 rounded-2xl bg-surface-2 p-3 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <b>مثال:</b> طلب
+          <input aria-label="قيمة الطلب" inputMode="decimal" dir="ltr" className="num h-8 w-20 rounded-lg border border-line bg-surface px-2" value={ex.total} onChange={(e) => setEx({ ...ex, total: num(e.target.value) })} />
+          ج ورسوم توصيل
+          <input aria-label="رسوم التوصيل" inputMode="decimal" dir="ltr" className="num h-8 w-16 rounded-lg border border-line bg-surface px-2" value={ex.fee} onChange={(e) => setEx({ ...ex, fee: num(e.target.value) })} />
+          ج
+        </div>
+        <span>الشركة تاخد على الطلب: <b className="num">{f(c.total)}</b>{c.total ? ` (${[c.share ? `رسوم ${f(c.share)}` : "", c.pct ? `نسبة ${f(c.pct)}` : "", c.fixed ? `ثابت ${f(c.fixed)}` : ""].filter(Boolean).join(" + ")})` : ""}</span>
+        {c.total ? <span className="text-ink-2">منها مع المندوب <b className="num">{f(c.viaDriver)}</b> وعلى الحساب <b className="num">{f(c.onAccount)}</b></span> : null}
+        <span>المطعم ياخد: <b className="num">{f(major(ex.total + ex.fee) - c.total)}</b></span>
+        {x.monthly ? <span className="text-ink-2">+ الاشتراك الشهري <b className="num">{f(x.monthly)}</b> مرة في الشهر</span> : null}
+        <span className="text-[12.5px] text-muted">الكاشير هيشوف: {c.viaDriver ? `«خد من المندوب ${f(major(ex.total + ex.fee) - c.viaDriver)}» لو كاش، أو «ادفع للمندوب ${f(c.viaDriver)} من الدرج» لو تحويل` : "«مفيش حاجة للمندوب» والمندوب بيسلّم الفاتورة كاملة"}</span>
+      </div>
+    </div>
   );
 }

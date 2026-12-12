@@ -222,6 +222,8 @@ export interface DeliveryMethod {
   partnerId?: string;
   /** مناديب الشركة شغالين من برنامجنا (تتبع) */
   inApp?: boolean;
+  /** شركات التوصيل (Saqr 2026-12-12): نصيب الشركة بيتحصّل مع المندوب (true/فاضي) أو على الحساب (false) */
+  viaDriver?: boolean;
 }
 
 /** One row per restaurant. */

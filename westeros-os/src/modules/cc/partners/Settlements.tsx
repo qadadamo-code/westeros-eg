@@ -8,14 +8,14 @@ import { AlertTriangle, Bike, FileSpreadsheet, MessageCircle, Smartphone, Wallet
 import { useDb } from "@/data/hooks";
 import type { Units } from "@/lib/money";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, Input, Segmented, useToast } from "@/ui";
+import { Badge, Button, Card, Dialog, Input, Segmented, Switch, useToast } from "@/ui";
 import { MoneyInput } from "@/modules/marketing/ui";
 import { Head } from "../Help";
 import { readTable, sheetCode, sheetNumber } from "../xlsx";
 import { AccountSelect, addDays, fmt, today } from "../finance/ui";
 import { useFinance } from "../finance/useFinance";
 import { major } from "@/lib/money";
-import { APP_MODE_LABEL, CYCLE_LABEL, FEE_MODEL_LABEL, aging, commissionOf, fleetFee, matchStatement, type MatchRow, type Partner } from "./model";
+import { APP_MODE_LABEL, CYCLE_LABEL, aging, commissionOf, costPerOrder, fleetFee, matchStatement, partsOf, partsText, type MatchRow, type Partner } from "./model";
 import { partnerOrders, recordSettlement, settledTotal, type PartnerOrder } from "./settle";
 import { usePartnerDebts, usePartners } from "./usePartnerDebts";
 
@@ -65,7 +65,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
       `عدد الطلبات: ${orders?.length ?? 0}`,
       `إجمالي الطلبات: ${fmt(gross as Units)}`,
       comm ? `العمولة المتوقعة (شاملة الضريبة): ${fmt(comm.total)}` : fees ? `رسوم التوصيل (مع المناديب): ${fmt(fees as Units)}` : "",
-      p.kind === "fleet" && p.feeModel === "monthly" && p.monthlyFee ? `الاشتراك الشهري: ${fmt(p.monthlyFee)}` : "",
+      p.kind === "fleet" && partsOf(p).monthly ? `الاشتراك الشهري: ${fmt(partsOf(p).monthly!)}` : "",
       d ? `الرصيد المستحق عليكم: ${fmt(d.debt)}` : "",
     ].filter(Boolean);
     const phone = (p.phone ?? "").replace(/\D/g, "").replace(/^0/, "20");
@@ -100,7 +100,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
           {shown.map((x) => { const d = debts.get(x.id); return (
             <button key={x.id} type="button" onClick={() => { setId(x.id); setTheirs(null); }} className={cn("grid gap-1 rounded-2xl border bg-surface p-3 text-start", x.id === p?.id ? "border-primary ring-2 ring-primary/30" : "border-line", d?.level === "over" && "border-danger", d?.level === "near" && "border-warn")}>
               <span className="flex items-center gap-2"><b className="flex-1 truncate text-[14.5px]">{x.name}</b>{x.active ? null : <Badge size="sm">متوقفة</Badge>}</span>
-              <span className="text-[12px] text-muted">{x.kind === "app" ? APP_MODE_LABEL[x.appMode ?? "full"] : FEE_MODEL_LABEL[x.feeModel ?? "order"]} · {CYCLE_LABEL[x.cycle ?? "weekly"]}</span>
+              <span className="text-[12px] text-muted">{x.kind === "app" ? APP_MODE_LABEL[x.appMode ?? "full"] : partsText(x, (u) => fmt(u as Units))} · {CYCLE_LABEL[x.cycle ?? "weekly"]}</span>
               <span className={cn("text-[13px]", d?.level === "over" ? "font-semibold text-danger" : d?.level === "near" ? "text-warn" : "")}>الرصيد عليهم: <b className="num">{fmt((d?.debt ?? 0) as Units)}</b></span>
             </button>
           ); })}
@@ -115,7 +115,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
       {header}
       <Card className="grid gap-3 p-4">
         <Head icon={<Wallet />} title={`تسوية ${p.name}`} help="الرصيد = اللي اترحّل في الحسابات + الفواتير اللي لسه ما اترحّلتش. التحويل أو التوريد بيتسجل بقيد واحد بيخصم العمولة أو الرسوم." />
-        <p className="text-[12.5px] text-muted">{p.kind === "app" ? `${APP_MODE_LABEL[p.appMode ?? "full"]} · عمولة ${p.commissionPct ?? 0}٪${p.fixedFee ? ` + ${fmt(p.fixedFee)} للطلب` : ""} + ضريبة ${p.commissionVatPct ?? 0}٪ · بيحوّل ${CYCLE_LABEL[p.cycle ?? "weekly"]}` : `${FEE_MODEL_LABEL[p.feeModel ?? "order"]} · بيورّد ${CYCLE_LABEL[p.cycle ?? "weekly"]}${p.maxDebt ? ` · حد المديونية ${fmt(p.maxDebt)}` : ""}`}</p>
+        <p className="text-[12.5px] text-muted">{p.kind === "app" ? `${APP_MODE_LABEL[p.appMode ?? "full"]} · عمولة ${p.commissionPct ?? 0}٪${p.fixedFee ? ` + ${fmt(p.fixedFee)} للطلب` : ""} + ضريبة ${p.commissionVatPct ?? 0}٪ · بيحوّل ${CYCLE_LABEL[p.cycle ?? "weekly"]}` : `${partsText(p, (u) => fmt(u as Units))} · بيورّد ${CYCLE_LABEL[p.cycle ?? "weekly"]}${p.maxDebt ? ` · حد المديونية ${fmt(p.maxDebt)}` : ""}`}</p>
         <div className="flex flex-wrap items-end gap-2">
           <Input label="من" type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} wrapClassName="w-40" />
           <Input label="إلى" type="date" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} wrapClassName="w-40" />
@@ -164,6 +164,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
           </div>
         </Card>
       ) : null}
+      {p.kind === "fleet" ? <FleetCostReport list={list.filter((x) => x.kind === "fleet")} /> : null}
       {pay ? <PayDialog p={p} debt={d?.debt ?? 0} suggest={{ gross: gross as Units, commission: comm?.commission ?? (0 as Units), vat: comm?.vat ?? (0 as Units), fees: fees as Units }} onClose={() => setPay(false)} onDone={() => { setPay(false); setBump((x) => x + 1); }} /> : null}
     </div>
   );
@@ -189,6 +190,8 @@ function PayDialog({ p, debt, suggest, onClose, onDone }: { p: Partner; debt: nu
   const [commission, setCommission] = useState<Units>(app ? suggest.commission : (0 as Units));
   const [vat, setVat] = useState<Units>(app ? suggest.vat : (0 as Units));
   const [discounts, setDiscounts] = useState<Units>(0 as Units);
+  const monthlyFee = !app ? (partsOf(p).monthly ?? 0) : 0;
+  const [withMonthly, setWithMonthly] = useState(false);
   const [fees, setFees] = useState<Units>(!app && p.deductFees !== false ? suggest.fees : (0 as Units));
   const [received, setReceived] = useState<Units>(Math.max(0, (app ? suggest.gross - suggest.commission - suggest.vat : debt - (!app && p.deductFees !== false ? suggest.fees : 0))) as Units);
   const [note, setNote] = useState("");
@@ -215,10 +218,55 @@ function PayDialog({ p, debt, suggest, onClose, onDone }: { p: Partner; debt: nu
             <MoneyInput label="العمولة" value={commission} onChange={setCommission} />
             <MoneyInput label="ضريبة العمولة" value={vat} onChange={setVat} />
             {p.discountBearer !== "them" ? <MoneyInput label="خصومات علينا" value={discounts} onChange={setDiscounts} /> : null}
-          </> : p.deductFees !== false ? <MoneyInput label="رسومهم المخصومة" value={fees} onChange={setFees} /> : null}
+          </> : p.deductFees !== false ? <MoneyInput label="رسومهم المخصومة (على الطلبات)" value={fees} onChange={setFees} /> : null}
         </div>
+        {!app && monthlyFee > 0 && p.deductFees !== false ? (
+          <Switch label={`ضيف الاشتراك الشهري ${fmt(monthlyFee as Units)} للتسوية دي (مرة في الشهر)`} checked={withMonthly} onChange={(v) => { setWithMonthly(v); setFees((x) => Math.max(0, x + (v ? monthlyFee : -monthlyFee)) as Units); setReceived((x) => Math.max(0, x - (v ? monthlyFee : -monthlyFee)) as Units); }} />
+        ) : null}
         <Input label="ملاحظة (رقم التحويل / الفترة)" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Dialog>
+  );
+}
+
+/** تقرير شهري (Saqr 2026-12-12): تكلفة التوصيل الفعلية للطلب الواحد مع كل شركة، عشان المقارنة بينهم */
+function FleetCostReport({ list }: { list: Partner[] }) {
+  const db = useDb();
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [rows, setRows] = useState<{ p: Partner; r: ReturnType<typeof costPerOrder> }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    const from = `${month}-01`;
+    const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    void Promise.all(list.map(async (p) => ({ p, r: costPerOrder(p, await partnerOrders(db, p, from, last)) })))
+      .then((x) => live && setRows(x)).catch(() => live && setRows([]));
+    return () => { live = false; };
+  }, [db, month, list.map((x) => x.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!list.length) return null;
+  const best = rows?.filter((x) => x.r.count).sort((a, b) => a.r.each - b.r.each)[0];
+  return (
+    <Card className="grid gap-3 p-4">
+      <Head icon={<Bike />} title="تكلفة التوصيل للطلب الواحد" help="كل اللي الشركة بتاخده في الشهر (الاشتراك + رسوم الطلبات + النسب + الثابت) مقسوم على عدد طلباتها." />
+      <Input label="الشهر" type="month" dir="ltr" value={month} onChange={(e) => setMonth(e.target.value)} wrapClassName="w-44" />
+      <div className="overflow-auto rounded-xl border border-line">
+        <table className="w-full text-[13px]">
+          <thead className="bg-surface-2"><tr>{["الشركة", "الطلبات", "رسوم الطلبات", "الاشتراك", "الإجمالي", "تكلفة الطلب"].map((h) => <th key={h} className="p-2 text-start">{h}</th>)}</tr></thead>
+          <tbody>
+            {(rows ?? []).map(({ p, r }) => (
+              <tr key={p.id} className="border-t border-line">
+                <td className="p-2 font-semibold">{p.name}{best?.p.id === p.id && rows!.filter((x) => x.r.count).length > 1 ? <Badge size="sm" tone="ok" className="ms-1.5">الأوفر</Badge> : null}</td>
+                <td className="num p-2">{r.count}</td>
+                <td className="num p-2">{fmt(r.perOrderFees)}</td>
+                <td className="num p-2">{fmt(r.monthly)}</td>
+                <td className="num p-2">{fmt(r.total)}</td>
+                <td className="num p-2 font-bold">{r.count ? fmt(r.each) : "—"}</td>
+              </tr>
+            ))}
+            {!rows ? <tr><td colSpan={6} className="p-3 text-muted">بيحمّل…</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
