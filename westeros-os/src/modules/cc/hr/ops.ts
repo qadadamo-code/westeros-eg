@@ -149,6 +149,8 @@ export async function finishExit(db: Db, hrx: Hrx, ex: HrDoc, actor: Actor): Pro
     const dues = d.gratuity + d.leavePay + d.other - d.deductions;
     if (!pushed && dues > 0) pushed = (await saveMove(db, { type: "bonus", employeeId: fin.id, date: d.lastDay, amount: dues, month: d.lastDay.slice(0, 7), memo: `مستحقات نهاية الخدمة: ${ex.name}` }, actor)).id;
   }
+  // العهدة اللي مرجعتش بتتحسب عليه (قيمتها في خصومات المخالصة)
+  for (const c of hrx.by(K.custody).filter((x) => x.memberId === memberId && x.status === "open")) await db.update("hrDocs", c.id, { status: "charged", data: { ...c.data, charged: true } });
   await db.update("hrDocs", ex.id, { status: "done", data: { ...ex.data, done: true, pushedMoveId: pushed } });
 }
 

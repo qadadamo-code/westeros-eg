@@ -14,6 +14,8 @@ export const K = {
   payslip: "payslip", note: "note",
   /** التأخير والخصومات: يوم عذرته الإدارة، وخصم شهر نزل على الرواتب */
   excuse: "excuse", attDeduct: "attdeduct",
+  /** العهدة: صنف اتسلم لموظف (المسلّم والمستلم)، مفتوحة لحد ما ترجع أو تتحسب عليه */
+  custody: "custody",
 } as const;
 
 /* ───────── الإعدادات: every list is editable ───────── */
@@ -94,6 +96,8 @@ export interface HrSettings {
   contractTypes: Opt[];
   /** قواعد كل نوع تعاقد بالـ id بتاعه (ruleOf بيكمّل الناقص) */
   contractRules?: Record<string, Partial<ContractRule>>;
+  /** أصناف العهدة اللي بتتسلم للموظفين (قيمة الوحدة بالـ Units) */
+  custodyItems?: { id: string; name: string; value: Units }[];
   /** الطرف الأول في العقود (صاحب العمل) */
   employer?: Employer;
   docTypes: (Opt & { expires: boolean; required: boolean })[];
@@ -265,7 +269,8 @@ export interface Question { id: string; q: string; options: string[]; answer: nu
 export interface CourseData { categoryId: string; description: string; lessons: Lesson[]; quiz: Question[]; passMark: number; jobs: string[]; validMonths: number; minutes: number }
 export interface ProgressData { courseId: string; done: string[]; score: number | null; passed: boolean; completedAt: string | null; answers: number[]; tries: number }
 export interface WarningData { violationId: string; level: number; action: Penalty["action"]; days: number; amount: Units; incident: string; text: string; by: string; pushedMoveId: string | null; month: string | null }
-export interface ExitData { type: "resignation" | "termination" | "contract" | "other"; reasonId: string; noticeDate: string; lastDay: string; clearance: TaskState[]; answers: Record<string, string>; rehire: boolean; gratuity: Units; leaveDays: number; leavePay: Units; salaryDays: number; salaryPay: Units; other: Units; deductions: Units; total: Units; note: string; by: string; pushedMoveId: string | null; done: boolean }
+export interface ExitEval { scores: Record<string, number>; note: string; by: string }
+export interface ExitData { type: "resignation" | "termination" | "contract" | "absence" | "other"; evaluation?: ExitEval; reasonId: string; noticeDate: string; lastDay: string; clearance: TaskState[]; answers: Record<string, string>; rehire: boolean; gratuity: Units; leaveDays: number; leavePay: Units; salaryDays: number; salaryPay: Units; other: Units; deductions: Units; total: Units; note: string; by: string; pushedMoveId: string | null; done: boolean }
 export interface PayslipData { month: string; payrollId: string; line: Record<string, number | string | null>; net: Units; gross: Units }
 
 export const dataOf = <T>(d: HrDoc) => d.data as unknown as T;

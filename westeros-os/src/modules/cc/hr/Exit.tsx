@@ -11,11 +11,14 @@ import { esc, fromText, printDoc, toText } from "../finance/ui";
 import { useActor } from "../finance/perms";
 import { K, addDays, dataOf, dayWage, gratuityOf, leaveUsed, optName, serviceYears, type ExitData, type TaskState } from "./model";
 import { finishExit, saveDoc } from "./ops";
+import { openCustody, type CustodyData } from "./Custody";
 import { TaskList } from "./Onboarding";
 import { useHrx, type Hrx } from "./useHrx";
 import { CustomInputs, dmy, err, MemberSelect, money, RowActions, Sel, useRemove } from "./ui";
 
-const TYPE: Record<ExitData["type"], string> = { resignation: "استقالة", termination: "فصل", contract: "انتهاء العقد", other: "أخرى" };
+const TYPE: Record<ExitData["type"], string> = { resignation: "استقالة", termination: "فصل", contract: "انتهاء العقد", absence: "انقطاع عن العمل", other: "أخرى" };
+/** تقييم الإدارة عند الخروج */
+const EVAL = ["الالتزام بالمواعيد", "جودة الشغل", "التعاون مع الزملاء", "الأمانة والمحافظة على العهدة", "الالتزام باللائحة"];
 
 export function settlement(hrx: Hrx, memberId: string, lastDay: string) {
   const hired = hrx.profileBy.get(memberId)?.hireDate ?? null;
@@ -48,6 +51,7 @@ export default function Exit() {
       <div class="row"><span class="lbl">مكافأة نهاية الخدمة</span><span>${money(hrx, x.gratuity)}</span></div><div class="row"><span class="lbl">رصيد الإجازات (${x.leaveDays} يوم)</span><span>${money(hrx, x.leavePay)}</span></div>
       <div class="row"><span class="lbl">أيام الشهر الأخير (${x.salaryDays} يوم)</span><span>${money(hrx, x.salaryPay)}</span></div><div class="row"><span class="lbl">مستحقات أخرى</span><span>${money(hrx, x.other)}</span></div>
       <div class="row"><span class="lbl">خصومات</span><span>${money(hrx, x.deductions)}</span></div><div class="row"><b>الإجمالي</b><b>${money(hrx, x.total)} ج.م</b></div></div>
+      ${x.evaluation && Object.keys(x.evaluation.scores).length ? `<div class="box"><b>تقييم الإدارة</b>${Object.entries(x.evaluation.scores).map(([k, n]) => `<div class="row"><span class="lbl">${esc(k)}</span><span>${n} / 5</span></div>`).join("")}${x.evaluation.note ? `<p>${esc(x.evaluation.note)}</p>` : ""}</div>` : ""}
       <p>أقر أنا الموقع أدناه باستلام كافة مستحقاتي، ولا يحق لي المطالبة بأي مبالغ أخرى.</p><div class="sign"><span>توقيع الموظف</span><span>الإدارة</span></div>`);
   };
   return (
@@ -90,21 +94,23 @@ function ExitDialog({ hrx, row, onClose }: { hrx: Hrx; row: HrDoc | null; onClos
   const { toast } = useToast();
   const rights = useArea();
   const x = row ? dataOf<ExitData>(row) : null;
-  const [v, setV] = useState({ memberId: row?.memberId ?? "", type: x?.type ?? "resignation", reasonId: x?.reasonId ?? hrx.settings.exitReasons[0]?.id ?? "", noticeDate: x?.noticeDate ?? hrx.today, lastDay: x?.lastDay ?? addDays(hrx.today, hrx.settings.noticeDays), answers: x?.answers ?? {}, rehire: x?.rehire ?? true, note: x?.note ?? "", other: toText(x?.other), deductions: toText(x?.deductions), gratuity: x ? toText(x.gratuity) : "", leaveDays: x ? String(x.leaveDays) : "", custom: ((row?.data as { custom?: Record<string, string> })?.custom ?? {}) as Record<string, string> });
+  const [v, setV] = useState({ memberId: row?.memberId ?? "", type: x?.type ?? "resignation", reasonId: x?.reasonId ?? hrx.settings.exitReasons[0]?.id ?? "", noticeDate: x?.noticeDate ?? hrx.today, lastDay: x?.lastDay ?? addDays(hrx.today, hrx.settings.noticeDays), answers: x?.answers ?? {}, rehire: x?.rehire ?? true, note: x?.note ?? "", other: toText(x?.other), deductions: toText(x?.deductions), gratuity: x ? toText(x.gratuity) : "", leaveDays: x ? String(x.leaveDays) : "", custom: ((row?.data as { custom?: Record<string, string> })?.custom ?? {}) as Record<string, string>, evaluation: x?.evaluation ?? { scores: {}, note: "", by: "" } });
   const [busy, setBusy] = useState(false);
   const calc = v.memberId ? settlement(hrx, v.memberId, v.lastDay) : null;
+  const custody = v.memberId ? openCustody(hrx, v.memberId) : { rows: [], value: 0 };
   const gratuity = v.gratuity !== "" ? fromText(v.gratuity) : calc?.gratuity ?? 0;
   const leaveDays = v.leaveDays !== "" ? Number(v.leaveDays) || 0 : calc?.leaveDays ?? 0;
   const leavePay = Math.round(leaveDays * (calc?.wage ?? 0));
   const salaryPay = calc?.salaryPay ?? 0;
-  const total = gratuity + leavePay + salaryPay + fromText(v.other) - fromText(v.deductions);
+  const deductions = v.deductions !== "" ? fromText(v.deductions) : row ? 0 : custody.value;
+  const total = gratuity + leavePay + salaryPay + fromText(v.other) - deductions;
   const save = async () => {
     if (!v.memberId) return toast({ tone: "error", title: "اختر الموظف" });
     if (v.lastDay < v.noticeDate) return toast({ tone: "error", title: "آخر يوم قبل تاريخ الإخطار" });
     setBusy(true);
     try {
       const clearance: TaskState[] = x?.clearance ?? hrx.settings.clearance.map((t) => ({ ...t, done: false, by: "", at: null, note: "" }));
-      const data: ExitData & { custom: Record<string, string>; tasks: TaskState[] } = { type: v.type as ExitData["type"], reasonId: v.reasonId, noticeDate: v.noticeDate, lastDay: v.lastDay, clearance, tasks: clearance, answers: v.answers, rehire: v.rehire, gratuity, leaveDays, leavePay, salaryDays: calc?.salaryDays ?? 0, salaryPay, other: fromText(v.other), deductions: fromText(v.deductions), total, note: v.note, by: x?.by ?? hrx.staff?.name ?? "", pushedMoveId: x?.pushedMoveId ?? null, done: false, custom: v.custom };
+      const data: ExitData & { custom: Record<string, string>; tasks: TaskState[] } = { type: v.type as ExitData["type"], reasonId: v.reasonId, noticeDate: v.noticeDate, lastDay: v.lastDay, clearance, tasks: clearance, answers: v.answers, rehire: v.rehire, gratuity, leaveDays, leavePay, salaryDays: calc?.salaryDays ?? 0, salaryPay, other: fromText(v.other), deductions, total, note: v.note, evaluation: { ...v.evaluation, by: v.evaluation.by || hrx.staff?.name || "" }, by: x?.by ?? hrx.staff?.name ?? "", pushedMoveId: x?.pushedMoveId ?? null, done: false, custom: v.custom };
       await saveDoc(db, row, { kind: K.exit, memberId: v.memberId, name: hrx.name(v.memberId), date: v.noticeDate, status: row?.status ?? "open", data: data as unknown as Record<string, unknown> });
       if (!row) { const { saveFile } = await import("./ops"); await saveFile(db, hrx, v.memberId, { empStatus: "notice" }); }
       toast({ tone: "success", title: "تم الحفظ" }); onClose();
@@ -127,9 +133,17 @@ function ExitDialog({ hrx, row, onClose }: { hrx: Hrx; row: HrDoc | null; onClos
           <Input label="أيام رصيد الإجازات" dir="ltr" value={v.leaveDays !== "" ? v.leaveDays : String(calc?.leaveDays ?? 0)} onChange={(e) => setV({ ...v, leaveDays: e.target.value })} hint={`= ${money(hrx, leavePay)}`} />
           <Input label={`أيام الشهر الأخير (${calc?.salaryDays ?? 0} يوم)`} disabled value={money(hrx, salaryPay)} hint="بتتصرف في كشف الشهر العادي" />
           <Input label="مستحقات أخرى" dir="ltr" value={v.other} onChange={(e) => setV({ ...v, other: e.target.value })} />
-          <Input label="خصومات (عهدة، سلف...)" dir="ltr" value={v.deductions} onChange={(e) => setV({ ...v, deductions: e.target.value })} />
+          <Input label="خصومات (عهدة، سلف...)" dir="ltr" value={v.deductions !== "" ? v.deductions : toText(deductions)} onChange={(e) => setV({ ...v, deductions: e.target.value })} hint={custody.value ? `منها عهدة لسه معاه ${money(hrx, custody.value)}` : undefined} />
+          {custody.rows.length ? <p className="text-[13px] text-warn sm:col-span-3">عهدة لسه معاه: {custody.rows.map((d) => { const c = dataOf<CustodyData>(d); return `${c.item}${c.qty > 1 ? ` × ${c.qty}` : ""}`; }).join("، ")}. سجّل رجوعها من صفحة العهدة، أو هتتحسب عليه لما تنهي الخدمة.</p> : null}
         </div>
         {row ? <div className="grid gap-2"><span className="font-bold">إخلاء الطرف</span><TaskList hrx={hrx} row={row} tasks={dataOf<ExitData>(row).clearance} start={dataOf<ExitData>(row).lastDay} readOnly={!rights.edit || row.status === "done"} kind={K.exit} /></div> : <p className="text-[13px] text-muted">مهام إخلاء الطرف بتظهر بعد الحفظ.</p>}
+        <div className="grid gap-2 rounded-2xl border border-line p-3">
+          <span className="font-bold">تقييم الإدارة</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {EVAL.map((k) => <Sel key={k} label={k} value={String(v.evaluation.scores[k] ?? "")} onChange={(n) => setV({ ...v, evaluation: { ...v.evaluation, scores: { ...v.evaluation.scores, [k]: Number(n) } } })} options={[{ value: "", label: "—" }, ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: ["", "ضعيف", "مقبول", "جيد", "جيد جداً", "ممتاز"][n] }))]} />)}
+          </div>
+          <Textarea label="رأي الإدارة" rows={2} value={v.evaluation.note} onChange={(e) => setV({ ...v, evaluation: { ...v.evaluation, note: e.target.value } })} />
+        </div>
         <div className="grid gap-2">
           <span className="font-bold">مقابلة الخروج</span>
           {hrx.settings.exitQuestions.filter((q) => q.active !== false).map((q) => <Textarea key={q.id} label={q.name} rows={2} value={v.answers[q.id] ?? ""} onChange={(e) => setV({ ...v, answers: { ...v.answers, [q.id]: e.target.value } })} />)}
