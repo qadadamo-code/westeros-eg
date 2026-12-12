@@ -13,7 +13,9 @@ import type { MfgBatch, MfgProduct, StockItem, StockMove } from "@/data/types";
 import { cairoDay } from "./calc";
 
 /** kinds that count as consumption of a manufactured product (signed quantities are netted, so a reversal gives back) */
-const CONSUMED = new Set<StockMove["kind"]>(["sale", "sale_reversal", "production_out", "staff_meal"]);
+// the central kitchen sends its products to the branches: a transfer out is used up there, a transfer between two of
+// its own warehouses nets to nothing (the transfer in gives it back)
+const CONSUMED = new Set<StockMove["kind"]>(["sale", "sale_reversal", "production_out", "staff_meal", "transfer_out", "transfer_in"]);
 export const SAFETY = 0.15;
 const DAY = 86_400_000;
 
@@ -55,6 +57,8 @@ export function buildPlan(p: {
   moves: Pick<StockMove, "itemId" | "kind" | "qty" | "at">[];
   batches: Pick<MfgBatch, "status" | "day" | "outputs">[];
   now: string;
+  /** the kitchen's branch: its own ideal quantity (حدود المخزون) wins over the one for every branch */
+  branchId?: string | null;
 }): PlanRow[] {
   const today = cairoDay(p.now);
   const tomorrow = Date.parse(`${dayAdd(today, 1)}T00:00:00+02:00`);
@@ -75,7 +79,8 @@ export function buildPlan(p: {
     const k = unit === "kg" ? 1000 : 1;
     const base = (n: number) => r3(n / k);
     const onHand = Math.max(0, base(p.onHand.get(product.stockItemId) ?? 0));
-    const par = base(p.items.get(product.stockItemId)?.levels?.par ?? 0);
+    const it = p.items.get(product.stockItemId);
+    const par = base((p.branchId && it?.branchLevels?.[p.branchId]?.par) || it?.levels?.par || 0);
     const qtyOf = (o: MfgBatch["outputs"][number]) => (o.unit === "kg" ? (o.weightKg ?? 0) : (o.count ?? 0));
     const mine = live.flatMap((b) => b.outputs.filter((o) => o.productId === product.id).map((o) => ({ day: b.day, o })));
     const madeToday = r3(mine.filter((x) => x.day === today).reduce((a, x) => a + qtyOf(x.o), 0));

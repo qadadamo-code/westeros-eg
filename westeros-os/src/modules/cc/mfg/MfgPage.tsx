@@ -11,6 +11,7 @@ import Recipes from "./Recipes";
 import Products from "../catalog/Products";
 import SaleItems from "../catalog/SaleItems";
 import MfgSummary from "./MfgSummary";
+import Plan from "./Plan";
 
 const NewBatchPage = lazy(() => import("@/modules/production/NewBatchPage"));
 const BatchesPage = lazy(() => import("@/modules/production/BatchesPage"));
@@ -27,6 +28,7 @@ export default function MfgPage() {
       <Suspense fallback={<Skeleton className="h-96" rounded="rounded-[20px]" />}>
         <Routes>
           <Route index element={<AreaGate id="mfg.make" fallback={first}><NewBatchPage /></AreaGate>} />
+          <Route path="plan" element={<AreaGate id="mfg.make" fallback={first}><Plan /></AreaGate>} />
           <Route path="recipes" element={<AreaGate id="mfg.recipes" fallback={first}><Recipes /></AreaGate>} />
           <Route path="log" element={<AreaGate id="mfg.log" fallback={first}><BatchesPage /></AreaGate>} />
           <Route path="products" element={<AreaGate id="catalog.products" fallback={first}><Products /></AreaGate>} />

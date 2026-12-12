@@ -122,9 +122,11 @@ function ParDialog({ row, onClose }: { row: PlanRow; onClose: () => void }) {
 }
 
 /** the daily minimum is the par level of the product's stock item (base units: grams or pieces) */
-export async function setDailyMinimum(db: ReturnType<typeof useDb>, product: Pick<MfgProduct, "stockItemId" | "unit">, qty: number) {
+export async function setDailyMinimum(db: ReturnType<typeof useDb>, product: Pick<MfgProduct, "stockItemId" | "unit">, qty: number, branchId?: string | null) {
   const item = await db.get("stockItems", product.stockItemId);
   if (!item) throw new Error("stock item not found");
   const par = Math.max(0, Math.round(qty * (product.unit === "kg" ? 1000 : 1) * 1000) / 1000);
-  await db.update("stockItems", item.id, { levels: { ...item.levels, par } });
+  // حدود المخزون لكل فرع (Saqr 2026-12-12): the kitchen's branch gets its own ideal quantity
+  if (branchId) await db.update("stockItems", item.id, { branchLevels: { ...(item.branchLevels ?? {}), [branchId]: { ...(item.branchLevels?.[branchId] ?? item.levels), par } } });
+  else await db.update("stockItems", item.id, { levels: { ...item.levels, par } });
 }
