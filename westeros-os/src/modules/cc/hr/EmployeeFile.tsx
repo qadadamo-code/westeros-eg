@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlarmClock, ArrowRight, Award, Building2, CalendarDays, FileText, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
-import { FileAdvances, FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
+import { FileAdvances, FileOldRecord, FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
 import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
 import { useDb } from "@/data/hooks";
@@ -276,6 +276,7 @@ function Record({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
           {r.edit ? <div className="flex gap-2"><Textarea aria-label="ملاحظة" rows={2} placeholder="اكتب ملاحظة" value={note} onChange={(e) => setNote(e.target.value)} /><Button disabled={!note.trim()} onClick={async () => { try { await saveDoc(db, null, { kind: K.note, memberId, name: hrx.name(memberId), date: hrx.today, data: { text: note.trim(), by: hrx.staff?.name ?? "" } }); setNote(""); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } }}>إضافة</Button></div> : null}
         </div>
       </Card>
+      <FileOldRecord memberId={memberId} />
       {rm.node}
     </div>
   );

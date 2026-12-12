@@ -1,7 +1,7 @@
 /** ملف الموظف على طريقة Planet CRM (Mohammed 2026-12-12): كل حاجة تخص الموظف في ملفه، الحضور والإجازات والسلف والرواتب والنقاط والعهدة. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlarmClock, Award, CalendarDays, HandCoins, Inbox, PackageCheck } from "lucide-react";
+import { Archive as ArchiveIcon, AlarmClock, Award, CalendarDays, HandCoins, Inbox, PackageCheck } from "lucide-react";
 import { ADVANCE, advanceOf } from "../advances/advance";
 import { useLive } from "@/data/hooks";
 import { Badge, Card, CardHeader, Input } from "@/ui";
@@ -13,6 +13,8 @@ import { usePoints } from "./usePoints";
 import { LEVEL } from "./points";
 import { REQ_STATUS } from "./Requests";
 import type { CustodyData } from "./Custody";
+import { ArchiveDialog, type ArchiveData } from "./Archive";
+import type { HrDoc } from "@/data/hrDocTypes";
 import type { Hrx } from "./useHrx";
 import { dmy, money } from "./ui";
 
@@ -200,6 +202,29 @@ export function FileAdvances({ hrx, memberId }: { hrx: Hrx; memberId: string }) 
         ); })}
         {rows.length ? null : <li className="text-[13.5px] text-muted">ما خدش سلف من الكاشير.</li>}
       </ul>
+    </Card>
+  );
+}
+
+/** سجله القديم من شيت «الموظفين 2026» (فترات الشغل، المسحوبات، البصمات، القسائم) */
+export function FileOldRecord({ memberId }: { memberId: string }) {
+  const rows = useLive("hrDocs", { where: { kind: K.archive, memberId } }).data.slice().sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const [open, setOpen] = useState<HrDoc | null>(null);
+  if (!rows.length) return null;
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader icon={<ArchiveIcon />} title="سجله القديم من الشيت" subtitle="للعرض بس: بياناته ومسحوباته وبصماته وقسائمه قبل السيستم." />
+      <ul className="grid gap-2 px-5 pb-5">
+        {rows.map((d) => { const a = dataOf<ArchiveData>(d); return (
+          <li key={d.id}><button type="button" onClick={() => setOpen(d)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-start text-[14px] transition hover:border-brand/60 hover:bg-brand/5">
+            <span className="font-semibold">{a.job || "فترة شغل"}</span>
+            <span className="text-muted">{dmy(a.start)} ← {a.end ? dmy(a.end) : "لحد دلوقتي"}</span>
+            <span className="flex-1" />
+            <Badge size="sm" tone={a.current ? "ok" : "neutral"}>{a.current ? "حالي" : "سابق"}</Badge>
+          </button></li>
+        ); })}
+      </ul>
+      <ArchiveDialog doc={open} onClose={() => setOpen(null)} />
     </Card>
   );
 }

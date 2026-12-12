@@ -112,7 +112,7 @@ export default function Employees() {
           </div>
         )}
       </section>
-      <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا.</p>
+      <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا. سجلهم القديم من الشيت جوه ملف كل موظف ← السجل، أو كله في <Link to="/hr/archive" className="underline">سجل الشيت القديم</Link>.</p>
       {adding ? <NewEmployee hrx={hrx} onClose={() => setAdding(false)} onDone={(id) => nav(`/hr/e/${id}`)} /> : null}
     </div>
   );
