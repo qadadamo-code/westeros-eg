@@ -153,6 +153,15 @@ export interface FileData {
   employeeNo: string; probationEnd: string | null; empStatus: EmpStatus;
   phone: string; email: string; address: string; maritalStatus: string; children: number; education: string;
   bank: string; iban: string; skills: string; custom: Record<string, string>;
+  /** Mohammed 2026-12-12: الجنس، ومحافظة الميلاد من الرقم القومي، وصورة البطاقة أو جواز السفر */
+  gender?: "male" | "female" | "";
+  birthGov?: string;
+  idKind?: "national" | "passport";
+  idFront?: string | null;
+  idBack?: string | null;
+  /** الاسم والرقم زي ما اتقروا من البطاقة / الجواز */
+  cardName?: string;
+  passportNo?: string;
   /** الشراء من المطعم على حسابه (Saqr 2026-12-04): modules/cc/staffbuy/model.ts BuyRules */
   buy?: Partial<import("../staffbuy/model").BuyRules>;
 }

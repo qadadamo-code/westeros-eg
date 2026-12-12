@@ -15,6 +15,8 @@ import { dmy, err, SearchBox, Sel } from "./ui";
 export function missingDocs(hrx: Hrx, memberId: string): string[] {
   const p = hrx.profileBy.get(memberId);
   const have = new Set((p?.documents ?? []).map((d) => d.kind as string));
+  // the ID card / passport picture in the employee's data counts as the national-id document (Mohammed 2026-12-12)
+  if (hrx.fileOfMember(memberId).idFront) have.add("nid");
   return hrx.settings.docTypes.filter((t) => t.active !== false && t.required && !have.has(t.id)).map((t) => t.name);
 }
 

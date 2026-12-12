@@ -1,0 +1,1 @@
+ara_number.traineddata: Arabic-Indic digits model from https://github.com/ahmed-tea/tessdata_Arabic_Numbers (Apache License 2.0, see LICENSE-ara_number.txt). Used unchanged by the employee ID card reader.
