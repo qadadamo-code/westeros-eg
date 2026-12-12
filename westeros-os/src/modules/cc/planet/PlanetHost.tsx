@@ -5,7 +5,7 @@
  * the emergency/ping ringer and the small player that keeps playing walkie messages on every page.
  */
 import { useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import { useSession } from "@/auth/session";
 import { useLive, useRepo } from "@/data/hooks";
@@ -15,6 +15,7 @@ import { installPlanetApi } from "@planet/lib/ptt/local";
 import { startPresence } from "@planet/lib/presence";
 import { localRealtimeClient } from "@planet/lib/localClient";
 import { PttAlertEngine } from "@planet/components/ptt/PttAlertEngine";
+import { PttLiveListener } from "@planet/components/ptt/PttLiveListener";
 import { notifyMembers, pushSupported, subscribeStaff } from "../hall/staffPush";
 import "@planet/planet.css";
 import "@planet/planet-ui.css";
@@ -28,6 +29,7 @@ export function PlanetHost() {
   const members = useLive("memberships", { where: { active: true } }).data;
   const title = useRoleTitle();
   const nav = useNavigate();
+  const onWalkie = /^\/(walkie|radio)(\/|$)/.test(useLocation().pathname);
   const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
   const roster = useMemo(
@@ -88,6 +90,8 @@ export function PlanetHost() {
     <>
       <Toaster position="top-center" toastOptions={{ style: { direction: "rtl", fontFamily: "inherit", fontWeight: 700, borderRadius: 16 } }} containerStyle={{ zIndex: 100000 }} />
       <PttAlertEngine />
+      {/* live voice on every other page (the walkie page runs its own) */}
+      {!onWalkie && <PttLiveListener key={staff.id} />}
     </>
   );
 }

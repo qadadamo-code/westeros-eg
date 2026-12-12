@@ -1,10 +1,11 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, FileText, Plus, Save, StickyNote, Trash2, Wallet } from "lucide-react";
+import { ArrowRight, Building2, CalendarDays, FileText, History, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
 import { useDb } from "@/data/hooks";
 import type { StaffDocument } from "@/data/types";
-import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Textarea, useToast } from "@/ui";
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Textarea, useToast } from "@/ui";
 import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
@@ -37,20 +38,27 @@ export default function EmployeeFile() {
   const p = hrx.profileBy.get(m.id);
   const st = EMP_STATUS[m.active ? f.empStatus : "ended"];
   const miss = missingDocs(hrx, m.id);
+  const years = p?.hireDate ? serviceYears(p.hireDate, hrx.today) : null;
+  const dept = hrx.deptOf(m.id)?.name;
+  const salary = hrx.salaryOf(m.id);
   return (
     <div className="grid gap-4">
-      <Link to="/hr/employees" className="inline-flex items-center gap-1 text-[13.5px] text-muted hover:text-ink"><ArrowRight className="size-4" />الموظفين</Link>
-      <Card className="flex flex-wrap items-center gap-4 p-4">
-        {p?.photoUrl ? <img src={p.photoUrl} alt="" className="size-16 rounded-2xl object-cover" /> : <Avatar name={m.name} size="lg" />}
-        <div className="grid min-w-0 flex-1 gap-1">
-          <div className="flex flex-wrap items-center gap-2"><h2 className="text-[20px] font-bold">{m.name}</h2><Badge tone={st.tone}>{st.label}</Badge>{f.employeeNo ? <Badge size="sm">رقم {f.employeeNo}</Badge> : null}</div>
-          <p className="text-[14px] text-muted">{[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.deptOf(m.id)?.name, hrx.workplace(m)].filter(Boolean).join(" · ")}</p>
-          <p className="text-[13px] text-muted">{p?.hireDate ? `اتعين ${dmy(p.hireDate)} · ${serviceYears(p.hireDate, hrx.today).toFixed(1)} سنة خدمة` : ""}{f.managerId ? ` · المدير المباشر: ${hrx.name(f.managerId)}` : ""}</p>
-        </div>
-        {miss.length && m.active && hrx.isEmployee(m.id) ? <Badge tone="warn">ناقص: {miss.join("، ")}</Badge> : null}
-        {areaEdit ? <EmployeeSwitch hrx={hrx} memberId={m.id} /> : null}
-      </Card>
-      <Segmented label="ملف الموظف" value={tab} onChange={setTab} options={[{ value: "info", label: "البيانات" }, { value: "pay", label: "الراتب" }, { value: "docs", label: "المستندات" }, { value: "record", label: "السجل" }]} />
+      <Link to="/hr/employees" className="inline-flex w-max items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
+      <HeroCard photo={p?.photoUrl} name={m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${f.employeeNo}` : "ملف الموظف"}
+        line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.workplace(m)].filter(Boolean).join(" · ")}
+        chips={<>
+          {dept ? <HeroChip icon={<Building2 />}>{dept}</HeroChip> : null}
+          {hrx.ctx.roleOf(m.id) ? <HeroChip icon={<Shield />}>{hrx.roleName(hrx.ctx.roleOf(m.id))}</HeroChip> : null}
+          <HeroChip tone={st.tone === "ok" ? "ok" : st.tone === "danger" ? "danger" : "warn"}>{st.label}</HeroChip>
+          {f.managerId ? <HeroChip icon={<UserRound />}>المدير: {hrx.name(f.managerId)}</HeroChip> : null}
+        </>}
+        tiles={<>
+          <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={years != null ? years.toFixed(1) : "—"} sub={p?.hireDate ? `سنة · من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />
+          <HeroTile icon={<Wallet />} label="الراتب" value={salary ? money(hrx, salary) : "—"} sub="شهري" />
+          <HeroTile icon={<FileText />} label="مستندات ناقصة" value={hrx.isEmployee(m.id) ? miss.length : "—"} sub={!hrx.isEmployee(m.id) ? "مش موظف" : miss.length ? miss.slice(0, 2).join("، ") : "كاملة"} />
+        </>} />
+      {areaEdit ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[13px] text-muted shadow-sf-sm"><span className="flex-1">{hrx.isEmployee(m.id) ? "معتمد كموظف: المهام والشيفتات والحضور والرواتب بتتحسب عليه." : "مستخدم بس، لسه مش معتمد كموظف."}</span><EmployeeSwitch hrx={hrx} memberId={m.id} /></div> : null}
+      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "pay", label: "الراتب", icon: <Wallet /> }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
       {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "pay" ? <Pay hrx={hrx} memberId={m.id} /> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
     </div>
   );
@@ -92,8 +100,9 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const kind = f.idKind ?? "national";
   return (
     <Card>
-      <CardHeader title="بيانات الموظف" action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={save}>حفظ</Button> : null} />
+      <CardHeader icon={<UserRound />} title="بيانات الموظف" subtitle="كل اللي يخص الموظف في مكان واحد، اضغط حفظ بعد أي تعديل." action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={save}>حفظ</Button> : null} />
       <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+        <p className="text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">الوظيفة والتعيين</p>
         <Sel label="القسم" disabled={!edit} value={f.departmentId ?? ""} onChange={(x) => set({ departmentId: x || null })} options={[{ value: "", label: "—" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
         <Sel label="الوظيفة" disabled={!edit || !canJob} hint={!canJob ? "تغيير الوظيفة محتاج صلاحية" : job && hrx.settings.jobSetsRole && hrx.jobData(job).roleId ? `الصلاحيات: ${hrx.roleName(hrx.jobData(job).roleId)}` : undefined} value={f.jobId ?? ""} onChange={(x) => { const j = hrx.jobs.find((y) => y.id === x); set({ jobId: x || null, ...(j && !f.departmentId ? { departmentId: hrx.jobData(j).departmentId } : {}), ...(j && hrx.jobData(j).gradeId ? { gradeId: hrx.jobData(j).gradeId } : {}) }); }} options={[{ value: "", label: "—" }, ...hrx.jobs.map((j) => ({ value: j.id, label: j.name }))]} />
         <Sel label="المدير المباشر" disabled={!edit} value={f.managerId ?? ""} onChange={(x) => set({ managerId: x || null })} options={[{ value: "", label: "—" }, ...hrx.members.filter((x) => x.active && x.id !== memberId).map((x) => ({ value: x.id, label: x.name }))]} />
@@ -102,12 +111,14 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         {c("hireDate", "تاريخ التعيين", "date")}
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
         {c("deviceUserId", "رقم البصمة على الجهاز")}
+        <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
         <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         {c("address", "العنوان")}
         <Sel label="الجنس" disabled={!edit} value={f.gender ?? ""} onChange={(x) => set({ gender: x as FileData["gender"] })} options={[{ value: "", label: "—" }, { value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }]} />
         {kind === "national" ? <Input label="الرقم القومي" disabled={!edit} dir="ltr" inputMode="numeric" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={card.nationalId.trim() && !nid ? "رقم قومي مش صحيح (14 رقم)" : undefined} /> : t("passportNo", "رقم جواز السفر", true)}
         {kind === "national" && nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
         {kind === "national" && nid ? <Input label="محافظة الميلاد (من الرقم القومي)" disabled value={nid.governorate} /> : null}
+        <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور</p>
         <div className="sm:col-span-2 lg:col-span-3">
           <IdCardField kind={kind} front={f.idFront ?? null} back={f.idBack ?? null} edit={edit}
             onKind={(k) => set({ idKind: k })}
@@ -121,7 +132,9 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
             }} />
         </div>
         {rename ? <div className="sm:col-span-2 lg:col-span-3"><Badge tone="info">اسم الموظف هيتغير لـ «{rename}» لما تحفظ</Badge> <button className="text-[13px] underline" onClick={() => setRename("")}>لأ، سيبه</button></div> : null}
+        {hrx.settings.customFields.file?.length ? <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">بيانات إضافية</p> : null}
         <CustomInputs fields={hrx.settings.customFields.file} values={f.custom ?? {}} onChange={(x) => set({ custom: x })} />
+        {edit ? <p key="ph" className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
         {edit ? <div className="sm:col-span-2 lg:col-span-3"><ImageField value={card.photoUrl} onChange={(x) => setCard({ ...card, photoUrl: x })} /></div> : null}
       </div>
     </Card>

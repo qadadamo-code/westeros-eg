@@ -19,6 +19,8 @@ import { useArea } from "../useAccess";
 import { PersonPhoto } from "@/modules/hr/ui";
 import { fileToDataUrl } from "@/modules/hr/image";
 import { ExportButton } from "../ui";
+import { memberPermIds, memberPermsDiff, permsOfRole } from "../perms";
+import { PermissionsEditor } from "./Roles";
 import { ExcelImport } from "../catalog/Import";
 import { CONTRACTS, exportUsers, importUsers, USER_FIELDS, USER_HEAD } from "./usersExcel";
 
@@ -162,6 +164,13 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
   const [password, setPassword] = useState("");
   const [active, setActive] = useState(member?.active ?? true);
   const [busy, setBusy] = useState(false);
+  // صلاحيات خاصة بالمستخدم فوق دوره (Mohammed 2026-12-12): بتبدأ زي الدور، والتعديل بيتحفظ فرق عن الدور وبياخد الأولوية
+  const ownSaved = member ? cc.lists.memberPerms?.[member.id] : undefined;
+  const [custom, setCustom] = useState(!!ownSaved && (ownSaved.add.length > 0 || ownSaved.remove.length > 0));
+  const [permIds, setPermIds] = useState<Set<string> | null>(null);
+  const roleIds = type ? permsOfRole(type) : new Set<string>();
+  const ids = permIds ?? (type ? memberPermIds(type, typeId === (member ? userTypeOf(member, cc.lists)?.id : "") ? ownSaved : undefined) : new Set<string>());
+  const setPerm = (list: string[], on: boolean) => setPermIds(() => { const n = new Set(ids); for (const id of list) (on ? n.add(id) : n.delete(id)); return n; });
   // only top management sets PINs; an employee never changes their own (Mohammed 2026-11-24)
   const canPin = staff?.role === "owner" || staff?.role === "admin";
   const pinOk = pin === "" ? !!member || !canPin : PIN_RULE.test(pin);
@@ -194,7 +203,12 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
       };
       if (profile) await db.update("staffProfiles", profile.id, card);
       else await db.insert("staffProfiles", { ...card, membershipId: id, nationality: "EG", contractEnd: null, station: null, foodHandler: false, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null });
-      if (!owner && type && settings) await db.update("mfgSettings", settings.id, { lists: { ...cc.lists, userTypes: types, userTypeOf: { ...(cc.lists.userTypeOf ?? {}), [id]: type.id } }, chefCodes: { ...settings.chefCodes, [id]: code } });
+      if (!owner && type && settings) {
+        const memberPerms = { ...(cc.lists.memberPerms ?? {}) };
+        if (custom && canPin) memberPerms[id] = memberPermsDiff(type, ids);
+        else if (canPin) delete memberPerms[id];
+        await db.update("mfgSettings", settings.id, { lists: { ...cc.lists, userTypes: types, userTypeOf: { ...(cc.lists.userTypeOf ?? {}), [id]: type.id }, memberPerms }, chefCodes: { ...settings.chefCodes, [id]: code } });
+      }
       toast({ tone: "success", title: "تم حفظ المستخدم" });
       onClose();
     } catch (e) {
@@ -269,6 +283,14 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
           ) : null}
           {member && !owner && member.id !== staff?.id ? <Switch checked={active} onChange={setActive} label="الموظف نشط" description="الموظف غير النشط لا يقدر يدخل السيستم" /> : null}
         </section>
+        {!owner && type ? (
+          <section className="grid gap-3">
+            <h3 className={h3}>الصلاحيات</h3>
+            <p className="text-[13px] text-muted">المستخدم بياخد صلاحيات دوره «{type.name}» زي كل اللي في الدور. لو عايز تزوّد أو تشيل حاجة ليه هو بس، فعّل الصلاحيات الخاصة: تعديله بياخد الأولوية على الدور.</p>
+            {canPin ? <Switch checked={custom} onChange={(v) => { setCustom(v); if (!v) setPermIds(null); }} label="صلاحيات خاصة بالمستخدم ده" description={custom ? `${[...ids].filter((x) => !roleIds.has(x)).length} زيادة · ${[...roleIds].filter((x) => !ids.has(x)).length} متشالة عن الدور` : "زي الدور بالظبط"} /> : null}
+            {custom ? <PermissionsEditor has={(x) => ids.has(x)} set={setPerm} base={roleIds} /> : null}
+          </section>
+        ) : null}
         <Input label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </fieldset>
     </Dialog>

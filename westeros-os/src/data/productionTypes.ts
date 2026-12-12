@@ -351,6 +351,8 @@ export interface MfgLists {
   userTypes?: MfgUserType[];
   /** membership id → user type id */
   userTypeOf?: Record<string, string>;
+  /** صلاحيات مستخدم بعينه فوق صلاحيات دوره (Mohammed 2026-12-12): ids زي permGroups/acc:…; add = زيادة، remove = متشالة. بتاخد الأولوية على الدور */
+  memberPerms?: Record<string, { add: string[]; remove: string[] }>;
 }
 /**
  * طبيعة المستخدم. Its users take their codes from one range: `from` … `from + count − 1`. Ranges of two types never overlap.

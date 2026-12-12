@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Archive as ArchiveIcon, FileUp, Search } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
-import { useDb } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
 import { Badge, Button, Card, CardHeader, Dialog, Input, Select, Table, Tabs, useToast } from "@/ui";
 import { useArea } from "../useAccess";
 import { readWorkbook } from "../xlsx";
@@ -34,9 +34,10 @@ export default function Archive() {
   const [q, setQ] = useState("");
   const [show, setShow] = useState<"all" | "current" | "former">("all");
   const [open, setOpen] = useState<HrDoc | null>(null);
-  const rows = useMemo(() => hrx.by(K.archive)
+  const archive = useLive("hrDocs", { where: { kind: K.archive } }).data;
+  const rows = useMemo(() => archive
     .filter((d) => { const a = dataOf<ArchiveData>(d); return (show === "all" || (show === "current") === a.current) && (!q || normName(a.name).includes(normName(q)) || a.empNo.includes(q)); })
-    .sort((a, b) => Number(dataOf<ArchiveData>(b).current) - Number(dataOf<ArchiveData>(a).current) || (dataOf<ArchiveData>(b).start).localeCompare(dataOf<ArchiveData>(a).start)), [hrx, q, show]);
+    .sort((a, b) => Number(dataOf<ArchiveData>(b).current) - Number(dataOf<ArchiveData>(a).current) || (dataOf<ArchiveData>(b).start).localeCompare(dataOf<ArchiveData>(a).start)), [archive, q, show]);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;

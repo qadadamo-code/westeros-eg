@@ -89,7 +89,7 @@ export async function applyPeople(db: Db, people: Person[], ctx: ApplyCtx): Prom
   const jobs = new Map(hrx.jobs.map((j) => [normName(j.name), j.id]));
   const fins = await db.list("finDocs", { where: { kind: "employee" } });
   const contracts = hrx.by(K.contract);
-  const archives = new Map(hrx.by(K.archive).map((d) => [dataOf<{ key: string }>(d).key, d]));
+  const archives = new Map((await db.list("hrDocs", { where: { kind: K.archive } })).map((d) => [dataOf<{ key: string }>(d).key, d]));
   const at = new Date().toISOString();
   let added = 0, linked = 0, n = 0;
 

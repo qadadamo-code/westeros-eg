@@ -1,10 +1,10 @@
 /** الموارد البشرية: the sections (same as the drop-down in the main menu) and the pages of the open one. */
 import { lazy, Suspense } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { IdCard } from "lucide-react";
 import { PageHeader } from "@/shell/PageHeader";
 import { Skeleton } from "@/ui";
-import { cn } from "@/lib/cn";
+import { ScrollTabs } from "./look";
 import { AreaGate } from "../useAccess";
 import { useHrSections, type HrPageDef, type HrSection } from "./sections";
 
@@ -36,32 +36,11 @@ const PolicyPage = lazy(() => import("./Policy"));
 const Punch = lazy(() => import("./Punch"));
 const Points = lazy(() => import("./Points"));
 
-function HrNav({ groups, current }: { groups: HrSection[]; current: HrSection }) {
+function HrNav({ groups, current, at }: { groups: HrSection[]; current: HrSection; at: (p: HrPageDef) => boolean }) {
   return (
-    <div className="grid gap-3">
-      <nav aria-label="أقسام الموارد البشرية" className="flex flex-wrap gap-1 rounded-2xl border border-line bg-surface-2 p-1">
-        {groups.map((g) => {
-          const on = g.id === current.id;
-          return (
-            <Link key={g.id} to={g.pages[0].to} aria-current={on ? "true" : undefined}
-              className={cn("flex min-w-0 flex-1 basis-[30%] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12.5px] font-semibold transition-colors sm:basis-auto sm:text-[14px] [&_svg]:size-[17px] [&_svg]:shrink-0",
-                on ? "bg-surface text-ink shadow-sf-sm ring-1 ring-line [&_svg]:text-brass-text" : "text-muted hover:text-ink")}>
-              <g.Icon /><span className="truncate">{g.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-      {current.pages.length > 1 ? (
-        <nav aria-label={current.label} className="flex flex-wrap gap-2">
-          {current.pages.map((p) => (
-            <NavLink key={p.to} to={p.to} end={p.end}
-              className={({ isActive }) => cn("inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors sm:h-10 sm:px-4 sm:text-[14px] [&_svg]:size-4",
-                isActive ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink")}>
-              {p.icon}{p.label}
-            </NavLink>
-          ))}
-        </nav>
-      ) : null}
+    <div className="grid gap-2.5">
+      <ScrollTabs label="أقسام الموارد البشرية" items={groups.map((g) => ({ to: g.pages[0].to, label: g.label, icon: <g.Icon />, active: g.id === current.id }))} />
+      {current.pages.length > 1 ? <ScrollTabs size="sm" label={current.label} items={current.pages.map((p) => ({ to: p.to, end: p.end, label: p.label, icon: p.icon, active: at(p) }))} /> : null}
     </div>
   );
 }
@@ -75,9 +54,9 @@ export default function HrPage() {
   if (!groups.length) return <AreaGate id="hr.summary">{null}</AreaGate>;
   const current = groups.find((g) => g.pages.some(at)) ?? groups[0];
   return (
-    <div className="grid gap-5">
-      <PageHeader icon={<IdCard />} title="الموارد البشرية" />
-      <HrNav groups={groups} current={current} />
+    <div className="grid gap-4 sm:gap-5">
+      <PageHeader icon={<IdCard />} title="الموارد البشرية" subtitle={current.label} />
+      <HrNav groups={groups} current={current} at={at} />
       <Suspense fallback={<Skeleton className="h-96" rounded="rounded-[20px]" />}>
         <Routes>
           <Route index element={gate("hr.summary", <Dashboard />)} />

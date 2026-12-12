@@ -53,7 +53,6 @@ function Run({ printerId }: { printerId: string }) {
   const orders = useLive("orders", { gte: { createdAt: new Date(Date.now() - 24 * 3600_000).toISOString() } }).data;
   const menu = useLive("menuItems").data;
   const tables = useLive("tables").data;
-  const customers = useLive("customers").data;
   const members = useLive("memberships").data;
   const chName = useChannelName();
   const queue = useRef(Promise.resolve());
@@ -86,7 +85,7 @@ function Run({ printerId }: { printerId: string }) {
         channel: chName(o),
         pager: o?.pager ?? null,
         table: o?.tableIds.length ? o.tableIds.map((t) => tables.find((x) => x.id === t)?.label ?? "?").join("+") : null,
-        customer: o?.customerId ? customers.find((c) => c.id === o.customerId)?.name ?? null : null,
+        customer: null as string | null,
         cashier: o?.waiterId ? members.find((m) => m.id === o.waiterId)?.name ?? null : null,
         at: lines[0].firedAt ?? new Date().toISOString(),
         printer: printer.name,
@@ -98,6 +97,8 @@ function Run({ printerId }: { printerId: string }) {
         .then(async () => {
           // «إضافة» / «تعديل» when the order was already in the kitchen (Saqr 2026-12-04)
           const all = await db.list("orderItems", { where: { orderId } }).catch(() => []);
+          // the customer's name, read for this ticket only (no full customer list on every device)
+          if (o?.customerId) base.customer = (await db.get("customers", o.customerId).catch(() => null))?.name ?? null;
           const alert = sendAlert(all, lines, lines[0].firedAt ?? new Date().toISOString(), (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === printerId));
           await printNode(<KitchenTicketView data={{ ...base, alert }} design={setup.kitchen} paper={printer.paper} />, printer.paper);
         })
@@ -135,7 +136,7 @@ function Run({ printerId }: { printerId: string }) {
             channel: chName(o),
             pager: o?.pager ?? null,
             table: o?.tableIds.length ? o.tableIds.map((t) => tables.find((x) => x.id === t)?.label ?? "?").join("+") : null,
-            customer: o?.customerId ? customers.find((c) => c.id === o.customerId)?.name ?? null : null,
+            customer: null as string | null,
             cashier: null,
             at: new Date().toISOString(),
             printer: printer.name,

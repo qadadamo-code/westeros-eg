@@ -37,13 +37,20 @@ export function ReadOnlyNote({ show, what }: { show: boolean; what: string }) {
 export function SearchBox({ value, onChange, placeholder = "بحث" }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return <Input aria-label={placeholder} placeholder={placeholder} icon={<Search />} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
-export function Kpi({ label, value, sub, tone = "neutral" }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+/** رقم في كارت (نفس شكل Planet CRM): شريط لون على الجنب، وبئر أيقونة لو فيه أيقونة */
+export function Kpi({ label, value, sub, tone = "neutral", icon }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone; icon?: ReactNode }) {
+  const bar = tone === "danger" ? "bg-danger" : tone === "warn" ? "bg-warn" : tone === "ok" ? "bg-ok" : tone === "info" ? "bg-info" : tone === "brass" || tone === "primary" ? "bg-brass" : "bg-line-strong";
+  const well = tone === "danger" ? "bg-danger-soft text-danger" : tone === "warn" ? "bg-warn-soft text-warn" : tone === "ok" ? "bg-ok-soft text-ok" : tone === "info" ? "bg-info-soft text-info" : tone === "brass" || tone === "primary" ? "bg-brass-soft text-brass-text" : "bg-surface-3 text-ink-2";
   return (
-    <Card className="grid gap-1 p-4">
-      <span className="text-[12.5px] font-semibold text-muted">{label}</span>
-      <span className={cn("text-[24px] font-bold tabular-nums", tone === "danger" && "text-danger", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</span>
-      {sub ? <span className="text-[12.5px] text-muted">{sub}</span> : null}
-    </Card>
+    <div className="relative flex min-w-0 items-start gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-sf-sm">
+      <span aria-hidden className={cn("absolute inset-y-3 start-0 w-1 rounded-e-full", bar)} />
+      {icon ? <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-5", well)}>{icon}</span> : null}
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-[12.5px] font-semibold text-muted" title={label}>{label}</span>
+        <span className={cn("mt-0.5 text-[24px] leading-tight font-bold tabular-nums", tone === "danger" && "text-danger", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</span>
+        {sub ? <span className="mt-0.5 text-[12px] text-muted">{sub}</span> : null}
+      </span>
+    </div>
   );
 }
 

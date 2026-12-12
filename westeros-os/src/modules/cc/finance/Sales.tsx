@@ -126,7 +126,7 @@ function DayDialog({ fin, last, onClose, onSaved }: { fin: Fin; last?: FinDoc; o
   const [pay, setPay] = useState<Record<string, string>>({});
   // خدمة التوصيل: one fee line per delivery method, and one more per driver when the fee is shared with the driver
   const methods = useMemo(() => methodsOf(fin.settings).filter((m) => m.active && onInvoice(m)), [fin.settings]);
-  const drivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER && x.status === "active");
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((x) => x.kind === DRIVER && x.status === "active");
   const [fees, setFees] = useState<{ key: string; methodId: string; driverId: string; amount: string }[]>(() => methods.map((m) => ({ key: m.id, methodId: m.id, driverId: "", amount: "" })));
   // the settings may arrive after the dialog opened
   useEffect(() => { if (!fees.length && methods.length) setFees(methods.map((m) => ({ key: m.id, methodId: m.id, driverId: "", amount: "" }))); }, [methods, fees.length]);
