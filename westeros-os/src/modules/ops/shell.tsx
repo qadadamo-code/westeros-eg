@@ -27,6 +27,7 @@ import { KioskGuard } from "@/modules/cc/kiosk/KioskGuard";
 import { StaffBuyPrompt } from "@/modules/cc/staffbuy/StaffBuyPrompt";
 import { ApprovalInbox } from "@/modules/cc/approvals/ApprovalInbox";
 import { DeviceApprovalPrompt } from "@/modules/cc/devices/DeviceApprovalPrompt";
+import { PayrollApprovalPrompt } from "@/modules/cc/hr/PayrollApprovalPrompt";
 import { AdvancePrompt } from "@/modules/cc/advances/AdvancePrompt";
 import { OwnerSheetImport } from "@/modules/cc/hr/OwnerSheetImport";
 
@@ -122,6 +123,7 @@ export function OpsShellExtras() {
       {COST_CONTROL_ONLY ? <StaffBuyPrompt /> : null}
       {COST_CONTROL_ONLY ? <ApprovalInbox /> : null}
       {COST_CONTROL_ONLY ? <DeviceApprovalPrompt /> : null}
+      {COST_CONTROL_ONLY ? <PayrollApprovalPrompt /> : null}
       {COST_CONTROL_ONLY ? <AdvancePrompt /> : null}
       {COST_CONTROL_ONLY ? <OwnerSheetImport /> : null}
       <AlertToasts />

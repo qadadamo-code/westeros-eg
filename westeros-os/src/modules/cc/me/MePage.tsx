@@ -12,9 +12,9 @@ import { PageHeader } from "@/shell/PageHeader";
 import { cn } from "@/lib/cn";
 import { ClockCard, MyAttendance } from "@/modules/hr/MePage";
 import { MyShifts } from "../hr/MyShifts";
-import { MyContracts, employeeSign } from "../hr/ContractSign";
+import { MyContracts, SignDialog, employeeSign } from "../hr/ContractSign";
 import type { Signature } from "../hr/model";
-import { ACTION_LABEL, K, activeOpts, dataOf, evalBand, leaveUsed, quizScore, spanDays, type CourseData, type EvaluationData, type PayslipData, type ProgressData, type RequestData, type WarningData } from "../hr/model";
+import { ACTION_LABEL, K, activeOpts, dataOf, evalBand, leaveUsedOf, quizScore, spanDays, type CourseData, type EvaluationData, type PayslipData, type ProgressData, type RequestData, type WarningData } from "../hr/model";
 import { useHrx, type Hrx } from "../hr/useHrx";
 import { NewRequestDialog, REQ_STATUS } from "../hr/Requests";
 import { printCertificate } from "../hr/Training";
@@ -109,7 +109,7 @@ export default function MePage() {
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}
       {tab === "reviews" ? <MyReviews hrx={hrx} rows={mine(K.evaluation)} /> : null}
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
-      {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} /> : null}
+      {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} meId={me.id} meName={me.name} /> : null}
       {tab === "card" ? <MyCard memberId={me.id} name={me.name} /> : null}
       {tab === "points" ? <MyPoints hrx={hrx} memberId={me.id} /> : null}
       {tab === "policy" ? <PolicyView s={hrx.settings} graceMin={hrRules.graceMin} /> : null}
@@ -142,7 +142,7 @@ function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
   const [swapping, setSwapping] = useState(false);
   const me = hrx.staff!;
   const year = hrx.today.slice(0, 4);
-  const used = leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, me.id, year);
+  const used = leaveUsedOf(hrx, me.id, year);
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -302,18 +302,29 @@ const PAY_ROWS: { k: string; label: string; minus?: boolean }[] = [
   { k: "basic", label: "الأساسي" }, { k: "allowances", label: "البدلات" }, { k: "overtime", label: "الإضافي" }, { k: "bonus", label: "الحوافز" },
   { k: "deductions", label: "الخصومات والجزاءات", minus: true }, { k: "insEmployee", label: "التأمينات", minus: true }, { k: "tax", label: "الضريبة", minus: true }, { k: "advance", label: "قسط السلفة", minus: true }, { k: "savings", label: "المدخرات", minus: true },
 ];
-function MyPay({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
-  void hrx;
+function MyPay({ hrx, rows, meId, meName }: { hrx: Hrx; rows: HrDoc[]; meId: string; meName: string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const [sign, setSign] = useState<HrDoc | null>(null);
+  const signedOf = (d: HrDoc) => hrx.by(K.ack).find((a) => (a.data as { payslipId?: string }).payslipId === d.id) ?? null;
   const list = rows.sort((a, b) => dataOf<PayslipData>(b).month.localeCompare(dataOf<PayslipData>(a).month));
   if (!list.length) return <Card><EmptyState icon={<Wallet />} title="مفيش قسائم منشورة لسه" /></Card>;
   return (
     <div className="grid gap-3">
-      {list.map((d) => { const x = dataOf<PayslipData>(d); return (
+      {list.map((d) => { const x = dataOf<PayslipData>(d); const paid = (d.data as { paidOn?: string | null }).paidOn; const s = signedOf(d); return (
         <Card key={d.id} className="grid gap-1.5 p-4">
-          <div className="flex items-center justify-between"><span className="font-bold">شهر {x.month}</span><span className="text-[20px] font-bold">{fmt(x.net)} ج.م</span></div>
+          <div className="flex items-center justify-between gap-2"><span className="font-bold">شهر {x.month}</span><span className="text-[20px] font-bold">{fmt(x.net)} ج.م</span></div>
           {PAY_ROWS.filter((r) => Number(x.line[r.k] ?? 0)).map((r) => <div key={r.k} className="flex justify-between text-[14px]"><span className="text-muted">{r.label}</span><span className={r.minus ? "text-danger" : ""}>{r.minus ? "−" : ""}{fmt(Number(x.line[r.k] ?? 0))}</span></div>)}
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+            {s ? <Badge tone="ok">وقّعت على الاستلام {dmy(s.date ?? "")}</Badge> : paid ? <Badge tone="brass">اتصرف {dmy(paid)}</Badge> : <Badge>لسه ما اتصرفش</Badge>}
+            {paid && !s ? <Button size="sm" icon={<FileSignature />} onClick={() => setSign(d)}>وقّع على الاستلام</Button> : null}
+          </div>
         </Card>
       ); })}
+      {sign ? <SignDialog title={`توقيعك على استلام راتب ${dataOf<PayslipData>(sign).month}`} name={meName} onClose={() => setSign(null)} onSign={async (sg: Signature) => {
+        try { await db.insert("hrDocs", { kind: K.ack, code: "", name: `استلام راتب ${dataOf<PayslipData>(sign).month}`, memberId: meId, branchId: null, status: "active", date: hrx.today, data: { payslipId: sign.id, net: dataOf<PayslipData>(sign).net, ...sg } as never }); toast({ tone: "success", title: "اتسجل توقيعك على الاستلام" }); setSign(null); }
+        catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); }
+      }} /> : null}
     </div>
   );
 }

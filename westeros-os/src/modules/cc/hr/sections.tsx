@@ -18,7 +18,7 @@ export const ALL_SECTIONS: HrSection[] = [
     { to: "/hr/devices", label: "أجهزة الموظفين", icon: <Smartphone />, area: "hr.employees" },
     { to: "/hr/custody", label: "العهدة", icon: <PackageCheck />, area: "hr.employees" },
     { to: "/hr/archive", label: "الموظفين من الشيت وسجلهم القديم", icon: <FileSpreadsheet />, area: "hr.employees" },
-    { to: "/hr/payslips", label: "قسائم الرواتب", icon: <Wallet />, area: "hr.payslips" },
+    { to: "/hr/payslips", label: "كشوف الرواتب", icon: <Wallet />, area: "hr.payslips" },
   ]),
   sec("org", "الهيكل والوظائف", Network, [
     { to: "/hr/org", label: "الهيكل التنظيمي", icon: <Network />, area: "hr.org" },

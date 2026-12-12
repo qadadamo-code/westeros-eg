@@ -89,7 +89,7 @@ const LISTED: Area[] = [
   { id: "hr.training", screen: "cc-hr", label: "التدريب", acts: ["view", "add", "edit", "delete", "export"] },
   { id: "hr.discipline", screen: "cc-hr", label: "الإنذارات والجزاءات", acts: ["view", "add", "edit", "delete", "export"] },
   { id: "hr.exit", screen: "cc-hr", label: "نهاية الخدمة", acts: ["view", "add", "edit", "delete", "export"] },
-  { id: "hr.payslips", screen: "cc-hr", label: "قسائم الرواتب", acts: ["view", "add", "delete"], note: "الإضافة: نشر قسائم كشف رواتب للموظفين على صفحتهم." },
+  { id: "hr.payslips", screen: "cc-hr", label: "كشوف الرواتب", acts: ["view", "add", "edit", "delete"], note: "تجهيز كشف الشهر وتعديله وبعته للإدارة. الموافقة للمالك والأدمن والمدير اللي معاه موافقات الموارد البشرية." },
   { id: "hr.settings", screen: "cc-hr", label: "إعدادات الموارد البشرية", acts: ["view", "edit"] },
   { id: "menu", screen: "cc-menu", label: "المنيو", acts: ["view", "add", "edit", "delete"], note: "الفئات والأصناف ومجموعات الخيارات وأسعارها، والاستيراد من Bonbell." },
 

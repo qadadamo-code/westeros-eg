@@ -35,7 +35,16 @@ export interface PayLine {
   /** مدخرات: kept for the employee out of the net, owed back to them */
   savings?: Units;
 }
-export interface PayrollData { month: string; lines: PayLine[]; gross: Units; net: Units; entryId: string | null; payEntryId: string | null; paidFrom: string | null; paidOn: string | null; cancelEntryId?: string | null; note: string; by: string }
+/** صرف موظف واحد من الكشف (Mohammed 2026-12-12): المحاسب بيحدد حالة الصرف لكل موظف */
+export interface LinePay { status: "paid" | "held"; date: string; moneyId: string | null; amount: Units; entryId: string | null; by: string; note?: string }
+export interface PayrollData {
+  month: string; lines: PayLine[]; gross: Units; net: Units; entryId: string | null; payEntryId: string | null; paidFrom: string | null; paidOn: string | null; cancelEntryId?: string | null; note: string; by: string;
+  /** حركات الموظفين اللي في الكشف */
+  moves?: string[];
+  /** الدورة: الموارد البشرية بتجهز (draft) ← تبعت للإدارة (review) ← الإدارة توافق (posted = جاهز للصرف) ← المحاسب يصرف ← الموظف يوقع */
+  sentBy?: string; sentAt?: string; approvedBy?: string; approvedAt?: string; returned?: { by: string; at: string; note: string } | null;
+  pays?: Record<string, LinePay>;
+}
 export const payrollOf = (d: FinDoc) => d.data as unknown as PayrollData;
 
 export const grossOf = (l: PayLine) => l.basic + l.allowances + l.overtime + l.bonus - l.deductions;
@@ -159,19 +168,127 @@ export async function payPayroll(db: Db, id: string, v: { date: string; moneyId:
   if (doc.status !== "posted") throw new JournalError(doc.status === "paid" ? "الكشف مصروف بالفعل" : "الكشف ملغي");
   if (!v.moneyId) throw new JournalError("اختر الخزينة أو البنك");
   const d = payrollOf(doc);
+  // الباقي بس: اللي ما اتصرفلهمش لوحدهم (والموقوفين كمان بيتصرفوا هنا)
+  const todo = d.lines.filter((l) => d.pays?.[l.employeeId]?.status !== "paid");
+  const amount = todo.reduce((s, l) => s + netOf(l), 0);
   const j = await journalContext(db);
-  const e = await postSystem(db, { date: v.date, memo: `صرف ${doc.name}`, branchId: null, kind: "auto", sourceType: "payroll-pay", sourceId: doc.id, meta: { month: d.month }, lines: [{ account: linkedAccount(j, "salaries.payable"), debit: d.net, credit: 0 }, { account: v.moneyId, debit: 0, credit: d.net }] }, j);
-  return db.update("finDocs", id, { status: "paid", data: { ...d, payEntryId: e?.id ?? null, paidFrom: v.moneyId, paidOn: v.date } as unknown as Record<string, unknown> });
+  const e = amount ? await postSystem(db, { date: v.date, memo: `صرف ${doc.name}`, branchId: null, kind: "auto", sourceType: "payroll-pay", sourceId: doc.id, meta: { month: d.month }, lines: [{ account: linkedAccount(j, "salaries.payable"), debit: amount, credit: 0 }, { account: v.moneyId, debit: 0, credit: amount }] }, j) : null;
+  const pays = { ...(d.pays ?? {}) };
+  for (const l of todo) pays[l.employeeId] = { status: "paid", date: v.date, moneyId: v.moneyId, amount: netOf(l), entryId: e?.id ?? null, by: "" };
+  return db.update("finDocs", id, { status: "paid", data: { ...d, pays, payEntryId: e?.id ?? null, paidFrom: v.moneyId, paidOn: v.date } as unknown as Record<string, unknown> });
 }
 
 export async function cancelPayroll(db: Db, id: string, actor: Actor, today: string): Promise<FinDoc> {
   const doc = await db.get("finDocs", id);
   if (!doc || doc.kind !== PAYROLL) throw new JournalError("كشف الرواتب غير موجود");
-  if (doc.status === "paid") throw new JournalError("الكشف مصروف. اعكس قيد الصرف من القيود أولا.");
-  if (doc.status !== "posted") throw new JournalError("الكشف ملغي بالفعل");
+  if (doc.status === "cancelled") throw new JournalError("الكشف ملغي بالفعل");
+  if (doc.status === "draft" || doc.status === "review") return db.update("finDocs", id, { status: "cancelled" });
   const d = payrollOf(doc);
+  if (doc.status === "paid" || Object.values(d.pays ?? {}).some((p) => p.status === "paid")) throw new JournalError("الكشف مصروف لبعض الموظفين. ارجع عن صرفهم الأول.");
   const rev = d.entryId ? await reverseEntry(db, d.entryId, { date: doc.date ?? today, memo: `إلغاء ${doc.name}` }, actor) : null;
   // the moves the run took go back to waiting for the next one
   for (const m of ((d as unknown as { moves?: string[] }).moves ?? [])) { const x = await db.get("finDocs", m); if (x && x.status === "used") await db.update("finDocs", m, { status: "open", data: { ...x.data, payrollId: null } }); }
   return db.update("finDocs", id, { status: "cancelled", data: { ...d, cancelEntryId: rev?.id ?? null } as unknown as Record<string, unknown> });
+}
+
+/* ───────── دورة الكشف (Mohammed 2026-12-12 18:53) ───────── */
+
+export const PAYROLL_STATUS: Record<string, { text: string; tone: "ok" | "brass" | "neutral" | "warn" | "info" }> = {
+  draft: { text: "مسودة في الموارد البشرية", tone: "neutral" },
+  review: { text: "مستني موافقة الإدارة", tone: "warn" },
+  posted: { text: "جاهز للصرف", tone: "brass" },
+  partial: { text: "اتصرف جزء", tone: "info" },
+  paid: { text: "اتصرف", tone: "ok" },
+  cancelled: { text: "ملغي", tone: "neutral" },
+};
+/** الحالة اللي بتظهر: جاهز للصرف / اتصرف جزء / اتصرف */
+export function payrollState(d: FinDoc): string {
+  if (d.status !== "posted") return d.status;
+  const p = payrollOf(d);
+  const paid = p.lines.filter((l) => p.pays?.[l.employeeId]?.status === "paid").length;
+  return paid ? "partial" : "posted";
+}
+const now = () => new Date().toISOString();
+
+/** الموارد البشرية بتحفظ الكشف مسودة (إضافة وتعديل)، من غير قيود */
+export async function savePayrollDraft(db: Db, row: FinDoc | null, v: { month: string; lines: PayLine[]; note: string; moves?: string[] }, actor: Actor): Promise<FinDoc> {
+  if (row && !["draft", "review"].includes(row.status)) throw new JournalError("الكشف اتوافق عليه. لو محتاج تعديل، الحسابات تلغيه الأول.");
+  const lines = v.lines.filter((l) => grossOf(l) || l.insEmployer);
+  const problem = payrollProblem(v.month, lines);
+  if (problem) throw new JournalError(problem);
+  const docs = await db.list("finDocs", { where: { kind: PAYROLL } });
+  const done = new Set(docs.filter((d) => d.id !== row?.id && d.status !== "cancelled" && payrollOf(d).month === v.month).flatMap((d) => payrollOf(d).lines.map((l) => l.employeeId)));
+  const twice = lines.find((l) => done.has(l.employeeId));
+  if (twice) throw new JournalError(`${twice.name} له كشف رواتب تاني عن نفس الشهر`);
+  const t = payrollTotals(lines);
+  const old = row ? payrollOf(row) : null;
+  const data: PayrollData = { ...(old ?? {}), month: v.month, lines, gross: t.gross, net: t.net, entryId: null, payEntryId: null, paidFrom: null, paidOn: null, note: v.note.trim(), by: old?.by || actor.name, moves: v.moves ?? [] };
+  const fields = { kind: PAYROLL, name: `رواتب ${v.month.split("-").reverse().join("/")}`, branchId: null, date: monthEnd(v.month), data: data as unknown as Record<string, unknown> };
+  // تعديل كشف كان مستني الإدارة بيرجعه مسودة لحد ما يتبعت تاني
+  return row ? db.update("finDocs", row.id, { ...fields, status: "draft" }) : db.insert("finDocs", { ...fields, code: nextNo(docs), status: "draft" });
+}
+
+export async function submitPayroll(db: Db, id: string, actor: Actor): Promise<FinDoc> {
+  const doc = await db.get("finDocs", id);
+  if (!doc || doc.kind !== PAYROLL || doc.status !== "draft") throw new JournalError("الكشف مش مسودة");
+  return db.update("finDocs", id, { status: "review", data: { ...doc.data, sentBy: actor.name, sentAt: now(), returned: null } });
+}
+/** الإدارة رجّعت الكشف للموارد البشرية بملاحظة */
+export async function returnPayroll(db: Db, id: string, note: string, actor: Actor): Promise<FinDoc> {
+  const doc = await db.get("finDocs", id);
+  if (!doc || doc.kind !== PAYROLL || doc.status !== "review") throw new JournalError("الكشف مش مستني موافقة");
+  return db.update("finDocs", id, { status: "draft", data: { ...doc.data, returned: { by: actor.name, at: now(), note: note.trim() } } });
+}
+/** موافقة الإدارة: قيد الاستحقاق بيتسجل والكشف يبقى «جاهز للصرف» في الحسابات */
+export async function approvePayroll(db: Db, id: string, actor: Actor): Promise<FinDoc> {
+  const doc = await db.get("finDocs", id);
+  if (!doc || doc.kind !== PAYROLL || doc.status !== "review") throw new JournalError("الكشف مش مستني موافقة");
+  const d = payrollOf(doc);
+  const employees = await db.list("finDocs", { where: { kind: EMPLOYEE } });
+  const j = await journalContext(db);
+  const problem = payrollProblem(d.month, d.lines, advanceBalances(employees, j.entries));
+  if (problem) throw new JournalError(problem);
+  const accountOf = new Map(employees.map((x) => [x.id, employeeOf(x).accountId]));
+  const savingsOf = new Map<string, string>();
+  for (const l of d.lines) if (l.savings) savingsOf.set(l.employeeId, (await partyAccount(db, { key: "accrued", linkType: SAVINGS_LINK, linkId: l.employeeId, name: `مدخرات ${l.name}`, kind: "employee" })).id);
+  const date = doc.date ?? monthEnd(d.month);
+  const e = await postSystem(db, {
+    date, memo: `استحقاق رواتب ${d.month.split("-").reverse().join("/")}`, branchId: null, kind: "auto", sourceType: PAYROLL, sourceId: doc.id, meta: { month: d.month, employees: d.lines.length },
+    lines: payrollLines(d.lines, { salaries: linkedAccount(j, "salaries"), overtime: linkedAccount(j, "overtime"), bonuses: linkedAccount(j, "bonuses"), employer: linkedAccount(j, "social.employer"), insurance: linkedAccount(j, "social.insurance"), tax: linkedAccount(j, "tax.payroll"), payable: linkedAccount(j, "salaries.payable"),
+      advanceOf: (x) => { const a = accountOf.get(x); if (!a) throw new JournalError("موظف في الكشف ليس له حساب سلف"); return a; }, savingsOf: (x) => savingsOf.get(x) ?? "" }),
+  }, j);
+  for (const m of d.moves ?? []) { const x = await db.get("finDocs", m); if (x && x.status === "open") await db.update("finDocs", m, { status: "used", data: { ...x.data, payrollId: doc.id } }); }
+  return db.update("finDocs", id, { status: "posted", data: { ...d, entryId: e?.id ?? null, approvedBy: actor.name, approvedAt: now() } as unknown as Record<string, unknown> });
+}
+
+/** المحاسب بيحدد حالة صرف موظف: «اتصرف» (قيد صرف صافيه من خزينة أو بنك) أو «موقوف» */
+export async function payLine(db: Db, id: string, employeeId: string, v: { status: "paid" | "held"; date: string; moneyId: string | null; note?: string }, actor: Actor): Promise<FinDoc> {
+  const doc = await db.get("finDocs", id);
+  if (!doc || doc.kind !== PAYROLL || doc.status !== "posted") throw new JournalError("الكشف مش جاهز للصرف");
+  const d = payrollOf(doc);
+  const l = d.lines.find((x) => x.employeeId === employeeId);
+  if (!l) throw new JournalError("الموظف مش في الكشف");
+  if (d.pays?.[employeeId]?.status === "paid") throw new JournalError(`${l.name} اتصرف له خلاص`);
+  let entryId: string | null = null;
+  if (v.status === "paid") {
+    if (!v.moneyId) throw new JournalError("اختر الخزينة أو البنك");
+    const j = await journalContext(db);
+    const e = await postSystem(db, { date: v.date, memo: `صرف راتب ${l.name} ${d.month.split("-").reverse().join("/")}`, branchId: l.branchId, kind: "auto", sourceType: "payroll-pay", sourceId: `${doc.id}:${employeeId}`, meta: { month: d.month, employeeId }, lines: [{ account: linkedAccount(j, "salaries.payable"), debit: netOf(l), credit: 0 }, { account: v.moneyId, debit: 0, credit: netOf(l) }] }, j);
+    entryId = e?.id ?? null;
+  }
+  const pays = { ...(d.pays ?? {}), [employeeId]: { status: v.status, date: v.date, moneyId: v.moneyId, amount: v.status === "paid" ? netOf(l) : 0, entryId, by: actor.name, ...(v.note ? { note: v.note } : {}) } };
+  const all = d.lines.every((x) => pays[x.employeeId]?.status === "paid");
+  return db.update("finDocs", id, { status: all ? "paid" : "posted", data: { ...d, pays, ...(all ? { paidOn: v.date, paidFrom: v.moneyId } : {}) } as unknown as Record<string, unknown> });
+}
+/** رجوع عن صرف موظف: قيد عكسي */
+export async function unpayLine(db: Db, id: string, employeeId: string, actor: Actor, today: string): Promise<FinDoc> {
+  const doc = await db.get("finDocs", id);
+  if (!doc || doc.kind !== PAYROLL || !["posted", "paid"].includes(doc.status)) throw new JournalError("الكشف مش في الصرف");
+  const d = payrollOf(doc);
+  const p = d.pays?.[employeeId];
+  if (!p) return doc;
+  if (p.entryId && Object.entries(d.pays ?? {}).some(([k, x]) => k !== employeeId && x.entryId === p.entryId)) throw new JournalError("الموظف ده اتصرف مع الكشف كله في قيد واحد. اعكس قيد الصرف من القيود.");
+  if (p.entryId) await reverseEntry(db, p.entryId, { date: today, memo: "رجوع عن صرف راتب" }, actor);
+  const { [employeeId]: _, ...pays } = d.pays ?? {};
+  return db.update("finDocs", id, { status: "posted", data: { ...d, pays, paidOn: null, paidFrom: null } as unknown as Record<string, unknown> });
 }
