@@ -65,6 +65,8 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
   const checkIds = [...new Set(orders.map((o) => o.checkId!))];
   const checks = useLive("checks", { where: { id: checkIds.length ? checkIds : ["-"] } }, { enabled: open && checkIds.length > 0 }).data;
   const items = useLive("orderItems", { where: { orderId: orders.length ? orders.map((o) => o.id) : ["-"] } }, { enabled: open && orders.length > 0 }).data;
+  const custIds = [...new Set(checks.map((c) => c.customerId).filter((x): x is string => !!x))].sort();
+  const ownCustomers = useLive("customers", { where: { id: custIds.length ? custIds : ["-"] } }, { enabled: open && custIds.length > 0 }).data;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!open) return;
@@ -79,7 +81,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
 
   const rows = useMemo(() => {
     const checkById = new Map(checks.map((c) => [c.id, c]));
-    const custById = new Map(customers.map((c) => [c.id, c]));
+    const custById = new Map([...ownCustomers, ...customers].map((c) => [c.id, c]));
     const drvById = new Map(drivers.map((d) => [d.id, d.name]));
     const list = orders.map((o) => {
       const c = checkById.get(o.checkId!);
@@ -90,7 +92,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
       return { o, c, on, stage, cust: cu?.name ?? "", phone: cu?.phone ?? "", driver: o.driverId ? drvById.get(o.driverId) ?? "" : "", total: (c?.total ?? 0) as Units, mins: Math.max(0, Math.round(((end ? Date.parse(end) : now) - Date.parse(o.openedAt)) / 60_000)) };
     });
     return list.sort((a, b) => rankOf(a.on, a.stage) - rankOf(b.on, b.stage) || (a.on ? a.o.openedAt.localeCompare(b.o.openedAt) : b.o.openedAt.localeCompare(a.o.openedAt)));
-  }, [orders, checks, items, customers, drivers, now]);
+  }, [orders, checks, items, customers, ownCustomers, drivers, now]);
 
   const term = q.trim().toLowerCase();
   const shown = rows.filter((r) =>

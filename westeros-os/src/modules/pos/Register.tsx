@@ -166,7 +166,9 @@ export default function Register() {
   const payments = activeId ? paymentsLive.filter((p) => p.checkId === activeId) : [];
   const tables = useLive("tables", { where: { active: true }, orderBy: [{ field: "label" }] }).data;
   const zones = useLive("zones", { orderBy: [{ field: "sort" }] }).data;
-  const customers = useLive("customers").data;
+  // سرعة الكاشير (2026-12-12): العملاء اللي على الشيكات المفتوحة والطلب الحالي بس، مش كل العملاء
+  const custIds = [...new Set([...openChecks.map((c) => c.customerId), ...openOrders.map((o) => o.customerId), draft.customerId].filter((x): x is string => !!x))].sort();
+  const customers = useLive("customers", { where: { id: custIds.length ? custIds : ["-"] } }, { enabled: custIds.length > 0 }).data;
   const staffNames = useStaffNames();
   const openDeliveryOrders = openOrders.filter((o) => o.mode === "delivery" && (!session.branchId || o.branchId === session.branchId));
   const openDeliveries = openDeliveryOrders.length;
@@ -224,7 +226,7 @@ export default function Register() {
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
   const [aggRef, setAggRef] = useState("");
   const [codeVal, setCodeVal] = useState("");
-  const drivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER);
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data;
   // شاشة الدفع: رسوم التوصيل لصالح مين ونصيبه (Saqr 2026-12-02)
   const payDelivery = useMemo(() => {
     const o = check ? orders.find((x) => x.mode === "delivery" && x.delivery?.providerId) : null;
