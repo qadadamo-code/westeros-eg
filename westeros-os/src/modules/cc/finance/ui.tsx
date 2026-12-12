@@ -193,11 +193,11 @@ export function Confirm({ open, onClose, onConfirm, title, description, confirmL
 }
 
 /** Prints a free page (a voucher, a statement): right-to-left, black on white. */
-export function printDoc(title: string, body: string) {
+export function printDoc(title: string, body: string, opt: { page?: string; css?: string } = {}) {
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-    @page{size:A5 landscape;margin:12mm}body{font-family:Tajawal,Arial,sans-serif;color:#000;font-size:13px}h1{font-size:20px;margin:0;text-align:center}
+    @page{size:${opt.page ?? "A5 landscape"};margin:${opt.page ? "16mm 15mm" : "12mm"}}body{font-family:Tajawal,Arial,sans-serif;color:#000;font-size:13px}h1{font-size:20px;margin:0;text-align:center}
     .row{display:flex;justify-content:space-between;gap:16px;margin:8px 0}.box{border:1px solid #000;padding:6px 10px;border-radius:4px}.lbl{color:#444}.sign{margin-top:36px;display:flex;justify-content:space-between}
-    .sign span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}
+    .sign span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}${opt.css ?? ""}
   </style></head><body>${body}</body></html>`;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");

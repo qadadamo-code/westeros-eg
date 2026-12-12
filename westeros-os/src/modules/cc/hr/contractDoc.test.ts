@@ -9,14 +9,33 @@ describe("contractText", () => {
     const t = contractText(base);
     expect(t).toContain("مطعم وستروس");
     expect(t).toContain("29609152401594");
-    expect(t).toContain("أجر شهري شامل قدره 10,000");
-    expect(t).toContain("15/09/1996");
+    expect(t).toContain("أجر شهري شامل 10,000 جنيه مصري، فقط عشرة آلاف جنيهاً مصرياً لا غير");
+    expect(t).toContain("غير محدد المدة");
+    expect(t).toContain("البند الحادي عشر");
     expect(t).toContain("قانون العمل رقم 14 لسنة 2025");
   });
   it("writes a daily wage for the daily contract and adds extra clauses", () => {
     const rule = { ...ruleOf({}, "daily"), clauses: [{ id: "x", title: "السكن", text: "بدون سكن" }] };
     const t = contractText({ ...base, rule, salary: 300 });
-    expect(t).toContain("أجر يومي قدره 300");
-    expect(t).toContain("السكن\nبدون سكن");
+    expect(t).toContain("أجر يومي 300 جنيه مصري");
+    expect(t).toContain("السكن:\nبدون سكن");
+  });
+});
+
+describe("numberWords", () => {
+  it("writes amounts in Arabic words", async () => {
+    const { numberWords } = await import("./contractDoc");
+    expect(numberWords(7500)).toBe("سبعة آلاف وخمسمائة");
+    expect(numberWords(12350)).toBe("اثنا عشر ألف وثلاثمائة وخمسون");
+    expect(numberWords(2000)).toBe("ألفان");
+    expect(numberWords(1000000)).toBe("مليون");
+  });
+  it("follows the 2026 contract for a fixed-term contract with the arbitrator", () => {
+    const t = contractText({ ...base, end: "2027-12-11", employer: { ...EMPLOYER_BLANK, name: "مطعم ويستروس", arbitrator: "فلان" } });
+    expect(t).toContain("عقد عمل فردي محدد المدة");
+    expect(t).toContain("وتنتهي في: 11/12/2027");
+    expect(t).toContain("تعتبر الثلاثة أشهر الأولى");
+    expect(t).toContain("بالتحكيم عند المحكم فلان");
+    expect(t).toContain("لا تقل عن 14 يوماً");
   });
 });
