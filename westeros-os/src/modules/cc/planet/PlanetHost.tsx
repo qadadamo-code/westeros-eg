@@ -4,7 +4,7 @@
  * for the ported screens (src/planet), installs the in-browser /api/ptt, and runs Planet's shell engines:
  * the emergency/ping ringer and the small player that keeps playing walkie messages on every page.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import { useSession } from "@/auth/session";
@@ -16,6 +16,16 @@ import { startPresence } from "@planet/lib/presence";
 import { localRealtimeClient } from "@planet/lib/localClient";
 import { PttAlertEngine } from "@planet/components/ptt/PttAlertEngine";
 import { PttLiveListener } from "@planet/components/ptt/PttLiveListener";
+import { getSplit, subscribeSplit } from "@planet/lib/splitScreen";
+import { getBubbles, subscribeBubbles } from "@planet/lib/bubbles/store";
+
+const WALKIE = /^\/(walkie|radio)(\/|\?|$)/;
+/** the walkie page is open in a split screen or a bubble: it runs its own live voice there (same voice id) */
+function useWalkieFramed(): boolean {
+  const split = useSyncExternalStore(subscribeSplit, getSplit, getSplit);
+  const bub = useSyncExternalStore(subscribeBubbles, getBubbles, getBubbles);
+  return (split.open && WALKIE.test(split.url)) || bub.mounted.some((id) => id === "walkie" || id.startsWith("p:/radio"));
+}
 import { notifyMembers, pushSupported, subscribeStaff } from "../hall/staffPush";
 import "@planet/planet.css";
 import "@planet/planet-ui.css";
@@ -23,13 +33,15 @@ import "@planet/planet-ui.css";
 const MGMT = new Set(["owner", "admin", "manager"]);
 let localClient: ReturnType<typeof localRealtimeClient> | null = null;
 
-export function PlanetHost() {
+/** `embedded`: inside a split-screen/bubble frame — the page's data only, no ringer, live voice or presence (the main window runs those) */
+export function PlanetHost({ embedded = false }: { embedded?: boolean } = {}) {
   const { staff, restaurant, branchId, role } = useSession();
   const repo = useRepo();
   const members = useLive("memberships", { where: { active: true } }).data;
   const title = useRoleTitle();
   const nav = useNavigate();
-  const onWalkie = /^\/(walkie|radio)(\/|$)/.test(useLocation().pathname);
+  const walkieFramed = useWalkieFramed();
+  const onWalkie = /^\/(walkie|radio)(\/|$)/.test(useLocation().pathname) || walkieFramed;
   const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
   const roster = useMemo(
@@ -44,7 +56,7 @@ export function PlanetHost() {
 
   // «متصل الآن / آخر ظهور» in the chat
   useEffect(() => {
-    if (!staff || !restaurant) return;
+    if (!staff || !restaurant || embedded) return;
     return startPresence(staff.id, staff.name, () => location.pathname);
   }, [staff?.id, staff?.name, restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -86,6 +98,7 @@ export function PlanetHost() {
   }, [base, nav]);
 
   if (!staff || !restaurant) return null;
+  if (embedded) return <Toaster position="top-center" toastOptions={{ style: { direction: "rtl", fontFamily: "inherit", fontWeight: 700, borderRadius: 16 } }} containerStyle={{ zIndex: 100000 }} />;
   return (
     <>
       <Toaster position="top-center" toastOptions={{ style: { direction: "rtl", fontFamily: "inherit", fontWeight: 700, borderRadius: 16 } }} containerStyle={{ zIndex: 100000 }} />
