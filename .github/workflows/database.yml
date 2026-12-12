@@ -9,6 +9,7 @@ on:
     paths:
       - westeros-os/supabase/migrations/**
       - westeros-os/supabase/apply.sh
+      - westeros-os/supabase/import/**
       - .github/workflows/database.yml
   workflow_dispatch:
 
@@ -52,3 +53,20 @@ jobs:
       - name: Apply migrations
         if: steps.ready.outputs.db == 'true'
         run: westeros-os/supabase/apply.sh
+      # One-time key for encrypted imports (0128 owner_keys): the private key stays in the database (owner-only),
+      # only the public key is printed. Runs while westeros-os/supabase/import/request.txt exists.
+      - name: Import key
+        if: steps.ready.outputs.db == 'true' && hashFiles('westeros-os/supabase/import/request.txt') != ''
+        run: |
+          q() { psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
+          has=$(q -At -c "select count(*) from public.owner_keys where id like 'hr-import:%'")
+          if [ "$has" = "0" ]; then
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$RUNNER_TEMP/k.pem" 2>/dev/null
+            openssl pkey -in "$RUNNER_TEMP/k.pem" -pubout -out "$RUNNER_TEMP/p.pem"
+            echo "insert into public.owner_keys (id, restaurant_id, value, pub) select 'hr-import:' || id, id, :'priv', :'pub' from public.restaurants where name::text ~* '(westeros|وستروس|ويستروس)';" \
+              | q -v priv="$(cat "$RUNNER_TEMP/k.pem")" -v pub="$(cat "$RUNNER_TEMP/p.pem")" -f -
+            rm -f "$RUNNER_TEMP/k.pem"
+          fi
+          echo "keys: $(q -At -c "select count(*) from public.owner_keys where id like 'hr-import:%'")"
+          echo "-----PUBLIC KEY FOR IMPORT-----"
+          q -At -c "select pub from public.owner_keys where id like 'hr-import:%' order by created_at limit 1" | base64 -w0; echo

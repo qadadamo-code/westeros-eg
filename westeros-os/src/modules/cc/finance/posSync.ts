@@ -335,6 +335,8 @@ async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "de
   await ensureKeyAccounts(db, ["drawer.in", "drawer.pending"]);
   j = await journalContext(db);
   const shifts = new Map<string, Shift | null>();
+  // سلفة موظف من الدرج (Mohammed 2026-12-12): على حساب سلف الموظف بدل «مدفوعات الدرج تحت التسوية»
+  const advances = new Map((await db.list("staffRequests", { where: { kind: "advance", status: "used" } }).catch(() => [])).map((r) => [String((r.data as { moveId?: string }).moveId ?? ""), r]));
   let n = 0;
   for (const m of moves) {
     if (!shifts.has(m.shiftId)) shifts.set(m.shiftId, await db.get("shifts", m.shiftId));
@@ -343,8 +345,13 @@ async function postDrawerMoves(db: Db, from: string, tillOf: (s: Pick<Shift, "de
     const till = tillOf(s);
     const gift = m.kind === "in" && isGiftReason(m.reason);
     if (gift && !j.settings.links.giftcards) { await ensureKeyAccounts(db, ["giftcards"]); j = await journalContext(db); }
-    const other = linkedAccount(j, gift ? "giftcards" : m.kind === "out" ? "drawer.pending" : "drawer.in");
-    const memo = gift ? `${m.reason} · درج ${s.device}` : `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
+    const adv = m.kind === "out" ? advances.get(m.id) : undefined;
+    const advName = adv ? String((adv.data as { name?: string }).name ?? "") : "";
+    const other = adv
+      ? (await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: String((adv.data as { finEmployeeId?: string | null }).finEmployeeId || "") || (adv.memberId ? (await finEmployeeOf(db, adv.memberId)) : null) || `member:${adv.memberId}`, name: advName, kind: "employee" })).id
+      : linkedAccount(j, gift ? "giftcards" : m.kind === "out" ? "drawer.pending" : "drawer.in");
+    if (adv) j = await journalContext(db);
+    const memo = adv ? `سلفة ${advName} من درج الكاشير ${s.device}` : gift ? `${m.reason} · درج ${s.device}` : `${m.kind === "out" ? "صرف من" : "إيداع في"} درج الكاشير ${s.device}${m.reason ? ` · ${m.reason}` : ""}`;
     const b = { branchId: m.branchId };
     const lines = m.kind === "out"
       ? [{ account: other, debit: m.amount, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: m.amount, memo, ...b }]

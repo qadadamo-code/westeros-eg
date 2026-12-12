@@ -1,0 +1,114 @@
+/**
+ * الكاشير: «سلفة موظف» من الدرج (Mohammed 2026-12-12). يختار الموظف والمبلغ، وبعدين:
+ *  - يبعت للموظف يوافق من موبايله (بيستنى هنا لحد ما يرد، من غير ريفرش)، أو
+ *  - المدير يوافق بالنيابة عنه برقمه السري على الكاشير.
+ * بعد الموافقة «اصرف» بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { Check, Hourglass, ShieldCheck, Smartphone, X } from "lucide-react";
+import { useSession } from "@/auth/session";
+import { useDb, useRepo, useRow } from "@/data/hooks";
+import type { Membership, Shift } from "@/data/types";
+import { formatMoney, type Units } from "@/lib/money";
+import { Button, Dialog, PinPad, Select, useToast } from "@/ui";
+import { MoneyKeypad } from "@/modules/pos/components/bits";
+import { today } from "../finance/ui";
+import { advanceRules, askAdvance, payAdvance, type AdvanceData } from "./advance";
+import { finEmployeeOf } from "../finance/posSync";
+
+const egp = (u: Units) => formatMoney(u, { lang: "ar" });
+
+export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shift; members: Membership[]; onClose: () => void; onPaid: () => void }) {
+  const db = useDb();
+  const repo = useRepo();
+  const { staff, restaurant } = useSession();
+  const { toast } = useToast();
+  const people = useMemo(() => members.filter((m) => m.active && m.role !== "owner").sort((a, b) => a.name.localeCompare(b.name, "ar")), [members]);
+  const [memberId, setMemberId] = useState("");
+  const [amount, setAmount] = useState<Units>(0);
+  const [rule, setRule] = useState<{ problem: string | null; left: Units | null } | null>(null);
+  const [reqId, setReqId] = useState<string | null>(null);
+  const [mgr, setMgr] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const req = useRow("staffRequests", reqId).data;
+  const who = people.find((m) => m.id === memberId) ?? null;
+
+  useEffect(() => {
+    if (!memberId) return setRule(null);
+    let on = true;
+    const t = setTimeout(() => void advanceRules(db, memberId, amount, today()).then((r) => on && setRule(r)).catch(() => undefined), 250);
+    return () => { on = false; clearTimeout(t); };
+  }, [db, memberId, amount]);
+
+  const base = async (): Promise<AdvanceData> => ({ name: who?.name ?? "", cashier: staff?.name ?? "", cashierId: staff?.id ?? null, finEmployeeId: await finEmployeeOf(db, memberId).catch(() => null), shiftId: shift.id, device: shift.device });
+  const sendToEmployee = async () => {
+    setBusy(true);
+    try {
+      const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base() });
+      setReqId(r.id);
+    } catch (e) {
+      toast({ tone: "error", title: "ما اتبعتش", description: String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pay = async (id: string | null) => {
+    const r = id ? await db.get("staffRequests", id) : null;
+    if (!r) return;
+    setBusy(true);
+    try {
+      await payAdvance(db, shift, r, null);
+      toast({ tone: "success", title: `اتصرفت سلفة ${who?.name ?? ""}`, description: egp(r.amount) });
+      onPaid();
+    } catch (e) {
+      toast({ tone: "error", title: "ما اتصرفتش", description: String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const managerPin = async (pin: string) => {
+    if (!restaurant) return false;
+    const roster = await repo.auth.pinRoster(restaurant.id).catch(() => [] as Membership[]);
+    const ids = roster.filter((m) => m.active && m.id !== memberId && (m.role === "owner" || m.role === "admin" || m.role === "manager")).map((m) => m.id);
+    const m = repo.auth.verifyApproverPin && ids.length ? await repo.auth.verifyApproverPin(restaurant.id, pin, ids).catch(() => null) : null;
+    if (!m) return setErr("الرقم السري غلط أو صاحبه مش مدير"), false;
+    const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: m.id, name: m.name } });
+    await pay(r.id);
+    return true;
+  };
+
+  const ready = !!memberId && amount > 0;
+  const status = req?.status;
+  return (
+    <Dialog open onClose={onClose} size="md" title="سلفة موظف" description="بتطلع من الدرج وبتتخصم من مرتب الموظف">
+      {reqId && req ? (
+        <div className="grid gap-4 text-center">
+          {status === "pending" ? <><Hourglass className="mx-auto size-10 text-gold" /><p className="text-[15px] font-semibold">مستنيين {who?.name} يوافق من موبايله على {egp(req.amount)}</p><p className="text-[13px] text-muted">الشاشة دي هتتحدث لوحدها أول ما يرد.</p>
+            <div className="grid grid-cols-2 gap-2"><Button variant="secondary" icon={<ShieldCheck />} onClick={() => (setReqId(null), setMgr(true))}>المدير يوافق بداله</Button><Button variant="ghost" icon={<X />} onClick={() => void db.update("staffRequests", req.id, { status: "cancelled" }).then(onClose)}>إلغاء الطلب</Button></div></> : null}
+          {status === "approved" ? <><Check className="mx-auto size-10 text-ok" /><p className="text-[15px] font-semibold">{who?.name} وافق على {egp(req.amount)}</p><Button size="lg" loading={busy} onClick={() => void pay(req.id)}>اصرف وافتح الدرج</Button></> : null}
+          {status === "declined" ? <><X className="mx-auto size-10 text-danger" /><p className="text-[15px] font-semibold">{who?.name} رفض السلفة</p><Button variant="secondary" onClick={onClose}>تمام</Button></> : null}
+          {status === "used" ? <p className="text-[15px] font-semibold">اتصرفت.</p> : null}
+        </div>
+      ) : mgr ? (
+        <div className="grid gap-3">
+          <p className="text-center text-[14px]">المدير بيوافق بالنيابة عن <b>{who?.name}</b> على <b>{egp(amount)}</b></p>
+          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. موافقة المدير بتتجاوز ده.</p> : null}
+          <p className="text-center text-[13.5px] font-semibold">رقم المدير السري</p>
+          <PinPad onComplete={managerPin} error={err} size="md" />
+          <Button variant="ghost" onClick={() => setMgr(false)}>رجوع</Button>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          <Select label="الموظف" value={memberId} onChange={(e) => setMemberId(e.target.value)} options={[{ value: "", label: "— اختار الموظف —" }, ...people.map((m) => ({ value: m.id, label: m.name }))]} />
+          <MoneyKeypad value={amount} onChange={setAmount} />
+          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}</p> : rule?.left != null ? <p className="text-[13px] text-muted">المتاح له الشهر ده: {egp(rule.left)}</p> : null}
+          <div className="grid grid-cols-2 gap-2">
+            <Button icon={<Smartphone />} disabled={!ready || !!rule?.problem} loading={busy} onClick={() => void sendToEmployee()}>يوافق من موبايله</Button>
+            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready} onClick={() => setMgr(true)}>المدير يوافق بداله</Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}

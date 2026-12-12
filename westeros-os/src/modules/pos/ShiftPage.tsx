@@ -38,6 +38,7 @@ import { openDayStart, useDayCloses } from "./workDays";
 import { SafeMoveDialog, useSafeMoveFlow } from "./components/SafeParts";
 import { boxOf, boxWarn, type SafeDir } from "./safeMoves";
 import { useDevices } from "@/modules/cc/devices/model";
+import { AdvanceDialog } from "@/modules/cc/advances/AdvanceDialog";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -229,6 +230,7 @@ export default function ShiftPage() {
     await safeFlow({ dir, amount, device: deviceRow, shift, source: "shift", note });
   };
   const moveBy = useRef<string | null>(null);
+  const [advOpen, setAdvOpen] = useState(false);
   const askMove = async (kind: CashMoveKind) => {
     const who = await owner.guard(kind === "in" ? "إيداع في الدرج" : kind === "out" ? "صرف من الدرج" : "فتح الصندوق");
     if (!who) return;
@@ -352,6 +354,9 @@ export default function ShiftPage() {
                     <Button size="sm" variant="secondary" icon={<ArrowUpFromLine className="size-4" />} onClick={() => void askMove("out")}>
                       {L("صرف", "Paid out")}
                     </Button>
+                    <Button size="sm" variant="secondary" icon={<Wallet className="size-4" />} onClick={() => void owner.guard("سلفة موظف").then((w) => w && setAdvOpen(true))}>
+                      {L("سلفة موظف", "Staff advance")}
+                    </Button>
                     <Button size="sm" variant="secondary" icon={<PackageOpen className="size-4" />} onClick={() => void askMove("no_sale")}>
                       {L("بدون بيع", "No sale")}
                     </Button>
@@ -454,6 +459,7 @@ export default function ShiftPage() {
       </Dialog>
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} methods={payExpects} onDone={(u, c) => void close(u, c)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
       <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
+      {advOpen && shift ? <AdvanceDialog shift={shift} members={[...names.values()]} onClose={() => setAdvOpen(false)} onPaid={() => { setAdvOpen(false); void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined); }} /> : null}
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
       <Dialog
         open={dlg === "device"}
