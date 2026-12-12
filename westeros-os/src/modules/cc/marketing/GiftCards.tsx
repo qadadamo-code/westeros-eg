@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Gift, Plus, Search, Wallet } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
-import type { GiftCard, GiftCardTxn } from "@/data/types";
+import type { GiftCard, GiftCardTxn, StaffRequest } from "@/data/types";
 import { formatMoney, major, sumUnits, type Units } from "@/lib/money";
 import { isExpired, normalizeGiftCode } from "@/lib/promo";
 import { Badge, Button, Dialog, EmptyState, Input, Money, Select, StatTile, Table, useToast, type Column } from "@/ui";
@@ -13,6 +13,8 @@ import { activePayMethods } from "../finance/payMethods";
 import { fmtAt } from "../lib";
 import { useArea } from "../useAccess";
 import { outstanding, sellGiftCardAtTill } from "./gift";
+import { issueRedeem, REDEEM, redeemOf } from "../hr/pointsRedeem";
+import { useSession } from "@/auth/session";
 
 const KIND: Record<GiftCardTxn["kind"], string> = { issue: "بيع", redeem: "دفع بيه", topup: "شحن", refund: "رجوع للكارت", void: "إلغاء", expire: "انتهاء" };
 const money = (u: number) => formatMoney(u, { lang: "ar", whole: true });
@@ -90,6 +92,15 @@ export function SellGiftDialog({ open, onClose }: { open: boolean; onClose: () =
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const close = () => { setDone(null); setErr(""); onClose(); };
+  // نقاط الموظفين (Mohammed 2026-12-12): طلبات تحويل نقاط لكارت هدية، الكاشير بيصدرها من غير فلوس
+  const { staff } = useSession();
+  const redeems = useLive("staffRequests", { where: { kind: REDEEM, status: "pending" } }, { enabled: open }).data.filter((r) => r.kind === REDEEM && r.status === "pending");
+  const issue = async (r: StaffRequest) => {
+    setBusy(true);
+    try { const c = await issueRedeem(db, r, staff?.name ?? ""); setDone(c); toast({ title: `كارت ${redeemOf(r).name}`, description: c.code, tone: "success" }); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
   const noShift = how === "cash" && !shift;
   const save = async () => {
     setBusy(true);
@@ -131,6 +142,14 @@ export function SellGiftDialog({ open, onClose }: { open: boolean; onClose: () =
         </div>
       ) : (
         <div className="grid gap-4 pb-1">
+          {redeems.length ? (
+            <div className="grid gap-2 rounded-2xl border border-brass/50 bg-brass-soft/20 p-3">
+              <p className="text-[13.5px] font-semibold">موظفين عايزين يحوّلوا نقاطهم لكارت</p>
+              {redeems.map((r) => { const d = redeemOf(r); return (
+                <div key={r.id} className="flex flex-wrap items-center gap-2 text-[14px]"><b>{d.name}</b><span className="text-muted">{d.pts} نقطة</span><span className="flex-1" /><Button size="sm" loading={busy} onClick={() => void issue(r)}>اصدر كارت {money(r.amount)}</Button></div>
+              ); })}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {[250, 500, 1000, 2000].map((v) => (
               <button key={v} type="button" onClick={() => setAmount(major(v))} className={`num h-11 rounded-xl border px-4 font-semibold ${amount === major(v) ? "border-primary bg-primary text-primary-ink" : "border-line hover:bg-surface-2"}`}>{v}</button>

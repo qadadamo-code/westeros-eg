@@ -19,12 +19,16 @@ export interface PointsRules {
   probationCash: boolean;
   /** الاعتراض خلال كام ساعة */
   objectionHours: number;
+  /** المكافأة (Mohammed 2026-12-12): "gift" = الموظف بيحوّل رصيد نقاطه لكارت هدية يتصرف من الكاشير؛ "salary" = على المرتب */
+  reward: "gift" | "salary";
+  /** أقل رصيد نقاط يقدر يحوّله لكارت هدية */
+  redeemMin: number;
 }
 export const DEFAULT_POINTS: PointsRules = {
   start: 100, cleanMonth: 10, task: 1, cover: 5, targetDay: 2, kudos: 5, evalPer10: 1,
   late: -1, absent: -10, missedTask: -2, complaint: -5, custody: -5,
   violation: { verbal: -5, written: -10, deduct: -10, final: -15, suspend: -20, terminate: -20 },
-  gold: 120, silver: 100, normal: 80, pointValue: 10, eotmBonus: 1000, probationCash: false, objectionHours: 48,
+  gold: 120, silver: 100, normal: 80, pointValue: 10, eotmBonus: 1000, probationCash: false, objectionHours: 48, reward: "gift", redeemMin: 20,
 };
 export const pointsRulesOf = (p: Partial<PointsRules> | undefined): PointsRules => ({ ...DEFAULT_POINTS, ...(p ?? {}), violation: { ...DEFAULT_POINTS.violation, ...(p?.violation ?? {}) } });
 

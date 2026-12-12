@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Award, Check, Lock, MessageSquareWarning, Plus, Save, Star, Undo2, X } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { useDb } from "@/data/hooks";
-import { Badge, Button, Card, CardHeader, Dialog, Input, Segmented, StatTile, Switch, Table, useToast } from "@/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Input, Segmented, Select, StatTile, Switch, Table, useToast } from "@/ui";
 import { useArea } from "../useAccess";
 import { useActor } from "../finance/perms";
 import { saveMove, cancelMove } from "../finance/staffMoves";
@@ -45,9 +45,10 @@ function MonthView({ canEdit }: { canEdit: boolean }) {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const closed = closeOf(hrx, month);
+  const gift = rules.reward === "gift";
   const cashTotal = rows.reduce((a, r) => a + r.m.cash, 0) + (eotm ? rules.eotmBonus : 0);
   const close = async () => {
-    if (!window.confirm(`هتنزل مكافآت ${month} على الرواتب (${cashTotal} ج.م). أكمل؟`)) return;
+    if (!window.confirm(gift ? `هتقفل نقاط ${month}: كل موظف هيتضاف لرصيده النقاط اللي فوق البداية، ويقدر يحوّلها لكارت هدية. أكمل؟` : `هتنزل مكافآت ${month} على الرواتب (${cashTotal} ج.م). أكمل؟`)) return;
     setBusy(true);
     try {
       const mm = month.split("-").reverse().join("/");
@@ -56,7 +57,11 @@ function MonthView({ canEdit }: { canEdit: boolean }) {
       for (const r of rows) {
         const fin = hrx.fileOfMember(r.memberId).finEmployeeId;
         let moveId: string | null = null;
-        if (r.m.cash > 0) {
+        // كروت الهدايا: النقاط اللي فوق البداية بتدخل رصيده (اللي تحت الاختبار حسب الإعداد)، ومفيش حاجة على المرتب
+        if (gift) {
+          const pts = r.eligible ? Math.max(0, r.m.total - rules.start) : 0;
+          if (pts > 0) moveId = (await saveDoc(db, null, { kind: K.pointsBank, memberId: r.memberId, name: `نقاط ${mm}`, date: hrx.today, status: "active", data: { month, pts, total: r.m.total } })).id;
+        } else if (r.m.cash > 0) {
           if (!fin) unlinked.push(hrx.name(r.memberId));
           else moveId = (await saveMove(db, { type: "bonus", employeeId: fin, date: hrx.today, amount: major(r.m.cash), month, memo: `مكافأة النقاط ${mm}: ${r.m.total} نقطة` }, actor)).id;
         }
@@ -66,7 +71,7 @@ function MonthView({ canEdit }: { canEdit: boolean }) {
       const fin = eotm ? hrx.fileOfMember(eotm).finEmployeeId : null;
       if (eotm && rules.eotmBonus > 0 && fin) eotmMoveId = (await saveMove(db, { type: "bonus", employeeId: fin, date: hrx.today, amount: major(rules.eotmBonus), month, memo: `موظف الشهر ${mm}` }, actor)).id;
       await saveDoc(db, null, { kind: K.pointsClose, name: `قفل نقاط ${mm}`, date: hrx.today, status: "active", data: { month, rows: out, eotm, eotmMoveId, by: hrx.staff?.name ?? "" } satisfies CloseData as unknown as Record<string, unknown> });
-      toast({ tone: unlinked.length ? "warn" : "success", title: "الشهر اتقفل والمكافآت نزلت على الرواتب", description: unlinked.length ? `مش مربوطين بالرواتب: ${unlinked.join("، ")}` : undefined });
+      toast({ tone: unlinked.length ? "warn" : "success", title: gift ? "الشهر اتقفل والنقاط دخلت رصيد الموظفين" : "الشهر اتقفل والمكافآت نزلت على الرواتب", description: unlinked.length ? `مش مربوطين بالرواتب: ${unlinked.join("، ")}` : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); }
   };
   const reopen = async () => {
@@ -74,7 +79,11 @@ function MonthView({ canEdit }: { canEdit: boolean }) {
     setBusy(true);
     try {
       const d = dataOf<CloseData>(closed);
-      for (const r of d.rows) if (r.moveId) await cancelMove(db, r.moveId, actor, hrx.today);
+      for (const r of d.rows) if (r.moveId) {
+        const bank = hrx.by(K.pointsBank).find((b) => b.id === r.moveId);
+        if (bank) await db.update("hrDocs", bank.id, { status: "cancelled" });
+        else await cancelMove(db, r.moveId, actor, hrx.today);
+      }
       if (d.eotmMoveId) await cancelMove(db, d.eotmMoveId, actor, hrx.today);
       await db.update("hrDocs", closed.id, { status: "cancelled" });
       toast({ tone: "success", title: "الشهر اتفتح تاني والمكافآت اتلغت" });
@@ -222,7 +231,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
       toast({ tone: "success", title: "اتحفظ", description: lines.length ? "الموظفين هيوصلهم تنبيه، واللائحة اتحدثت." : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); }
   };
-  const f = (k: Exclude<keyof PointsRules, "violation" | "probationCash">, label: string) => <Input key={k} label={label} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(r[k])} onChange={(e) => setR({ ...r, [k]: num(e.target.value) })} />;
+  const f = (k: Exclude<keyof PointsRules, "violation" | "probationCash" | "reward">, label: string) => <Input key={k} label={label} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(r[k])} onChange={(e) => setR({ ...r, [k]: num(e.target.value) })} />;
   return (
     <div className="grid gap-4">
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -240,7 +249,8 @@ function Rules({ readOnly }: { readOnly: boolean }) {
         <Card>
           <CardHeader title="المستويات والمكافآت" />
           <div className="grid gap-3 sm:grid-cols-2">
-            {f("gold", "ذهبي من")}{f("silver", "فضي من")}{f("normal", "عادي من")}{f("pointValue", "جنيه لكل نقطة فوق البداية")}{f("eotmBonus", "مكافأة موظف الشهر (ج)")}{f("objectionHours", "الاعتراض خلال (ساعة)")}
+            {f("gold", "ذهبي من")}{f("silver", "فضي من")}{f("normal", "عادي من")}{f("pointValue", "جنيه لكل نقطة")}{r.reward === "gift" ? f("redeemMin", "أقل رصيد يتحوّل لكارت هدية") : null}{f("eotmBonus", "مكافأة موظف الشهر (ج)")}{f("objectionHours", "الاعتراض خلال (ساعة)")}
+            <div className="sm:col-span-2"><Select label="المكافأة بتتصرف إزاي" value={r.reward} disabled={readOnly} onChange={(e) => setR({ ...r, reward: e.target.value as PointsRules["reward"] })} options={[{ value: "gift", label: "الموظف يحوّل نقاطه لكارت هدية من الكاشير" }, { value: "salary", label: "على المرتب آخر الشهر" }]} /></div>
             <div className="sm:col-span-2"><Switch checked={r.probationCash} disabled={readOnly} onChange={(v) => setR({ ...r, probationCash: v })} label="اللي تحت الاختبار ياخد فلوس النقاط" /></div>
           </div>
         </Card>
