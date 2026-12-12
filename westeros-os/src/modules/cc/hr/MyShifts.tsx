@@ -14,7 +14,8 @@ import { jobShifts } from "./Shifts";
 
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "numeric", timeZone: "UTC" });
 
-export function MyShifts({ hrx }: { hrx: Hrx }) {
+/** pickOnly: «تبديل وردية» من طلباتي بيفتح هنا على طول: يختار الشيفت، وبعدها نفس تبديل الزميل (Mohammed 2026-12-12) */
+export function MyShifts({ hrx, pickOnly, onClose }: { hrx: Hrx; pickOnly?: boolean; onClose?: () => void }) {
   const me = hrx.staff!;
   const db = useDb();
   const repo = useRepo();
@@ -37,6 +38,34 @@ export function MyShifts({ hrx }: { hrx: Hrx }) {
   const [swap, setSwap] = useState<RotaShift | null>(null);
   const pendingOn = (id: string) => sent.find((s) => (s.shiftId === id || s.backShiftId === id) && (s.status === "pending" || s.status === "accepted"));
   const run = (p: Promise<unknown>, ok: string) => void p.then(() => toast({ tone: "success", title: ok }), (e) => toast({ tone: "error", title: "تعذر", description: rotaErr(e) }));
+
+  const swapDialog = swap ? <SwapDialog hrx={hrx} row={swap} rows={all} mates={mates} shifts={shiftsOfJob} onClose={() => setSwap(null)}
+    onSend={async (list) => { try { for (const x of list) await api.ask(x); toast({ tone: "success", title: list.length > 1 ? `اتبعت ${list.length} طلب لزميلك` : "اتبعت لزميلك، مستني موافقته" }); setSwap(null); onClose?.(); } catch (e) { toast({ tone: "error", title: "تعذر", description: rotaErr(e) }); } }} /> : null;
+  if (pickOnly) {
+    const can = mine.filter((r) => r.membershipId === me.id && r.date >= hrx.today && !pendingOn(r.id));
+    const why = !job ? "الإدارة لسه ما حددتش وظيفتك في ملفك، فمفيش زمايل في نفس الوظيفة تبدّل معاهم." : !shiftsOfJob.length ? `الإدارة لسه ما حددتش شيفتات وظيفة ${job.name}.` : !can.length ? "مفيش شيفتات منشورة ليك جاية. أول ما الإدارة تنشر جدول الشهر هتقدر تبدّل من هنا." : !mates.length ? `مفيش زميل تاني في وظيفة ${job.name} تبدّل معاه.` : null;
+    return (
+      <>
+        {swap ? null : (
+          <Dialog open onClose={() => onClose?.()} title="تبديل وردية" description={why ? undefined : "اختار الشيفت اللي عايز تبدّله، وبعدها تختار زميلك. التبديل بيتنفذ لما زميلك يوافق."}>
+            {why ? <p className="rounded-xl bg-surface-2 px-3 py-3 text-[14px]">{why}</p> : (
+              <div className="grid gap-2">
+                {can.map((r) => { const sh = shiftOf(r); return (
+                  <button key={r.id} type="button" onClick={() => setSwap(r)} className="flex items-center gap-3 rounded-2xl border border-line px-3.5 py-3 text-start transition hover:border-brand/60 hover:bg-brand/5">
+                    <Repeat className="size-4 shrink-0 text-brand" />
+                    <span className="w-28 shrink-0 text-[14px] font-semibold">{dayName(r.date)}</span>
+                    <b dir="ltr" className="tabular-nums text-[14px]">{r.start} - {r.end}</b>
+                    {sh ? <span className="text-[12.5px] text-muted">{sh.name}</span> : null}
+                  </button>
+                ); })}
+              </div>
+            )}
+          </Dialog>
+        )}
+        {swapDialog}
+      </>
+    );
+  }
 
   return (
     <Card>
@@ -81,8 +110,7 @@ export function MyShifts({ hrx }: { hrx: Hrx }) {
       {off ? <OffDialog hrx={hrx} row={off} rows={all} mates={mates} need={shiftOf(off)?.need ?? 0} onClose={() => setOff(null)}
         onAlone={() => run(api.dayOff(off, me.id, true).then(() => setOff(null)), "اليوم ده بقى راحة")}
         onCover={(toId, double) => run(api.ask({ shift: off, fromId: me.id, toId, kind: "off", backShiftId: null, needsManager: double, reason: "" }).then(() => setOff(null)), `اتبعت لـ ${hrx.name(toId)}، مستني موافقته`)} /> : null}
-      {swap ? <SwapDialog hrx={hrx} row={swap} rows={all} mates={mates} shifts={shiftsOfJob} onClose={() => setSwap(null)}
-        onSend={async (list) => { try { for (const x of list) await api.ask(x); toast({ tone: "success", title: list.length > 1 ? `اتبعت ${list.length} طلب لزميلك` : "اتبعت لزميلك، مستني موافقته" }); setSwap(null); } catch (e) { toast({ tone: "error", title: "تعذر", description: rotaErr(e) }); } }} /> : null}
+      {swapDialog}
     </Card>
   );
 }
