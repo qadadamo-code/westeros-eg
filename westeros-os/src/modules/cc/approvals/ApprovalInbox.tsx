@@ -40,7 +40,7 @@ function ctxOf() {
 }
 if (typeof window !== "undefined") window.addEventListener("pointerdown", () => { try { void ctxOf().resume(); } catch { /* */ } }, { passive: true });
 
-function ring() {
+export function ring() {
   try {
     const ctx = ctxOf();
     void ctx.resume();
