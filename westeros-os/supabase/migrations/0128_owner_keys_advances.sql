@@ -4,6 +4,7 @@
 --    public repository: the Database workflow makes the key pair here and prints only the public key; the owner's
 --    app decrypts, imports, and deletes the key. Text id on purpose: not journaled in change_log.
 -- 2) staff_requests kind 'advance': سلفة موظف من درج الكاشير بموافقة الموظف من موبايله أو المدير بالنيابة عنه.
+--    kind 'redeem': الموظف بيحوّل رصيد نقاطه لكارت هدية، والكاشير بيصدره.
 create table if not exists public.owner_keys (
   id            text primary key,
   restaurant_id uuid not null references public.restaurants (id) on delete cascade,
@@ -27,4 +28,37 @@ begin
     execute format('alter table public.staff_requests drop constraint %I', c);
   end loop;
 end $$;
-alter table public.staff_requests add constraint staff_requests_kind_check check (kind in ('profile', 'request', 'approval', 'device', 'dayclose', 'safemove', 'label', 'userdevice', 'advance')) not valid;
+alter table public.staff_requests add constraint staff_requests_kind_check check (kind in ('profile', 'request', 'approval', 'device', 'dayclose', 'safemove', 'label', 'userdevice', 'advance', 'redeem')) not valid;
+
+drop policy if exists staff_requests_insert on public.staff_requests;
+drop policy if exists staff_requests_update on public.staff_requests;
+create policy staff_requests_insert on public.staff_requests for insert to authenticated with check (
+  (kind in ('request', 'approval') and status = 'pending' and public.is_member(restaurant_id))
+  or (kind = 'profile' and public.has_role(restaurant_id, '{owner,admin,manager,accountant}'))
+  or (kind = 'device' and status = 'pending' and public.is_member(restaurant_id))
+  or (kind = 'device' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind = 'dayclose' and public.is_member(restaurant_id))
+  or (kind = 'safemove' and public.is_member(restaurant_id))
+  or (kind = 'label' and public.is_member(restaurant_id))
+  or (kind = 'userdevice' and status = 'pending' and public.is_member(restaurant_id))
+  or (kind in ('advance', 'redeem') and public.is_member(restaurant_id))
+);
+create policy staff_requests_update on public.staff_requests for update to authenticated using (
+  (kind in ('request', 'approval') and public.is_member(restaurant_id))
+  or (kind = 'profile' and public.has_role(restaurant_id, '{owner,admin,manager,accountant}'))
+  or (kind = 'device' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind = 'dayclose' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind = 'safemove' and public.is_member(restaurant_id))
+  or (kind = 'label' and public.is_member(restaurant_id))
+  or (kind = 'userdevice' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind in ('advance', 'redeem') and public.is_member(restaurant_id))
+) with check (
+  (kind in ('request', 'approval') and public.is_member(restaurant_id))
+  or (kind = 'profile' and public.has_role(restaurant_id, '{owner,admin,manager,accountant}'))
+  or (kind = 'device' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind = 'dayclose' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind = 'safemove' and public.is_member(restaurant_id))
+  or (kind = 'label' and public.is_member(restaurant_id))
+  or (kind = 'userdevice' and public.has_role(restaurant_id, '{owner,admin,manager}'))
+  or (kind in ('advance', 'redeem') and public.is_member(restaurant_id))
+);

@@ -1412,7 +1412,7 @@ export interface StaffPush extends TenantRow {
  */
 export interface StaffRequest extends TenantRow {
   branchId: string | null;
-  kind: "profile" | "request" | "approval" | "device" | "dayclose" | "safemove" | "label" | "userdevice" | "advance";
+  kind: "profile" | "request" | "approval" | "device" | "dayclose" | "safemove" | "label" | "userdevice" | "advance" | "redeem";
   memberId: string | null;
   checkId: string | null;
   status: "active" | "off" | "pending" | "approved" | "declined" | "cancelled" | "used";
