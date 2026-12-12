@@ -1023,6 +1023,9 @@ export default function Register() {
     // دفع مش كاش لطلب توصيل (Saqr 2026-12-03): المندوب ما حصّلش كاش، فبياخد خدمته كاش من الصندوق. الخدمة دي
     // متخصومة من كاش الوردية أصلاً (Z)، فهنا رسالة وفتح الدرج بس.
     const fee = paid >= check.total && t.method !== "cash" && !pm?.partnerId && payDelivery && (payDelivery.mode === "daily" || (payDelivery.mode === "monthly" && payDelivery.partner)) && payDelivery.party > 0 && !payments.some((p) => p.method === "cash" && p.status !== "void") ? payDelivery : null;
+    // كاش لطلب شركة توصيل باشتراك شهري (سبيد، Saqr 2026-12-12): المندوب خد رسومه من الزبون وسلّم الصافي، فالرسوم بتتخصم من الوردية ومش بتتحسب في التسوية
+    if (t.method === "cash" && payDelivery?.mode === "monthly" && payDelivery.partner && payDelivery.party > 0 && payDelivery.delivery && t.amount >= check.total - (check.paid ?? 0) && !payments.some((p) => p.status === "captured"))
+      void db.update("orders", payDelivery.orderId, { delivery: { ...payDelivery.delivery, feeAtTill: payDelivery.party } }).catch(() => undefined);
     if (paid >= check.total) await finish();
     if (fee) {
       setDriverPay({ amount: fee.party, who: fee.who, number: order?.number ?? null });

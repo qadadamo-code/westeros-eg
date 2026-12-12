@@ -58,7 +58,7 @@ function useTenderOpts(plain: PaymentMethod[], channelId: string | null, provide
 }
 
 /** رسوم التوصيل على الفاتورة ولصالح مين (Saqr 2026-12-02) */
-export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside" }
+export interface PayDelivery { fee: Units; party: Units; pct: number; to: "restaurant" | "driver" | "company" | "employees"; who: string; provider: string; mode: "daily" | "monthly" | "outside"; partner?: boolean }
 
 export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnabled, delivery, busy, onTender, onVoid, onComplete, onLinkPaid, staff, credit, staffOff, channelId = null, providerId = null }: {
   /** مقدم خدمة التوصيل بتاع الطلب: طريقة «على حساب الشركة» بتاعته */
@@ -113,19 +113,28 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   useEffect(() => setTip(0), [method]);
 
   const isCash = method === "cash";
+  /**
+   * كاش وطلب توصيل المندوب بياخد رسومه من الزبون (Saqr 2026-12-12): الكاشير بيحصّل الصافي من المندوب. الدفعة بتتسجل
+   * بالفاتورة كاملة (الزبون دفعها كلها)، ونصيب المندوب بيتخصم من كاش الوردية في الـ Z.
+   */
+  const keep = isCash && !shares && delivery && delivery.party > 0 && delivery.party < due && (delivery.mode === "daily" || (delivery.mode === "monthly" && delivery.partner)) && !captured.length ? (delivery.party as Units) : 0;
+  const netDue = (due - keep) as Units;
+  useEffect(() => {
+    if (open) setAmount(keep ? netDue : shareDue);
+  }, [keep]); // eslint-disable-line react-hooks/exhaustive-deps
   // gift card tender: the code goes in `ref`; the amount is capped at the card's balance (marketing/ops redeemGiftCard)
   const gc = useLive("giftCards", { where: { code: normalizeGiftCode(ref) } }, { enabled: method === "gift_card" && ref.trim().length >= 6 }).data[0] ?? null;
   const gcUsable = method === "gift_card" && gc ? usable(gc, due) : 0;
   const isLink = method === "online";
-  const apply = Math.min(toPiastre(amount), due);
-  const change = isCash ? changeDue(apply, amount) : 0;
-  const quick = useMemo(() => quickTenders(shareDue), [shareDue]);
+  const gross = (amount + (keep && amount > 0 ? keep : 0)) as Units;
+  const apply = Math.min(toPiastre(gross), due);
+  const change = isCash ? changeDue(apply, gross) : 0;
+  const quick = useMemo(() => quickTenders(keep ? netDue : shareDue), [shareDue, keep, netDue]);
   const canTake = !busy && due > 0 && amount > 0 && (isCash || amount <= due) && method !== "online" && (method !== "gift_card" || (gcUsable > 0 && amount <= gcUsable));
 
-  const driverNet = isCash && delivery && delivery.mode === "daily" && delivery.party > 0 && apply >= due ? (Math.max(0, apply - delivery.party) as Units) : null;
   const take = async () => {
     if (!canTake) return;
-    await onTender({ method, amount: apply, tip: isCash ? 0 : tip, tendered: isCash ? toPiastre(amount) : null, reference: ref.trim() || null, splitLabel: shares ? shares.labels[shareIdx] : null, payMethodId: opt?.payMethodId ?? null });
+    await onTender({ method, amount: apply, tip: isCash ? 0 : tip, tendered: isCash ? toPiastre(gross) : null, reference: ref.trim() || null, splitLabel: shares ? shares.labels[shareIdx] : null, payMethodId: opt?.payMethodId ?? null });
   };
   useHotkeys({ "mod+enter": take }, { enabled: open, inInputs: true });
 
@@ -150,8 +159,14 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
                 <span className="num">{formatMoney(total - due, { lang })}</span>
               </div>
             ) : null}
-            <div className="mt-3 text-[13px] font-semibold opacity-80">{due ? L("الباقي", "Remaining") : L("اتدفع بالكامل", "Fully paid")}</div>
-            <AnimatedMoney value={due} className="text-[40px] font-semibold leading-tight tracking-tight" />
+            {keep ? (
+              <div className="mt-1 flex items-center justify-between text-[13.5px] opacity-75">
+                <span>{L("رسوم التوصيل مع المندوب", "Fee kept by the driver")}</span>
+                <span className="num">− {formatMoney(keep, { lang })}</span>
+              </div>
+            ) : null}
+            <div className="mt-3 text-[13px] font-semibold opacity-80">{!due ? L("اتدفع بالكامل", "Fully paid") : keep ? L("يتحصّل كاش من المندوب", "Collect from the driver") : L("الباقي", "Remaining")}</div>
+            <AnimatedMoney value={keep ? netDue : due} className="text-[40px] font-semibold leading-tight tracking-tight" />
           </div>
 
           {staffOff ? (
@@ -310,10 +325,10 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
           <MoneyKeypad value={amount} onChange={setAmount} />
           <Button size="xl" variant="brass" block disabled={!canTake || isLink} loading={busy} onClick={take} className={isLink ? "hidden" : undefined}>
             {due ? (
-              driverNet != null ? (
+              keep ? (
                 <>
-                  {/* تحصيل يومي كاش (Saqr 2026-12-03): الصافي اللي بيتحصل من المندوب بعد خدمته؛ الفاتورة بتتسجل كاملة والخدمة بتتخصم من كاش الوردية */}
-                  {L("خد من المندوب", "Take from the driver")} {formatMoney(driverNet, { lang })}
+                  {/* كاش والمندوب واخد رسومه (Saqr 2026-12-03 / 12-12): الصافي اللي بيتحصل من المندوب؛ الفاتورة بتتسجل كاملة والرسوم بتتخصم من كاش الوردية */}
+                  {L("خد من المندوب", "Take from the driver")} {formatMoney(Math.max(0, apply - keep), { lang })}
                 </>
               ) : (
                 <>
@@ -435,7 +450,9 @@ function DeliveryShare({ d, cash, due }: { d: PayDelivery; cash: boolean; due: U
               <span className="num">{f(d.fee - d.party)}</span>
             </div>
           ) : null}
-          {d.mode === "monthly"
+          {d.mode === "monthly" && d.partner && cash
+            ? note(L(`المندوب خد رسومه ${f(d.party)} من الزبون، فبيسلّم الصافي ${f(Math.max(0, due - d.party))}. الرسوم بتتخصم من كاش الوردية ومش بتتحسب في تسوية الشركة`, `The driver kept ${f(d.party)}; collect ${f(Math.max(0, due - d.party))}`))
+            : d.mode === "monthly"
             ? note(L(`رسوم شهرية: المندوب بيحاسب على الفاتورة كاملة ${f(due)} من غير ما ياخد رسوم. نصيب ${who} بيتجمع في «رسوم التوصيل الشهرية» في المبيعات ويتصرف آخر الشهر`, `Monthly: the driver settles the whole bill ${f(due)}`))
             : cash
               ? note(L(`تحصيل يومي: المندوب بيحاسب بالصافي ${f(Math.max(0, due - d.party))} وبياخد رسوم الخدمة ${f(d.party)}`, `Daily: the driver settles ${f(Math.max(0, due - d.party))} and keeps ${f(d.party)}`))
