@@ -25,7 +25,8 @@ export default function StaffDevices() {
   const [tab, setTab] = useState<"pending" | "active" | "old">("pending");
   const by = staff?.name ?? "";
   // one line per device: its newest waiting request
-  const pending = rows.filter((r, i) => r.status === "pending" && !rows.slice(0, i).some((o) => o.status === "pending" && o.memberId === r.memberId && userDeviceOf(o).deviceId === userDeviceOf(r).deviceId));
+  // one line per employee: their newest waiting request (deciding it decides the rest)
+  const pending = rows.filter((r, i) => r.status === "pending" && !rows.slice(0, i).some((o) => o.status === "pending" && o.memberId === r.memberId));
   const active = rows.filter((r) => r.status === "active");
   const shown = tab === "pending" ? pending : tab === "active" ? active : rows.filter((r) => r.status !== "pending" && r.status !== "active");
   const noDevice = hrx.visible.filter((m) => m.active && m.role !== "owner" && m.role !== "admin" && !active.some((r) => r.memberId === m.id));
@@ -35,7 +36,9 @@ export default function StaffDevices() {
     if (on && noDevice.length) toast({ tone: "warn", title: `${noDevice.length} موظف لسه من غير جهاز معتمد`, description: "هيطلب منهم رقم الموبايل ويستنوا موافقتك أول ما يدخلوا." });
     void db.update("mfgSettings", settings.id, { lists: { ...lists, staffDeviceLock: on } });
   };
-  const approve = (r: StaffRequest) => void approveDevice(db, all, r, by).then(() => toast({ tone: "success", title: `اتعتمد جهاز ${hrx.name(r.memberId)}` }));
+  const oops = (e: unknown) => toast({ tone: "error", title: "ما اتسجلش", description: String((e as Error)?.message ?? e) });
+  const approve = (r: StaffRequest) => void approveDevice(db, all, r, by).then(() => toast({ tone: "success", title: `اتعتمد جهاز ${hrx.name(r.memberId)}` }), oops);
+  const decline = (r: StaffRequest) => void declineDevice(db, r, by).then(() => toast({ tone: "warn", title: `اترفض طلب ${hrx.name(r.memberId)}` }), oops);
   const approveAll = async () => {
     // one device per person: the newest request of each
     const seen = new Set<string>();
@@ -64,8 +67,8 @@ export default function StaffDevices() {
             { key: "p", header: "الموبايل", hideOnMobile: true, cell: (r) => { const d = userDeviceOf(r); return d.phone ? <span dir="ltr" className="num">{d.phone} {d.phoneOk ? "✓" : ""}</span> : d.auto ? <span className="text-muted">اتسجل لوحده</span> : "—"; } },
             { key: "t", header: "التاريخ", hideOnMobile: true, cell: (r) => when(r.createdAt) },
             { key: "s", header: "", align: "end", cell: (r) => !edit ? null : r.status === "pending" ? (
-              <span className="inline-flex items-center gap-1">{active.some((a) => a.memberId === r.memberId) ? <Badge size="sm" tone="warn">فك ربط جهازه القديم الأول</Badge> : <Button size="sm" onClick={() => approve(r)}><Check className="size-4" /> اعتمد</Button>}<IconButton label="ارفض" onClick={() => void declineDevice(db, r, by)}><X /></IconButton></span>
-            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by)}><Unlink className="size-4" /> فك الربط</Button> : r.status === "declined" ? <span className="inline-flex items-center gap-1"><Badge size="sm">مرفوض</Badge>{active.some((a) => a.memberId === r.memberId) ? null : <Button size="sm" variant="ghost" onClick={() => approve(r)}><Check className="size-4" /> اعتمده</Button>}</span> : <Badge size="sm">متوقف</Badge> },
+              <span className="inline-flex items-center gap-1">{active.some((a) => a.memberId === r.memberId) ? <Badge size="sm" tone="warn">فك ربط جهازه القديم الأول</Badge> : <Button size="sm" onClick={() => approve(r)}><Check className="size-4" /> اعتمد</Button>}<IconButton label="ارفض" onClick={() => decline(r)}><X /></IconButton></span>
+            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by).then(() => toast({ tone: "success", title: `اتفك ربط جهاز ${hrx.name(r.memberId)}` }), oops)}><Unlink className="size-4" /> فك الربط</Button> : r.status === "declined" ? <span className="inline-flex items-center gap-1"><Badge size="sm">مرفوض</Badge>{active.some((a) => a.memberId === r.memberId) ? null : <Button size="sm" variant="ghost" onClick={() => approve(r)}><Check className="size-4" /> اعتمده</Button>}</span> : <Badge size="sm">متوقف</Badge> },
           ]} />
       </Card>
     </div>

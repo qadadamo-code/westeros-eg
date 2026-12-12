@@ -53,7 +53,7 @@ export function DeviceApprovalPrompt() {
     return () => clearInterval(t);
   }, [req?.id]);
   if (!req) return null;
-  return <Ask key={req.id} req={req} all={rows} more={asks.length - 1} onLater={() => (putLater(req.id), bump((n) => n + 1))} />;
+  return <Ask key={req.id} req={req} all={rows} more={asks.length - 1} onLater={() => { for (const r of rows) if (r.memberId === req.memberId) putLater(r.id); bump((n) => n + 1); }} />;
 }
 
 function Ask({ req, all, more, onLater }: { req: StaffRequest; all: StaffRequest[]; more: number; onLater: () => void }) {

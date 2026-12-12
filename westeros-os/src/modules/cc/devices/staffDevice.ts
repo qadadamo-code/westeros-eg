@@ -60,7 +60,8 @@ export async function askDevice(db: Db, memberId: string, branchId: string | nul
   const rows = await db.list("staffRequests", { where: { kind: USER_DEVICE, memberId } }).catch(() => [] as StaffRequest[]);
   // one approved device per employee: a new one only after the management unbinds the old (Saqr 2026-12-12)
   if (rows.some((r) => r.status === "active" && userDeviceOf(r).deviceId !== d.deviceId)) throw new Error("عندك جهاز معتمد، المدير لازم يفك ربطه الأول");
-  const same = rows.filter((r) => r.status === "pending" && userDeviceOf(r).deviceId === d.deviceId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // one waiting request per employee: asking again (even from a browser that got a new device id) updates it
+  const same = rows.filter((r) => r.status === "pending").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (same[0]) {
     for (const o of same.slice(1)) await db.update("staffRequests", o.id, { status: "off" });
     return db.update("staffRequests", same[0].id, { data: { ...same[0].data, ...d, auto: d.auto && userDeviceOf(same[0]).auto ? true : false } });
@@ -80,7 +81,9 @@ export async function approveDevice(db: Db, rows: StaffRequest[], r: StaffReques
 export async function declineDevice(db: Db, r: StaffRequest, by: string): Promise<void> {
   // the same device's other waiting requests go with it
   const rows = r.memberId ? await db.list("staffRequests", { where: { kind: USER_DEVICE, memberId: r.memberId } }).catch(() => [] as StaffRequest[]) : [];
-  for (const o of rows) if (o.id !== r.id && o.status === "pending" && userDeviceOf(o).deviceId === userDeviceOf(r).deviceId) await db.update("staffRequests", o.id, { status: "off" });
+  // all of the employee's waiting requests go with it: a browser that lost its storage asks under a new device id, so
+  // the same phone could leave several (Saqr 2026-12-12: Khaled's request came back after each X)
+  for (const o of rows) if (o.id !== r.id && o.status === "pending") await db.update("staffRequests", o.id, { status: "declined", data: { ...o.data, decidedBy: by, decidedAt: nowIso() } });
   await db.update("staffRequests", r.id, { status: "declined", data: { ...r.data, decidedBy: by, decidedAt: nowIso() } });
 }
 /** unbind: the member asks again from the next device they open */
