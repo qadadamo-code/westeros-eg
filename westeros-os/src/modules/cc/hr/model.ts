@@ -18,6 +18,8 @@ export const K = {
   custody: "custody",
   /** النقاط: حركة يدوية (المدير بسبب)، وقفل شهر نزّل المكافآت */
   points: "points", pointsClose: "pointsclose",
+  /** سجل الشيت القديم: فترة شغل واحدة بكل اللي في الشيت عنها */
+  archive: "archive",
 } as const;
 
 /* ───────── الإعدادات: every list is editable ───────── */
