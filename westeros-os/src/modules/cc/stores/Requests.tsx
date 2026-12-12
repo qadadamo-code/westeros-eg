@@ -2,6 +2,7 @@
  * طلب توريد: the list of requests; a new request (the branch is the employee's workplace unless their role may pick it);
  * the responsible employee's screen (status, quantity sent, raw material stickers); and the receipt by scanning.
  */
+import { FirstOutHint, useLots } from "./Expiry";
 import { onlyLinked, useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { SourceEntry } from "../finance/SourceEntry";
@@ -246,6 +247,7 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
   const { toast } = useToast();
   const stores = { locations: cc.locations, levels: cc.levels };
   const mine = row.lines.filter((l) => waitingToSend(l) && mineLine(cc.staff, cc.lists, l, row, stores));
+  const { lots } = useLots(cc);
   // where a line can leave from: warehouses outside the asking branch that hold it, the fullest first;
   // a warehouse keeper sends from the warehouses they keep (when the product's warehouses have keepers)
   const fromFor = (itemId: string) => {
@@ -321,7 +323,7 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
                 const f = fromFor(l.itemId);
                 return (
                   <tr key={l.itemId} className="border-t border-line">
-                    <td className="px-3 py-1.5"><span className="font-semibold">{l.name.ar}</span><span className="block text-[12px] text-muted">{KIND_LABEL[lineKind(l, cc.itemById)]}</span></td>
+                    <td className="px-3 py-1.5"><span className="font-semibold">{l.name.ar}</span><span className="block text-[12px] text-muted">{KIND_LABEL[lineKind(l, cc.itemById)]}</span><FirstOutHint cc={cc} lots={lots} itemId={l.itemId} locationId={from[l.itemId]} /></td>
                     <td className="num px-3 py-1.5 text-end">{num(l.qty)} <span className="text-muted">{l.unit}</span></td>
                     <td className="px-3 py-1.5"><Select aria-label="يخرج من مخزن" value={from[l.itemId] ?? ""} onChange={(e) => setFrom((p) => ({ ...p, [l.itemId]: e.target.value }))} options={f.length ? f.map((o) => ({ value: o.id, label: whName(cc, o) })) : [{ value: "", label: "لا يوجد رصيد" }]} /></td>
                     <td className="num px-3 py-1.5 text-end">{num(have(l.itemId))}</td>
