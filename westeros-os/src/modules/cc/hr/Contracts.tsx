@@ -1,17 +1,17 @@
 /** العقود والمستندات: العقود وتجديدها وطباعتها، وتنبيهات العقود والمستندات وفترات التجربة اللي قربت تخلص أو خلصت. */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BellRing, Building2, FileSignature, PenLine, Plus, Printer, RefreshCw, Send, Wand2 } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { Badge, Button, Card, CardHeader, IconButton, Input, Table, useToast } from "@/ui";
 import { useDb } from "@/data/hooks";
 import { useSession } from "@/auth/session";
-import { contractText } from "./contractDoc";
+import { TOKENS, contractFrom, defaultTemplate } from "./contractDoc";
 import { SignDialog, autoContract, contractInput, employeeSign, employerOf, printContract } from "./ContractSign";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { Toolbar } from "../finance/ui";
-import { K, addDays, dataOf, daysBetween, expiries, optName, type ContractData, type Employer } from "./model";
+import { K, addDays, dataOf, daysBetween, expiries, optName, ruleOf, type ContractData, type Employer } from "./model";
 import { saveDoc, saveSettings } from "./ops";
 import { useHrx, type Hrx } from "./useHrx";
 import { DocDialog, dmy, err, money, RowActions, Sel, useRemove } from "./ui";
@@ -44,7 +44,7 @@ export default function Contracts() {
   const fail = (e: unknown) => toast({ tone: "error", title: "تعذر", description: err(e) });
   const missing = hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && !["ended"].includes(hrx.fileOfMember(m.id).empStatus) && !hrx.by(K.contract).some((c) => c.memberId === m.id && c.status === "active"));
   const make = async (ids: string[]) => { try { for (const id of ids) await saveDoc(db, null, autoContract(hrx, rname, id)); toast({ tone: "success", title: ids.length > 1 ? `اتعمل ${ids.length} عقد` : "اتعمل العقد", description: "راجعه وعدّل فيه لو حابب، ووقّعه وابعته للموظف." }); } catch (e) { fail(e); } };
-  const rewrite = (c: HrDoc) => { if (!window.confirm("هيتكتب نص العقد من جديد من البيانات الحالية، وأي تعديل يدوي في النص هيروح. أكمل؟")) return; const d = dataOf<ContractData>(c); void saveDoc(db, c, { kind: K.contract, data: { terms: contractText(contractInput(hrx, rname, c.memberId ?? "", d, c.date ?? hrx.today)), signEmployer: null, textAt: new Date().toISOString() } as never }).then(() => toast({ tone: "success", title: "اتكتب العقد من جديد", description: "التوقيعات القديمة اتشالت لأن النص اتغير." }), fail); };
+  const rewrite = (c: HrDoc) => { if (!window.confirm("هيتكتب نص العقد من جديد من البيانات الحالية، وأي تعديل يدوي في النص هيروح. أكمل؟")) return; const d = dataOf<ContractData>(c); void saveDoc(db, c, { kind: K.contract, data: { terms: contractFrom(contractInput(hrx, rname, c.memberId ?? "", d, c.date ?? hrx.today), hrx.settings.contractTemplate), signEmployer: null, textAt: new Date().toISOString() } as never }).then(() => toast({ tone: "success", title: "اتكتب العقد من جديد", description: "التوقيعات القديمة اتشالت لأن النص اتغير." }), fail); };
   const send = (c: HrDoc) => void saveDoc(db, c, { kind: K.contract, data: { sentAt: new Date().toISOString() } as never }).then(() => toast({ tone: "success", title: `اتبعت لـ ${c.name}`, description: "هيلاقيه في صفحتي ← عقدي، يقراه ويوقّعه." }), fail);
   return (
     <div className="grid gap-5">
@@ -61,6 +61,7 @@ export default function Contracts() {
         </ul>
       </Card>
       <EmployerCard hrx={hrx} edit={rights.edit} rname={rname} />
+      <TemplateCard hrx={hrx} edit={rights.edit} />
       {missing.length ? (
         <Card>
           <CardHeader icon={<Wand2 />} title={`موظفين من غير عقد ساري (${missing.length})`} subtitle="العقد بيتكتب لوحده من ملف الموظف وبطاقته ووظيفته وراتبه وقواعد نوع التعاقد. تقدر تعدّله بعدها."
@@ -110,13 +111,48 @@ function EmployerCard({ hrx, edit, rname }: { hrx: Hrx; edit: boolean; rname: st
   const { toast } = useToast();
   const e = employerOf(hrx, rname);
   const set = (k: keyof Employer, v: string) => { if (v === e[k]) return; void saveSettings(db, hrx, { employer: { ...e, [k]: v } }).catch((x) => toast({ tone: "error", title: "تعذر الحفظ", description: err(x) })); };
-  const F: [keyof Employer, string][] = [["name", "اسم المنشأة"], ["activity", "النشاط"], ["cr", "رقم السجل التجاري"], ["taxId", "رقم البطاقة الضريبية"], ["address", "العنوان"], ["rep", "يمثلها"], ["repTitle", "بصفته"]];
+  const F: [keyof Employer, string][] = [["name", "اسم المنشأة"], ["activity", "النشاط"], ["cr", "رقم السجل التجاري"], ["taxId", "رقم البطاقة الضريبية"], ["address", "العنوان"], ["rep", "يمثلها"], ["repTitle", "بصفته"], ["arbitrator", "المحكّم في النزاعات (فاضي = المحاكم)"]];
   return (
     <Card>
       <CardHeader icon={<Building2 />} title="الطرف الأول في العقود" subtitle="بيانات صاحب العمل اللي بتتكتب في كل عقد." />
       <div className="grid gap-2 px-5 pb-5 sm:grid-cols-2">
-        {F.map(([k, l]) => <Input key={k} label={l} disabled={!edit} defaultValue={e[k]} onBlur={(x) => set(k, x.target.value.trim())} />)}
+        {F.map(([k, l]) => <Input key={k} label={l} disabled={!edit} defaultValue={e[k] ?? ""} onBlur={(x) => set(k, x.target.value.trim())} />)}
       </div>
+    </Card>
+  );
+}
+
+/** نموذج العقد الأساسي («عقد العمل 2026»): الإدارة تعدّل النص، والخانات بين { } بتتملا من ملف كل موظف */
+function TemplateCard({ hrx, edit }: { hrx: Hrx; edit: boolean }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const base = defaultTemplate(ruleOf(hrx.settings, hrx.settings.contractTypes[0]?.id));
+  const saved = hrx.settings.contractTemplate?.trim() ? hrx.settings.contractTemplate : "";
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(saved || base);
+  const [busy, setBusy] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const put = (k: string) => { const el = area.current; const t = `{${k}}`; if (!el) return setText((x) => x + t); const a = el.selectionStart, b = el.selectionEnd; setText(text.slice(0, a) + t + text.slice(b)); requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + t.length, a + t.length); }); };
+  const save = async (v: string) => { setBusy(true); try { await saveSettings(db, hrx, { contractTemplate: v }); toast({ tone: "success", title: v ? "اتحفظ نموذج العقد" : "رجع النموذج الأصلي", description: "العقود الجديدة هتتكتب بيه. العقود القديمة: اضغط «اكتب النص من البيانات» على العقد." }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); } };
+  const preview = () => { const m = hrx.visible.find((x) => hrx.isEmployee(x.id)) ?? hrx.visible[0]; if (!m) return; const d = { typeId: hrx.settings.contractTypes[0]?.id ?? "", start: hrx.today, end: addDays(hrx.today, 364), probationEnd: addDays(hrx.today, 90), salary: hrx.salaryOf(m.id) }; printContract(hrx, { id: "preview", name: m.name, memberId: m.id, data: { ...d, terms: contractFrom(contractInput(hrx, "", m.id, d, hrx.today), text) } } as unknown as HrDoc); };
+  return (
+    <Card>
+      <CardHeader icon={<FileSignature />} title="نموذج العقد الأساسي" subtitle={saved ? "النموذج اللي عدلته الإدارة، وبيتكتب بيه كل عقد جديد." : "«عقد العمل 2026». كل عقد جديد بيتكتب بيه، وبيتملا من ملف الموظف لوحده."}
+        action={<div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" icon={<Printer />} onClick={preview}>معاينة A4</Button><Button size="sm" variant={open ? "soft" : "secondary"} icon={<PenLine />} onClick={() => setOpen((x) => !x)}>{open ? "اقفل" : "عدّل النموذج"}</Button></div>} />
+      {open ? (
+        <div className="grid gap-3 px-5 pb-5">
+          <div className="grid gap-1.5">
+            <p className="text-[12.5px] font-semibold text-muted">خانات بتتملا لوحدها (دوس عشان تحطها مكان المؤشر):</p>
+            <div className="flex flex-wrap gap-1.5">{TOKENS.map((t) => <button key={t.key} type="button" disabled={!edit} onClick={() => put(t.key)} className="rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[12px] font-semibold hover:border-brass/60 hover:bg-brass-soft disabled:opacity-50" title={`{${t.key}}`}>{t.label}</button>)}</div>
+          </div>
+          <textarea ref={area} dir="rtl" disabled={!edit} value={text} onChange={(e) => setText(e.target.value)} rows={22} className="w-full rounded-xl border border-line bg-surface p-3 text-[14px] leading-7 outline-none focus:border-brass" />
+          <p className="text-[12.5px] text-muted">سطر فاضي بين كل بند والتاني. السطر اللي بيبدأ بـ «البند» بيتطبع عنوان في النص.</p>
+          {edit ? <div className="flex flex-wrap justify-end gap-2">
+            {saved ? <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm("ترجع لنموذج «عقد العمل 2026» الأصلي؟")) { setText(base); void save(""); } }}>رجّع الأصلي</Button> : null}
+            <Button loading={busy} onClick={() => void save(text.trim() === base.trim() ? "" : text)}>حفظ النموذج</Button>
+          </div> : null}
+        </div>
+      ) : null}
     </Card>
   );
 }

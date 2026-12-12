@@ -72,15 +72,17 @@ export interface ContractRule {
 }
 export const RULE_BASE: ContractRule = {
   pay: "monthly", hoursPerDay: 8, workDaysPerWeek: 6, offMode: "monthly", offDays: 4, annualFirst: 15, annualAfter: 21, annualSenior: 30, casualDays: 7,
-  overtimeDay: 50, overtimeNight: 50, holidayPay: 2, probationDays: 90, noticeDays: 30, insurance: true, doubleShiftCover: true, clauses: [],
+  overtimeDay: 50, overtimeNight: 50, holidayPay: 2, probationDays: 90, noticeDays: 14, insurance: true, doubleShiftCover: true, clauses: [],
 };
 export const DEFAULT_RULES: Record<string, Partial<ContractRule>> = {
   part: { hoursPerDay: 5 },
   daily: { pay: "daily", insurance: true, annualFirst: 0, annualAfter: 0, annualSenior: 0, casualDays: 0, offMode: "weekly", offDays: 1, probationDays: 0, noticeDays: 0 },
   trainee: { insurance: false, annualFirst: 0, annualAfter: 0, annualSenior: 0 },
 };
-export interface Employer { name: string; activity: string; cr: string; taxId: string; address: string; rep: string; repTitle: string }
-export const EMPLOYER_BLANK: Employer = { name: "", activity: "مطعم", cr: "", taxId: "", address: "", rep: "", repTitle: "المدير المسؤول" };
+export interface Employer { name: string; activity: string; cr: string; taxId: string; address: string; rep: string; repTitle: string; /** المحكّم في النزاعات (فاضي = المحاكم) */ arbitrator?: string }
+export const EMPLOYER_BLANK: Employer = { name: "", activity: "شركة تعمل في مجال الأغذية", cr: "", taxId: "", address: "", rep: "", repTitle: "المدير المسؤول", arbitrator: "" };
+/** بيانات الطرف الأول من نموذج «عقد العمل 2026» اللي بعته صقر: بتملا الخانات الفاضية لمطعم وستروس بس */
+export const WESTEROS_EMPLOYER: Employer = { name: "مطعم ويستروس WESTEROS", activity: "شركة تعمل في مجال الأغذية", cr: "", taxId: "", address: "شارع إبراهيم شوقي، مدينة نصر، القاهرة", rep: "محمد ربحي رشاد صقر", repTitle: "مالك والمدير العام", arbitrator: "محمد زكي رشدي الحايك" };
 export const ruleOf = (s: Pick<HrSettings, "contractRules">, typeId: string | null | undefined): ContractRule => ({ ...RULE_BASE, ...(DEFAULT_RULES[typeId ?? ""] ?? {}), ...(s.contractRules?.[typeId ?? ""] ?? {}) });
 
 /** what in a rule goes against the Labour Law 14/2025 (saved anyway, shown as a warning) */
@@ -110,6 +112,8 @@ export interface HrSettings {
   custodyItems?: { id: string; name: string; value: Units }[];
   /** الطرف الأول في العقود (صاحب العمل) */
   employer?: Employer;
+  /** نموذج العقد الأساسي بالخانات {الموظف} {الأجر} … (فاضي = النموذج الأصلي «عقد العمل 2026») */
+  contractTemplate?: string;
   docTypes: (Opt & { expires: boolean; required: boolean })[];
   leaveTypes: LeaveType[];
   requestTypes: RequestType[];
@@ -304,7 +308,7 @@ export interface Interview { id: string; date: string; by: string; score: number
 export interface CandidateData { phone: string; email: string; vacancyId: string | null; stage: string; source: string; rating: number; expected: Units; cv: string | null; notes: string; interviews: Interview[]; custom: Record<string, string>; hiredMemberId?: string | null }
 export interface TaskState extends TaskTpl { done: boolean; by: string; at: string | null; note: string }
 export interface OnboardingData { templateId: string; start: string; tasks: TaskState[] }
-export interface RequestData { typeId: string; from: string | null; to: string | null; amount: Units; text: string; by: string; custom: Record<string, string> }
+export interface RequestData { typeId: string; from: string | null; to: string | null; amount: Units; text: string; by: string; custom: Record<string, string>; /** إذن تأخير أو خروج / ساعات إضافية: من ساعة لساعة (HH:MM) */ hours?: { from: string; to: string } | null }
 export interface DecisionData { requestId: string; step: number; ok: boolean; note: string; by: string; byId: string }
 export interface EvaluationData { period: string; scores: Record<string, number>; total: number; strengths: string; improve: string; goals: string; by: string }
 export interface Lesson { id: string; title: string; body: string; url: string }

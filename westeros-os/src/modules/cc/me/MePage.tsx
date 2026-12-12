@@ -1,6 +1,6 @@
 /** صفحتي: الحضور والجدول، طلباتي وأرصدة إجازاتي، تدريبي (الدروس والاختبار والشهادة)، تقييماتي، إنذاراتي (إقرار الاستلام)، وقسائم راتبي. */
 import { useState } from "react";
-import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, FileSignature, FileText, Gavel, Inbox, Plus, Printer, Wallet } from "lucide-react";
+import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, Clock, FileSignature, FileText, Gavel, Inbox, Printer, Wallet } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { useDb, useLive } from "@/data/hooks";
 import { useSession } from "@/auth/session";
@@ -105,7 +105,7 @@ export default function MePage() {
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
       {tab === "contract" ? <MyContracts hrx={hrx} onSign={signContract} /> : null}
       {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
-      {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} /> : null}
+      {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} onSwap={() => setTab("time")} /> : null}
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}
       {tab === "reviews" ? <MyReviews hrx={hrx} rows={mine(K.evaluation)} /> : null}
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
@@ -123,10 +123,21 @@ function MyTasksTab({ memberId }: { memberId: string }) {
   return <MyTasks tasks={hall.tasks} memberId={memberId} branchId={branchId} restaurantId={restaurant?.id ?? null} />;
 }
 
-function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
+const isAdvanceType = (t: { id: string; name: string }) => t.id === "advance" || /سلف/.test(t.name);
+const isSwapType = (t: { id: string; name: string }) => t.id === "swap" || /تبديل/.test(t.name);
+
+function reqIcon(name: string, leave: boolean, money: boolean) {
+  if (/سلف|قرض/.test(name)) return <Wallet />;
+  if (leave || /إجاز|اجاز|راحة|مرض/.test(name)) return <CalendarDays />;
+  if (/إذن|اذن|مغادر|تأخير/.test(name)) return <Clock />;
+  if (money) return <Wallet />;
+  return <FileText />;
+}
+
+function MyRequests({ hrx, rows, onSwap }: { hrx: Hrx; rows: HrDoc[]; onSwap: () => void }) {
   const db = useDb();
   const { toast } = useToast();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
   const me = hrx.staff!;
   const year = hrx.today.slice(0, 4);
   const used = leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, me.id, year);
@@ -136,12 +147,24 @@ function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
         {activeOpts(hrx.settings.leaveTypes).filter((l) => l.days > 0).map((l) => <Card key={l.id} className="grid gap-0.5 p-3"><span className="text-[12.5px] text-muted">{l.name}</span><span className="text-[22px] font-bold">{l.days - (used.get(l.id) ?? 0)}</span><span className="text-[12px] text-muted">باقي من {l.days} يوم</span></Card>)}
       </div>
       <Card>
-        <CardHeader icon={<Inbox />} title="طلباتي" action={<Button size="sm" icon={<Plus />} onClick={() => setAdding(true)}>طلب جديد</Button>} />
+        <CardHeader icon={<Inbox />} title="طلباتي" subtitle="دوس على نوع الطلب اللي عايزه" />
+        <div className="grid grid-cols-2 gap-2.5 px-5 pb-4 sm:grid-cols-3 lg:grid-cols-4">
+          {/* السلفة من درج الكاشير بموافقة الموظف، وتبديل الوردية من «شيفتاتي» مع زميله (Mohammed 2026-12-12) */}
+          {activeOpts(hrx.settings.requestTypes).filter((t) => !isAdvanceType(t)).map((t) => (
+            <button key={t.id} type="button" onClick={() => (isSwapType(t) ? onSwap() : setAdding(t.id))}
+              className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-start transition hover:border-brand/60 hover:bg-brand/5 active:scale-[.98]">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand [&>svg]:size-5">{reqIcon(t.name, !!t.leaveTypeId, !!t.money)}</span>
+              <span className="text-[14.5px] font-bold leading-tight">{t.name}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mx-5 mb-4 flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13px] text-muted"><Wallet className="size-4 shrink-0" /> السلفة بتتصرف من الكاشير، وبتوافق عليها من موبايلك، وبتتخصم من مرتبك لوحدها.</p>
         <ul className="grid gap-2 px-5 pb-5">
           {rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => { const d = dataOf<RequestData>(r); const s = REQ_STATUS[r.status] ?? REQ_STATUS.pending; return (
             <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px]">
               <span className="font-semibold">{hrx.settings.requestTypes.find((t) => t.id === d.typeId)?.name ?? r.name}</span>
               <span className="text-muted">{d.from ? `${dmy(d.from)}${d.to && d.to !== d.from ? ` ← ${dmy(d.to)} (${spanDays(d.from, d.to)} يوم)` : ""}` : dmy(r.date)}</span>
+              {d.hours?.from ? <span dir="ltr" className="text-muted">{d.hours.from} – {d.hours.to}</span> : null}
               {d.amount ? <span>{fmt(d.amount)} ج.م</span> : null}
               <span className="flex-1" /><Badge size="sm" tone={s.tone}>{s.label}</Badge>
               {r.status === "pending" ? <Button size="sm" variant="ghost" onClick={async () => { try { await db.update("hrDocs", r.id, { status: "cancelled" }); toast({ tone: "success", title: "اتلغى الطلب" }); } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } }}>إلغاء</Button> : null}
@@ -150,7 +173,7 @@ function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
           {rows.length ? null : <li className="text-[13.5px] text-muted">مفيش طلبات.</li>}
         </ul>
       </Card>
-      {adding ? <NewRequestDialog hrx={hrx} self onClose={() => setAdding(false)} /> : null}
+      {adding ? <NewRequestDialog hrx={hrx} self typeId={adding} onClose={() => setAdding(null)} /> : null}
     </div>
   );
 }

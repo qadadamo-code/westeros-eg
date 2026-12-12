@@ -257,6 +257,7 @@ export class SupabaseAdapter implements Repo {
       const row = await this.send(op);
       if (row) this.cacheOf(op.c).set(row.id, row);
       this.emit({ collection: op.c, type, id: op.id, row: (row ?? optimisticRow) as never, origin: "local" });
+      this.ping(op.c);
       this.setStatus({ lastSyncAt: nowIso(), error: null });
       return row;
     } catch (e) {
@@ -307,6 +308,7 @@ export class SupabaseAdapter implements Repo {
         try {
           const row = await this.send(op);
           if (row) this.emit({ collection: op.c, type: op.op, id: op.id, row: row as never, origin: "local" });
+          this.ping(op.c);
         } catch (e) {
           // a write the server keeps refusing with a "network" error while the device is online (too big, blocked) would
           // hold every later write back for good: after 6 tries it is dropped and the error shown
@@ -377,6 +379,7 @@ export class SupabaseAdapter implements Repo {
         out.push(row);
       }
     }
+    this.ping(c);
     this.setStatus({ lastSyncAt: nowIso(), error: null });
     return out as unknown as RowOf<C>[];
   }
@@ -399,11 +402,12 @@ export class SupabaseAdapter implements Repo {
   subscribe(collections: CollectionName[] | "*", restaurantId: string | null, cb: (e: ChangeEvent) => void): Unsubscribe {
     const l = { cols: collections === "*" ? null : new Set<string>(collections), rid: restaurantId, cb };
     this.listeners.add(l);
-    const wantsRealtime = collections === "*" || collections.some((c) => REALTIME.includes(c));
-    if (restaurantId && wantsRealtime) this.retainChannel(restaurantId);
+    // every screen is live (Mohammed 2026-12-12): tables outside the Realtime publication hear about changes through
+    // a light broadcast ping on the same channel (no database work), then re-read their rows
+    if (restaurantId) this.retainChannel(restaurantId);
     return () => {
       this.listeners.delete(l);
-      if (restaurantId && wantsRealtime) this.releaseChannel(restaurantId);
+      if (restaurantId) this.releaseChannel(restaurantId);
     };
   }
 
@@ -437,6 +441,13 @@ export class SupabaseAdapter implements Repo {
         this.emit({ collection: c, type, id: row.id, row: row as never, origin: "server" });
       });
     }
+    ch = ch.on("broadcast", { event: "chg" }, ({ payload }) => {
+      const cols = Array.isArray((payload as { c?: unknown })?.c) ? ((payload as { c: string[] }).c) : [];
+      for (const c of cols) {
+        if (!(c in TABLE_NAMES) || REALTIME.includes(c as CollectionName)) continue;
+        this.emit({ collection: c as CollectionName, type: "update", id: "*", origin: "server" });
+      }
+    });
     ch.subscribe((state) => {
       if (state === "SUBSCRIBED") this.setStatus({ online: true, error: null });
       if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") this.setStatus({ error: `realtime ${state.toLowerCase()}` });
@@ -451,6 +462,21 @@ export class SupabaseAdapter implements Repo {
       void this.client.removeChannel(cur.ch);
       this.channels.delete(rid);
     }
+  }
+
+  /** tell the other devices that these tables changed (batched; tables with database Realtime don't need it) */
+  private pinged = new Set<CollectionName>();
+  private pingTimer: ReturnType<typeof setTimeout> | null = null;
+  private ping(c: CollectionName) {
+    if (REALTIME.includes(c) || typeof window === "undefined") return;
+    this.pinged.add(c);
+    if (this.pingTimer) return;
+    this.pingTimer = setTimeout(() => {
+      this.pingTimer = null;
+      const cols = [...this.pinged];
+      this.pinged.clear();
+      for (const { ch } of this.channels.values()) void ch.send({ type: "broadcast", event: "chg", payload: { c: cols } }).catch(() => undefined);
+    }, 200);
   }
 
   sync() {
