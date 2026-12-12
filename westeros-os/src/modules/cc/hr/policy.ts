@@ -7,7 +7,7 @@
  * Pure (tested in policy.test.ts).
  */
 import { fullRules, type MonthRules } from "./lateness";
-import { payOf, type HrSettings, type PayRules, type Policy, type PolicyArticle, type PolicyNotice } from "./model";
+import { payOf, type HrSettings, type Penalty, type PayRules, type Policy, type PolicyArticle, type PolicyNotice } from "./model";
 
 export const LAW = "قانون العمل المصري رقم 14 لسنة 2025";
 
@@ -134,3 +134,28 @@ export function notice(title: string, lines: string[], by: string, at = new Date
 export function unreadNotices(p: Policy, read: Set<string>, since: string | null): PolicyNotice[] {
   return p.notices.filter((x) => !read.has(x.id) && (!since || x.at.slice(0, 10) >= since)).slice(-20);
 }
+
+const pen = (name: string, fixed: number, extra: Partial<Penalty> = {}): { name: string; penalty: Penalty } => ({ name, penalty: { action: "deduct", days: 0, fixed, ...extra } });
+/** جدول الجزاءات (المادة خامسًا) كمخالفات جاهزة لصفحة الإنذارات */
+export const BYLAW_PENALTIES = [
+  pen("خناقة بالكلام أو بالإيد", 0, { days: 5 }),
+  pen("التنمر بالكلام أو الهزار بالإيد", 100),
+  pen("أكل أو إتلاف خامات المطعم بقصد", 100, { itemValue: true }),
+  pen("إتلاف خامات بالغلط", 0, { itemValue: true }),
+  pen("عمل أو تسليم أو تسجيل طلب غلط", 0, { itemValue: true }),
+  pen("عدم الالتزام بتعليمات المشرف في الشغل", 100),
+  pen("الصوت العالي في المطعم", 100),
+  pen("عدم نظافة المعدات والأدوات والكاونتر والترابيزات", 50),
+  pen("رمي زبالة على الأرض في المطعم أو المدخل", 50),
+  pen("عدم نظافة الصالة والحمامات", 50),
+  pen("ترك المطعم أو الاستراحة من غير إذن المشرف", 50),
+  pen("مخالفة تعليمات المشرف", 50),
+  pen("عدم الالتزام بالزي الرسمي", 50),
+  pen("استراحة أول أو آخر الوردية", 30),
+  pen("أكل أو شرب أو تدخين بره غرفة الاستراحة", 30),
+  pen("الموبايل أو السماعات وقت الشغل", 30),
+  pen("عدم لبس الجوانتي أو غطاء الراس في المطبخ", 30),
+  pen("عدم نظافة التلاجات من جوه وبره", 30),
+  pen("ترك خامات مكشوفة جوه التلاجات أو براها", 30),
+  pen("عدم نظافة الأرض أو الحيطان أو المواعين في المطبخ", 30),
+];

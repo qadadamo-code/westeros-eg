@@ -6,6 +6,7 @@ import { useArea } from "../useAccess";
 import { GroupTitle } from "../finance/ui";
 import { ACTION_LABEL, type Checklist, type Criterion, type LeaveType, type Opt, type Penalty, type RequestType, type TaskTpl, type Violation, type HrSettings, newId, STEP_LABEL, type Approver } from "./model";
 import { saveSettings } from "./ops";
+import { BYLAW_PENALTIES } from "./policy";
 import { useHrx } from "./useHrx";
 import { ContractRules } from "./ContractRules";
 import { err, ListEditor, ReadOnlyNote, Sel } from "./ui";
@@ -65,6 +66,7 @@ export default function Settings() {
         <ListEditor<Violation> title="المخالفات وسلم الجزاءات" subtitle="كل مخالفة ليها سلم: أول مرة كذا، تاني مرة كذا... والعد بيبدأ من جديد بعد عدد الشهور." readOnly={readOnly} items={s.violations} onSave={put("violations")}
           cols={[{ key: "name", label: "المخالفة", type: "text" }, { key: "resetMonths", label: "يتصفر بعد (شهور)", type: "number", width: "w-36" }]} blank={() => ({ id: "", name: "", active: true, resetMonths: 6, ladder: [{ action: "written", days: 0 }] })}
           render={(r, set) => <LadderEditor ladder={r.ladder} onChange={(ladder) => set({ ...r, ladder })} readOnly={readOnly} />} />
+        {!readOnly ? <BylawPenalties /> : null}
         {opt("exitReasons", "أسباب ترك العمل")}
         {opt("exitQuestions", "أسئلة مقابلة الخروج")}
         <Card>
@@ -172,10 +174,35 @@ function LadderEditor({ ladder, onChange, readOnly }: { ladder: Penalty[]; onCha
           <span className="pb-3 text-[13px] text-muted">المرة {i + 1}{i === ladder.length - 1 ? " وما بعدها" : ""}</span>
           <Sel label="الجزاء" className="w-44" disabled={readOnly} value={p.action} onChange={(a) => onChange(ladder.map((x, j) => (j === i ? { ...x, action: a as Penalty["action"] } : x)))} options={Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))} />
           {p.action === "deduct" || p.action === "suspend" || p.action === "final" ? <Input label="أيام خصم" wrapClassName="w-24" dir="ltr" disabled={readOnly} value={String(p.days)} onChange={(e) => onChange(ladder.map((x, j) => (j === i ? { ...x, days: Number(e.target.value) || 0 } : x)))} /> : null}
+          {p.action === "deduct" ? <Input label="مبلغ ثابت (ج)" wrapClassName="w-28" dir="ltr" disabled={readOnly} value={String(p.fixed ?? 0)} onChange={(e) => onChange(ladder.map((x, j) => (j === i ? { ...x, fixed: Number(e.target.value) || 0 } : x)))} /> : null}
+          {p.action === "deduct" ? <Switch checked={!!p.itemValue} disabled={readOnly} onChange={(v) => onChange(ladder.map((x, j) => (j === i ? { ...x, itemValue: v } : x)))} label="+ قيمة الصنف" /> : null}
           {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => onChange(ladder.filter((_, j) => j !== i))}>حذف</Button>}
         </div>
       ))}
       {readOnly ? null : <div><Button size="sm" variant="outline" onClick={() => onChange([...ladder, { action: "deduct", days: 1 }])}>إضافة درجة</Button></div>}
     </div>
+  );
+}
+
+/** «جدول جزاءات اللائحة» (لائحة صقر، المادة خامسًا): بيضيف الـ 20 مخالفة اللي مش موجودة بالاسم، من غير ما يلمس الموجود */
+function BylawPenalties() {
+  const hrx = useHrx();
+  const db = useDb();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const missing = BYLAW_PENALTIES.filter((b) => !hrx.settings.violations.some((v) => v.name.trim() === b.name));
+  if (!missing.length) return null;
+  const load = async () => {
+    setBusy(true);
+    try {
+      await saveSettings(db, hrx, { violations: [...hrx.settings.violations, ...missing.map((b) => ({ id: newId(), name: b.name, active: true, resetMonths: 6, ladder: [b.penalty] }))] });
+      toast({ tone: "success", title: `اتضافت ${missing.length} مخالفة من اللائحة`, description: "تقدر تعدل أي مخالفة أو تزود لها درجات." });
+    } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <CardHeader title="جدول جزاءات لائحة العمل" subtitle={`${missing.length} مخالفة من اللائحة لسه مش موجودة هنا (خناقة 5 أيام، 100 / 50 / 30 جنيه، قيمة الصنف).`} />
+      <Button disabled={busy} onClick={load}>ضيفهم</Button>
+    </Card>
   );
 }

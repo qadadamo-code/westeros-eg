@@ -27,7 +27,13 @@ export interface LeaveType extends Opt { days: number; paid: boolean; carry: boo
 export type Approver = "direct" | "dept" | "hr" | `role:${string}` | `member:${string}`;
 export interface RequestType extends Opt { steps: Approver[]; leaveTypeId?: string | null; money?: boolean; dates?: boolean; note?: string; /** إذن: لما يتعتمد بيلغي خصم تأخير وانصراف اليوم (افتراضياً نوع "permission") */ excuses?: boolean }
 export interface Criterion extends Opt { weight: number; help?: string }
-export interface Penalty { action: "verbal" | "written" | "final" | "deduct" | "suspend" | "terminate"; days: number }
+export interface Penalty {
+  action: "verbal" | "written" | "final" | "deduct" | "suspend" | "terminate"; days: number;
+  /** مبلغ ثابت بالجنيه (لائحة الجزاءات: 100 / 50 / 30) فوق أيام الخصم */
+  fixed?: number;
+  /** + قيمة الصنف (بتتكتب وقت تسجيل المخالفة) */
+  itemValue?: boolean;
+}
 export interface Violation extends Opt { ladder: Penalty[]; resetMonths: number }
 export interface TaskTpl { id: string; text: string; who: string; dueDay: number }
 export interface Checklist extends Opt { tasks: TaskTpl[] }

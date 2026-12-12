@@ -78,14 +78,17 @@ function WarningDialog({ hrx, onClose }: { hrx: Hrx; onClose: () => void }) {
   const { toast } = useToast();
   const actor = useActor();
   const viols = activeOpts(hrx.settings.violations);
-  const [v, setV] = useState({ memberId: "", violationId: viols[0]?.id ?? "", date: hrx.today, incident: "", text: "", custom: {} as Record<string, string>, override: "" as "" | WarningData["action"], days: "" });
+  const [v, setV] = useState({ memberId: "", violationId: viols[0]?.id ?? "", date: hrx.today, incident: "", text: "", custom: {} as Record<string, string>, override: "" as "" | WarningData["action"], days: "", fixed: "", item: "" });
   const [busy, setBusy] = useState(false);
   const viol = viols.find((x) => x.id === v.violationId);
   const past = hrx.by(K.warning).filter((w) => w.memberId === v.memberId).map((w) => ({ date: w.date, violationId: dataOf<WarningData>(w).violationId, status: w.status }));
   const next = viol && v.memberId ? nextPenalty(viol, past, v.date) : null;
   const action = v.override || next?.penalty.action || "written";
   const days = v.days !== "" ? Number(v.days) || 0 : next?.penalty.days ?? 0;
-  const amount = days > 0 && v.memberId ? Math.round(dayWage(hrx.salaryOf(v.memberId), hrx.settings.monthDays) * days) : 0;
+  const fixed = v.fixed !== "" ? Number(v.fixed) || 0 : next?.penalty.fixed ?? 0;
+  const withItem = !!next?.penalty.itemValue;
+  const item = Number(v.item.replace(",", ".")) || 0;
+  const amount = (days > 0 && v.memberId ? Math.round(dayWage(hrx.salaryOf(v.memberId), hrx.settings.monthDays) * days) : 0) + (action === "deduct" ? Math.round((fixed + (withItem ? item : 0)) * 100_000) : 0);
   const save = async () => {
     if (!v.memberId || !viol) return toast({ tone: "error", title: "اختر الموظف والمخالفة" });
     if (!v.incident.trim()) return toast({ tone: "error", title: "اكتب الواقعة" });
@@ -105,13 +108,15 @@ function WarningDialog({ hrx, onClose }: { hrx: Hrx; onClose: () => void }) {
     <Dialog open onClose={onClose} size="lg" title="مخالفة جديدة" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>تسجيل</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <MemberSelect hrx={hrx} value={v.memberId} onChange={(x) => setV({ ...v, memberId: x })} />
-        <Sel label="المخالفة" value={v.violationId} onChange={(x) => setV({ ...v, violationId: x, override: "", days: "" })} options={viols.map((x) => ({ value: x.id, label: x.name }))} />
+        <Sel label="المخالفة" value={v.violationId} onChange={(x) => setV({ ...v, violationId: x, override: "", days: "", fixed: "", item: "" })} options={viols.map((x) => ({ value: x.id, label: x.name }))} />
         <Input label="تاريخ المخالفة" type="date" dir="ltr" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
         <div className="grid gap-1 rounded-xl border border-line p-2.5 text-[14px]">
-          {next ? <><span>المرة رقم <b>{next.level}</b> {viol?.resetMonths ? `في آخر ${viol.resetMonths} شهور` : ""}</span><span>الجزاء حسب اللائحة: <b>{ACTION_LABEL[next.penalty.action]}{next.penalty.days ? ` ${next.penalty.days} يوم` : ""}</b></span></> : <span className="text-muted">اختر الموظف</span>}
+          {next ? <><span>المرة رقم <b>{next.level}</b> {viol?.resetMonths ? `في آخر ${viol.resetMonths} شهور` : ""}</span><span>الجزاء حسب اللائحة: <b>{ACTION_LABEL[next.penalty.action]}{next.penalty.days ? ` ${next.penalty.days} يوم` : ""}{next.penalty.fixed ? ` ${next.penalty.fixed} ج` : ""}{next.penalty.itemValue ? " + قيمة الصنف" : ""}</b></span></> : <span className="text-muted">اختر الموظف</span>}
         </div>
         <Sel label="الجزاء (تقدر تغيره)" value={action} onChange={(x) => setV({ ...v, override: x as WarningData["action"] })} options={Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))} />
         <Input label="أيام الخصم" dir="ltr" value={v.days !== "" ? v.days : String(days)} onChange={(e) => setV({ ...v, days: e.target.value })} hint={amount ? `= ${money(hrx, amount)} ج.م من يومية ${money(hrx, dayWage(hrx.salaryOf(v.memberId), hrx.settings.monthDays))}` : days ? "الراتب مش معروف: اربط الموظف بالرواتب أو سجل عقد" : undefined} />
+        {action === "deduct" ? <Input label="مبلغ ثابت (ج)" dir="ltr" inputMode="decimal" value={v.fixed !== "" ? v.fixed : String(fixed)} onChange={(e) => setV({ ...v, fixed: e.target.value })} hint={amount ? `إجمالي الخصم ${money(hrx, amount)} ج.م` : undefined} /> : null}
+        {withItem ? <Input label="قيمة الصنف (ج)" dir="ltr" inputMode="decimal" value={v.item} onChange={(e) => setV({ ...v, item: e.target.value })} /> : null}
         <div className="sm:col-span-2"><Input label="الواقعة *" value={v.incident} onChange={(e) => setV({ ...v, incident: e.target.value })} placeholder="مثلاً: اتأخر ساعة يوم 20" /></div>
         <div className="sm:col-span-2"><Textarea label="نص الخطاب" rows={3} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} /></div>
         <CustomInputs fields={hrx.settings.customFields.warning} values={v.custom} onChange={(c) => setV({ ...v, custom: c })} />
