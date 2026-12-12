@@ -156,6 +156,7 @@ export const SCREENS: { id: string; label: string }[] = [
   { id: "cc-kitchen", label: "المطبخ" },
   { id: "cc-opsset", label: "اعدادات التشغيل" },
   { id: "cc-waiter", label: "شاشة الويتر" },
+  { id: "cc-pass", label: "شاشة الباس/التسليم" },
   { id: "cc-host", label: "شاشة الهوست" },
   { id: "cc-services", label: "شاشة الخدمات" },
   { id: "cc-dispatch", label: "مشرف المندوبين" },

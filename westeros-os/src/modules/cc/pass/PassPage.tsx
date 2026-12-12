@@ -1,0 +1,157 @@
+/**
+ * شاشة الباس/التسليم (Saqr 2026-12-12): بسيطة وخفيفة وسهلة. فوق الطلبات الجاهزة بكروت كبيرة، وتحت اللي لسه بيتحضر.
+ * على كل طلب جاهز: «نادي الزبون» (صوت على الجهاز برقم الطلب أو البيجر)، «نادي الويتر» لطلبات الصالة، «سلّم للمندوب» للتوصيل،
+ * و«اتسلم» يقفله من الباس.
+ */
+import { useMemo, useState } from "react";
+import { BellRing, Check, ChefHat, Megaphone, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
+import { useSession } from "@/auth/session";
+import { useDb, useLive } from "@/data/hooks";
+import type { Order } from "@/data/types";
+import { useT } from "@/i18n/i18n";
+import { cn } from "@/lib/cn";
+import { playCue, pingWaiter, unlockAudio, useNow } from "@/lib/service-calls";
+import { Button, Dialog, EmptyState, useToast } from "@/ui";
+import { useKitchen } from "@/modules/kitchen/useKitchen";
+import { buildTickets, type Ticket } from "@/modules/kitchen/kds";
+import { applyAction } from "@/modules/kitchen/ops";
+import { listsOf } from "../lib";
+import { hallOf } from "../hall/setup";
+import { useCallWaiter } from "../hall/staffUi";
+import { DRIVER, driverOf } from "../finance/delivery";
+import { assignDriver, pickUp } from "../dispatch/ops";
+
+const say = (text: string) => {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ar-EG";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch {
+    /* no speech on this device */
+  }
+};
+
+export default function PassPage() {
+  const { L } = useT();
+  const db = useDb();
+  const { toast } = useToast();
+  const { branchId } = useSession();
+  const data = useKitchen();
+  const now = useNow(15_000);
+  const lists = listsOf(useLive("mfgSettings").data[0]);
+  const hallStaff = hallOf(lists, branchId).system !== "self";
+  const callWaiter = useCallWaiter();
+  const drivers = useLive("finDocs").data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  const [pick, setPick] = useState<Ticket | null>(null);
+
+  const tickets = useMemo(() => buildTickets(data.orders, data.items, { includeReady: true, now }), [data.orders, data.items, now]);
+  const ready = tickets.filter((t) => t.state === "ready");
+  const cooking = tickets.filter((t) => t.state !== "ready");
+
+  const where = (t: Ticket) => {
+    const pager = t.order.pager ? ` · بيجر ${t.order.pager}` : "";
+    if (t.kind === "delivery") return `توصيل${t.order.delivery?.area ? ` · ${t.order.delivery.area}` : ""}`;
+    if (t.kind === "takeaway") return `تيك أواي${pager}`;
+    const tb = t.order.tableIds.map((x) => data.tableLabel.get(x) ?? "?").join("+");
+    return `${tb ? `ترابيزة ${tb}` : "صالة"}${pager}`;
+  };
+  const icon = (t: Ticket) => (t.kind === "delivery" ? <Truck /> : t.kind === "takeaway" ? <ShoppingBag /> : <UtensilsCrossed />);
+
+  const serve = async (t: Ticket) => {
+    await applyAction(db, t.items.filter((i) => i.status === "ready"), "serve");
+  };
+  const callGuest = (t: Ticket) => {
+    unlockAudio();
+    playCue("ticket");
+    say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
+    toast({ title: L(`اتنادى على طلب #${t.order.number}`, `Called order #${t.order.number}`), tone: "success", duration: 1500 });
+  };
+  const callW = async (t: Ticket) => {
+    if (hallStaff) await callWaiter(t.order);
+    else await pingWaiter(db, t.order);
+    toast({ title: L(`اتبعت نداء للويتر: طلب #${t.order.number}`, "Waiter called"), tone: "success", duration: 1500 });
+  };
+  const handTo = async (t: Ticket, driverId: string) => {
+    let o: Order = t.order;
+    if (o.driverId !== driverId) {
+      await assignDriver(db, o, driverId);
+      o = { ...o, driverId, deliveryStatus: "assigned" } as Order;
+    }
+    const readyAt = t.items.reduce((m, i) => (i.readyAt && i.readyAt > m ? i.readyAt : m), "") || null;
+    await pickUp(db, o, readyAt);
+    await serve(t);
+    setPick(null);
+    const name = drivers.find((d) => d.id === driverId)?.name ?? "";
+    toast({ title: L(`طلب #${t.order.number} اتسلم للمندوب ${name}`, "Handed to the driver"), tone: "success" });
+  };
+
+  return (
+    <div className="flex flex-col gap-4" onPointerDown={unlockAudio}>
+      <h1 className="flex items-center gap-2 text-[22px] font-bold">
+        <Check className="size-6 text-ok" aria-hidden /> {L("جاهز للتسليم", "Ready")} <span className="num text-muted">({ready.length})</span>
+      </h1>
+      {ready.length ? (
+        <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+          {ready.map((t) => {
+            const drv = t.order.driverId ? drivers.find((d) => d.id === t.order.driverId) : null;
+            return (
+              <li key={t.key} className="flex flex-col rounded-[18px] border-2 border-ok bg-surface shadow-sf-sm">
+                <div className="flex items-center gap-2 rounded-t-[16px] bg-ok px-3 py-2 text-white">
+                  <span className="font-display text-[30px] font-bold leading-none" dir="ltr">#{t.order.number}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{where(t)}</span></span>
+                </div>
+                <p className="px-3 py-2 text-[13.5px] text-ink-2">{t.items.map((i) => `${i.qty}× ${typeof i.name === "string" ? i.name : (i.name as { ar?: string }).ar ?? ""}`).join("، ")}</p>
+                <div className="mt-auto grid gap-2 border-t border-line p-2">
+                  {t.kind === "delivery" ? (
+                    <Button size="lg" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
+                      {drv ? L(`سلّم لـ ${drv.name}`, `Hand to ${drv.name}`) : L("سلّم للمندوب", "Hand to driver")}
+                    </Button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button>
+                      {t.kind === "dine_in" && (hallStaff || t.order.tableIds.length) ? (
+                        <Button size="lg" variant="secondary" className="flex-1" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الويتر", "Call waiter")}</Button>
+                      ) : null}
+                    </div>
+                  )}
+                  <Button size="lg" variant="ghost" icon={<Check className="size-5" />} onClick={() => void serve(t)}>{L("اتسلم", "Handed over")}</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <EmptyState icon={<Check />} title={L("مفيش طلبات جاهزة دلوقتي", "Nothing ready yet")} />
+      )}
+
+      <h2 className="mt-2 flex items-center gap-2 text-[17px] font-bold">
+        <ChefHat className="size-5 text-muted" aria-hidden /> {L("بيتحضر", "Cooking")} <span className="num text-muted">({cooking.length})</span>
+      </h2>
+      <ul className="flex flex-wrap gap-2">
+        {cooking.map((t) => {
+          const done = t.items.filter((i) => i.status === "ready").length;
+          return (
+            <li key={t.key} className={cn("flex items-center gap-2 rounded-2xl border bg-surface px-3 py-2 [&_svg]:size-4", done ? "border-warn/50" : "border-line")}>
+              <b className="num text-[18px]" dir="ltr">#{t.order.number}</b>
+              {icon(t)}
+              <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <Dialog open={!!pick} onClose={() => setPick(null)} size="sm" title={pick ? L(`سلّم طلب #${pick.order.number} لمين؟`, "Which driver?") : ""}>
+        {drivers.length ? (
+          <div className="grid grid-cols-2 gap-2">
+            {drivers.map((d) => (
+              <Button key={d.id} size="lg" variant="secondary" onClick={() => pick && void handTo(pick, d.id)}>{d.name}</Button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[14px] text-muted">{L("مفيش مندوبين متعرفين للفرع ده.", "No drivers for this branch.")}</p>
+        )}
+      </Dialog>
+    </div>
+  );
+}
