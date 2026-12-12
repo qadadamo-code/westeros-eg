@@ -200,7 +200,7 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
   // أسئلة طريقة التصنيع (Saqr 2026-11-28): an older product starts from the old constants it followed
-  const [setup, setSetup] = useState<Required<Omit<MfgMethodSetup, "cuts">> & { cuts: MfgCut[] }>(() => {
+  const [setup, setSetup] = useState<Required<Omit<MfgMethodSetup, "cuts" | "card">> & { cuts: MfgCut[] }>(() => {
     const r = setupOf(product ?? { setup: null, category: d.category }, prod.settings, prod.categories);
     return { rawItemId: r.rawItemId, burger: r.burger, cuts: r.cuts.map(({ id, stockItemId, fatGramsPerKg }) => ({ id, stockItemId, fatGramsPerKg })), fatItemId: r.fatItemId, minceItemId: r.minceItemId };
   });

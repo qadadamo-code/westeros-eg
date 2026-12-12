@@ -26,6 +26,7 @@ import { BatchError, saveBatch } from "./ops";
 import { ERROR_TEXT, LinesEditor, Num, ResultPanel, r3 } from "./ui";
 import { useProduction, type Prod } from "./useProduction";
 import { COST_CONTROL_ONLY } from "@/costControl";
+import { StepsButton } from "@/modules/cc/mfg/RecipeCard";
 import { productStoreType, storeTemp, storeType, storeTypeName } from "@/modules/cc/lib";
 
 type Tab = MfgMethod;
@@ -451,6 +452,7 @@ function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract
                 onScale={fixed ? setMeals : undefined}
                 hint={fixed && lines.some((l) => l.qty > 0) ? <>غيّر كمية أي مكوّن والباقي يتظبط بنفس نسب الوصفة{meals !== 1 ? <b className="num ms-1 text-brass-text">· × {r3(meals)} من الوصفة</b> : null}</> : undefined} />
               {fixed ? <MfgNotes text={p.mfgNotes} /> : null}
+              <StepsButton product={p} />
               <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} whole={wholePack} hint={fixed ? (method === "weight" ? "على الوزن الصافي بعد التجهيز، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط" : "على العدد الصافي الناتج. يدخل في التكلفة فقط") : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
               {fixed ? (p.lines.length ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <p className="text-[13px] font-semibold text-warn">الوصفة بدون مكونات، فالتكلفة هتطلع من غير مكونات. تقدر تضيفها من تبويب الوصفات.</p>) : <RecipeSwitch value={keep} onChange={setKeep} empty={!p.lines.length} />}
             </div>
@@ -542,6 +544,7 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
               </div>
               <LinesEditor readOnly={fixed} title={L("التتبيلة والمكونات", "Marinade & ingredients")} hint={L("لكامل وزن هذا المنتج", "For this product's whole weight")} lines={linesOf(r)} onChange={(l) => set(r.productId, { lines: l })} by={r.weightKg} items={recipeItems(prod, p.recipeType, p.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost} />
               {fixed ? <MfgNotes text={p.mfgNotes} /> : null}
+              <StepsButton product={p} />
               <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} hint={fixed ? (mode === "weight" ? "على الوزن الناتج، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط" : "على العدد الناتج، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط") : undefined} lines={packagingOf(r)} onChange={(l) => set(r.productId, { packaging: l })} by={packByOf(r)} whole={fixed} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
             </div>
           </Block>

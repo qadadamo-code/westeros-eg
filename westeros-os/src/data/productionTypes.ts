@@ -74,7 +74,11 @@ export interface MfgMethodSetup {
   fatItemId?: string | null;
   /** برجر دجاج: the minced chicken (raw or manufactured) */
   minceItemId?: string | null;
+  /** كارت الوصفة للشيف (Saqr 2026-12-12): خطوات بالصور، الشكل النهائي، الأدوات، فيديو */
+  card?: RecipeCard | null;
 }
+export interface RecipeStep { id: string; text: string; photo?: string | null; minutes?: number | null; tempC?: number | null }
+export interface RecipeCard { steps: RecipeStep[]; finalPhoto?: string | null; tools?: string; video?: string }
 export type MfgStorageTemp = "chilled" | "frozen" | "room";
 
 /** One ingredient of a recipe: `qty` base units of a stock item. */

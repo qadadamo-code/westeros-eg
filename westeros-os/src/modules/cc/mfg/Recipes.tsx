@@ -1,4 +1,6 @@
 /** 5.2 الوصفات: every defined recipe in one list; a recipe is defined for a product chosen from the manufactured products. */
+import { cardOf, cleanCard, emptyCard, RecipeCardEditor, StepsButton } from "./RecipeCard";
+import type { RecipeCard } from "@/data/types";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
 import { useMemo, useState } from "react";
@@ -105,6 +107,7 @@ function RecipeDialog({ product, cc, readOnly, onClose }: { product: MfgProduct 
   const [lines, setLines] = useState<MfgRecipeLine[]>(product?.lines ?? []);
   const [packaging, setPackaging] = useState<MfgRecipeLine[]>(product?.packaging ?? []);
   const [notes, setNotes] = useState(product?.mfgNotes ?? "");
+  const [card, setCard] = useState<RecipeCard>(() => product?.setup?.card ?? emptyCard());
   const [busy, setBusy] = useState(false);
   const pick = (id: string) => {
     const x = prod.productById.get(id);
@@ -113,6 +116,7 @@ function RecipeDialog({ product, cc, readOnly, onClose }: { product: MfgProduct 
     setLines(x?.lines ?? []);
     setPackaging(x?.packaging ?? []);
     setNotes(x?.mfgNotes ?? "");
+    setCard(x?.setup?.card ?? emptyCard());
   };
   const changeType = (t: RecipeType) => {
     // قائمة المكونات تظهر حسب نوع الوصفة: drop what the new type may not contain
@@ -127,7 +131,7 @@ function RecipeDialog({ product, cc, readOnly, onClose }: { product: MfgProduct 
     if (!product && hasRecipe(p)) return toast({ tone: "error", title: `${p.name.ar} له وصفة بالفعل`, description: "افتح وصفته من القائمة وعدّل عليها" });
     setBusy(true);
     try {
-      await db.update("mfgProducts", p.id, { recipeType: type, lines: clean(lines), packaging: clean(packaging), mfgNotes: notes.trim(), recipeDefined: true });
+      await db.update("mfgProducts", p.id, { recipeType: type, lines: clean(lines), packaging: clean(packaging), mfgNotes: notes.trim(), recipeDefined: true, setup: { ...(p.setup ?? {}), card: cleanCard(card) } });
       toast({ tone: "success", title: "تم حفظ الوصفة" });
       onClose();
     } catch (e) {
@@ -163,6 +167,7 @@ function RecipeDialog({ product, cc, readOnly, onClose }: { product: MfgProduct 
               <span className="text-[13.5px] font-semibold">ملاحظات التصنيع <span className="font-normal text-muted">(تظهر للشيف بلون بارز وقت تصنيع المنتج)</span></span>
               <textarea rows={3} dir="auto" className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-[14.5px] outline-none focus:border-primary" placeholder="مثال: يتقلب 10 دقايق على نار هادية، ويتبرد قبل التعبئة" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </label>
+            {readOnly ? (cardOf({ setup: { card } }) ? <StepsButton product={{ ...p, setup: { ...(p.setup ?? {}), card } }} /> : null) : <RecipeCardEditor card={card} onChange={setCard} />}
           </>
         ) : null}
       </fieldset>
