@@ -13,6 +13,7 @@ import {
   K, addDays, dataOf, fileOf, nextCode, requestState,
   type CandidateData, type DecisionData, type ExitData, type FileData, type HrSettings, type OnboardingData, type PayslipData, type RequestData, type TaskState, type WarningData,
 } from "./model";
+import { JOB_CATALOG, dutiesText, kpisText } from "./jobCatalog";
 
 export interface DocFields { kind: string; name?: string; code?: string; memberId?: string | null; branchId?: string | null; status?: string; date?: string | null; data: Record<string, unknown> }
 
@@ -219,4 +220,21 @@ export async function excuseDay(db: Db, hrx: Hrx, memberId: string, date: string
 }
 export async function unexcuseDay(db: Db, hrx: Hrx, memberId: string, date: string): Promise<void> {
   for (const x of hrx.by(K.excuse)) if (x.memberId === memberId && x.date === date && x.status !== "cancelled") await db.update("hrDocs", x.id, { status: "cancelled" });
+}
+
+/** «تحميل الوظائف الجاهزة» (Mohammed 2026-12-12): الأقسام والوظائف من jobCatalog، ومن غير ما يلمس اللي اسمه موجود */
+export async function loadJobCatalog(db: Db, jobs: HrDoc[], departments: HrDoc[]): Promise<{ jobs: number; depts: number; skipped: number }> {
+  const deptId = new Map(departments.map((d) => [d.name.trim(), d.id]));
+  let nj = 0, nd = 0, skipped = 0;
+  for (const c of JOB_CATALOG) {
+    if (jobs.some((j) => j.name.trim() === c.name)) { skipped++; continue; }
+    let dep = deptId.get(c.dept);
+    if (!dep) {
+      const d = await saveDoc(db, null, { kind: K.department, name: c.dept, data: { parentId: null, headId: null, description: "", color: "" } });
+      dep = d.id; deptId.set(c.dept, dep); nd++;
+    }
+    await saveDoc(db, null, { kind: K.job, name: c.name, data: { departmentId: dep, roleId: null, gradeId: null, description: c.summary, duties: dutiesText(c), kpis: kpisText(c), requirements: "", courses: [], headcount: 0, catalogKey: c.key } });
+    nj++;
+  }
+  return { jobs: nj, depts: nd, skipped };
 }

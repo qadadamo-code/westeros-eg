@@ -1,16 +1,17 @@
 /** الوظائف وصلاحياتها: every job has a department, a role (its permissions, sections and features), a grade and its duties. */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, Layers, Plus, ShieldCheck } from "lucide-react";
+import { Briefcase, Download, Layers, Plus, ShieldCheck } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { useDb } from "@/data/hooks";
-import { Badge, Button, Card, CardHeader, Table, useToast } from "@/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Table, useToast } from "@/ui";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { screensOfRole } from "../access";
 import { SCREENS } from "../lib";
 import { K, dataOf, type GradeData, type JobData } from "./model";
-import { applyJobToHolders } from "./ops";
+import { applyJobToHolders, loadJobCatalog } from "./ops";
+import { JOB_CATALOG } from "./jobCatalog";
 import { useHrx, type Hrx } from "./useHrx";
 import { DocDialog, money, RowActions, useRemove } from "./ui";
 
@@ -20,6 +21,20 @@ export default function Jobs() {
   const rm = useRemove();
   const [edit, setEdit] = useState<HrDoc | "new" | null>(null);
   const [grade, setGrade] = useState<HrDoc | "new" | null>(null);
+  const db = useDb();
+  const { toast } = useToast();
+  const [ask, setAsk] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const missing = JOB_CATALOG.filter((c) => !hrx.jobs.some((j) => j.name.trim() === c.name));
+  const load = async () => {
+    setAsk(false);
+    setLoading(true);
+    try {
+      const r = await loadJobCatalog(db, hrx.jobs, hrx.departments);
+      toast({ tone: "success", title: `اتضافت ${r.jobs} وظيفة${r.depts ? ` و${r.depts} قسم` : ""}`, description: r.skipped ? `${r.skipped} موجودين قبل كده وما اتغيروش` : undefined });
+    } catch (e) { toast({ tone: "error", title: "تعذر التحميل", description: String((e as Error)?.message ?? e) }); }
+    setLoading(false);
+  };
   const holders = (j: HrDoc) => hrx.members.filter((m) => m.active && hrx.fileOfMember(m.id).jobId === j.id);
   const screenNames = (roleId: string | null) => { const r = hrx.roles.find((x) => x.id === roleId); return r ? screensOfRole(r).map((s) => SCREENS.find((x) => x.id === s)?.label ?? s) : []; };
   return (
@@ -29,6 +44,7 @@ export default function Jobs() {
           action={<div className="flex flex-wrap gap-2">
             <Link to="/users/roles" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line px-3 text-[13.5px] font-semibold hover:bg-surface-2"><ShieldCheck className="size-4" />الأدوار والصلاحيات</Link>
             <ExportButton size="sm" file="الوظائف" head={["الوظيفة", "القسم", "الدور", "الدرجة", "العدد المطلوب", "الموجود"]} rows={() => hrx.jobs.map((j) => { const x = dataOf<JobData>(j); return [j.name, hrx.departments.find((d) => d.id === x.departmentId)?.name ?? "", hrx.roleName(x.roleId), hrx.grades.find((g) => g.id === x.gradeId)?.name ?? "", x.headcount || 0, holders(j).length]; })} />
+            {rights.add ? <Button size="sm" variant="outline" icon={<Download />} loading={loading} onClick={() => setAsk(true)}>تحميل الوظائف الجاهزة</Button> : null}
             {rights.add ? <Button size="sm" icon={<Plus />} onClick={() => setEdit("new")}>وظيفة جديدة</Button> : null}
           </div>} />
         <Table rows={hrx.jobs} rowKey={(j) => j.id} empty="لسه مفيش وظائف. أضف مثلاً: شيف، مساعد شيف، كاشير، مندوب توصيل، مدير فرع."
@@ -55,6 +71,15 @@ export default function Jobs() {
           ]} />
       </Card>
 
+      {ask ? (
+        <Dialog open onClose={() => setAsk(false)} title="تحميل الوظائف الجاهزة" size="md"
+          footer={<div className="flex w-full justify-end gap-2"><Button variant="outline" onClick={() => setAsk(false)}>إلغاء</Button><Button disabled={!missing.length} onClick={load}>{missing.length ? `ضيف ${missing.length} وظيفة` : "كلهم موجودين"}</Button></div>}>
+          <div className="grid gap-2 text-[13.5px]">
+            <p>هتتضاف الوظائف دي بوصفها ومهامها وطريقة مراقبة كل مهمة ومؤشرات الأداء. الوظيفة اللي اسمها موجود مش هتتغير. بعد كده تقدر تعدّل أو تحذف أي واحدة.</p>
+            <ul className="grid list-disc gap-0.5 ps-5 text-ink-2">{JOB_CATALOG.map((c) => <li key={c.key} className={missing.includes(c) ? "" : "text-muted line-through"}>{c.name} · {c.dept} · {c.tasks.length} مهمة</li>)}</ul>
+          </div>
+        </Dialog>
+      ) : null}
       {edit ? <JobDialog hrx={hrx} row={edit === "new" ? null : edit} onClose={() => setEdit(null)} /> : null}
       {grade ? <DocDialog hrx={hrx} kind={K.grade} row={grade === "new" ? null : grade} title="الدرجة الوظيفية" onClose={() => setGrade(null)} defaults={{ min: 0, max: 0, note: "" }} check={(v) => (Number(v.max) && Number(v.max) < Number(v.min) ? "أعلى راتب أقل من أقل راتب" : "")}
         fields={[{ key: "name", label: "اسم الدرجة", type: "text", required: true }, { key: "min", label: "أقل راتب", type: "money" }, { key: "max", label: "أعلى راتب", type: "money" }, { key: "note", label: "ملاحظات", type: "textarea" }]} /> : null}
@@ -70,7 +95,7 @@ function JobDialog({ hrx, row, onClose }: { hrx: Hrx; row: HrDoc | null; onClose
   const courses = hrx.by(K.course);
   return (
     <DocDialog hrx={hrx} kind={K.job} row={row} title={row ? "تعديل وظيفة" : "وظيفة جديدة"} onClose={onClose} size="xl"
-      defaults={{ departmentId: null, roleId: null, gradeId: null, description: "", duties: "", requirements: "", courses: [], headcount: 0 }}
+      defaults={{ departmentId: null, roleId: null, gradeId: null, description: "", duties: "", kpis: "", requirements: "", courses: [], headcount: 0 }}
       after={async (_saved, v) => {
         if (row && v.roleId && v.roleId !== before) {
           const n = await applyJobToHolders(db, hrx, row.id, String(v.roleId));
@@ -84,7 +109,8 @@ function JobDialog({ hrx, row, onClose }: { hrx: Hrx; row: HrDoc | null; onClose
         { key: "gradeId", label: "الدرجة", type: "select", options: [{ value: "", label: "—" }, ...hrx.grades.map((g) => ({ value: g.id, label: g.name }))] },
         { key: "headcount", label: "عدد الموظفين المطلوب", type: "number" },
         { key: "description", label: "الوصف الوظيفي", type: "textarea" },
-        { key: "duties", label: "المهام والمسؤوليات", type: "textarea" },
+        { key: "duties", label: "المهام والمسؤوليات (وطريقة مراقبة كل مهمة)", type: "textarea" },
+        { key: "kpis", label: "مؤشرات الأداء (KPIs)", type: "textarea" },
         { key: "requirements", label: "المؤهلات والشروط", type: "textarea" },
         { key: "courses", label: "دورات تدريبية لازمة للوظيفة", type: "multi", options: courses.map((c) => ({ value: c.id, label: c.name })) },
       ]} />
