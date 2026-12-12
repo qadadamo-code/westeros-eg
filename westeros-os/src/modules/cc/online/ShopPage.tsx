@@ -4,9 +4,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Bike, Check, ChevronLeft, Gift, Minus, Phone, Plus, ShoppingBag, Store, Trash2 } from "lucide-react";
+import { Bike, Check, ChevronLeft, Gift, LocateFixed, Minus, Phone, Plus, ShoppingBag, Store, Trash2 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
-import type { MenuItem, Modifier, ModifierGroup } from "@/data/types";
+import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
+import { zoneFor } from "@/modules/delivery/geo";
 import { formatMoney, major, type Units } from "@/lib/money";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { cn } from "@/lib/cn";
@@ -19,6 +20,35 @@ import { egPhone, fetchShop, placeError, placeOnline, shopMenu, unitPrice, zoneF
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
 const nm = (n: unknown) => (typeof n === "string" ? n : (n as { ar?: string; en?: string } | null)?.ar || (n as { en?: string } | null)?.en || "");
 type Mode = "delivery" | "takeaway";
+
+/** «حدد منطقتي من موقعي» (Saqr 2026-12-12): لوكيشن الزبون → المنطقة اللي حدودها مرسومة → الرسوم والوقت على طول. */
+function LocateMe({ shop, spot, onFound }: { shop: Shop; spot: LatLng | null; onFound: (zoneId: string | null, p: LatLng) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "out" | "denied">("idle");
+  const drawn = shop.zones.filter((z) => z.geometry);
+  if (!drawn.length || typeof navigator === "undefined" || !navigator.geolocation) return null;
+  const go = () => {
+    setState("busy");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const p = { lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lng: Math.round(pos.coords.longitude * 1e5) / 1e5 };
+        const z = zoneFor(p, drawn.map((x) => ({ ...x, active: true, hours: null, geometry: x.geometry ?? null })));
+        setState(z ? "idle" : "out");
+        onFound(z?.id ?? null, p);
+      },
+      () => setState("denied"),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  };
+  return (
+    <div className="grid gap-1">
+      <Button variant="secondary" icon={<LocateFixed />} loading={state === "busy"} onClick={go}>{spot ? "حدد موقعي تاني" : "حدد منطقتي من موقعي"}</Button>
+      {state === "out" ? <p className="text-[12.5px] font-semibold text-danger">موقعك برا مناطق التوصيل المرسومة. اختار أقرب منطقة من القائمة أو اطلب استلام من الفرع.</p>
+        : state === "denied" ? <p className="text-[12.5px] text-muted">مقدرناش نوصل لموقعك. اسمح للمتصفح بالموقع أو اختار المنطقة من القائمة.</p>
+        : spot ? <p className="text-[12.5px] text-muted">📍 موقعك اتحدد وهيتبعت مع الطلب للمندوب.</p> : null}
+    </div>
+  );
+}
+const withSpot = (notes: string, p: LatLng | null) => (p ? `${notes.slice(0, 145)}${notes ? " " : ""}📍 https://maps.google.com/?q=${p.lat},${p.lng}` : notes);
 type Line = { key: string; item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string };
 type Saved = { name: string; phone: string; zoneId: string; address: string; notes: string };
 const SAVED_KEY = "westeros.online.me";
@@ -58,6 +88,8 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
   const main = mainBranchOf(shop.branches);
   const [mode, setMode] = useState<Mode>(o.delivery ? "delivery" : "takeaway");
   const [zoneId, setZoneId] = useState(saved.zoneId && shop.zones.some((z) => z.id === saved.zoneId) ? saved.zoneId : "");
+  const [spot, setSpot] = useState<LatLng | null>(null);
+  const located = (id: string | null, p: LatLng) => { setSpot(p); if (id) setZoneId(id); };
   const [pickBranch, setPickBranch] = useState<string>(o.branchId ?? main ?? tills[0]?.id ?? "");
   const zone = shop.zones.find((z) => z.id === zoneId) ?? null;
   const branchId = mode === "delivery" ? zone?.branchId ?? o.branchId ?? main : pickBranch || main;
@@ -124,6 +156,9 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
                 {shop.zones.map((z) => <option key={z.id} value={z.id}>{nm(z.name)} · توصيل {money(z.fee)}{z.etaMax ? ` · ${z.etaMin}-${z.etaMax} دقيقة` : ""}</option>)}
               </select>
             </label>
+          ) : null}
+          {mode === "delivery" ? (
+            <LocateMe shop={shop} spot={spot} onFound={located} />
           ) : tills.length > 1 ? (
             <label className="grid gap-1 text-[13px] font-semibold text-ink-2">
               الفرع
@@ -191,11 +226,11 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
 
       <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? shop.lists.itemOffMods?.[sheet.id] : undefined} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
-      <Checkout open={checkout} onClose={() => setCheckout(false)} shop={shop} mode={mode} zoneId={zoneId} setZoneId={setZoneId} branchId={branchId ?? null}
+      <Checkout open={checkout} onClose={() => setCheckout(false)} shop={shop} mode={mode} zoneId={zoneId} setZoneId={setZoneId} spot={spot} located={located} branchId={branchId ?? null}
         cart={cart} setCart={setCart} sub={sub} saved={saved}
         onPlace={async (input) => {
           const r = await placeOnline(repo, slug, input);
-          saveJSON(SAVED_KEY, { name: input.customer.name, phone: input.customer.phone, zoneId: input.address?.zoneId ?? zoneId, address: input.address?.address ?? saved.address, notes: input.address?.notes ?? saved.notes });
+          saveJSON(SAVED_KEY, { name: input.customer.name, phone: input.customer.phone, zoneId: input.address?.zoneId ?? zoneId, address: input.address?.address ?? saved.address, notes: (input.address?.notes ?? saved.notes).replace(/\s*📍 https:\/\/maps\.google\.com\S*/g, "") });
           const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
           saveJSON(`westeros.online.orders.${slug}`, [r.id, ...mine].slice(0, 10));
           onDone(r.id);
@@ -303,8 +338,8 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
   );
 }
 
-function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, branchId, cart, setCart, sub, saved, onPlace }: {
-  open: boolean; onClose: () => void; shop: Shop; mode: Mode; zoneId: string; setZoneId: (v: string) => void; branchId: string | null;
+function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, spot, located, branchId, cart, setCart, sub, saved, onPlace }: {
+  open: boolean; onClose: () => void; shop: Shop; mode: Mode; zoneId: string; setZoneId: (v: string) => void; spot: LatLng | null; located: (zoneId: string | null, p: LatLng) => void; branchId: string | null;
   cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void; sub: number; saved: Saved;
   onPlace: (input: Parameters<typeof placeOnline>[2]) => Promise<void>;
 }) {
@@ -336,7 +371,7 @@ function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, branchId, cart
     try {
       await onPlace({
         mode, customer: { name: name.trim(), phone: phone.trim() }, branchId,
-        address: mode === "delivery" ? { zoneId, address: address.trim(), notes: addrNotes.trim() } : null,
+        address: mode === "delivery" ? { zoneId, address: address.trim(), notes: withSpot(addrNotes.trim(), spot) } : null,
         lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
         note: note.trim(), payment, coupon: coupon.trim(), total: sub + fee,
       });
@@ -389,6 +424,7 @@ function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, branchId, cart
                 {shop.zones.map((z) => <option key={z.id} value={z.id}>{nm(z.name)} · {money(z.fee)}</option>)}
               </select>
             </label>
+            <LocateMe shop={shop} spot={spot} onFound={located} />
             <Input label="العنوان بالتفصيل" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="الشارع، رقم العمارة، الدور، الشقة" autoComplete="street-address" error={tried && !address.trim() ? "مطلوب" : undefined} />
             <Input label="علامة مميزة (اختياري)" value={addrNotes} onChange={(e) => setAddrNotes(e.target.value)} />
           </div>

@@ -43,13 +43,21 @@ export const firstOrderDiscount = (s: OnlineSetup): Discount | null =>
   !s.firstOrder.on || !(s.firstOrder.value > 0) ? null
     : s.firstOrder.kind === "amount" ? { kind: "amount", value: major(s.firstOrder.value) } : { kind: "percent", rate: Math.min(10_000, Math.round(s.firstOrder.value * 100)) };
 
+/** إحداثيات الزبون من لينك الخريطة اللي موقع الأونلاين بيضيفه في ملاحظات العنوان («📍 https://maps.google.com/?q=lat,lng»). */
+export function spotOf(notes: string | null | undefined): { lat: number; lng: number } | null {
+  const m = /[?&]q=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(notes ?? "");
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
 export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: SalesChannelDef | null; setup: OnlineSetup; staffId: string | null }) {
   const { lines, missed } = rebuildLines(oo, ctx.menu);
   if (!lines.length) throw new Error("ولا صنف من الطلب متاح دلوقتي");
   // الزبون برقمه
   const [found] = await db.list("customers", { where: { phone: oo.customer.phone }, limit: 1 });
   const addr: DeliveryInfo | null = oo.mode === "delivery" && oo.address
-    ? { address: oo.address.address, area: oo.address.area, notes: oo.address.notes, lat: null, lng: null, zoneId: oo.address.zoneId, fee: oo.address.fee }
+    ? { address: oo.address.address, area: oo.address.area, notes: oo.address.notes, lat: spotOf(oo.address.notes)?.lat ?? null, lng: spotOf(oo.address.notes)?.lng ?? null, zoneId: oo.address.zoneId, fee: oo.address.fee }
     : null;
   let customer: Customer | null = found ?? null;
   const prior = customer ? (await db.list("orders", { where: { customerId: customer.id }, limit: 1 })).length : 0;

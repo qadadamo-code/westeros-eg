@@ -36,7 +36,7 @@ export const onlineOf = (lists: Pick<MfgLists, "online"> | null | undefined): On
 /** the ordering link of a restaurant */
 export const shopUrl = (slug: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${import.meta.env.BASE_URL ?? "/"}r/${slug}`;
 
-export type ShopZone = Pick<DeliveryZoneRow, "id" | "slug" | "branchId" | "name" | "fee" | "minOrder" | "freeOver" | "etaMin" | "etaMax" | "sort">;
+export type ShopZone = Pick<DeliveryZoneRow, "id" | "slug" | "branchId" | "name" | "fee" | "minOrder" | "freeOver" | "etaMin" | "etaMax" | "sort"> & { geometry?: DeliveryZoneRow["geometry"] };
 export type ShopBranch = Pick<Branch, "id" | "name" | "address" | "phone" | "isDefault" | "isCentral" | "openingHours">;
 export interface Shop {
   restaurant: { id: string; slug: string; name: { ar: string; en: string } | string; phone: string | null; currency: string; brandColor: string };
@@ -127,7 +127,7 @@ export async function fetchShop(repo: Repo, slug: string): Promise<Shop | null> 
     lists: { sideOptions: lists.sideOptions ?? [], sideOptionsByBranch: lists.sideOptionsByBranch ?? {}, offGroups: lists.offGroups ?? [], itemOffMods: lists.itemOffMods ?? {} },
     settings: { salesChannels: s?.salesChannels ?? [], tax: s?.tax as Settings["tax"] },
     branches: branches.map((b) => ({ id: b.id, name: b.name, address: b.address, phone: b.phone, isDefault: b.isDefault, isCentral: !!b.isCentral, openingHours: b.openingHours })),
-    zones: zones.filter((z) => z.active).sort(bySort).map((z) => ({ id: z.id, slug: z.slug, branchId: z.branchId, name: z.name, fee: z.fee, minOrder: z.minOrder, freeOver: z.freeOver, etaMin: z.etaMin, etaMax: z.etaMax, sort: z.sort })),
+    zones: zones.filter((z) => z.active).sort(bySort).map((z) => ({ id: z.id, slug: z.slug, branchId: z.branchId, name: z.name, fee: z.fee, minOrder: z.minOrder, freeOver: z.freeOver, etaMin: z.etaMin, etaMax: z.etaMax, sort: z.sort, geometry: z.geometry })),
     cats: cats.filter((c) => c.active).sort(bySort),
     items: items.filter((i) => i.active).sort(bySort).map(({ cost: _c, ...i }) => ({ ...i, cost: null })),
     groups: groups.sort(bySort),
