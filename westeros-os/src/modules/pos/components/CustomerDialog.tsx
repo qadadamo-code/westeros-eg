@@ -35,7 +35,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
 }) {
   const { L, lang } = useT();
   const db = useDb();
-  const customers = useLive("customers").data;
+  // كل العملاء بيتحملوا لما الشاشة تتفتح بس (سرعة الكاشير)
+  const customers = useLive("customers", undefined, { enabled: open }).data;
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Customer | null>(null);
