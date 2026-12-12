@@ -24,7 +24,11 @@ export function DeviceApprovalPrompt() {
   const rows = useLive("staffRequests", { where: { kind: USER_DEVICE, status: "pending" } }, { enabled: can }).data;
   const [, bump] = useState(0);
   // a device that registered by itself while the lock is off waits quietly on the devices page
-  const asks = rows.filter((r) => r.kind === USER_DEVICE && r.status === "pending" && !userDeviceOf(r).auto && !later.has(r.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // one ask per employee: their NEWEST request is the phone in their hand now (approving an older one from another
+  // browser left the phone they hold waiting, Saqr 2026-12-12)
+  const newest = new Map<string, StaffRequest>();
+  for (const r of rows) if (r.kind === USER_DEVICE && r.status === "pending" && !userDeviceOf(r).auto && r.memberId && (!newest.has(r.memberId) || newest.get(r.memberId)!.createdAt < r.createdAt)) newest.set(r.memberId, r);
+  const asks = [...newest.values()].filter((r) => !later.has(r.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const req = asks[0] ?? null;
   useEffect(() => {
     if (!req) return;

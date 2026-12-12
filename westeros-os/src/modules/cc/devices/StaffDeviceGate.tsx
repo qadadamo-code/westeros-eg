@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { Hourglass, LogOut, Smartphone } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useScope } from "@/data/hooks";
+import type { StaffRequest } from "@/data/types";
 import { Button, Card, Input } from "@/ui";
 import { listsOf } from "../lib";
 import { thisDeviceId, useThisDevice } from "./model";
@@ -28,7 +29,18 @@ function Gate() {
   const lock = !!listsOf(settings.data[0] ?? null).staffDeviceLock;
   const live = useLive("staffRequests", { where: { kind: USER_DEVICE, memberId: staff?.id ?? "-" } }, { enabled: !exempt });
   const deviceId = useMemo(thisDeviceId, []);
-  const st = staff ? standOf(live.data, staff.id, deviceId) : null;
+  // while waiting, look again every 10 s too: the approval must open the phone even if a live update is missed
+  const [polled, setPolled] = useState<{ at: number; rows: StaffRequest[] } | null>(null);
+  const rows = polled?.rows ?? live.data;
+  const st = staff ? standOf(rows, staff.id, deviceId) : null;
+  const waiting = !exempt && st?.stand === "pending";
+  useEffect(() => {
+    if (!waiting || !staff) return;
+    const look = () => void db.list("staffRequests", { where: { kind: USER_DEVICE, memberId: staff.id } }).then((r) => setPolled({ at: Date.now(), rows: r })).catch(() => undefined);
+    const t = setInterval(look, 10_000);
+    return () => clearInterval(t);
+  }, [waiting, staff?.id, db]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPolled(null), [live.data]);
   const ready = !exempt && !live.loading && !shared.loading && !settings.loading;
   const onShared = shared.active;
 
