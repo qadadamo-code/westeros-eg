@@ -117,7 +117,6 @@ export default function Register() {
   const captain = thisDev.active && thisDev.data?.deviceKind === "captain";
   const entryOnly = thisDev.active && (thisDev.data?.deviceKind === "entry" || captain);
   const owner = useShiftOwner(shift);
-  const receiptSrc = useReceiptSourceBuilder();
   const searchRef = useRef<HTMLInputElement>(null);
 
   // the cashier opens empty, with no order picked (Saqr 2026-11-26); tapping an item starts a new order
@@ -169,6 +168,7 @@ export default function Register() {
   // سرعة الكاشير (2026-12-12): العملاء اللي على الشيكات المفتوحة والطلب الحالي بس، مش كل العملاء
   const custIds = [...new Set([...openChecks.map((c) => c.customerId), ...openOrders.map((o) => o.customerId), draft.customerId].filter((x): x is string => !!x))].sort();
   const customers = useLive("customers", { where: { id: custIds.length ? custIds : ["-"] } }, { enabled: custIds.length > 0 }).data;
+  const receiptSrc = useReceiptSourceBuilder(customers);
   const staffNames = useStaffNames();
   const openDeliveryOrders = openOrders.filter((o) => o.mode === "delivery" && (!session.branchId || o.branchId === session.branchId));
   const openDeliveries = openDeliveryOrders.length;
@@ -833,6 +833,7 @@ export default function Register() {
     // طلب توصيل مقفول: بياناته والمندوب للمشاهدة بس (Saqr 2026-11-29)
     const dOrder = os.find((o) => o.mode === "delivery") ?? null;
     setClosedDel(dOrder ? { customerId: c.customerId ?? dOrder.customerId ?? null, delivery: dOrder.delivery, deliveryFee: dOrder.deliveryFee, pickupAt: null, driverId: dOrder.driverId ?? null, channelName: channelFor(settings, dOrder)?.name ?? null } : null);
+    await receiptSrc.need(c.customerId ?? os[0]?.customerId);
     setReceipt({ model: withPickup(receiptSrc.fromReceipt(r, c, os, ps, null, null), os), etaError: null, title: L(`إيصال ${r.receiptNo}`, `Receipt ${r.receiptNo}`) });
     setClosed({ check: c, sale: r, orders: os, payments: ps, returns: rs.filter((x) => x.kind === "RC") });
   };
@@ -987,6 +988,7 @@ export default function Register() {
     setShares(null);
     // بعد الدفع الفاتورة بتتطبع على طول من غير معاينة (Saqr 2026-11-25); the preview stays for an ETA error
     if (fresh) {
+      await receiptSrc.need(fresh.check.customerId ?? fresh.orders[0]?.customerId);
       const model = withPickup(receiptSrc.fromReceipt(res.receipt, fresh.check, fresh.orders, pays, null, res.zatca), fresh.orders);
       if (res.etaError) setReceipt({ model, etaError: res.etaError, title: L(`إيصال ${res.receipt.receiptNo}`, `Receipt ${res.receipt.receiptNo}`) });
       else {

@@ -1,5 +1,6 @@
 /** الطلبات اللي مستنية قرار من الموظف اللي فاتح السيستم (badge on the menu and the requests tab) */
 import { useMemo } from "react";
+import { useLive } from "@/data/hooks";
 import { K, dataOf, mayDecide, requestState, type DecisionData, type RequestData } from "./model";
 import { useHrx, type Hrx } from "./useHrx";
 
@@ -14,7 +15,9 @@ export function pendingFor(hrx: Hrx) {
     return !st.done && !st.rejected && mayDecide(type?.steps[st.step], r.memberId, me, hrx.ctx);
   });
 }
+/** runs on every page: one small query for pending requests; the full HR data loads only when there are some */
 export function usePendingForMe(): number | null {
-  const hrx = useHrx();
-  return useMemo(() => pendingFor(hrx).length || null, [hrx]);
+  const pending = useLive("hrDocs", { where: { kind: K.request, status: "pending" } }).data;
+  const hrx = useHrx({ enabled: pending.length > 0 });
+  return useMemo(() => (pending.length ? pendingFor(hrx).length || null : null), [hrx, pending.length]);
 }

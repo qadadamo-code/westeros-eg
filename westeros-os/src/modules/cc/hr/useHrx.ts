@@ -10,15 +10,19 @@ import { EMPLOYEE, employeeOf } from "../finance/payroll";
 import { K, dataOf, fileOf, settingsOf, type Ctx, type DepartmentData, type FileData, type JobData } from "./model";
 import { today as todayCairo } from "../finance/ui";
 
-export function useHrx() {
+/** every HR kind except the sheet archive (big rows, read only by its own page) */
+const HRX_KINDS: string[] = Object.values(K).filter((k) => k !== K.archive);
+
+export function useHrx(opts: { enabled?: boolean } = {}) {
+  const on = { enabled: opts.enabled !== false };
   const { staff, branches: myBranches } = useSession();
-  const docsLive = useLive("hrDocs");
+  const docsLive = useLive("hrDocs", { where: { kind: HRX_KINDS } }, on);
   const docs = docsLive.data;
-  const allMembers = useLive("memberships", { orderBy: [{ field: "name" }] }).data;
-  const profiles = useLive("staffProfiles").data;
-  const mfg = useLive("mfgSettings").data[0];
-  const finDocs = useLive("finDocs", { where: { kind: EMPLOYEE } }).data;
-  const branchRows = useLive("branches").data;
+  const allMembers = useLive("memberships", { orderBy: [{ field: "name" }] }, on).data;
+  const profiles = useLive("staffProfiles", undefined, on).data;
+  const mfg = useLive("mfgSettings", undefined, on).data[0];
+  const finDocs = useLive("finDocs", { where: { kind: EMPLOYEE } }, on).data;
+  const branchRows = useLive("branches", undefined, on).data;
   return useMemo(() => {
     const lists = listsOf(mfg);
     const roles = userTypesOf(lists);
