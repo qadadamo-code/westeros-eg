@@ -1,4 +1,5 @@
 /** شاشة الخدمات (Saqr 2026-11-29): نداءات الترابيزات والمرافق، المهام الدورية بزر «تم»، والتقرير اليومي. */
+import { isTempLog } from "@/modules/cc/stores/temps";
 import { useMemo, useState } from "react";
 import { BarChart3, Check, ClipboardCheck, Hand, Sparkles } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -81,7 +82,7 @@ function Report({ h, log, dayStart, now }: { h: ReturnType<typeof useHall>; log:
   };
   const per = new Map<string, { calls: number; tasks: number }>();
   for (const c of h.calls) if (c.status === "done" && c.doneBy) per.set(c.doneBy, { ...(per.get(c.doneBy) ?? { calls: 0, tasks: 0 }), calls: (per.get(c.doneBy)?.calls ?? 0) + 1 });
-  for (const l of log) if (l.doneBy) per.set(l.doneBy, { ...(per.get(l.doneBy) ?? { calls: 0, tasks: 0 }), tasks: (per.get(l.doneBy)?.tasks ?? 0) + 1 });
+  for (const l of log) if (l.doneBy && !isTempLog(l.taskId)) per.set(l.doneBy, { ...(per.get(l.doneBy) ?? { calls: 0, tasks: 0 }), tasks: (per.get(l.doneBy)?.tasks ?? 0) + 1 });
   const stat = (title: string, value: string, sub?: string) => (
     <div className="rounded-2xl border border-line bg-surface p-3">
       <p className="text-[13px] text-muted">{title}</p>

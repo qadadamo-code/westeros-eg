@@ -1,4 +1,5 @@
 /** النقاط: بيانات الشهر لكل موظف (الحضور من useLateness، المهام، تغطية الشيفتات، الجزاءات، التقييم، العهدة، الحركات اليدوية) → points.ts */
+import { isTempLog } from "@/modules/cc/stores/temps";
 import { useMemo } from "react";
 import { useLive } from "@/data/hooks";
 import { periodBounds } from "@/modules/hr/lib/tz";
@@ -21,7 +22,7 @@ export function usePoints(hrx: Hrx, month: string, only?: string): { rows: Perso
     const people = only ? [only] : hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && hrx.fileOfMember(m.id).empStatus !== "ended").map((m) => m.id);
     const lateBy = new Map(late.map((r) => [r.memberId, r.sum]));
     const taskN = new Map<string, number>();
-    for (const t of tasks) if (t.doneBy) taskN.set(t.doneBy, (taskN.get(t.doneBy) ?? 0) + 1);
+    for (const t of tasks) if (t.doneBy && !isTempLog(t.taskId)) taskN.set(t.doneBy, (taskN.get(t.doneBy) ?? 0) + 1);
     const coverN = new Map<string, number>();
     for (const s of swaps) if (s.toId && s.kind !== "swap" && inMonth(s.decidedAt ?? s.updatedAt, month)) coverN.set(s.toId, (coverN.get(s.toId) ?? 0) + 1);
     const mine = (kind: string, id: string) => hrx.by(kind).filter((d) => d.memberId === id && d.status !== "cancelled");

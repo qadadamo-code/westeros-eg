@@ -2,6 +2,7 @@
  * اعدادات التشغيل > مهام الموظفين (Saqr 2026-12-02): مهام لكل موظف (أو عامة لأي حد)، في مواعيد محددة أو كل كام دقيقة
  * أو مرة خلال الدوام، وكل مهمة بتتصور لما تخلص، وتقارير لكل موظف بنسبة الإنجاز اليومي والأسبوعي والشهري.
  */
+import { isTempLog } from "@/modules/cc/stores/temps";
 import { Head } from "../Help";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Camera, ClipboardCheck, Image as ImageIcon, Plus, Trash2, Users, X } from "lucide-react";
@@ -146,7 +147,7 @@ function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | nu
   const rows = staff
     .map((m) => ({ m, r: memberReport(tasks, log, m.id, range.from, range.to, now) }))
     .filter((x) => x.r.expected || x.r.general);
-  const inRange = log.filter((l) => Date.parse(l.doneAt) >= range.from.getTime()).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
+  const inRange = log.filter((l) => !isTempLog(l.taskId) && Date.parse(l.doneAt) >= range.from.getTime()).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
   const name = new Map(staff.map((m) => [m.id, m.name]));
   const shown = who ? inRange.filter((l) => l.doneBy === who) : inRange;
   return (

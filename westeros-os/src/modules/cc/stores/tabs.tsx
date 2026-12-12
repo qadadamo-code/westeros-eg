@@ -1,5 +1,5 @@
 /** the tabs of المخازن والفروع this employee may see; the page and the phone menu both use them */
-import { Scale, AlarmClock, Gauge, Trash2, ArrowLeftRight, BarChart3, Boxes, Building2, ClipboardCheck, ShoppingCart, Truck, Warehouse } from "lucide-react";
+import { Thermometer, Scale, AlarmClock, Gauge, Trash2, ArrowLeftRight, BarChart3, Boxes, Building2, ClipboardCheck, ShoppingCart, Truck, Warehouse } from "lucide-react";
 import { useTabs } from "../useAccess";
 import { useStoreTabCounts } from "./SupplyAlerts";
 
@@ -14,6 +14,7 @@ export function useStoresTabs() {
           { to: "/stores/moves", label: "الحركات المخزنية", icon: <ArrowLeftRight />, area: "stores.moves" },
           { to: "/stores/expiry", label: "هينتهي قريب", icon: <AlarmClock />, area: "stores.warehouses" },
           { to: "/stores/levels", label: "حدود المخزون", icon: <Gauge />, count: counts.low, area: "stores.warehouses" },
+          { to: "/stores/temps", label: "حرارة الثلاجات", icon: <Thermometer />, area: "stores.warehouses" },
           { to: "/stores/waste", label: "الهالك", icon: <Trash2 />, area: "stores.moves" },
           { to: "/stores/usage", label: "المفروض والفعلي", icon: <Scale />, area: "stores.moves" },
           { to: "/stores/count", label: "جرد المخزن", icon: <ClipboardCheck />, area: "stores.count" },
