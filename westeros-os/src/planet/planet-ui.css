@@ -1,0 +1,1017 @@
+/* Planet CRM look for the ported screens (generated from Planet globals.css: dark layer + WhatsApp colours), scoped to .planet-ui */
+[data-theme="dark"] .planet-ui body {
+  background: #0F172A;
+  color: #E2E8F0;
+}
+[data-theme="dark"] .planet-ui .pm-shine-bar { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.28), transparent); mix-blend-mode: screen; }
+[data-theme="dark"] .planet-ui .pm-toast { background: #1e293b; color: #e2e8f0; box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06); }
+.planet-ui .wa-chat-bg {
+  background-color: #efeae2;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23e3ddd2' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 12h8M14 8v8'/%3E%3Crect x='40' y='8' width='9' height='7' rx='1.5'/%3E%3Ccircle cx='44.5' cy='11.5' r='2'/%3E%3Cpath d='M72 15l3-6 3 6z'/%3E%3Ccircle cx='104' cy='12' r='4'/%3E%3Cpath d='M104 9v3l2 1.5'/%3E%3Cpath d='M126 8v8l6-4z'/%3E%3Cpath d='M8 40c3-4 7-4 10 0'/%3E%3Crect x='38' y='36' width='9' height='9' rx='2'/%3E%3Cpath d='M68 36l4 4-4 4-4-4z'/%3E%3Cpath d='M98 44h10M98 40h6'/%3E%3Cpath d='M124 36v9M120 40.5h8'/%3E%3Cpath d='M6 68h10l-2 7H8z'/%3E%3Ccircle cx='42' cy='71' r='4'/%3E%3Cpath d='M66 75c2-6 6-6 8 0'/%3E%3Crect x='96' y='66' width='9' height='9' rx='4.5'/%3E%3Cpath d='M99 70.5h4'/%3E%3Cpath d='M122 66l3 5 3-5'/%3E%3Cpath d='M10 100l3-6 3 6z'/%3E%3Cpath d='M38 96h9v9h-9z'/%3E%3Cpath d='M41 100h3'/%3E%3Cpath d='M66 96v9M62 100.5h8'/%3E%3Ccircle cx='100' cy='100' r='4'/%3E%3Cpath d='M124 96c3 0 5 2 5 4s-2 4-5 4-5-1-5-4 2-4 5-4z'/%3E%3Cpath d='M8 126h9M8 130h6'/%3E%3Crect x='38' y='122' width='9' height='7' rx='1.5'/%3E%3Cpath d='M68 122l4 4-4 4-4-4z'/%3E%3Ccircle cx='100' cy='126' r='4'/%3E%3Cpath d='M100 123v3l2 1.5'/%3E%3Cpath d='M122 130c3-5 6-5 8 0'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 140px 140px;
+}
+[data-theme="dark"] .planet-ui .wa-chat-bg { background-color: #0b141a; background-image: none; }
+.planet-ui .wa-tail-out::after, .planet-ui .wa-tail-in::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 13px;
+}
+.planet-ui .wa-tail-out::after {
+  inset-inline-start: -7px;
+  background: #d9fdd3;
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+  border-bottom-left-radius: 2px;
+}
+.planet-ui .wa-tail-in::after {
+  inset-inline-end: -7px;
+  background: #ffffff;
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  border-bottom-right-radius: 2px;
+}
+.planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 4rem - 1.5rem); }
+@media (min-width: 640px) {
+  .planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 4rem - 3rem); }
+}
+.planet-ui .chat-dock { bottom: var(--crm-player-h, 0px); }
+.planet-ui .chat-dock { --fl-r: 6rem; --fl-x: 6rem; }
+.planet-ui html:has(.fab-najm) .chat-dock { --fl-x: 5rem; }
+.planet-ui .chat-dock[data-side="right"] { right: var(--fl-r); }
+.planet-ui .chat-dock[data-side="left"] { left: var(--fl-x); }
+[data-theme="dark"] .planet-ui {
+  
+  color-scheme: dark;
+
+  --d-page:      #0f172a;  
+  --d-surface:   #1e293b;  
+  --d-surface-2: #273449;  
+  --d-hover:     #334155;  
+  --d-hover-2:   #475569;
+  --d-border:    #334155;
+  --d-border-2:  #475569;
+  --d-text:      #f1f5f9;  
+  --d-text-2:    #e2e8f0;  
+  --d-text-3:    #cbd5e1;  
+  --d-text-4:    #94a3b8;  
+
+  --color-background: var(--d-surface);
+  --color-foreground: var(--d-text);
+  --color-border: var(--d-border);
+  --color-muted-foreground: var(--d-text-4);
+
+  
+  --ui-background: 15 23 42;
+  --ui-foreground: 241 245 249;
+  --ui-card: 30 41 59;
+  --ui-card-foreground: 241 245 249;
+  --ui-muted: 15 23 42;
+  --ui-muted-foreground: 148 163 184;
+  --ui-border: 51 65 85;
+  --ui-ring: 96 165 250;
+}
+[data-theme="dark"] .planet-ui ::-webkit-scrollbar-thumb { background: #475569; }
+[data-theme="dark"] .planet-ui ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+[data-theme="dark"] .planet-ui .bg-white { background-color: var(--d-surface); }
+[data-theme="dark"] .planet-ui .bg-slate-50 { background-color: var(--d-page); }
+[data-theme="dark"] .planet-ui .bg-slate-100 { background-color: var(--d-surface-2); }
+[data-theme="dark"] .planet-ui .bg-slate-200 { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .bg-gray-50 { background-color: var(--d-page); }
+[data-theme="dark"] .planet-ui .bg-gray-100 { background-color: var(--d-surface-2); }
+[data-theme="dark"] .planet-ui .bg-white\/95 { background-color: rgb(30 41 59 / .95); }
+[data-theme="dark"] .planet-ui .bg-white\/90 { background-color: rgb(30 41 59 / .90); }
+[data-theme="dark"] .planet-ui .bg-white\/85 { background-color: rgb(30 41 59 / .85); }
+[data-theme="dark"] .planet-ui .bg-white\/80 { background-color: rgb(30 41 59 / .80); }
+[data-theme="dark"] .planet-ui .bg-white\/75 { background-color: rgb(30 41 59 / .75); }
+[data-theme="dark"] .planet-ui .bg-white\/70 { background-color: rgb(30 41 59 / .70); }
+[data-theme="dark"] .planet-ui .bg-white\/60 { background-color: rgb(30 41 59 / .60); }
+[data-theme="dark"] .planet-ui .bg-slate-50\/40 { background-color: rgb(15 23 42 / .40); }
+[data-theme="dark"] .planet-ui .bg-slate-50\/60 { background-color: rgb(15 23 42 / .60); }
+[data-theme="dark"] .planet-ui .bg-slate-50\/70 { background-color: rgb(15 23 42 / .70); }
+[data-theme="dark"] .planet-ui .bg-slate-50\/80 { background-color: rgb(15 23 42 / .80); }
+[data-theme="dark"] .planet-ui .bg-slate-50\/95 { background-color: rgb(15 23 42 / .95); }
+[data-theme="dark"] .planet-ui .hover\:bg-white:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .hover\:bg-slate-50:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .hover\:bg-slate-50\/80:hover, [data-theme="dark"] .planet-ui .hover\:bg-slate-50\/70:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .hover\:bg-slate-100:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .hover\:bg-slate-200:hover { background-color: var(--d-hover-2); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:bg-slate-50 { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:bg-slate-100 { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:bg-indigo-50 { background-color: rgb(99 102 241 / .22); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:text-indigo-600 { color: rgb(165 180 252); }
+[data-theme="dark"] .planet-ui .text-slate-900 { color: #f8fafc; }
+[data-theme="dark"] .planet-ui .text-slate-800 { color: var(--d-text); }
+[data-theme="dark"] .planet-ui .text-slate-700 { color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .text-slate-600 { color: var(--d-text-3); }
+[data-theme="dark"] .planet-ui .text-slate-500 { color: var(--d-text-4); }
+[data-theme="dark"] .planet-ui .text-gray-700 { color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .text-gray-600 { color: var(--d-text-3); }
+[data-theme="dark"] .planet-ui .text-gray-500 { color: var(--d-text-4); }
+[data-theme="dark"] .planet-ui .hover\:text-slate-900:hover { color: #f8fafc; }
+[data-theme="dark"] .planet-ui .hover\:text-slate-800:hover { color: var(--d-text); }
+[data-theme="dark"] .planet-ui .hover\:text-slate-700:hover { color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .hover\:text-slate-600:hover { color: var(--d-text-3); }
+[data-theme="dark"] .planet-ui .hover\:text-slate-500:hover { color: var(--d-text-4); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:text-slate-800 { color: var(--d-text); }
+[data-theme="dark"] .planet-ui .group:hover .group-hover\:text-slate-700 { color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .placeholder\:text-slate-400::placeholder { color: #94a3b8; }
+[data-theme="dark"] .planet-ui .border-slate-100 { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .border-slate-200 { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .border-slate-300 { border-color: var(--d-border-2); }
+[data-theme="dark"] .planet-ui .border-slate-200\/80, [data-theme="dark"] .planet-ui .border-slate-200\/70 { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .border-gray-200 { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .border-white { border-color: var(--d-surface); }
+[data-theme="dark"] .planet-ui .hover\:border-slate-300:hover { border-color: var(--d-border-2); }
+[data-theme="dark"] .planet-ui .hover\:border-slate-400:hover { border-color: #64748b; }
+[data-theme="dark"] .planet-ui .focus\:bg-slate-50:focus { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .focus\:border-violet-50:focus { border-color: rgb(139 92 246 / .45); }
+[data-theme="dark"] .planet-ui .focus-within\:border-emerald-300:focus-within { border-color: rgb(16 185 129 / .55); }
+[data-theme="dark"] .planet-ui .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .border-slate-50 { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .divide-slate-50 > :not([hidden]) ~ :not([hidden]) { border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .hover\:border-slate-200:hover { border-color: var(--d-border-2); }
+[data-theme="dark"] .planet-ui .bg-slate-200\/70, [data-theme="dark"] .planet-ui .bg-slate-200\/80 { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .hover\:bg-slate-100\/70:hover, [data-theme="dark"] .planet-ui .hover\:bg-slate-50\/60:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .bg-amber-100 {background-color:rgb(245 158 11 / .20)}
+[data-theme="dark"] .planet-ui .bg-amber-200 {background-color:rgb(245 158 11 / .28)}
+[data-theme="dark"] .planet-ui .bg-amber-50 {background-color:rgb(245 158 11 / .13)}
+[data-theme="dark"] .planet-ui .bg-blue-100 {background-color:rgb(59 130 246 / .20)}
+[data-theme="dark"] .planet-ui .bg-blue-200 {background-color:rgb(59 130 246 / .28)}
+[data-theme="dark"] .planet-ui .bg-blue-50 {background-color:rgb(59 130 246 / .13)}
+[data-theme="dark"] .planet-ui .bg-cyan-100 {background-color:rgb(6 182 212 / .20)}
+[data-theme="dark"] .planet-ui .bg-cyan-50 {background-color:rgb(6 182 212 / .13)}
+[data-theme="dark"] .planet-ui .bg-emerald-100 {background-color:rgb(16 185 129 / .20)}
+[data-theme="dark"] .planet-ui .bg-emerald-50 {background-color:rgb(16 185 129 / .13)}
+[data-theme="dark"] .planet-ui .bg-fuchsia-100 {background-color:rgb(217 70 239 / .20)}
+[data-theme="dark"] .planet-ui .bg-fuchsia-50 {background-color:rgb(217 70 239 / .13)}
+[data-theme="dark"] .planet-ui .bg-green-100 {background-color:rgb(34 197 94 / .20)}
+[data-theme="dark"] .planet-ui .bg-green-200 {background-color:rgb(34 197 94 / .28)}
+[data-theme="dark"] .planet-ui .bg-green-50 {background-color:rgb(34 197 94 / .13)}
+[data-theme="dark"] .planet-ui .bg-indigo-100 {background-color:rgb(99 102 241 / .20)}
+[data-theme="dark"] .planet-ui .bg-indigo-50 {background-color:rgb(99 102 241 / .13)}
+[data-theme="dark"] .planet-ui .bg-lime-100 {background-color:rgb(132 204 22 / .20)}
+[data-theme="dark"] .planet-ui .bg-lime-50 {background-color:rgb(132 204 22 / .13)}
+[data-theme="dark"] .planet-ui .bg-orange-100 {background-color:rgb(249 115 22 / .20)}
+[data-theme="dark"] .planet-ui .bg-orange-200 {background-color:rgb(249 115 22 / .28)}
+[data-theme="dark"] .planet-ui .bg-orange-50 {background-color:rgb(249 115 22 / .13)}
+[data-theme="dark"] .planet-ui .bg-pink-100 {background-color:rgb(236 72 153 / .20)}
+[data-theme="dark"] .planet-ui .bg-pink-50 {background-color:rgb(236 72 153 / .13)}
+[data-theme="dark"] .planet-ui .bg-purple-100 {background-color:rgb(168 85 247 / .20)}
+[data-theme="dark"] .planet-ui .bg-purple-50 {background-color:rgb(168 85 247 / .13)}
+[data-theme="dark"] .planet-ui .bg-red-100 {background-color:rgb(239 68 68 / .20)}
+[data-theme="dark"] .planet-ui .bg-red-200 {background-color:rgb(239 68 68 / .28)}
+[data-theme="dark"] .planet-ui .bg-red-50 {background-color:rgb(239 68 68 / .13)}
+[data-theme="dark"] .planet-ui .bg-rose-100 {background-color:rgb(244 63 94 / .20)}
+[data-theme="dark"] .planet-ui .bg-rose-50 {background-color:rgb(244 63 94 / .13)}
+[data-theme="dark"] .planet-ui .bg-sky-100 {background-color:rgb(14 165 233 / .20)}
+[data-theme="dark"] .planet-ui .bg-sky-50 {background-color:rgb(14 165 233 / .13)}
+[data-theme="dark"] .planet-ui .bg-teal-100 {background-color:rgb(20 184 166 / .20)}
+[data-theme="dark"] .planet-ui .bg-teal-50 {background-color:rgb(20 184 166 / .13)}
+[data-theme="dark"] .planet-ui .bg-violet-100 {background-color:rgb(139 92 246 / .20)}
+[data-theme="dark"] .planet-ui .bg-violet-200 {background-color:rgb(139 92 246 / .28)}
+[data-theme="dark"] .planet-ui .bg-violet-50 {background-color:rgb(139 92 246 / .13)}
+[data-theme="dark"] .planet-ui .bg-yellow-100 {background-color:rgb(234 179 8 / .20)}
+[data-theme="dark"] .planet-ui .bg-yellow-50 {background-color:rgb(234 179 8 / .13)}
+[data-theme="dark"] .planet-ui .hover\:bg-amber-100:hover {background-color:rgb(245 158 11 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-amber-200:hover {background-color:rgb(245 158 11 / .38)}
+[data-theme="dark"] .planet-ui .hover\:bg-amber-50:hover {background-color:rgb(245 158 11 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-100:hover {background-color:rgb(59 130 246 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-200:hover {background-color:rgb(59 130 246 / .38)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-50:hover {background-color:rgb(59 130 246 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-emerald-100:hover {background-color:rgb(16 185 129 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-emerald-200:hover {background-color:rgb(16 185 129 / .38)}
+[data-theme="dark"] .planet-ui .hover\:bg-emerald-50:hover {background-color:rgb(16 185 129 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-fuchsia-100:hover {background-color:rgb(217 70 239 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-green-100:hover {background-color:rgb(34 197 94 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-green-50:hover {background-color:rgb(34 197 94 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-indigo-100:hover {background-color:rgb(99 102 241 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-indigo-50:hover {background-color:rgb(99 102 241 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-orange-100:hover {background-color:rgb(249 115 22 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-orange-50:hover {background-color:rgb(249 115 22 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-purple-100:hover {background-color:rgb(168 85 247 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-purple-50:hover {background-color:rgb(168 85 247 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-red-100:hover {background-color:rgb(239 68 68 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-red-200:hover {background-color:rgb(239 68 68 / .38)}
+[data-theme="dark"] .planet-ui .hover\:bg-red-50:hover {background-color:rgb(239 68 68 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-rose-100:hover {background-color:rgb(244 63 94 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-rose-50:hover {background-color:rgb(244 63 94 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-sky-50:hover {background-color:rgb(14 165 233 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-teal-100:hover {background-color:rgb(20 184 166 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-violet-100:hover {background-color:rgb(139 92 246 / .30)}
+[data-theme="dark"] .planet-ui .hover\:bg-violet-200:hover {background-color:rgb(139 92 246 / .38)}
+[data-theme="dark"] .planet-ui .hover\:bg-violet-50:hover {background-color:rgb(139 92 246 / .22)}
+[data-theme="dark"] .planet-ui .hover\:bg-yellow-100:hover {background-color:rgb(234 179 8 / .30)}
+[data-theme="dark"] .planet-ui .text-amber-600 {color:#fcd34d}
+[data-theme="dark"] .planet-ui .text-amber-700 {color:#fcd34d}
+[data-theme="dark"] .planet-ui .text-amber-800 {color:#fcd34d}
+[data-theme="dark"] .planet-ui .text-blue-600 {color:#93c5fd}
+[data-theme="dark"] .planet-ui .text-blue-700 {color:#93c5fd}
+[data-theme="dark"] .planet-ui .text-blue-800 {color:#93c5fd}
+[data-theme="dark"] .planet-ui .text-cyan-600 {color:#67e8f9}
+[data-theme="dark"] .planet-ui .text-cyan-700 {color:#67e8f9}
+[data-theme="dark"] .planet-ui .text-emerald-600 {color:#6ee7b7}
+[data-theme="dark"] .planet-ui .text-emerald-700 {color:#6ee7b7}
+[data-theme="dark"] .planet-ui .text-emerald-800 {color:#6ee7b7}
+[data-theme="dark"] .planet-ui .text-fuchsia-600 {color:#f0abfc}
+[data-theme="dark"] .planet-ui .text-fuchsia-700 {color:#f0abfc}
+[data-theme="dark"] .planet-ui .text-green-600 {color:#86efac}
+[data-theme="dark"] .planet-ui .text-green-700 {color:#86efac}
+[data-theme="dark"] .planet-ui .text-green-800 {color:#86efac}
+[data-theme="dark"] .planet-ui .text-indigo-600 {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .text-indigo-700 {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .text-indigo-800 {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .text-lime-700 {color:#bef264}
+[data-theme="dark"] .planet-ui .text-orange-600 {color:#fdba74}
+[data-theme="dark"] .planet-ui .text-orange-700 {color:#fdba74}
+[data-theme="dark"] .planet-ui .text-orange-800 {color:#fdba74}
+[data-theme="dark"] .planet-ui .text-pink-600 {color:#f9a8d4}
+[data-theme="dark"] .planet-ui .text-pink-700 {color:#f9a8d4}
+[data-theme="dark"] .planet-ui .text-purple-600 {color:#d8b4fe}
+[data-theme="dark"] .planet-ui .text-purple-700 {color:#d8b4fe}
+[data-theme="dark"] .planet-ui .text-red-600 {color:#fca5a5}
+[data-theme="dark"] .planet-ui .text-red-700 {color:#fca5a5}
+[data-theme="dark"] .planet-ui .text-red-800 {color:#fca5a5}
+[data-theme="dark"] .planet-ui .text-rose-600 {color:#fda4af}
+[data-theme="dark"] .planet-ui .text-rose-700 {color:#fda4af}
+[data-theme="dark"] .planet-ui .text-rose-800 {color:#fda4af}
+[data-theme="dark"] .planet-ui .text-sky-600 {color:#7dd3fc}
+[data-theme="dark"] .planet-ui .text-sky-700 {color:#7dd3fc}
+[data-theme="dark"] .planet-ui .text-sky-800 {color:#7dd3fc}
+[data-theme="dark"] .planet-ui .text-teal-600 {color:#5eead4}
+[data-theme="dark"] .planet-ui .text-teal-700 {color:#5eead4}
+[data-theme="dark"] .planet-ui .text-teal-800 {color:#5eead4}
+[data-theme="dark"] .planet-ui .text-violet-600 {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .text-violet-700 {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .text-violet-800 {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .text-yellow-600 {color:#fde047}
+[data-theme="dark"] .planet-ui .text-yellow-700 {color:#fde047}
+[data-theme="dark"] .planet-ui .text-yellow-800 {color:#fde047}
+[data-theme="dark"] .planet-ui .text-amber-900 {color:#fde68a}
+[data-theme="dark"] .planet-ui .text-blue-900 {color:#bfdbfe}
+[data-theme="dark"] .planet-ui .text-emerald-900 {color:#a7f3d0}
+[data-theme="dark"] .planet-ui .text-green-900 {color:#bbf7d0}
+[data-theme="dark"] .planet-ui .text-indigo-900 {color:#c7d2fe}
+[data-theme="dark"] .planet-ui .text-orange-900 {color:#fed7aa}
+[data-theme="dark"] .planet-ui .text-red-900 {color:#fecaca}
+[data-theme="dark"] .planet-ui .text-rose-900 {color:#fecdd3}
+[data-theme="dark"] .planet-ui .text-sky-900 {color:#bae6fd}
+[data-theme="dark"] .planet-ui .text-violet-900 {color:#ddd6fe}
+[data-theme="dark"] .planet-ui .bg-amber-100\/50 {background-color:rgb(245 158 11 / 0.16)}
+[data-theme="dark"] .planet-ui .bg-amber-100\/70 {background-color:rgb(245 158 11 / 0.16)}
+[data-theme="dark"] .planet-ui .bg-amber-100\/95 {background-color:color-mix(in srgb, rgb(245 158 11) 16%, var(--d-surface))}
+[data-theme="dark"] .planet-ui .bg-amber-50\/30 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/40 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/50 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/60 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/70 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/80 {background-color:rgb(245 158 11 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/90 {background-color:color-mix(in srgb, rgb(245 158 11) 10%, var(--d-surface))}
+[data-theme="dark"] .planet-ui .bg-blue-50\/20 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/30 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/40 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/50 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/60 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/70 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-50\/40 {background-color:rgb(16 185 129 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-50\/50 {background-color:rgb(16 185 129 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-50\/60 {background-color:rgb(16 185 129 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-50\/70 {background-color:rgb(16 185 129 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-rose-50\/70 {background-color:rgb(244 63 94 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-indigo-50\/70 {background-color:rgb(99 102 241 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-rose-50\/80 {background-color:rgb(244 63 94 / 0.12)}
+[data-theme="dark"] .planet-ui .bg-fuchsia-50\/50 {background-color:rgb(217 70 239 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-fuchsia-50\/60 {background-color:rgb(217 70 239 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-green-50\/30 {background-color:rgb(34 197 94 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-indigo-50\/40 {background-color:rgb(99 102 241 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-indigo-50\/50 {background-color:rgb(99 102 241 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-indigo-50\/60 {background-color:rgb(99 102 241 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-orange-50\/40 {background-color:rgb(249 115 22 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-orange-50\/60 {background-color:rgb(249 115 22 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-pink-50\/40 {background-color:rgb(236 72 153 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-purple-50\/50 {background-color:rgb(168 85 247 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-purple-50\/60 {background-color:rgb(168 85 247 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-red-50\/30 {background-color:rgb(239 68 68 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-red-50\/40 {background-color:rgb(239 68 68 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-red-50\/50 {background-color:rgb(239 68 68 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-red-50\/60 {background-color:rgb(239 68 68 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-red-50\/70 {background-color:rgb(239 68 68 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-rose-50\/40 {background-color:rgb(244 63 94 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-rose-50\/60 {background-color:rgb(244 63 94 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-sky-50\/40 {background-color:rgb(14 165 233 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-sky-50\/50 {background-color:rgb(14 165 233 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-sky-50\/60 {background-color:rgb(14 165 233 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-teal-50\/40 {background-color:rgb(20 184 166 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-teal-50\/50 {background-color:rgb(20 184 166 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-violet-50\/40 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-violet-50\/50 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-violet-50\/60 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-violet-50\/70 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-yellow-50\/50 {background-color:rgb(234 179 8 / 0.10)}
+[data-theme="dark"] .planet-ui .hover\:bg-amber-100\/70:hover {background-color:rgb(245 158 11 / 0.24)}
+[data-theme="dark"] .planet-ui .hover\:bg-amber-50\/30:hover {background-color:rgb(245 158 11 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-50\/30:hover {background-color:rgb(59 130 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-50\/40:hover {background-color:rgb(59 130 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-50\/50:hover {background-color:rgb(59 130 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-red-50\/50:hover {background-color:rgb(239 68 68 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-blue-50\/60:hover {background-color:rgb(59 130 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-emerald-50\/30:hover {background-color:rgb(16 185 129 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-emerald-50\/50:hover {background-color:rgb(16 185 129 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-indigo-50\/40:hover {background-color:rgb(99 102 241 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-indigo-50\/50:hover {background-color:rgb(99 102 241 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-red-100\/70:hover {background-color:rgb(239 68 68 / 0.24)}
+[data-theme="dark"] .planet-ui .hover\:bg-rose-50\/60:hover {background-color:rgb(244 63 94 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-violet-50\/40:hover {background-color:rgb(139 92 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-violet-50\/50:hover {background-color:rgb(139 92 246 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-yellow-100\/70:hover {background-color:rgb(234 179 8 / 0.24)}
+[data-theme="dark"] .planet-ui .hover\:text-amber-600:hover {color:#fcd34d}
+[data-theme="dark"] .planet-ui .hover\:text-amber-700:hover {color:#fcd34d}
+[data-theme="dark"] .planet-ui .hover\:text-blue-600:hover {color:#93c5fd}
+[data-theme="dark"] .planet-ui .hover\:text-blue-700:hover {color:#93c5fd}
+[data-theme="dark"] .planet-ui .hover\:text-blue-800:hover {color:#93c5fd}
+[data-theme="dark"] .planet-ui .hover\:text-emerald-600:hover {color:#6ee7b7}
+[data-theme="dark"] .planet-ui .hover\:text-emerald-700:hover {color:#6ee7b7}
+[data-theme="dark"] .planet-ui .hover\:text-green-700:hover {color:#86efac}
+[data-theme="dark"] .planet-ui .hover\:text-indigo-600:hover {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .hover\:text-indigo-700:hover {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .hover\:text-indigo-800:hover {color:#a5b4fc}
+[data-theme="dark"] .planet-ui .hover\:text-orange-600:hover {color:#fdba74}
+[data-theme="dark"] .planet-ui .hover\:text-pink-600:hover {color:#f9a8d4}
+[data-theme="dark"] .planet-ui .hover\:text-purple-700:hover {color:#d8b4fe}
+[data-theme="dark"] .planet-ui .hover\:text-red-600:hover {color:#fca5a5}
+[data-theme="dark"] .planet-ui .hover\:text-red-700:hover {color:#fca5a5}
+[data-theme="dark"] .planet-ui .hover\:text-rose-600:hover {color:#fda4af}
+[data-theme="dark"] .planet-ui .hover\:text-rose-700:hover {color:#fda4af}
+[data-theme="dark"] .planet-ui .hover\:text-sky-700:hover {color:#7dd3fc}
+[data-theme="dark"] .planet-ui .hover\:text-violet-600:hover {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .hover\:text-violet-700:hover {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .hover\:text-violet-800:hover {color:#c4b5fd}
+[data-theme="dark"] .planet-ui .border-amber-100 {border-color:rgb(245 158 11 / .30)}
+[data-theme="dark"] .planet-ui .border-amber-200 {border-color:rgb(245 158 11 / .42)}
+[data-theme="dark"] .planet-ui .border-amber-300 {border-color:rgb(245 158 11 / .55)}
+[data-theme="dark"] .planet-ui .border-blue-100 {border-color:rgb(59 130 246 / .30)}
+[data-theme="dark"] .planet-ui .border-blue-200 {border-color:rgb(59 130 246 / .42)}
+[data-theme="dark"] .planet-ui .border-blue-300 {border-color:rgb(59 130 246 / .55)}
+[data-theme="dark"] .planet-ui .border-cyan-200 {border-color:rgb(6 182 212 / .42)}
+[data-theme="dark"] .planet-ui .border-emerald-100 {border-color:rgb(16 185 129 / .30)}
+[data-theme="dark"] .planet-ui .border-emerald-200 {border-color:rgb(16 185 129 / .42)}
+[data-theme="dark"] .planet-ui .border-emerald-300 {border-color:rgb(16 185 129 / .55)}
+[data-theme="dark"] .planet-ui .border-fuchsia-200 {border-color:rgb(217 70 239 / .42)}
+[data-theme="dark"] .planet-ui .border-fuchsia-300 {border-color:rgb(217 70 239 / .55)}
+[data-theme="dark"] .planet-ui .border-green-100 {border-color:rgb(34 197 94 / .30)}
+[data-theme="dark"] .planet-ui .border-green-200 {border-color:rgb(34 197 94 / .42)}
+[data-theme="dark"] .planet-ui .border-green-300 {border-color:rgb(34 197 94 / .55)}
+[data-theme="dark"] .planet-ui .border-indigo-100 {border-color:rgb(99 102 241 / .30)}
+[data-theme="dark"] .planet-ui .border-indigo-200 {border-color:rgb(99 102 241 / .42)}
+[data-theme="dark"] .planet-ui .border-indigo-300 {border-color:rgb(99 102 241 / .55)}
+[data-theme="dark"] .planet-ui .border-orange-100 {border-color:rgb(249 115 22 / .30)}
+[data-theme="dark"] .planet-ui .border-orange-200 {border-color:rgb(249 115 22 / .42)}
+[data-theme="dark"] .planet-ui .border-orange-300 {border-color:rgb(249 115 22 / .55)}
+[data-theme="dark"] .planet-ui .border-pink-100 {border-color:rgb(236 72 153 / .30)}
+[data-theme="dark"] .planet-ui .border-purple-100 {border-color:rgb(168 85 247 / .30)}
+[data-theme="dark"] .planet-ui .border-purple-200 {border-color:rgb(168 85 247 / .42)}
+[data-theme="dark"] .planet-ui .border-red-100 {border-color:rgb(239 68 68 / .30)}
+[data-theme="dark"] .planet-ui .border-red-200 {border-color:rgb(239 68 68 / .42)}
+[data-theme="dark"] .planet-ui .border-red-300 {border-color:rgb(239 68 68 / .55)}
+[data-theme="dark"] .planet-ui .border-rose-100 {border-color:rgb(244 63 94 / .30)}
+[data-theme="dark"] .planet-ui .border-rose-200 {border-color:rgb(244 63 94 / .42)}
+[data-theme="dark"] .planet-ui .border-rose-300 {border-color:rgb(244 63 94 / .55)}
+[data-theme="dark"] .planet-ui .border-sky-200 {border-color:rgb(14 165 233 / .42)}
+[data-theme="dark"] .planet-ui .border-teal-100 {border-color:rgb(20 184 166 / .30)}
+[data-theme="dark"] .planet-ui .border-teal-200 {border-color:rgb(20 184 166 / .42)}
+[data-theme="dark"] .planet-ui .border-teal-300 {border-color:rgb(20 184 166 / .55)}
+[data-theme="dark"] .planet-ui .border-violet-100 {border-color:rgb(139 92 246 / .30)}
+[data-theme="dark"] .planet-ui .border-violet-200 {border-color:rgb(139 92 246 / .42)}
+[data-theme="dark"] .planet-ui .border-violet-300 {border-color:rgb(139 92 246 / .55)}
+[data-theme="dark"] .planet-ui .border-yellow-200 {border-color:rgb(234 179 8 / .42)}
+[data-theme="dark"] .planet-ui .hover\:border-amber-200:hover {border-color:rgb(245 158 11 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-amber-300:hover {border-color:rgb(245 158 11 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-blue-200:hover {border-color:rgb(59 130 246 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-blue-300:hover {border-color:rgb(59 130 246 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-emerald-200:hover {border-color:rgb(16 185 129 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-emerald-300:hover {border-color:rgb(16 185 129 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-green-300:hover {border-color:rgb(34 197 94 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-indigo-200:hover {border-color:rgb(99 102 241 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-indigo-300:hover {border-color:rgb(99 102 241 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-orange-200:hover {border-color:rgb(249 115 22 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-orange-300:hover {border-color:rgb(249 115 22 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-purple-300:hover {border-color:rgb(168 85 247 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-red-200:hover {border-color:rgb(239 68 68 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-red-300:hover {border-color:rgb(239 68 68 / .62)}
+[data-theme="dark"] .planet-ui .hover\:border-violet-200:hover {border-color:rgb(139 92 246 / .55)}
+[data-theme="dark"] .planet-ui .hover\:border-violet-300:hover {border-color:rgb(139 92 246 / .62)}
+[data-theme="dark"] .planet-ui .stat-card, [data-theme="dark"] .planet-ui .card { background-color: var(--d-surface); border-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .stat-card:hover { border-color: var(--d-border-2); }
+[data-theme="dark"] .planet-ui .crm-table th { background-color: var(--d-page); color: var(--d-text-3); border-bottom-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .crm-table td { color: var(--d-text-2); border-bottom-color: var(--d-border); }
+[data-theme="dark"] .planet-ui .crm-table tr:hover td { background-color: rgb(59 130 246 / .10); }
+[data-theme="dark"] .planet-ui .form-input { background-color: var(--d-page); border-color: var(--d-border); color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .form-input::placeholder { color: #94a3b8; }
+[data-theme="dark"] .planet-ui .form-input:hover:not(:focus):not(:disabled) { border-color: var(--d-border-2); }
+[data-theme="dark"] .planet-ui .btn-secondary { background-color: var(--d-surface-2); color: var(--d-text-2); }
+[data-theme="dark"] .planet-ui .btn-secondary:hover { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .btn-ghost { color: var(--d-text-3); }
+[data-theme="dark"] .planet-ui .btn-ghost:hover { background-color: var(--d-surface-2); }
+[data-theme="dark"] .planet-ui .skeleton { background-color: var(--d-hover); }
+[data-theme="dark"] .planet-ui .priority-low { color: var(--d-text-4); background-color: var(--d-surface-2); }
+[data-theme="dark"] .planet-ui .bg-\[\#e7f3ff\] { background-color: rgb(59 130 246 / .18); }
+[data-theme="dark"] .planet-ui .bg-\[\#dbeafe\] { background-color: rgb(59 130 246 / .28); }
+[data-theme="dark"] .planet-ui .hover\:bg-\[\#dbeafe\]:hover { background-color: rgb(59 130 246 / .28); }
+[data-theme="dark"] .planet-ui .bg-\[\#d9fdd3\] { background-color: #005c4b; }
+[data-theme="dark"] .planet-ui .bg-\[\#f1f3f4\] { background-color: var(--d-surface-2); }
+[data-theme="dark"] .planet-ui .bg-amber-200\/70 {background-color:rgb(245 158 11 / .26)}
+[data-theme="dark"] .planet-ui .bg-blue-100\/70 {background-color:rgb(59 130 246 / .20)}
+[data-theme="dark"] .planet-ui .wa-tail-out::after { background: #005c4b; }
+[data-theme="dark"] .planet-ui .wa-tail-in::after { background: var(--d-surface); }
+[data-theme="dark"] .planet-ui .recharts-default-tooltip {
+  background-color: var(--d-surface) !important;
+  border-color: var(--d-border) !important;
+  color: var(--d-text-2);
+}
+[data-theme="dark"] .planet-ui .tint-chip { background-color: color-mix(in srgb, var(--tint) 22%, transparent); }
+[data-theme="dark"] .planet-ui .tint-chip, [data-theme="dark"] .planet-ui .tint-text { color: color-mix(in srgb, var(--tint) 45%, #ffffff); }
+[data-theme="dark"] .planet-ui .light-island .tint-chip { background-color: color-mix(in srgb, var(--tint) 12.5%, transparent); }
+[data-theme="dark"] .planet-ui .light-island .tint-chip, [data-theme="dark"] .planet-ui .light-island .tint-text { color: var(--tint); }
+[data-theme="dark"] .planet-ui .studio-peer-ghost { background: rgb(30 41 59 / .94) !important; color: var(--d-text-2) !important; }
+[data-theme="dark"] .planet-ui .light-island {
+  color-scheme: light;
+  color: #1e293b;
+  --d-page: #f8fafc; --d-surface: #ffffff; --d-surface-2: #f1f5f9;
+  --d-hover: #f1f5f9; --d-hover-2: #e2e8f0;
+  --d-border: #e2e8f0; --d-border-2: #cbd5e1;
+  --d-text: #1e293b; --d-text-2: #334155; --d-text-3: #475569; --d-text-4: #64748b;
+  --color-background: #ffffff; --color-foreground: #0f172a;
+  --color-border: #e2e8f0; --color-muted-foreground: #64748b;
+  --ui-background: 255 255 255; --ui-foreground: 15 23 42; --ui-card: 255 255 255; --ui-card-foreground: 15 23 42;
+  --ui-muted: 241 245 249; --ui-muted-foreground: 100 116 139; --ui-border: 226 232 240; --ui-ring: 37 99 235;
+}
+[data-theme="dark"] .planet-ui .light-island .placeholder\:text-slate-400::placeholder { color: #94a3b8; }
+[data-theme="dark"] .planet-ui .light-island .dark\:text-slate-100 {color:#0f172a}
+[data-theme="dark"] .planet-ui .light-island .dark\:text-slate-400 {color:#64748b}
+[data-theme="dark"] .planet-ui .light-island .dark\:hover\:text-slate-100:hover {color:#0f172a}
+[data-theme="dark"] .planet-ui .light-island .dark\:bg-neutral-800 {background-color:#e5e5e5}
+[data-theme="dark"] .planet-ui .light-island .dark\:bg-neutral-700 {background-color:#d4d4d4}
+[data-theme="dark"] .planet-ui .light-island .dark\:bg-neutral-100 {background-color:#171717}
+[data-theme="dark"] .planet-ui .light-island .dark\:bg-white\/\[0\.06\] {background-color:rgb(0 0 0 / .04)}
+[data-theme="dark"] .planet-ui .light-island .dark\:focus-visible\:ring-slate-600:focus-visible {--tw-ring-color:#cbd5e1}
+[data-theme="dark"] .planet-ui .nav-pill {background-color:color-mix(in srgb,var(--nav-from,#6366f1) 20%,transparent)}
+[data-theme="dark"] .planet-ui .light-island .nav-pill {background-color:color-mix(in srgb,var(--nav-from,#6366f1) 9%,transparent)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-200, [data-theme="dark"] .planet-ui .light-island .hover\:bg-slate-200:hover { background-color: #e2e8f0; }
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-slate-50:hover { background-color: #f8fafc; }
+[data-theme="dark"] .planet-ui .light-island .focus\:bg-white:focus { background-color: #ffffff; }
+[data-theme="dark"] .planet-ui .light-island .focus\:ring-blue-100:focus {--tw-ring-color:rgb(219 234 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .focus\:ring-blue-200:focus {--tw-ring-color:rgb(191 219 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .focus\:ring-emerald-200:focus {--tw-ring-color:rgb(167 243 208 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .focus\:ring-indigo-100:focus {--tw-ring-color:rgb(224 231 255 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-blue-200:hover {--tw-ring-color:rgb(191 219 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-blue-300:hover {--tw-ring-color:rgb(147 197 253 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-indigo-200:hover {--tw-ring-color:rgb(199 210 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-indigo-300:hover {--tw-ring-color:rgb(165 180 252 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-rose-300:hover {--tw-ring-color:rgb(253 164 175 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .hover\:ring-violet-300:hover {--tw-ring-color:rgb(196 181 253 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-amber-100 {--tw-ring-color:rgb(254 243 199 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-amber-200 {--tw-ring-color:rgb(253 230 138 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-amber-300 {--tw-ring-color:rgb(252 211 77 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-blue-100 {--tw-ring-color:rgb(219 234 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-blue-200 {--tw-ring-color:rgb(191 219 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-blue-300 {--tw-ring-color:rgb(147 197 253 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-emerald-100 {--tw-ring-color:rgb(209 250 229 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-emerald-200 {--tw-ring-color:rgb(167 243 208 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-emerald-300 {--tw-ring-color:rgb(110 231 183 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-green-100 {--tw-ring-color:rgb(220 252 231 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-green-200 {--tw-ring-color:rgb(187 247 208 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-indigo-100 {--tw-ring-color:rgb(224 231 255 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-indigo-200 {--tw-ring-color:rgb(199 210 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-indigo-300 {--tw-ring-color:rgb(165 180 252 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-indigo-50 {--tw-ring-color:rgb(238 242 255 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-orange-100 {--tw-ring-color:rgb(255 237 213 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-orange-200 {--tw-ring-color:rgb(254 215 170 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-purple-100 {--tw-ring-color:rgb(243 232 255 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-purple-200 {--tw-ring-color:rgb(233 213 255 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-purple-300 {--tw-ring-color:rgb(216 180 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-red-100 {--tw-ring-color:rgb(254 226 226 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-red-200 {--tw-ring-color:rgb(254 202 202 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-rose-100 {--tw-ring-color:rgb(255 228 230 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-rose-200 {--tw-ring-color:rgb(254 205 211 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-rose-300 {--tw-ring-color:rgb(253 164 175 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-sky-200 {--tw-ring-color:rgb(186 230 253 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-sky-300 {--tw-ring-color:rgb(125 211 252 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-teal-200 {--tw-ring-color:rgb(153 246 228 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-teal-300 {--tw-ring-color:rgb(94 234 212 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-violet-100 {--tw-ring-color:rgb(237 233 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-violet-200 {--tw-ring-color:rgb(221 214 254 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-violet-300 {--tw-ring-color:rgb(196 181 253 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .ring-yellow-300 {--tw-ring-color:rgb(253 224 71 / var(--tw-ring-opacity, 1))}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/95 {background-color:rgb(255 255 255 / 0.95)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/90 {background-color:rgb(255 255 255 / 0.9)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/85 {background-color:rgb(255 255 255 / 0.85)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/80 {background-color:rgb(255 255 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/75 {background-color:rgb(255 255 255 / 0.75)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/70 {background-color:rgb(255 255 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-white\/60 {background-color:rgb(255 255 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-50\/40 {background-color:rgb(248 250 252 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-50\/60 {background-color:rgb(248 250 252 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-50\/70 {background-color:rgb(248 250 252 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-50\/80 {background-color:rgb(248 250 252 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-slate-50\/95 {background-color:rgb(248 250 252 / 0.95)}
+[data-theme="dark"] .planet-ui .light-island .group:hover .group-hover\:bg-indigo-50 {background-color:#eef2ff}
+[data-theme="dark"] .planet-ui .light-island .group:hover .group-hover\:text-indigo-600 {color:#4f46e5}
+[data-theme="dark"] .planet-ui .light-island .text-slate-900 {color:#0f172a}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-slate-900:hover {color:#0f172a}
+[data-theme="dark"] .planet-ui .light-island .placeholder\:text-slate-400::placeholder {color:#94a3b8}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-slate-400:hover {border-color:#94a3b8}
+[data-theme="dark"] .planet-ui .light-island .focus\:border-violet-50:focus {border-color:#f5f3ff}
+[data-theme="dark"] .planet-ui .light-island .focus-within\:border-emerald-300:focus-within {border-color:#6ee7b7}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-100 {background-color:#fef3c7}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-200 {background-color:#fde68a}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50 {background-color:#fffbeb}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-100 {background-color:#dbeafe}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-200 {background-color:#bfdbfe}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50 {background-color:#eff6ff}
+[data-theme="dark"] .planet-ui .light-island .bg-cyan-100 {background-color:#cffafe}
+[data-theme="dark"] .planet-ui .light-island .bg-cyan-50 {background-color:#ecfeff}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-100 {background-color:#d1fae5}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50 {background-color:#ecfdf5}
+[data-theme="dark"] .planet-ui .light-island .bg-fuchsia-100 {background-color:#fae8ff}
+[data-theme="dark"] .planet-ui .light-island .bg-fuchsia-50 {background-color:#fdf4ff}
+[data-theme="dark"] .planet-ui .light-island .bg-green-100 {background-color:#dcfce7}
+[data-theme="dark"] .planet-ui .light-island .bg-green-200 {background-color:#bbf7d0}
+[data-theme="dark"] .planet-ui .light-island .bg-green-50 {background-color:#f0fdf4}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-100 {background-color:#e0e7ff}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50 {background-color:#eef2ff}
+[data-theme="dark"] .planet-ui .light-island .bg-lime-100 {background-color:#ecfccb}
+[data-theme="dark"] .planet-ui .light-island .bg-lime-50 {background-color:#f7fee7}
+[data-theme="dark"] .planet-ui .light-island .bg-orange-100 {background-color:#ffedd5}
+[data-theme="dark"] .planet-ui .light-island .bg-orange-200 {background-color:#fed7aa}
+[data-theme="dark"] .planet-ui .light-island .bg-orange-50 {background-color:#fff7ed}
+[data-theme="dark"] .planet-ui .light-island .bg-pink-100 {background-color:#fce7f3}
+[data-theme="dark"] .planet-ui .light-island .bg-pink-50 {background-color:#fdf2f8}
+[data-theme="dark"] .planet-ui .light-island .bg-purple-100 {background-color:#f3e8ff}
+[data-theme="dark"] .planet-ui .light-island .bg-purple-50 {background-color:#faf5ff}
+[data-theme="dark"] .planet-ui .light-island .bg-red-100 {background-color:#fee2e2}
+[data-theme="dark"] .planet-ui .light-island .bg-red-200 {background-color:#fecaca}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50 {background-color:#fef2f2}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-100 {background-color:#ffe4e6}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-50 {background-color:#fff1f2}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-100 {background-color:#e0f2fe}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50 {background-color:#f0f9ff}
+[data-theme="dark"] .planet-ui .light-island .bg-teal-100 {background-color:#ccfbf1}
+[data-theme="dark"] .planet-ui .light-island .bg-teal-50 {background-color:#f0fdfa}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-100 {background-color:#ede9fe}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-200 {background-color:#ddd6fe}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50 {background-color:#f5f3ff}
+[data-theme="dark"] .planet-ui .light-island .bg-yellow-100 {background-color:#fef9c3}
+[data-theme="dark"] .planet-ui .light-island .bg-yellow-50 {background-color:#fefce8}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-amber-100:hover {background-color:#fef3c7}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-amber-200:hover {background-color:#fde68a}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-amber-50:hover {background-color:#fffbeb}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-100:hover {background-color:#dbeafe}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-200:hover {background-color:#bfdbfe}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-50:hover {background-color:#eff6ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-emerald-100:hover {background-color:#d1fae5}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-emerald-200:hover {background-color:#a7f3d0}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-emerald-50:hover {background-color:#ecfdf5}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-fuchsia-100:hover {background-color:#fae8ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-green-100:hover {background-color:#dcfce7}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-green-50:hover {background-color:#f0fdf4}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-indigo-100:hover {background-color:#e0e7ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-indigo-50:hover {background-color:#eef2ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-orange-100:hover {background-color:#ffedd5}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-orange-50:hover {background-color:#fff7ed}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-purple-100:hover {background-color:#f3e8ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-purple-50:hover {background-color:#faf5ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-red-100:hover {background-color:#fee2e2}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-red-200:hover {background-color:#fecaca}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-red-50:hover {background-color:#fef2f2}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-rose-100:hover {background-color:#ffe4e6}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-rose-50:hover {background-color:#fff1f2}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-sky-50:hover {background-color:#f0f9ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-teal-100:hover {background-color:#ccfbf1}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-violet-100:hover {background-color:#ede9fe}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-violet-200:hover {background-color:#ddd6fe}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-violet-50:hover {background-color:#f5f3ff}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-yellow-100:hover {background-color:#fef9c3}
+[data-theme="dark"] .planet-ui .light-island .text-amber-600 {color:#d97706}
+[data-theme="dark"] .planet-ui .light-island .text-amber-700 {color:#b45309}
+[data-theme="dark"] .planet-ui .light-island .text-amber-800 {color:#92400e}
+[data-theme="dark"] .planet-ui .light-island .text-blue-600 {color:#2563eb}
+[data-theme="dark"] .planet-ui .light-island .text-blue-700 {color:#1d4ed8}
+[data-theme="dark"] .planet-ui .light-island .text-blue-800 {color:#1e40af}
+[data-theme="dark"] .planet-ui .light-island .text-cyan-600 {color:#0891b2}
+[data-theme="dark"] .planet-ui .light-island .text-cyan-700 {color:#0e7490}
+[data-theme="dark"] .planet-ui .light-island .text-emerald-600 {color:#059669}
+[data-theme="dark"] .planet-ui .light-island .text-emerald-700 {color:#047857}
+[data-theme="dark"] .planet-ui .light-island .text-emerald-800 {color:#065f46}
+[data-theme="dark"] .planet-ui .light-island .text-fuchsia-600 {color:#c026d3}
+[data-theme="dark"] .planet-ui .light-island .text-fuchsia-700 {color:#a21caf}
+[data-theme="dark"] .planet-ui .light-island .text-green-600 {color:#16a34a}
+[data-theme="dark"] .planet-ui .light-island .text-green-700 {color:#15803d}
+[data-theme="dark"] .planet-ui .light-island .text-green-800 {color:#166534}
+[data-theme="dark"] .planet-ui .light-island .text-indigo-600 {color:#4f46e5}
+[data-theme="dark"] .planet-ui .light-island .text-indigo-700 {color:#4338ca}
+[data-theme="dark"] .planet-ui .light-island .text-indigo-800 {color:#3730a3}
+[data-theme="dark"] .planet-ui .light-island .text-lime-700 {color:#4d7c0f}
+[data-theme="dark"] .planet-ui .light-island .text-orange-600 {color:#ea580c}
+[data-theme="dark"] .planet-ui .light-island .text-orange-700 {color:#c2410c}
+[data-theme="dark"] .planet-ui .light-island .text-orange-800 {color:#9a3412}
+[data-theme="dark"] .planet-ui .light-island .text-pink-600 {color:#db2777}
+[data-theme="dark"] .planet-ui .light-island .text-pink-700 {color:#be185d}
+[data-theme="dark"] .planet-ui .light-island .text-purple-600 {color:#9333ea}
+[data-theme="dark"] .planet-ui .light-island .text-purple-700 {color:#7e22ce}
+[data-theme="dark"] .planet-ui .light-island .text-red-600 {color:#dc2626}
+[data-theme="dark"] .planet-ui .light-island .text-red-700 {color:#b91c1c}
+[data-theme="dark"] .planet-ui .light-island .text-red-800 {color:#991b1b}
+[data-theme="dark"] .planet-ui .light-island .text-rose-600 {color:#e11d48}
+[data-theme="dark"] .planet-ui .light-island .text-rose-700 {color:#be123c}
+[data-theme="dark"] .planet-ui .light-island .text-rose-800 {color:#9f1239}
+[data-theme="dark"] .planet-ui .light-island .text-sky-600 {color:#0284c7}
+[data-theme="dark"] .planet-ui .light-island .text-sky-700 {color:#0369a1}
+[data-theme="dark"] .planet-ui .light-island .text-sky-800 {color:#075985}
+[data-theme="dark"] .planet-ui .light-island .text-teal-600 {color:#0d9488}
+[data-theme="dark"] .planet-ui .light-island .text-teal-700 {color:#0f766e}
+[data-theme="dark"] .planet-ui .light-island .text-teal-800 {color:#115e59}
+[data-theme="dark"] .planet-ui .light-island .text-violet-600 {color:#7c3aed}
+[data-theme="dark"] .planet-ui .light-island .text-violet-700 {color:#6d28d9}
+[data-theme="dark"] .planet-ui .light-island .text-violet-800 {color:#5b21b6}
+[data-theme="dark"] .planet-ui .light-island .text-yellow-600 {color:#ca8a04}
+[data-theme="dark"] .planet-ui .light-island .text-yellow-700 {color:#a16207}
+[data-theme="dark"] .planet-ui .light-island .text-yellow-800 {color:#854d0e}
+[data-theme="dark"] .planet-ui .light-island .text-amber-900 {color:#78350f}
+[data-theme="dark"] .planet-ui .light-island .text-blue-900 {color:#1e3a8a}
+[data-theme="dark"] .planet-ui .light-island .text-emerald-900 {color:#064e3b}
+[data-theme="dark"] .planet-ui .light-island .text-green-900 {color:#14532d}
+[data-theme="dark"] .planet-ui .light-island .text-indigo-900 {color:#312e81}
+[data-theme="dark"] .planet-ui .light-island .text-orange-900 {color:#7c2d12}
+[data-theme="dark"] .planet-ui .light-island .text-red-900 {color:#7f1d1d}
+[data-theme="dark"] .planet-ui .light-island .text-rose-900 {color:#881337}
+[data-theme="dark"] .planet-ui .light-island .text-sky-900 {color:#0c4a6e}
+[data-theme="dark"] .planet-ui .light-island .text-violet-900 {color:#4c1d95}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-100\/50 {background-color:rgb(254 243 199 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-100\/70 {background-color:rgb(254 243 199 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-100\/95 {background-color:rgb(254 243 199 / 0.95)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/30 {background-color:rgb(255 251 235 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/40 {background-color:rgb(255 251 235 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/50 {background-color:rgb(255 251 235 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/60 {background-color:rgb(255 251 235 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/70 {background-color:rgb(255 251 235 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/80 {background-color:rgb(255 251 235 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/90 {background-color:rgb(255 251 235 / 0.9)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/20 {background-color:rgb(239 246 255 / 0.2)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/30 {background-color:rgb(239 246 255 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/40 {background-color:rgb(239 246 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/50 {background-color:rgb(239 246 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/60 {background-color:rgb(239 246 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/70 {background-color:rgb(239 246 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50\/40 {background-color:rgb(236 253 245 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50\/50 {background-color:rgb(236 253 245 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50\/60 {background-color:rgb(236 253 245 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50\/70 {background-color:rgb(236 253 245 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-50\/70 {background-color:rgb(255 241 242 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50\/70 {background-color:rgb(238 242 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-50\/80 {background-color:rgb(255 241 242 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-fuchsia-50\/50 {background-color:rgb(253 244 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-fuchsia-50\/60 {background-color:rgb(253 244 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-green-50\/30 {background-color:rgb(240 253 244 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50\/40 {background-color:rgb(238 242 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50\/50 {background-color:rgb(238 242 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50\/60 {background-color:rgb(238 242 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-orange-50\/40 {background-color:rgb(255 247 237 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-orange-50\/60 {background-color:rgb(255 247 237 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-pink-50\/40 {background-color:rgb(253 242 248 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-purple-50\/50 {background-color:rgb(250 245 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-purple-50\/60 {background-color:rgb(250 245 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50\/30 {background-color:rgb(254 242 242 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50\/40 {background-color:rgb(254 242 242 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50\/50 {background-color:rgb(254 242 242 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50\/60 {background-color:rgb(254 242 242 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-red-50\/70 {background-color:rgb(254 242 242 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-50\/40 {background-color:rgb(255 241 242 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-rose-50\/60 {background-color:rgb(255 241 242 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50\/40 {background-color:rgb(240 249 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50\/50 {background-color:rgb(240 249 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50\/60 {background-color:rgb(240 249 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-teal-50\/40 {background-color:rgb(240 253 250 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-teal-50\/50 {background-color:rgb(240 253 250 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/40 {background-color:rgb(245 243 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/50 {background-color:rgb(245 243 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/60 {background-color:rgb(245 243 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/70 {background-color:rgb(245 243 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-yellow-50\/50 {background-color:rgb(254 252 232 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-amber-100\/70:hover {background-color:rgb(254 243 199 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-amber-50\/30:hover {background-color:rgb(255 251 235 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-50\/30:hover {background-color:rgb(239 246 255 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-50\/40:hover {background-color:rgb(239 246 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-50\/50:hover {background-color:rgb(239 246 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-blue-50\/60:hover {background-color:rgb(239 246 255 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-emerald-50\/30:hover {background-color:rgb(236 253 245 / 0.3)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-emerald-50\/50:hover {background-color:rgb(236 253 245 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-indigo-50\/40:hover {background-color:rgb(238 242 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-indigo-50\/50:hover {background-color:rgb(238 242 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-red-100\/70:hover {background-color:rgb(254 226 226 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-red-50\/50:hover {background-color:rgb(254 242 242 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-rose-50\/60:hover {background-color:rgb(255 241 242 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-violet-50\/40:hover {background-color:rgb(245 243 255 / 0.4)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-violet-50\/50:hover {background-color:rgb(245 243 255 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-yellow-100\/70:hover {background-color:rgb(254 249 195 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-amber-600:hover {color:#d97706}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-amber-700:hover {color:#b45309}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-blue-600:hover {color:#2563eb}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-blue-700:hover {color:#1d4ed8}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-blue-800:hover {color:#1e40af}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-emerald-600:hover {color:#059669}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-emerald-700:hover {color:#047857}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-green-700:hover {color:#15803d}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-indigo-600:hover {color:#4f46e5}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-indigo-700:hover {color:#4338ca}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-indigo-800:hover {color:#3730a3}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-orange-600:hover {color:#ea580c}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-pink-600:hover {color:#db2777}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-purple-700:hover {color:#7e22ce}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-red-600:hover {color:#dc2626}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-red-700:hover {color:#b91c1c}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-rose-600:hover {color:#e11d48}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-rose-700:hover {color:#be123c}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-sky-700:hover {color:#0369a1}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-violet-600:hover {color:#7c3aed}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-violet-700:hover {color:#6d28d9}
+[data-theme="dark"] .planet-ui .light-island .hover\:text-violet-800:hover {color:#5b21b6}
+[data-theme="dark"] .planet-ui .light-island .border-amber-100 {border-color:#fef3c7}
+[data-theme="dark"] .planet-ui .light-island .border-amber-200 {border-color:#fde68a}
+[data-theme="dark"] .planet-ui .light-island .border-amber-300 {border-color:#fcd34d}
+[data-theme="dark"] .planet-ui .light-island .border-blue-100 {border-color:#dbeafe}
+[data-theme="dark"] .planet-ui .light-island .border-blue-200 {border-color:#bfdbfe}
+[data-theme="dark"] .planet-ui .light-island .border-blue-300 {border-color:#93c5fd}
+[data-theme="dark"] .planet-ui .light-island .border-cyan-200 {border-color:#a5f3fc}
+[data-theme="dark"] .planet-ui .light-island .border-emerald-100 {border-color:#d1fae5}
+[data-theme="dark"] .planet-ui .light-island .border-emerald-200 {border-color:#a7f3d0}
+[data-theme="dark"] .planet-ui .light-island .border-emerald-300 {border-color:#6ee7b7}
+[data-theme="dark"] .planet-ui .light-island .border-fuchsia-200 {border-color:#f5d0fe}
+[data-theme="dark"] .planet-ui .light-island .border-fuchsia-300 {border-color:#f0abfc}
+[data-theme="dark"] .planet-ui .light-island .border-green-100 {border-color:#dcfce7}
+[data-theme="dark"] .planet-ui .light-island .border-green-200 {border-color:#bbf7d0}
+[data-theme="dark"] .planet-ui .light-island .border-green-300 {border-color:#86efac}
+[data-theme="dark"] .planet-ui .light-island .border-indigo-100 {border-color:#e0e7ff}
+[data-theme="dark"] .planet-ui .light-island .border-indigo-200 {border-color:#c7d2fe}
+[data-theme="dark"] .planet-ui .light-island .border-indigo-300 {border-color:#a5b4fc}
+[data-theme="dark"] .planet-ui .light-island .border-orange-100 {border-color:#ffedd5}
+[data-theme="dark"] .planet-ui .light-island .border-orange-200 {border-color:#fed7aa}
+[data-theme="dark"] .planet-ui .light-island .border-orange-300 {border-color:#fdba74}
+[data-theme="dark"] .planet-ui .light-island .border-pink-100 {border-color:#fce7f3}
+[data-theme="dark"] .planet-ui .light-island .border-purple-100 {border-color:#f3e8ff}
+[data-theme="dark"] .planet-ui .light-island .border-purple-200 {border-color:#e9d5ff}
+[data-theme="dark"] .planet-ui .light-island .border-red-100 {border-color:#fee2e2}
+[data-theme="dark"] .planet-ui .light-island .border-red-200 {border-color:#fecaca}
+[data-theme="dark"] .planet-ui .light-island .border-red-300 {border-color:#fca5a5}
+[data-theme="dark"] .planet-ui .light-island .border-rose-100 {border-color:#ffe4e6}
+[data-theme="dark"] .planet-ui .light-island .border-rose-200 {border-color:#fecdd3}
+[data-theme="dark"] .planet-ui .light-island .border-rose-300 {border-color:#fda4af}
+[data-theme="dark"] .planet-ui .light-island .border-sky-200 {border-color:#bae6fd}
+[data-theme="dark"] .planet-ui .light-island .border-teal-100 {border-color:#ccfbf1}
+[data-theme="dark"] .planet-ui .light-island .border-teal-200 {border-color:#99f6e4}
+[data-theme="dark"] .planet-ui .light-island .border-teal-300 {border-color:#5eead4}
+[data-theme="dark"] .planet-ui .light-island .border-violet-100 {border-color:#ede9fe}
+[data-theme="dark"] .planet-ui .light-island .border-violet-200 {border-color:#ddd6fe}
+[data-theme="dark"] .planet-ui .light-island .border-violet-300 {border-color:#c4b5fd}
+[data-theme="dark"] .planet-ui .light-island .border-yellow-200 {border-color:#fef08a}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-amber-200:hover {border-color:#fde68a}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-amber-300:hover {border-color:#fcd34d}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-blue-200:hover {border-color:#bfdbfe}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-blue-300:hover {border-color:#93c5fd}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-emerald-200:hover {border-color:#a7f3d0}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-emerald-300:hover {border-color:#6ee7b7}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-green-300:hover {border-color:#86efac}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-indigo-200:hover {border-color:#c7d2fe}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-indigo-300:hover {border-color:#a5b4fc}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-orange-200:hover {border-color:#fed7aa}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-orange-300:hover {border-color:#fdba74}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-purple-300:hover {border-color:#d8b4fe}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-red-200:hover {border-color:#fecaca}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-red-300:hover {border-color:#fca5a5}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-violet-200:hover {border-color:#ddd6fe}
+[data-theme="dark"] .planet-ui .light-island .hover\:border-violet-300:hover {border-color:#c4b5fd}
+[data-theme="dark"] .planet-ui .light-island .bg-\[\#e7f3ff\] {background-color:#e7f3ff}
+[data-theme="dark"] .planet-ui .light-island .bg-\[\#dbeafe\] {background-color:#dbeafe}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-\[\#dbeafe\]:hover {background-color:#dbeafe}
+[data-theme="dark"] .planet-ui .light-island .bg-\[\#d9fdd3\] {background-color:#d9fdd3}
+[data-theme="dark"] .planet-ui .light-island .bg-\[\#f1f3f4\] {background-color:#f1f3f4}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-200\/70 {background-color:rgb(253 230 138 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-100\/70 {background-color:rgb(219 234 254 / 0.7)}
+.planet-ui {
+  --wa-panel: #f0f2f5; --wa-list: #ffffff; --wa-text: #111b21; --wa-muted: #667781;
+  --wa-divider: #e9edef; --wa-hover: #f5f6f6; --wa-active: #f0f2f5;
+  --wa-in: #ffffff; --wa-out: #d9fdd3; --wa-meta: #667781; --wa-pill: #ffffff;
+  --wa-chip: #ffffff; --wa-rail: #f0f2f5;
+}
+[data-theme="dark"] .planet-ui {
+  --wa-panel: #202c33; --wa-list: #111b21; --wa-text: #e9edef; --wa-muted: #8696a0;
+  --wa-divider: #222d34; --wa-hover: #202c33; --wa-active: #2a3942;
+  --wa-in: #202c33; --wa-out: #005c4b; --wa-meta: #8696a0; --wa-pill: #2a3942;
+  --wa-chip: #182229; --wa-rail: #202c33;
+}
+.planet-ui .wa-panel { background-color: var(--wa-panel); }
+.planet-ui .wa-list { background-color: var(--wa-list); }
+.planet-ui .wa-rail { background-color: var(--wa-rail); }
+.planet-ui .wa-text { color: var(--wa-text); }
+.planet-ui .wa-muted { color: var(--wa-muted); }
+.planet-ui .wa-meta { color: var(--wa-meta); }
+.planet-ui .wa-divider { border-color: var(--wa-divider); }
+.planet-ui .wa-row:hover { background-color: var(--wa-hover); }
+.planet-ui .wa-row-active, .planet-ui .wa-row-active:hover { background-color: var(--wa-active); }
+.planet-ui .wa-composer { background-color: var(--wa-panel); }
+.planet-ui .wa-bubble-in { background-color: var(--wa-in); color: var(--wa-text); }
+.planet-ui .wa-bubble-out { background-color: var(--wa-out); color: var(--wa-text); }
+[data-theme="dark"] .planet-ui .wa-bubble-out .wa-meta { color: #ffffff99; }
+.planet-ui .wa-tick-grey { color: var(--wa-meta); }
+[data-theme="dark"] .planet-ui .wa-bubble-out .wa-tick-grey { color: #ffffff99; }
+.planet-ui .wa-wave-idle { background-color: #aebac1; }
+[data-theme="dark"] .planet-ui .wa-wave-idle { background-color: #54656f; }
+.planet-ui .wa-bubble-fade { background: radial-gradient(circle at center, var(--wa-in) 55%, transparent 75%); }
+.planet-ui .wa-bubble-out .wa-bubble-fade { background: radial-gradient(circle at center, var(--wa-out) 55%, transparent 75%); }
+[data-theme="dark"] .planet-ui .wa-input-pill, [data-theme="dark"] .planet-ui .wa-input-pill.bg-white { background-color: var(--wa-pill); }
+[data-theme="dark"] .planet-ui .wa-date-chip, [data-theme="dark"] .planet-ui .wa-date-chip.bg-white { background-color: var(--wa-chip); color: #8696a0; }
+[data-theme="dark"] .planet-ui .wa-notice { background-color: #182229; color: #ffd279; }
+[data-theme="dark"] .planet-ui .wa-rx, [data-theme="dark"] .planet-ui .wa-rx.bg-white { background-color: #202c33; border-color: #111b21; }
+[data-theme="dark"] .planet-ui .wa-quote { background-color: rgb(0 0 0 / .18); }
+[data-theme="dark"] .planet-ui .wa-doc-icon { background-color: #2a3942; color: #aebac1; }
+.planet-ui .wa-react-btn { background-color: rgb(0 0 0 / .08); color: #8696a0; }
+.planet-ui .wa-react-btn:hover { background-color: rgb(0 0 0 / .14); }
+.planet-ui .wa-tail-right::before, .planet-ui .wa-tail-left::before {
+  content: ''; position: absolute; top: 0; width: 8px; height: 13px; background: inherit;
+}
+.planet-ui .wa-tail-right::before { inset-inline-start: -8px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.planet-ui .wa-tail-left::before { inset-inline-end: -8px;  clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.planet-ui html[dir="ltr"] .wa-tail-right::before { clip-path: polygon(100% 0, 0 0, 100% 100%); }
+.planet-ui html[dir="ltr"] .wa-tail-left::before { clip-path: polygon(100% 0, 0 0, 0 100%); }
+@keyframes waFlash { 0%, 100% { box-shadow: 0 1px .5px rgba(11,20,26,.13); } 25%, 60% { box-shadow: 0 0 0 5px rgba(0,168,132,.35); } }
+.planet-ui .wa-flash { animation: waFlash 1.4s ease-in-out; }
+.planet-ui .wa-typing-dots { display: inline-flex; gap: 3px; align-items: center; }
+.planet-ui .wa-typing-dots i { width: 5px; height: 5px; border-radius: 9999px; background: var(--wa-muted); animation: waDot 1.2s infinite ease-in-out; }
+.planet-ui .wa-typing-dots i:nth-child(2) { animation-delay: .15s; }
+.planet-ui .wa-typing-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes waDot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .planet-ui .wa-typing-dots i, .planet-ui .wa-flash { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .planet-ui .wa-flash { box-shadow: 0 0 0 4px rgba(0,168,132,.35); }
+}
+[data-theme="dark"] .planet-ui .wa-chat-bg {
+  background-color: #0b141a;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23172229' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 12h8M14 8v8'/%3E%3Crect x='40' y='8' width='9' height='7' rx='1.5'/%3E%3Ccircle cx='44.5' cy='11.5' r='2'/%3E%3Cpath d='M72 15l3-6 3 6z'/%3E%3Ccircle cx='104' cy='12' r='4'/%3E%3Cpath d='M104 9v3l2 1.5'/%3E%3Cpath d='M126 8v8l6-4z'/%3E%3Cpath d='M8 40c3-4 7-4 10 0'/%3E%3Crect x='38' y='36' width='9' height='9' rx='2'/%3E%3Cpath d='M68 36l4 4-4 4-4-4z'/%3E%3Cpath d='M98 44h10M98 40h6'/%3E%3Cpath d='M124 36v9M120 40.5h8'/%3E%3Cpath d='M6 68h10l-2 7H8z'/%3E%3Ccircle cx='42' cy='71' r='4'/%3E%3Cpath d='M66 75c2-6 6-6 8 0'/%3E%3Crect x='96' y='66' width='9' height='9' rx='4.5'/%3E%3Cpath d='M99 70.5h4'/%3E%3Cpath d='M122 66l3 5 3-5'/%3E%3Cpath d='M10 100l3-6 3 6z'/%3E%3Cpath d='M38 96h9v9h-9z'/%3E%3Cpath d='M41 100h3'/%3E%3Cpath d='M66 96v9M62 100.5h8'/%3E%3Ccircle cx='100' cy='100' r='4'/%3E%3Cpath d='M124 96c3 0 5 2 5 4s-2 4-5 4-5-1-5-4 2-4 5-4z'/%3E%3Cpath d='M8 126h9M8 130h6'/%3E%3Crect x='38' y='122' width='9' height='7' rx='1.5'/%3E%3Cpath d='M68 122l4 4-4 4-4-4z'/%3E%3Ccircle cx='100' cy='126' r='4'/%3E%3Cpath d='M100 123v3l2 1.5'/%3E%3Cpath d='M122 130c3-5 6-5 8 0'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-theme="dark"] .planet-ui .studio-tr[data-task] { --task-a: .13; }
+[data-theme="dark"] .planet-ui {
+  --studio-cell-base: var(--d-surface);
+  --studio-row-submitted: rgb(245 158 11 / .16);
+  --studio-row-scheduled: rgb(59 130 246 / .10);
+  --studio-num-submitted: rgb(245 158 11 / .26);
+  --studio-num-scheduled: rgb(59 130 246 / .20);
+  --studio-num-plain: var(--d-page);
+  --studio-cell-comment: rgb(245 158 11 / .13);
+  --studio-cell-approved: rgb(16 185 129 / .10);
+  --studio-cell-rejected: rgb(239 68 68 / .10);
+  --studio-head-sel: #28487c;
+  --studio-fill-red: #4c2f3d;
+  --studio-fill-orange: #4e3933;
+  --studio-fill-yellow: #4b4730;
+  --studio-fill-lime: #344d33;
+  --studio-fill-green: #1f4b43;
+  --studio-fill-teal: #1c4853;
+  --studio-fill-sky: #1a4461;
+  --studio-fill-blue: #243d64;
+  --studio-fill-indigo: #2d3663;
+  --studio-fill-violet: #363464;
+  --studio-fill-pink: #4b3050;
+  --studio-fill-gray: #2d3a4d;
+  --studio-text-red: #fca5a5;
+  --studio-text-orange: #fdba74;
+  --studio-text-amber: #fcd34d;
+  --studio-text-green: #86efac;
+  --studio-text-teal: #5eead4;
+  --studio-text-blue: #93c5fd;
+  --studio-text-violet: #c4b5fd;
+  --studio-text-pink: #f9a8d4;
+  --studio-text-slate: #cbd5e1;
+  --studio-text-black: #f1f5f9;
+  --studio-head-bg: var(--d-surface-2);
+  --studio-head-hover: var(--d-hover-2);
+}
+[data-theme="dark"] .planet-ui .light-island {
+  --studio-cell-base: initial;
+  --studio-head-bg: initial;
+  --studio-head-hover: initial;
+  --studio-row-submitted: initial;
+  --studio-row-scheduled: initial;
+  --studio-num-submitted: initial;
+  --studio-num-scheduled: initial;
+  --studio-num-plain: initial;
+  --studio-cell-comment: initial;
+  --studio-cell-approved: initial;
+  --studio-cell-rejected: initial;
+  --studio-head-sel: initial;
+  --studio-fill-red: initial;
+  --studio-fill-orange: initial;
+  --studio-fill-yellow: initial;
+  --studio-fill-lime: initial;
+  --studio-fill-green: initial;
+  --studio-fill-teal: initial;
+  --studio-fill-sky: initial;
+  --studio-fill-blue: initial;
+  --studio-fill-indigo: initial;
+  --studio-fill-violet: initial;
+  --studio-fill-pink: initial;
+  --studio-fill-gray: initial;
+  --studio-text-red: initial;
+  --studio-text-orange: initial;
+  --studio-text-amber: initial;
+  --studio-text-green: initial;
+  --studio-text-teal: initial;
+  --studio-text-blue: initial;
+  --studio-text-violet: initial;
+  --studio-text-pink: initial;
+  --studio-text-slate: initial;
+  --studio-text-black: initial;
+}
+[data-theme="dark"] .planet-ui .studio-sticky.bg-white { background-color: var(--studio-cell-base, #ffffff); }
+[data-theme="dark"] .planet-ui .studio-sticky.bg-\[\#f1f3f4\] { background-color: var(--studio-head-bg, #f1f3f4); }
+[data-theme="dark"] .planet-ui .studio-sticky.hover\:bg-slate-200:hover { background-color: var(--studio-head-hover, #e2e8f0); }
+[data-theme="dark"] .planet-ui .studio-sticky.bg-blue-50 { background-color: color-mix(in srgb, rgb(59 130 246) 13%, var(--studio-cell-base, #ffffff)); }
+[data-theme="dark"] .planet-ui .studio-sticky.bg-amber-100 { background-color: color-mix(in srgb, rgb(245 158 11) 20%, var(--studio-cell-base, #ffffff)); }
+[data-theme="dark"] .planet-ui .md-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / .05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / .05) 1px, transparent 1px);
+}
+[data-theme="dark"] .planet-ui .md-glass { background: linear-gradient(145deg, rgb(255 255 255 / .08), rgb(255 255 255 / .03)); border-color: rgb(255 255 255 / .12); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); }
+[data-theme="dark"] .planet-ui .md-title { background: linear-gradient(180deg, #fff 0%, rgb(255 255 255 / .55) 100%); -webkit-background-clip: text; background-clip: text; }
+[data-theme="dark"] .planet-ui .mo-root {
+  --mo-fg: #f1f5f9;
+  --mo-muted: #94a3b8;
+  --mo-faint: #64748b;
+  --mo-surface: rgba(15, 23, 42, 0.86);
+  --mo-edge: rgba(255, 255, 255, 0.09);
+  --mo-card-bg: #111a2e;
+  --mo-green: #34d399;
+  --mo-tint-a: rgba(124, 58, 237, 0.16);
+  --mo-tint-b: rgba(37, 99, 235, 0.12);
+  --mo-shadow: 0 16px 40px -14px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --mo-aur-k: 0.55;
+}
+[data-theme="dark"] .planet-ui .mo-spark { color: #a78bfa; }
+[data-theme="dark"] .planet-ui a.mo-w { color: #93c5fd; }
+[data-theme="dark"] .planet-ui .mo-mini { color: #94a3b8; }
+[data-theme="dark"] .planet-ui .mo-mini .mo-lab-t { --mo-muted: #94a3b8; --mo-fg: #c4b5fd; }
+[data-theme="dark"] .planet-ui .hs-hero {
+  background:
+    radial-gradient(60% 80% at 100% 0%, rgb(139 92 246 / .22), transparent 60%),
+    radial-gradient(55% 70% at 0% 100%, rgb(6 182 212 / .16), transparent 60%),
+    linear-gradient(180deg, #0b1024 0%, #0a0f1f 100%);
+}
+[data-theme="dark"] .planet-ui .hs-orb-a { background: radial-gradient(circle, rgb(139 92 246 / .34), transparent 65%); }
+[data-theme="dark"] .planet-ui .hs-orb-b { background: radial-gradient(circle, rgb(6 182 212 / .24), transparent 65%); }
+[data-theme="dark"] .planet-ui .hs-orb-c { background: radial-gradient(circle, rgb(59 130 246 / .26), transparent 65%); }
+[data-theme="dark"] .planet-ui .hs-grid { background-image: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px); }
+[data-theme="dark"] .planet-ui .rich-text a.rich-mention { background: rgba(37,99,235,.18); }
+[data-theme="dark"] .planet-ui .rich-text blockquote { color: #94a3b8; }
+[data-theme="dark"] .planet-ui .bg-violet-50\/85 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-sky-50\/70 {background-color:rgb(14 165 233 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-yellow-50\/60 {background-color:rgb(234 179 8 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-50\/80 {background-color:rgb(16 185 129 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-violet-50\/80 {background-color:rgb(139 92 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-sky-50\/80 {background-color:rgb(14 165 233 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-blue-50\/80 {background-color:rgb(59 130 246 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-teal-50\/60 {background-color:rgb(20 184 166 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-pink-50\/50 {background-color:rgb(236 72 153 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-purple-50\/70 {background-color:rgb(168 85 247 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-amber-50\/95 {background-color:color-mix(in srgb, rgb(245 158 11) 14%, var(--d-surface))}
+[data-theme="dark"] .planet-ui .bg-indigo-50\/80 {background-color:rgb(99 102 241 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-cyan-50\/80 {background-color:rgb(6 182 212 / 0.10)}
+[data-theme="dark"] .planet-ui .bg-emerald-100\/70 {background-color:rgb(16 185 129 / 0.16)}
+[data-theme="dark"] .planet-ui .hover\:bg-rose-50\/70:hover {background-color:rgb(244 63 94 / 0.18)}
+[data-theme="dark"] .planet-ui .hover\:bg-indigo-50\/30:hover {background-color:rgb(99 102 241 / 0.18)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/85 {background-color:rgb(245 243 255 / 0.85)}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50\/70 {background-color:rgb(240 249 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-yellow-50\/60 {background-color:rgb(254 252 232 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-50\/80 {background-color:rgb(236 253 245 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-violet-50\/80 {background-color:rgb(245 243 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-sky-50\/80 {background-color:rgb(240 249 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-blue-50\/80 {background-color:rgb(239 246 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-teal-50\/60 {background-color:rgb(240 253 250 / 0.6)}
+[data-theme="dark"] .planet-ui .light-island .bg-pink-50\/50 {background-color:rgb(253 242 248 / 0.5)}
+[data-theme="dark"] .planet-ui .light-island .bg-purple-50\/70 {background-color:rgb(250 245 255 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .bg-amber-50\/95 {background-color:rgb(255 251 235 / 0.95)}
+[data-theme="dark"] .planet-ui .light-island .bg-indigo-50\/80 {background-color:rgb(238 242 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-cyan-50\/80 {background-color:rgb(236 254 255 / 0.8)}
+[data-theme="dark"] .planet-ui .light-island .bg-emerald-100\/70 {background-color:rgb(209 250 229 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-rose-50\/70:hover {background-color:rgb(255 241 242 / 0.7)}
+[data-theme="dark"] .planet-ui .light-island .hover\:bg-indigo-50\/30:hover {background-color:rgb(238 242 255 / 0.3)}
+[data-theme="dark"] .planet-ui[data-lite] [class*="backdrop-blur"]:not(.inset-0):is(.bg-white\/60, .planet-ui .bg-white\/70, .planet-ui .bg-white\/75, .planet-ui .bg-white\/80, .planet-ui .bg-white\/85, .planet-ui .bg-white\/90, .planet-ui .bg-white\/95), [data-theme="dark"] .planet-ui[data-lite] [class*="backdrop-blur"][class*="dark:bg-slate-800/"]:not(.inset-0) {
+  background-color: rgb(30 41 59 / .96) !important;
+}
+[data-theme="dark"] .planet-ui[data-lite] [class*="backdrop-blur"][class*="dark:bg-slate-900/"]:not(.inset-0) {
+  background-color: rgb(15 23 42 / .96) !important;
+}
+/* Westeros: the chat fills the space under the app's top bar */
+.planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 7.5rem); }
+@media (min-width: 640px) { .planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 8.5rem); } }

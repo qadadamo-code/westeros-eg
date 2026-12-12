@@ -12,10 +12,12 @@ import { useLive, useRepo } from "@/data/hooks";
 import { useRoleTitle } from "@/auth/roleTitle";
 import { setPlanetEnv, type PlanetNotice } from "@planet/lib/env";
 import { installPlanetApi } from "@planet/lib/ptt/local";
+import { startPresence } from "@planet/lib/presence";
 import { localRealtimeClient } from "@planet/lib/localClient";
 import { PttAlertEngine } from "@planet/components/ptt/PttAlertEngine";
 import { notifyMembers, pushSupported, subscribeStaff } from "../hall/staffPush";
 import "@planet/planet.css";
+import "@planet/planet-ui.css";
 
 const MGMT = new Set(["owner", "admin", "manager"]);
 let localClient: ReturnType<typeof localRealtimeClient> | null = null;
@@ -37,6 +39,12 @@ export function PlanetHost() {
   useEffect(() => {
     installPlanetApi();
   }, []);
+
+  // «متصل الآن / آخر ظهور» in the chat
+  useEffect(() => {
+    if (!staff || !restaurant) return;
+    return startPresence(staff.id, staff.name, () => location.pathname);
+  }, [staff?.id, staff?.name, restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!staff || !restaurant) return void setPlanetEnv(null);

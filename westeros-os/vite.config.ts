@@ -18,6 +18,7 @@ export default defineConfig({
       "next/dynamic": path.join(root, "src/planet/shims/next-dynamic.tsx"),
       "next/link": path.join(root, "src/planet/shims/next-link.tsx"),
       "next/navigation": path.join(root, "src/planet/shims/next-navigation.ts"),
+      "zustand/react/shallow": path.join(root, "src/planet/shims/zustand-shallow.ts"),
       "@planet": path.join(root, "src/planet"),
       "@": path.join(root, "src"),
     },

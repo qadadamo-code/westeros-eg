@@ -1,6 +1,7 @@
 // 📡 `/api/ptt` inside the browser: Planet's own service (lib/ptt/service — the same code its server runs) answers
 // the requests of the ported screens, acting as the Westeros employee signed in on this device, against the
 // restaurant's private `ptt` Storage bucket (RLS: members of the restaurant only). No new server, no extra cost.
+import { storeApi } from '../storeApi'
 import { pttGet, pttPost, type PttDeps, type RosterRow } from './service'
 import { pttStore } from './store'
 import { hmacHex } from '../nodeCrypto'
@@ -34,6 +35,14 @@ export function installPlanetApi(): void {
         try { return req.method === 'GET' || req.method === 'HEAD' ? await pttGet(req, actorOf(e), depsOf(e)) : await pttPost(req, actorOf(e), depsOf(e)) }
         catch { return new Response(JSON.stringify({ ok: false, error: 'failed' }), { status: 500, headers: { 'content-type': 'application/json' } }) }
       }
+      if (u.pathname.startsWith('/api/store')) {
+        const e = await whenPlanetEnv()
+        const req = input instanceof Request && !init ? input : new Request(u.href, init)
+        const r = await storeApi(u.pathname, req, e)
+        if (r) return r
+      }
+      // Planet server features Westeros does not have (AI, music search, meeting mode…): a plain «not here»
+      if (/^\/api\/(ai|chat|chat-monitor|meeting-mode|music|files|upload|voice)(\/|$)/.test(u.pathname)) return new Response(JSON.stringify({ ok: false, error: 'not_available' }), { status: 404, headers: { 'content-type': 'application/json' } })
       // TURN: Westeros has no paid relay — STUN + the free public relay built into lib/webrtc
       if (u.pathname === '/api/turn') return new Response(JSON.stringify({ ok: false }), { headers: { 'content-type': 'application/json' } })
     }

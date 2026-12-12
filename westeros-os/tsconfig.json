@@ -22,6 +22,7 @@
       "next/dynamic": ["./src/planet/shims/next-dynamic.tsx"],
       "next/link": ["./src/planet/shims/next-link.tsx"],
       "next/navigation": ["./src/planet/shims/next-navigation.ts"],
+      "zustand/react/shallow": ["./src/planet/shims/zustand-shallow.ts"],
       "@finance/*": ["../westeros-finance/src/*"]
     }
   },
