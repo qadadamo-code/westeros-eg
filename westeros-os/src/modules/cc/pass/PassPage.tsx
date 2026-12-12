@@ -42,7 +42,7 @@ export default function PassPage() {
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const hallStaff = hallOf(lists, branchId).system !== "self";
   const callWaiter = useCallWaiter();
-  const drivers = useLive("finDocs").data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
   const [pick, setPick] = useState<Ticket | null>(null);
 
   const tickets = useMemo(() => buildTickets(data.orders, data.items, { includeReady: true, now }), [data.orders, data.items, now]);

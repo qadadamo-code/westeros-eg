@@ -70,7 +70,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const { toast } = useToast();
   const { restaurant, staff, branchId } = useSession();
   const { rows, drivers } = useDispatch(7);
-  const allDrivers = useLive("finDocs").data.filter((d) => d.kind === DRIVER && driverOf(d).role === "driver");
+  const allDrivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && driverOf(d).role === "driver");
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
   const mfg = useLive("mfgSettings").data[0] ?? null;
   const rules = driverRulesOf(printOf(listsOf(mfg), branchId).driverRules);

@@ -51,7 +51,7 @@ export function useDispatch(days = 1) {
   const checks = useLive("checks", { where: { id: checkIds.length ? checkIds : ["-"] } }, { enabled: checkIds.length > 0 }).data;
   const items = useLive("orderItems", { where: { orderId: orders.length ? orders.map((o) => o.id) : ["-"] } }, { enabled: orders.length > 0 }).data;
   const customers = useLive("customers").data;
-  const drivers = useLive("finDocs").data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
   const locations = useLive("driverLocations").data;
   const settings = useLive("mfgSettings").data[0];
   const rules = driverRulesOf(printOf(listsOf(settings), branchId).driverRules);
