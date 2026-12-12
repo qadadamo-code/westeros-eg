@@ -19,6 +19,9 @@ import { StaffBuyCard } from "../staffbuy/StaffBuyCard";
 import { saveProfile } from "../staffbuy/ops";
 import { rulesOf } from "../staffbuy/model";
 
+import { useSettled } from "@/pages/NotFound";
+import { PageFallback } from "@/shell/AppShell";
+
 type Tab = "info" | "pay" | "docs" | "record";
 
 export default function EmployeeFile() {
@@ -27,6 +30,8 @@ export default function EmployeeFile() {
   const [tab, setTab] = useState<Tab>("info");
   const areaEdit = useArea().edit;
   const m = hrx.memberById.get(memberId);
+  const settled = useSettled();
+  if (!m && (hrx.loading || !settled)) return <PageFallback />;
   if (!m || !hrx.visible.some((x) => x.id === memberId)) return <Card><EmptyState title="الموظف مش موجود" action={<Link to="/hr/employees" className="underline">رجوع للموظفين</Link>} /></Card>;
   const f = hrx.fileOfMember(m.id);
   const p = hrx.profileBy.get(m.id);

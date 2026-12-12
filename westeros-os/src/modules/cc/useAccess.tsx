@@ -7,6 +7,7 @@ import { useLive } from "@/data/hooks";
 import { Card, EmptyState } from "@/ui";
 import { memberMay, type Act } from "./access";
 import { listsOf } from "./lib";
+import { useSettled } from "@/pages/NotFound";
 
 /** may the signed-in employee do `act` on `area`? */
 export function useMay() {
@@ -33,6 +34,8 @@ export const useAreaOrNull = () => useContext(Ctx);
  */
 export function AreaGate({ id, fallback, children }: { id: string; fallback?: string | null; children: ReactNode }) {
   const may = useMay();
+  const settled = useSettled();
+  if (!may(id, "view") && !fallback && !settled) return null;
   if (!may(id, "view")) return fallback ? <Navigate to={fallback} replace /> : <Card><EmptyState icon={<Lock />} title="مالكش صلاحية تشوف الخانة دي" body="صلاحيات كل دور بتتحدد من المستخدمين ← الأدوار." /></Card>;
   const rights = Object.fromEntries((["view", "add", "edit", "delete", "import", "export"] as Act[]).map((a) => [a, may(id, a)])) as AreaRights;
   return <Ctx.Provider value={rights}>{children}</Ctx.Provider>;

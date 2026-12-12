@@ -11,6 +11,7 @@ import { lastScreenOf } from "@/auth/lastScreen";
 import { screenAllowed } from "@/modules/screens";
 import { useScreenAccess } from "@/shell/useScreenAccess";
 import { Mark } from "@/shell/Logo";
+import { useSettled } from "@/pages/NotFound";
 
 export function BootScreen() {
   return (
@@ -36,7 +37,9 @@ export function RequirePermission({ permission, screen, children }: { permission
   const s = useSession();
   const { t, loc } = useT();
   useScreenAccess();
+  const settled = useSettled();
   if ((!permission || s.can(permission)) && (!screen || screenAllowed(screen))) return <>{children}</>;
+  if (!settled) return null;
   return (
     <EmptyState
       icon={<ShieldOff />}
