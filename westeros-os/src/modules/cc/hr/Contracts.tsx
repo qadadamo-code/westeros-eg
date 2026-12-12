@@ -1,16 +1,20 @@
 /** العقود والمستندات: العقود وتجديدها وطباعتها، وتنبيهات العقود والمستندات وفترات التجربة اللي قربت تخلص أو خلصت. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { BellRing, FileSignature, Plus, Printer, RefreshCw } from "lucide-react";
+import { BellRing, Building2, FileSignature, PenLine, Plus, Printer, RefreshCw, Send, Wand2 } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
-import { Badge, Button, Card, CardHeader, IconButton, Table } from "@/ui";
+import { Badge, Button, Card, CardHeader, IconButton, Input, Table, useToast } from "@/ui";
+import { useDb } from "@/data/hooks";
+import { useSession } from "@/auth/session";
+import { contractText } from "./contractDoc";
+import { SignDialog, autoContract, contractInput, employeeSign, employerOf, printContract } from "./ContractSign";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
-import { esc, printDoc, Toolbar } from "../finance/ui";
-import { K, addDays, dataOf, daysBetween, expiries, optName, type ContractData } from "./model";
-import { saveDoc } from "./ops";
+import { Toolbar } from "../finance/ui";
+import { K, addDays, dataOf, daysBetween, expiries, optName, type ContractData, type Employer } from "./model";
+import { saveDoc, saveSettings } from "./ops";
 import { useHrx, type Hrx } from "./useHrx";
-import { DocDialog, dmy, money, RowActions, Sel, useRemove } from "./ui";
+import { DocDialog, dmy, err, money, RowActions, Sel, useRemove } from "./ui";
 
 export function alertsOf(hrx: Hrx) {
   const items: { memberId: string; what: string; date: string | null }[] = [];
@@ -32,16 +36,16 @@ export default function Contracts() {
   const [edit, setEdit] = useState<{ row: HrDoc | null; renew?: HrDoc } | null>(null);
   const rows = useMemo(() => hrx.by(K.contract).filter((c) => (!status || c.status === status) && hrx.visible.some((m) => m.id === c.memberId)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")), [hrx, status]);
   const alerts = alertsOf(hrx);
-  const print = (c: HrDoc) => {
-    const d = dataOf<ContractData>(c);
-    const p = hrx.profileBy.get(c.memberId ?? "");
-    printDoc(`عقد ${c.name}`, `<h1>عقد عمل</h1><div class="row"><span>رقم العقد: ${esc(c.code)}</span><span>التاريخ: ${dmy(c.date)}</span></div>
-      <div class="box"><div class="row"><span class="lbl">الموظف</span><b>${esc(c.name)}</b></div><div class="row"><span class="lbl">الرقم القومي</span><span>${esc(p?.nationalId ?? "")}</span></div>
-      <div class="row"><span class="lbl">الوظيفة</span><span>${esc(hrx.jobOf(c.memberId ?? "")?.name ?? p?.position.ar ?? "")}</span></div><div class="row"><span class="lbl">نوع العقد</span><span>${esc(optName(hrx.settings.contractTypes, d.typeId))}</span></div>
-      <div class="row"><span class="lbl">المدة</span><span>من ${dmy(d.start)} إلى ${d.end ? dmy(d.end) : "غير محدد"}</span></div><div class="row"><span class="lbl">فترة التجربة حتى</span><span>${dmy(d.probationEnd)}</span></div>
-      <div class="row"><span class="lbl">الأجر الشهري</span><b>${money(hrx, d.salary)} ج.م</b></div><div class="row"><span class="lbl">ساعات العمل اليومية</span><span>${d.hours || ""}</span></div></div>
-      <p style="white-space:pre-wrap">${esc(d.terms)}</p><div class="sign"><span>الطرف الأول (صاحب العمل)</span><span>الطرف الثاني (الموظف)</span></div>`);
-  };
+  const db = useDb();
+  const { toast } = useToast();
+  const rname = useSession().restaurant?.name.ar ?? "";
+  const [signing, setSigning] = useState<HrDoc | null>(null);
+  const print = (c: HrDoc) => printContract(hrx, c);
+  const fail = (e: unknown) => toast({ tone: "error", title: "تعذر", description: err(e) });
+  const missing = hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && !["ended"].includes(hrx.fileOfMember(m.id).empStatus) && !hrx.by(K.contract).some((c) => c.memberId === m.id && c.status === "active"));
+  const make = async (ids: string[]) => { try { for (const id of ids) await saveDoc(db, null, autoContract(hrx, rname, id)); toast({ tone: "success", title: ids.length > 1 ? `اتعمل ${ids.length} عقد` : "اتعمل العقد", description: "راجعه وعدّل فيه لو حابب، ووقّعه وابعته للموظف." }); } catch (e) { fail(e); } };
+  const rewrite = (c: HrDoc) => { if (!window.confirm("هيتكتب نص العقد من جديد من البيانات الحالية، وأي تعديل يدوي في النص هيروح. أكمل؟")) return; const d = dataOf<ContractData>(c); void saveDoc(db, c, { kind: K.contract, data: { terms: contractText(contractInput(hrx, rname, c.memberId ?? "", d, c.date ?? hrx.today)), signEmployer: null, textAt: new Date().toISOString() } as never }).then(() => toast({ tone: "success", title: "اتكتب العقد من جديد", description: "التوقيعات القديمة اتشالت لأن النص اتغير." }), fail); };
+  const send = (c: HrDoc) => void saveDoc(db, c, { kind: K.contract, data: { sentAt: new Date().toISOString() } as never }).then(() => toast({ tone: "success", title: `اتبعت لـ ${c.name}`, description: "هيلاقيه في صفحتي ← عقدي، يقراه ويوقّعه." }), fail);
   return (
     <div className="grid gap-5">
       <Card>
@@ -56,6 +60,16 @@ export default function Contracts() {
           {alerts.length ? null : <li className="text-[13.5px] text-muted">مفيش تنبيهات.</li>}
         </ul>
       </Card>
+      <EmployerCard hrx={hrx} edit={rights.edit} rname={rname} />
+      {missing.length ? (
+        <Card>
+          <CardHeader icon={<Wand2 />} title={`موظفين من غير عقد ساري (${missing.length})`} subtitle="العقد بيتكتب لوحده من ملف الموظف وبطاقته ووظيفته وراتبه وقواعد نوع التعاقد. تقدر تعدّله بعدها."
+            action={rights.add && missing.length > 1 ? <Button size="sm" onClick={() => void make(missing.map((m) => m.id))}>اعمل عقود الكل</Button> : null} />
+          <div className="flex flex-wrap gap-2 px-5 pb-5">
+            {missing.map((m) => <Button key={m.id} size="sm" variant="ghost" icon={<Plus />} disabled={!rights.add} onClick={() => void make([m.id])}>{m.name}</Button>)}
+          </div>
+        </Card>
+      ) : null}
       <Toolbar actions={<>
         <ExportButton file="العقود" head={["رقم", "الموظف", "النوع", "من", "إلى", "نهاية التجربة", "الراتب", "الحالة"]} rows={() => rows.map((c) => { const d = dataOf<ContractData>(c); return [c.code, c.name, optName(hrx.settings.contractTypes, d.typeId), d.start, d.end ?? "", d.probationEnd ?? "", money(hrx, d.salary), c.status]; })} />
         {rights.add ? <Button icon={<Plus />} onClick={() => setEdit({ row: null })}>عقد جديد</Button> : null}
@@ -71,16 +85,39 @@ export default function Contracts() {
             { key: "p", header: "المدة", cell: (c) => { const d = dataOf<ContractData>(c); return `${dmy(d.start)} ← ${d.end ? dmy(d.end) : "مفتوح"}`; } },
             { key: "l", header: "الباقي", hideOnMobile: true, cell: (c) => { const e = dataOf<ContractData>(c).end; if (!e || c.status !== "active") return "—"; const l = daysBetween(hrx.today, e); return <Badge size="sm" tone={l < 0 ? "danger" : l <= hrx.settings.alertDays ? "warn" : "ok"}>{l < 0 ? "خلص" : `${l} يوم`}</Badge>; } },
             { key: "s", header: "الراتب", align: "end", hideOnMobile: true, cell: (c) => money(hrx, dataOf<ContractData>(c).salary) },
+            { key: "sg", header: "التوقيع", hideOnMobile: true, cell: (c) => { const d = dataOf<ContractData>(c); const e = employeeSign(hrx, c); return <span className="flex flex-wrap gap-1"><Badge size="sm" tone={d.signEmployer ? "ok" : "neutral"}>{d.signEmployer ? "الإدارة وقّعت" : "الإدارة لسه"}</Badge><Badge size="sm" tone={e ? "ok" : d.sentAt ? "warn" : "neutral"}>{e ? "الموظف وقّع" : d.sentAt ? "مستني الموظف" : "متبعتش"}</Badge></span>; } },
             { key: "st", header: "الحالة", cell: (c) => <Badge size="sm" tone={c.status === "active" ? "ok" : "neutral"}>{c.status === "active" ? "ساري" : c.status === "renewed" ? "اتجدد" : "منتهي"}</Badge> },
             { key: "a", header: "", align: "end", cell: (c) => <RowActions onEdit={() => setEdit({ row: c })} onDelete={() => rm.ask(c)}>
               <IconButton label="طباعة" size="sm" onClick={() => print(c)}><Printer /></IconButton>
+              {rights.edit ? <IconButton label="وقّع كإدارة" size="sm" onClick={() => setSigning(c)}><PenLine /></IconButton> : null}
+              {rights.edit ? <IconButton label="ابعت للموظف يوقّع" size="sm" onClick={() => send(c)}><Send /></IconButton> : null}
+              {rights.edit ? <IconButton label="اكتب النص من البيانات" size="sm" onClick={() => rewrite(c)}><Wand2 /></IconButton> : null}
               {rights.add && c.status === "active" ? <IconButton label="تجديد" size="sm" onClick={() => setEdit({ row: null, renew: c })}><RefreshCw /></IconButton> : null}
             </RowActions> },
           ]} />
       </Card>
       {edit ? <ContractDialog hrx={hrx} row={edit.row} renew={edit.renew} onClose={() => setEdit(null)} /> : null}
+      {signing ? <SignDialog title={`توقيع الإدارة على عقد ${signing.name}`} name={hrx.staff?.name ?? ""} onClose={() => setSigning(null)}
+        onSign={async (sig) => { try { await saveDoc(db, signing, { kind: K.contract, data: { signEmployer: sig } as never }); toast({ tone: "success", title: "اتوقّع العقد" }); setSigning(null); } catch (e) { fail(e); } }} /> : null}
       {rm.node}
     </div>
+  );
+}
+
+/** بيانات الطرف الأول اللي بتتكتب في كل العقود */
+function EmployerCard({ hrx, edit, rname }: { hrx: Hrx; edit: boolean; rname: string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const e = employerOf(hrx, rname);
+  const set = (k: keyof Employer, v: string) => { if (v === e[k]) return; void saveSettings(db, hrx, { employer: { ...e, [k]: v } }).catch((x) => toast({ tone: "error", title: "تعذر الحفظ", description: err(x) })); };
+  const F: [keyof Employer, string][] = [["name", "اسم المنشأة"], ["activity", "النشاط"], ["cr", "رقم السجل التجاري"], ["taxId", "رقم البطاقة الضريبية"], ["address", "العنوان"], ["rep", "يمثلها"], ["repTitle", "بصفته"]];
+  return (
+    <Card>
+      <CardHeader icon={<Building2 />} title="الطرف الأول في العقود" subtitle="بيانات صاحب العمل اللي بتتكتب في كل عقد." />
+      <div className="grid gap-2 px-5 pb-5 sm:grid-cols-2">
+        {F.map(([k, l]) => <Input key={k} label={l} disabled={!edit} defaultValue={e[k]} onBlur={(x) => set(k, x.target.value.trim())} />)}
+      </div>
+    </Card>
   );
 }
 

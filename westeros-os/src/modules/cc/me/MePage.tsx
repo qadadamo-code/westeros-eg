@@ -1,6 +1,6 @@
 /** صفحتي: الحضور والجدول، طلباتي وأرصدة إجازاتي، تدريبي (الدروس والاختبار والشهادة)، تقييماتي، إنذاراتي (إقرار الاستلام)، وقسائم راتبي. */
 import { useState } from "react";
-import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, FileText, Gavel, Inbox, Plus, Printer, Wallet } from "lucide-react";
+import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, FileSignature, FileText, Gavel, Inbox, Plus, Printer, Wallet } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { useDb, useLive } from "@/data/hooks";
 import { useSession } from "@/auth/session";
@@ -12,6 +12,8 @@ import { PageHeader } from "@/shell/PageHeader";
 import { cn } from "@/lib/cn";
 import { ClockCard, MyAttendance } from "@/modules/hr/MePage";
 import { MyShifts } from "../hr/MyShifts";
+import { MyContracts, employeeSign } from "../hr/ContractSign";
+import type { Signature } from "../hr/model";
 import { ACTION_LABEL, K, activeOpts, dataOf, evalBand, leaveUsed, quizScore, spanDays, type CourseData, type EvaluationData, type PayslipData, type ProgressData, type RequestData, type WarningData } from "../hr/model";
 import { useHrx, type Hrx } from "../hr/useHrx";
 import { NewRequestDialog, REQ_STATUS } from "../hr/Requests";
@@ -60,10 +62,12 @@ function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   );
 }
 
-type Tab = "time" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
+type Tab = "time" | "contract" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
 
 export default function MePage() {
   const hrx = useHrx();
+  const db = useDb();
+  const { toast } = useToast();
   const me = hrx.staff;
   const [tab, setTab] = useState<Tab>("time");
   if (!me) return null;
@@ -71,12 +75,18 @@ export default function MePage() {
   const acks = new Set(hrx.by(K.ack).map((a) => (a.data as { warningId?: string }).warningId));
   const unacked = mine(K.warning).filter((w) => w.status !== "cancelled" && !acks.has(w.id)).length;
   const todo = mine(K.progress).filter((p) => !dataOf<ProgressData>(p).passed).length;
+  const unsigned = mine(K.contract).filter((c) => (c.data as { sentAt?: string }).sentAt && !employeeSign(hrx, c)).length;
+  const signContract = async (c: HrDoc, s: Signature) => {
+    try { await db.insert("hrDocs", { kind: K.ack, name: `توقيع عقد ${c.name}`, memberId: me.id, branchId: null, status: "active", date: hrx.today, code: "", data: { contractId: c.id, ...s } as never }); toast({ tone: "success", title: "اتحفظ توقيعك على العقد" }); }
+    catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); }
+  };
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHeader icon={<FileText />} kicker="أهلاً" title={me.name} subtitle={[hrx.jobOf(me.id)?.name, hrx.deptOf(me.id)?.name].filter(Boolean).join(" · ") || undefined} />
       <Segmented block label="صفحتي" value={tab} onChange={setTab} className="overflow-x-auto"
         options={[
           { value: "time", label: "حضوري", icon: <CalendarDays /> },
+          { value: "contract", label: "عقدي", icon: <FileSignature />, badge: unsigned || undefined },
           { value: "tasks", label: "مهامي", icon: <ClipboardCheck /> },
           { value: "requests", label: "طلباتي", icon: <Inbox /> },
           { value: "training", label: "تدريبي", icon: <BookOpen />, badge: todo || undefined },
@@ -86,6 +96,7 @@ export default function MePage() {
           { value: "card", label: "كارتي", icon: <CreditCard /> },
         ]} />
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
+      {tab === "contract" ? <MyContracts hrx={hrx} onSign={signContract} /> : null}
       {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
       {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} /> : null}
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}

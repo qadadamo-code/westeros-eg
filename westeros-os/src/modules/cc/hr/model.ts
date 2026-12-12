@@ -67,6 +67,8 @@ export const DEFAULT_RULES: Record<string, Partial<ContractRule>> = {
   daily: { pay: "daily", insurance: true, annualFirst: 0, annualAfter: 0, annualSenior: 0, casualDays: 0, offMode: "weekly", offDays: 1, probationDays: 0, noticeDays: 0 },
   trainee: { insurance: false, annualFirst: 0, annualAfter: 0, annualSenior: 0 },
 };
+export interface Employer { name: string; activity: string; cr: string; taxId: string; address: string; rep: string; repTitle: string }
+export const EMPLOYER_BLANK: Employer = { name: "", activity: "مطعم", cr: "", taxId: "", address: "", rep: "", repTitle: "المدير المسؤول" };
 export const ruleOf = (s: Pick<HrSettings, "contractRules">, typeId: string | null | undefined): ContractRule => ({ ...RULE_BASE, ...(DEFAULT_RULES[typeId ?? ""] ?? {}), ...(s.contractRules?.[typeId ?? ""] ?? {}) });
 
 /** what in a rule goes against the Labour Law 14/2025 (saved anyway, shown as a warning) */
@@ -92,6 +94,8 @@ export interface HrSettings {
   contractTypes: Opt[];
   /** قواعد كل نوع تعاقد بالـ id بتاعه (ruleOf بيكمّل الناقص) */
   contractRules?: Record<string, Partial<ContractRule>>;
+  /** الطرف الأول في العقود (صاحب العمل) */
+  employer?: Employer;
   docTypes: (Opt & { expires: boolean; required: boolean })[];
   leaveTypes: LeaveType[];
   requestTypes: RequestType[];
@@ -240,7 +244,14 @@ export const fileOf = (d: HrDoc | null | undefined): FileData => ({
 export interface DepartmentData { parentId: string | null; headId: string | null; description: string; color: string }
 export interface JobData { departmentId: string | null; roleId: string | null; gradeId: string | null; description: string; duties: string; requirements: string; courses: string[]; headcount: number }
 export interface GradeData { min: Units; max: Units; note: string }
-export interface ContractData { typeId: string; start: string; end: string | null; probationEnd: string | null; salary: Units; hours: number; terms: string; renewedFrom: string | null; custom: Record<string, string> }
+export interface Signature { name: string; at: string; img: string }
+export interface ContractData { typeId: string; start: string; end: string | null; probationEnd: string | null; salary: Units; hours: number; terms: string; renewedFrom: string | null; custom: Record<string, string>;
+  /** اتبعت للموظف يشوفه ويوقّعه من صفحته */
+  sentAt?: string | null;
+  /** توقيع الطرف الأول (الإدارة)؛ توقيع الموظف بيتحفظ ack فيه contractId */
+  signEmployer?: Signature | null;
+  /** آخر مرة النص اتكتب من جديد: توقيع الموظف اللي قبلها مبقاش ساري */
+  textAt?: string | null }
 export interface VacancyData { jobId: string | null; count: number; description: string; requirements: string; salaryFrom: Units; salaryTo: Units; closes: string | null }
 export interface Interview { id: string; date: string; by: string; score: number; note: string }
 export interface CandidateData { phone: string; email: string; vacancyId: string | null; stage: string; source: string; rating: number; expected: Units; cv: string | null; notes: string; interviews: Interview[]; custom: Record<string, string>; hiredMemberId?: string | null }
