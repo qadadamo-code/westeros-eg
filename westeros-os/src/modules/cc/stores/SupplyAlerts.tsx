@@ -13,6 +13,7 @@ import type { StockRequest } from "@/data/types";
 import { Badge, Button, Dialog } from "@/ui";
 import { screenAllowed } from "@/modules/screens";
 import { fmtDay, listsOf, num, REQUEST_STATUS } from "../lib";
+import { lowIn } from "./levels";
 import { KIND_LABEL, lineKind, mineLine, pendingFor, waitingToReceive, waitingToSend } from "./supply";
 
 /* طلب شراء: the employees with "مسؤول المشتريات" on their role are told too */
@@ -29,7 +30,9 @@ function usePending() {
     const lists = listsOf(settings);
     const itemById = new Map(items.map((i) => [i.id, i]));
     const stores = { locations, levels };
-    return { staff, lists, itemById, stores, ...pendingFor(staff, lists, requests, stores) };
+    // حدود المخزون: items under their minimum in any branch (the tab count)
+    const low = [...new Set(locations.map((l) => l.branchId))].reduce((a, b) => a + lowIn(items, levels, locations, b).length, 0);
+    return { staff, lists, itemById, stores, low, ...pendingFor(staff, lists, requests, stores) };
   }, [staff, settings, items, requests, locations, levels]);
 }
 
@@ -39,9 +42,9 @@ export function useSupplyBadge(): number | null {
   return screenAllowed("cc-stores") ? p.count || null : null;
 }
 /** the counts on the طلب توريد and طلب شراء tabs, so the menu count says where it waits */
-export function useStoreTabCounts(): { supply: number; purchase: number } {
+export function useStoreTabCounts(): { supply: number; purchase: number; low: number } {
   const p = usePending();
-  return { supply: p.supply, purchase: p.purchase };
+  return { supply: p.supply, purchase: p.purchase, low: p.low };
 }
 
 const seenOf = (staffId: string): string[] => {

@@ -2,6 +2,7 @@
  * What the ملخص tabs share (2026-11-22: a summary tab in every main menu): periods, a donut chart, a figure list,
  * and the stock figures read from the warehouses.
  */
+import { lowIn } from "../stores/levels";
 import { useMemo, type ReactNode } from "react";
 import { motion } from "motion/react";
 import type { MfgBatch } from "@/data/types";
@@ -135,7 +136,10 @@ export function useStockFigures(cc: Cc) {
     }
     const rawValue = cc.raws.reduce((a, i) => a + (byItem.get(i.id) ?? 0), 0);
     const madeValue = cc.made.reduce((a, i) => a + (byItem.get(i.id) ?? 0), 0);
-    const low = cc.all.filter((i) => i.active && (i.levels?.min ?? 0) > 0 && (qtyByItem.get(i.id) ?? 0) < i.levels.min);
+    // حدود المخزون لكل فرع: an item is low when a branch in view holds less than that branch's minimum
+    const lowIds = new Set<string>();
+    for (const b of cc.branches) if (cc.inView(b.id)) for (const r of lowIn(cc.all, cc.levels, cc.locations, b.id)) lowIds.add(r.item.id);
+    const low = cc.all.filter((i) => lowIds.has(i.id));
     const empty = cc.raws.filter((i) => i.active && (qtyByItem.get(i.id) ?? 0) <= 0).length;
     return {
       total,
