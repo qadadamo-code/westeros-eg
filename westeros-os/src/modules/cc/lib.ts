@@ -220,6 +220,16 @@ export function overlapping(t: MfgUserType, all: MfgUserType[]): MfgUserType | n
 /** طبيعة المستخدم: the type chosen for the member, else the type that matches the member's permissions. */
 export function userTypeOf(member: { id: string; role: string }, lists: MfgLists): MfgUserType | null {
   const types = userTypesOf(lists);
+  const t = types.find((t) => t.id === lists.userTypeOf?.[member.id]) ?? types.find((t) => t.role === member.role) ?? null;
+  const own = lists.memberPerms?.[member.id];
+  return t && own && overlay && (own.add.length || own.remove.length) ? overlay(t, own) : t;
+}
+/** the role's type with one member's own permissions on top (set by perms.ts, which knows the permission ids) */
+let overlay: ((t: MfgUserType, own: { add: string[]; remove: string[] }) => MfgUserType) | null = null;
+export const setTypeOverlay = (f: typeof overlay) => { overlay = f; };
+/** the role itself, without the member's own permissions (for editing them against it) */
+export function roleTypeOf(member: { id: string; role: string }, lists: MfgLists): MfgUserType | null {
+  const types = userTypesOf(lists);
   return types.find((t) => t.id === lists.userTypeOf?.[member.id]) ?? types.find((t) => t.role === member.role) ?? null;
 }
 /** كود المستخدم بناء على طبيعته: the member's own code if it is inside the type's range, else the first free code of the range (0 = the range is full). */

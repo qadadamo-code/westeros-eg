@@ -8,7 +8,7 @@
 import type { MfgLists, MfgUserType } from "@/data/types";
 import { FIN_PERMS, finPermsOf } from "./finance/perms";
 import { accessKey, accessOf, areas, screensFromAccess } from "./access";
-import { canRestore, seesPrices, userTypeOf } from "./lib";
+import { canRestore, seesPrices, setTypeOverlay, userTypeOf } from "./lib";
 
 /** الصلاحيات الأخرى (stored in `perms`) */
 export const SUPPLY_PERMS = [
@@ -161,3 +161,17 @@ export function memberCan(member: { id: string; role: string } | null | undefine
   const t = userTypeOf(member, lists);
   return !!t && otherPermsOf(t).includes(perm);
 }
+
+/** صلاحيات المستخدم: what the role gives, plus the member's own additions, minus what was taken off them */
+export function memberPermIds(role: MfgUserType, own: { add: string[]; remove: string[] } | undefined): Set<string> {
+  const ids = permsOfRole(role);
+  for (const id of own?.add ?? []) ids.add(id);
+  for (const id of own?.remove ?? []) ids.delete(id);
+  return ids;
+}
+/** the member's own list, stored as the difference from the role */
+export function memberPermsDiff(role: MfgUserType, ids: Set<string>): { add: string[]; remove: string[] } {
+  const base = permsOfRole(role);
+  return { add: [...ids].filter((id) => !base.has(id)), remove: [...base].filter((id) => !ids.has(id)) };
+}
+setTypeOverlay((t, own) => ({ ...t, ...rolePatch(memberPermIds(t, own)) }));
