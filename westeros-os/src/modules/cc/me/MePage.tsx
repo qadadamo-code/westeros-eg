@@ -25,6 +25,9 @@ import { useLateness } from "../hr/useLateness";
 import { DAY_KIND } from "../hr/lateness";
 import { AlarmClock, CreditCard } from "lucide-react";
 import { MyCard } from "../marketing/MyCard";
+import { PolicyView } from "../hr/Policy";
+import { useHr } from "@/modules/hr/useHr";
+import { Scale } from "lucide-react";
 
 /** تأخيري وخصمي الشهر ده (زي بلانت): مرات التأخير والدقايق والغياب وأيام الخصم، ويوم بيوم للأيام اللي عليها خصم أو عذر. */
 function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
@@ -62,7 +65,7 @@ function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   );
 }
 
-type Tab = "time" | "contract" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
+type Tab = "time" | "policy" | "contract" | "tasks" | "requests" | "training" | "reviews" | "warnings" | "pay" | "card";
 
 export default function MePage() {
   const hrx = useHrx();
@@ -70,6 +73,7 @@ export default function MePage() {
   const { toast } = useToast();
   const me = hrx.staff;
   const [tab, setTab] = useState<Tab>("time");
+  const hrRules = useHr().rules;
   if (!me) return null;
   const mine = (k: string) => hrx.docs.filter((d) => d.kind === k && d.memberId === me.id);
   const acks = new Set(hrx.by(K.ack).map((a) => (a.data as { warningId?: string }).warningId));
@@ -94,6 +98,7 @@ export default function MePage() {
           { value: "warnings", label: "إنذاراتي", icon: <Gavel />, badge: unacked || undefined },
           { value: "pay", label: "راتبي", icon: <Wallet /> },
           { value: "card", label: "كارتي", icon: <CreditCard /> },
+          { value: "policy", label: "اللائحة", icon: <Scale /> },
         ]} />
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
       {tab === "contract" ? <MyContracts hrx={hrx} onSign={signContract} /> : null}
@@ -104,6 +109,7 @@ export default function MePage() {
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
       {tab === "pay" ? <MyPay hrx={hrx} rows={mine(K.payslip)} /> : null}
       {tab === "card" ? <MyCard memberId={me.id} name={me.name} /> : null}
+      {tab === "policy" ? <PolicyView s={hrx.settings} graceMin={hrRules.graceMin} /> : null}
     </div>
   );
 }

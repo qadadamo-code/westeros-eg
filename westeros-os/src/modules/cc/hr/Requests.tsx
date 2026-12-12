@@ -9,7 +9,7 @@ import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { fromText, Toolbar } from "../finance/ui";
 import { K, STEP_LABEL, activeOpts, dataOf, leaveUsed, mayDecide, requestState, spanDays, type DecisionData, type RequestData } from "./model";
-import { decide, newRequest } from "./ops";
+import { decide, newRequest, requestRuleProblem } from "./ops";
 import { pendingFor } from "./usePending";
 import { useHrx, type Hrx } from "./useHrx";
 import { CustomInputs, dmy, err, MemberSelect, money, missingCustom, RowActions, Sel, useRemove } from "./ui";
@@ -141,6 +141,7 @@ export function NewRequestDialog({ hrx, onClose, self }: { hrx: Hrx; onClose: ()
         {lt ? <p className="text-[13px] text-muted sm:col-span-2">رصيد {lt.name}: {lt.days} يوم، المستخدم {used}، الباقي {lt.days - used}</p> : null}
         {type?.steps.length ? <p className="text-[12.5px] text-muted sm:col-span-2">بيتبعت لـ: {type.steps.map((s) => STEP_LABEL(s, hrx.roleName, hrx.name)).join(" ← ")}</p> : null}
         {type?.note ? <p className="text-[12.5px] text-muted sm:col-span-2">{type.note}</p> : null}
+        {type && v.memberId ? (() => { const why = requestRuleProblem(hrx, v.memberId, type, { typeId: type.id, from: v.from || null, amount: fromText(v.amount) }); return why ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn sm:col-span-2">{why}</p> : null; })() : null}
       </div>
     </Dialog>
   );

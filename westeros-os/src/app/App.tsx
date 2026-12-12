@@ -1,4 +1,5 @@
 import { StaffDeviceGate } from "@/modules/cc/devices/StaffDeviceGate";
+import { PolicyGate } from "@/modules/cc/hr/PolicyGate";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { createRepo } from "@/data";
@@ -98,6 +99,7 @@ function Root() {
                   <Welcome />
                   <BioOffer />
                   <StaffDeviceGate />
+                  <PolicyGate />
                 </CommandProvider>
               </ApprovalProvider>
             </SessionProvider>

@@ -130,7 +130,35 @@ export interface HrSettings {
   passMark: number;
   /** التأخير والخصومات: قواعد الشهر (lateness.ts) */
   lateness: import("./lateness").MonthRules;
+  /** قواعد الصرف والسلف والإجازات (اللائحة، Mohammed 2026-12-12: كلها بتتعدل من الإدارة) */
+  pay?: PayRules;
+  /** لائحة العمل الداخلية: المواد + تنبيهات التعديلات اللي بتظهر للموظفين */
+  policy?: Policy;
 }
+
+export interface PayRules {
+  /** صرف المرتب من يوم كذا لـ يوم كذا في الشهر الجديد */
+  payFrom: number; payTo: number;
+  /** مراجعة المرتب خلال كام ساعة من الصرف */
+  reviewHours: number;
+  /** أقصى مجموع سلف في الشهر = نسبة من الراتب */
+  advancePct: number;
+  /** أيام طلب السلفة (0 = الأحد … 4 = الخميس … 6 = السبت) */
+  advanceDays: number[];
+  /** طلب الإجازة قبلها بكام يوم */
+  leaveNoticeDays: number;
+  /** الإجازة من غير موافقة = خصم كام يوم من الرصيد */
+  unapprovedLeaveDays: number;
+  /** الاستقالة قبل نهاية الشغل بكام يوم */
+  resignNoticeDays: number;
+}
+export const DEFAULT_PAY: PayRules = { payFrom: 5, payTo: 7, reviewHours: 72, advancePct: 25, advanceDays: [4], leaveNoticeDays: 2, unapprovedLeaveDays: 2, resignNoticeDays: 14 };
+export const payOf = (s: Pick<HrSettings, "pay">): PayRules => ({ ...DEFAULT_PAY, ...(s.pay ?? {}) });
+
+export interface PolicyArticle { id: string; title: string; body: string }
+/** تنبيه تعديل: بيظهر للموظف مرة لحد ما يضغط «قريت»، وبيفضل في سجل اللائحة */
+export interface PolicyNotice { id: string; at: string; title: string; lines: string[]; by: string }
+export interface Policy { title: string; law: string; articles: PolicyArticle[]; notices: PolicyNotice[] }
 
 const o = (id: string, name: string): Opt => ({ id, name, active: true });
 const t = (id: string, text: string, who: string, dueDay: number): TaskTpl => ({ id, text, who, dueDay });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DayEval } from "@/modules/hr/lib/attendance";
-import { DEFAULT_MONTH_RULES, deductionAmount, monthLines, monthSum, requestDates } from "./lateness";
+import { DEFAULT_MONTH_RULES as SHEET, dayWage, deductionAmount, monthLines, monthSum, requestDates } from "./lateness";
+
+const DEFAULT_MONTH_RULES = { ...SHEET, method: "tiers" as const, otOn: false };
 
 const att = { lateTiers: [{ fromMin: 15, days: 0.25 }, { fromMin: 30, days: 0.5 }, { fromMin: 60, days: 1 }], earlyTiers: [{ fromMin: 30, days: 0.25 }], absenceDays: 1 };
 const day = (date: string, p: Partial<DayEval> = {}): DayEval => ({ date, status: "on_time", scheduledMin: 480, workedMin: 480, breakMin: 0, lateMin: 0, earlyMin: 0, overtimeMin: 0, nightOvertimeMin: 0, restDayMin: 0, firstIn: `${date}T10:00:00Z`, lastOut: `${date}T18:00:00Z`, deductionDays: 0, leave: null, punches: 2, ...p });
@@ -39,5 +41,32 @@ describe("lateness month", () => {
     expect(deductionAmount(0, 900_000, 30)).toBe(0);
     expect(requestDates("2026-12-30", "2027-01-02")).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
     expect(requestDates("2026-12-05", null)).toEqual(["2026-12-05"]);
+  });
+});
+
+describe("sheet method (minutes)", () => {
+  // راتب 9000: اليوم 300 (مقرّب لفوق لـ 5)، 9 ساعات
+  it("day wage rounds up to 5 EGP like CEILING(sal/30,5)", () => {
+    expect(dayWage(9_000 * 100_000, 30, 5)).toBe(300 * 100_000);
+    expect(dayWage(8_510 * 100_000, 30, 5)).toBe(285 * 100_000);
+    expect(dayWage(8_510 * 100_000, 30, 0)).toBe(Math.round((8_510 * 100_000) / 30));
+  });
+  it("late 1-3 = minutes × 2 × hour; 4-8 = 50% of the day; 9+ = 100%", () => {
+    const days = Array.from({ length: 10 }, (_, i) => late(`2026-12-${String(i + 1).padStart(2, "0")}`, 27));
+    const l = monthLines(days, att, SHEET, new Map(), new Set());
+    expect(l[0].total).toBe(0.1); // 27/60/9*2
+    expect(l[2].total).toBe(0.1);
+    expect(l[3].total).toBe(0.5);
+    expect(l[7].total).toBe(0.5);
+    expect(l[8].total).toBe(1);
+    expect(deductionAmount(l[0].total, 9_000 * 100_000, 30, 5)).toBe(30 * 100_000);
+  });
+  it("overtime counts only from the minimum, then every minute × 1.5; early leave × 1", () => {
+    const l = monthLines([day("2026-12-01", { overtimeMin: 59 }), day("2026-12-02", { overtimeMin: 90 }), day("2026-12-03", { earlyMin: 54 })], att, SHEET, new Map(), new Set());
+    expect(l[0].otMin).toBe(0);
+    expect(l[1].otMin).toBe(90);
+    expect(l[1].otDays).toBe(0.25); // 1.5h/9*1.5
+    expect(l[2].total).toBe(0.1);
+    expect(monthSum(l)).toMatchObject({ otMin: 90, otDays: 0.25, totalDays: 0.1 });
   });
 });
