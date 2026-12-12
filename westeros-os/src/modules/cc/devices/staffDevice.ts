@@ -60,7 +60,11 @@ export async function askDevice(db: Db, memberId: string, branchId: string | nul
 
 /** approve one device: it becomes the member's only device (the old one stops) */
 export async function approveDevice(db: Db, rows: StaffRequest[], r: StaffRequest, by: string): Promise<void> {
-  for (const o of rows) if (o.id !== r.id && o.kind === USER_DEVICE && o.memberId === r.memberId && (o.status === "active" || o.status === "pending")) await db.update("staffRequests", o.id, { status: "off" });
+  // the member's rows straight from the database: the popup only holds pending ones, so the old ACTIVE device used to
+  // stay bound next to the new one (Saqr 2026-12-12 «بتسجل الجهاز الجديد بس القديم بضلو موجود»)
+  const fresh = r.memberId ? await db.list("staffRequests", { where: { kind: USER_DEVICE, memberId: r.memberId } }).catch(() => [] as StaffRequest[]) : [];
+  const byId = new Map([...rows, ...fresh].map((o) => [o.id, o]));
+  for (const o of byId.values()) if (o.id !== r.id && o.kind === USER_DEVICE && o.memberId === r.memberId && (o.status === "active" || o.status === "pending")) await db.update("staffRequests", o.id, { status: "off" });
   await db.update("staffRequests", r.id, { status: "active", data: { ...r.data, decidedBy: by, decidedAt: nowIso() } });
 }
 export async function declineDevice(db: Db, r: StaffRequest, by: string): Promise<void> {

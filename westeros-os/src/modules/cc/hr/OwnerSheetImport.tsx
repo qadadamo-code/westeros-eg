@@ -14,7 +14,11 @@ import { applyPeople, groupPeople, guessRole, matchPeople } from "./sheetApply";
 import { parseWorkbook } from "./sheetImport";
 import { useHrx } from "./useHrx";
 
-type Sb = { from(t: string): { select(c: string): { like(k: string, v: string): Promise<{ data: { id: string; value: string }[] | null }> }; delete(): { eq(k: string, v: string): Promise<unknown> } } };
+type Sb = { from(t: string): { select(c: string): { like(k: string, v: string): Promise<{ data: { id: string; value: string }[] | null }> }; delete(): { eq(k: string, v: string): PromiseLike<{ error: unknown }> } } };
+/** the import ran on this device: never again, even if deleting the key failed */
+const DONE = "westeros.hrImportDone";
+const doneHere = (id: string) => { try { return (localStorage.getItem(DONE) ?? "").split(",").includes(id); } catch { return false; } };
+const markDone = (id: string) => { try { localStorage.setItem(DONE, [localStorage.getItem(DONE) ?? "", id].filter(Boolean).join(",")); } catch { /* private mode */ } };
 let started = false;
 
 const b64 = (pem: string) => Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
@@ -40,12 +44,15 @@ export function OwnerSheetImport() {
       const { data } = await client.from("owner_keys").select("id,value").like("id", "hr-import:%");
       const key = data?.[0];
       if (!key) return;
+      // already imported (Saqr 2026-12-12: «تم استيراد 0» kept showing): the key delete never ran, so finish it quietly
+      if (doneHere(key.id)) return void client.from("owner_keys").delete().eq("id", key.id).then(() => undefined, () => undefined);
       const res = await fetch(`${import.meta.env.BASE_URL}hr-import.bin`, { cache: "no-store" });
       if (!res.ok) return;
       setJob({ id: key.id, data: await decrypt(key.value, await res.arrayBuffer()) });
     })().catch((e) => console.warn("sheet import", e));
   }, [staff?.role, repo]);
-  return job ? <Run job={job} onDone={() => void (repo as unknown as { client: Sb }).client.from("owner_keys").delete().eq("id", job.id)} /> : null;
+  // a Supabase query runs only when awaited/then-ed: `void builder` never sent the delete, so the import re-ran on every open
+  return job ? <Run job={job} onDone={() => { markDone(job.id); (repo as unknown as { client: Sb }).client.from("owner_keys").delete().eq("id", job.id).then(() => undefined, () => undefined); }} /> : null;
 }
 
 function Run({ job, onDone }: { job: { id: string; data: ArrayBuffer }; onDone: () => void }) {
@@ -73,6 +80,7 @@ function Run({ job, onDone }: { job: { id: string; data: ArrayBuffer }; onDone: 
           lists: cc.lists as never, by: "استيراد الشيت", onStep: (d, t) => setStep(`${d} من ${t}`),
         });
         onDone();
+        if (!out.added && !out.linked && !out.problems.length) return;
         toast({ tone: out.problems.length ? "warn" : "success", title: `اتسورد شيت الموظفين: ${out.added} موظف جديد، و${out.linked} اتربطوا بمستخدمين موجودين`, description: out.problems.slice(0, 6).join(" · ") || "تقدر تشوفهم في الموارد البشرية ← الموظفين، وسجلهم القديم في «الموظفين من الشيت»." });
       } catch (e) {
         toast({ tone: "error", title: "استيراد الشيت ما كملش", description: String((e as Error).message ?? e) });
