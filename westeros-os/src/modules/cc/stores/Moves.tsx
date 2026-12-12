@@ -1,4 +1,5 @@
 /** 2.2 الحركات المخزنية: the list of movements and adding one (opening balance, damage, transfer). */
+import { storePath } from "./branchTree";
 import { useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { useMemo, useState } from "react";
@@ -94,8 +95,8 @@ export default function Moves() {
 /** the warehouse with its branch: "مخزن التبريد (الفرع الرئيسي)" */
 /** the warehouse name with the warehouse it sits under (شجرة المخازن) and its branch */
 export const whName = (cc: Cc, l: { id?: string; name: { ar: string }; branchId: string }) => {
-  const up = l.id ? cc.locations.find((x) => x.id === cc.lists.storeParent?.[l.id!] && x.branchId === l.branchId) : undefined;
-  return `${up ? `${up.name.ar} › ` : ""}${l.name.ar} (${cc.branchName(l.branchId)})`;
+  const up = storePath(cc, l);
+  return `${up.length ? `${up.join(" › ")} › ` : ""}${l.name.ar} (${cc.branchName(l.branchId)})`;
 };
 
 function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {

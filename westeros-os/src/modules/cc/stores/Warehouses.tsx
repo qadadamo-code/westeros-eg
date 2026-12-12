@@ -12,16 +12,9 @@ import { Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type 
 import { fmtAt, lineUnit, num, storeTypeOptions, storeTemp, storeType, storeTypeName, toLine } from "../lib";
 import { ExportButton, ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
-import { MoveDialog, storeNodes, storeRows, TreeName, useSaveLists } from "./branchTree";
-import { canMoveUnder, flatten, pathText } from "./tree";
+import { gid, GroupIcon, MoveDialog, storeGroupOptions, storeNodeName, storeNodes, storeRows, TreeName, useSaveLists, type StoreGroup, type StoreRow } from "./branchTree";
+import { MAX_DEPTH, pathText } from "./tree";
 
-type WRow = { loc: StorageLocation; depth: number; path: string[] };
-/** the warehouses of a branch a warehouse may sit under (not itself or what is under it; 5 levels at most) */
-function parentOptions(cc: Cc, branchId: string, self: string | null) {
-  const list = cc.warehouses.filter((l) => l.branchId === branchId);
-  const nodes = storeNodes(cc, list);
-  return [{ value: "", label: "مخزن رئيسي (بدون أب)" }, ...flatten(list, (l) => nodes.find((n) => n.id === l.id)!).filter((r) => canMoveUnder(nodes, self && list.some((l) => l.id === self) ? self : null, r.item.id)).map((r) => ({ value: r.item.id, label: `${"— ".repeat(r.depth - 1)}${r.item.name.ar}` }))];
-}
 /** set or clear the parent of a warehouse */
 const withParent = (cc: Cc, id: string, parent: string) => {
   const { [id]: _, ...rest } = cc.lists.storeParent ?? {};
@@ -37,43 +30,120 @@ export default function Warehouses() {
   const manage = can("inventory.manage");
   const area = useArea();
   const nextCode = Math.max(0, ...cc.locations.map((l) => l.code ?? 0)) + 1;
-  // شجرة المخازن (Saqr 2026-12-12): مخزن جوه مخزن لحد 5 مستويات
-  const [move, setMove] = useState<StorageLocation | null>(null);
+  // شجرة المخازن (Saqr 2026-12-12): مستويات أسماء بس (من غير حركات) جوه كل فرع، والمخازن تحتها، لحد 5 مستويات
+  const [move, setMove] = useState<StoreRow | null>(null);
+  const [group, setGroup] = useState<StoreGroup | "new" | null>(null);
+  const [delGroup, setDelGroup] = useState<StoreGroup | null>(null);
   const saveLists = useSaveLists(cc);
   const rows = storeRows(cc, cc.viewWarehouses);
-  const nameOf = (id: string) => cc.locations.find((l) => l.id === id)?.name.ar ?? "";
-  const columns: Column<WRow>[] = [
-    { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{l.code ?? "—"}</span> },
-    { key: "name", header: "اسم المخزن", cell: (r) => <TreeName depth={r.depth} path={pathText(r.path, nameOf)} icon={<Warehouse />}>{r.loc.name.ar}</TreeName> },
-    { key: "branch", header: "الفرع", cell: ({ loc: l }) => cc.branchName(l.branchId) },
-    { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (storeType(l.type) ? `${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}` : <span className="text-warn">غير محدد</span>) },
-    { key: "address", header: "عنوان المخزن", hideOnMobile: true, cell: ({ loc: l }) => l.address || "—" },
-    { key: "map", header: "موقع المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={l.mapUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>لوكيشن <ExternalLink className="size-3.5" /></a> : "—") },
-    { key: "keeper", header: "امين المخزن", hideOnMobile: true, cell: ({ loc: l }) => cc.memberById.get(l.keeperId ?? "")?.name ?? "—" },
+  const nameOf = (id: string) => storeNodeName(cc, id);
+  const dash = <span className="text-muted">—</span>;
+  const columns: Column<StoreRow>[] = [
+    { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{l?.code ?? ""}</span> },
+    { key: "name", header: "اسم المخزن", cell: (r) => <TreeName depth={r.depth} path={pathText(r.path, nameOf)} icon={r.group ? <GroupIcon /> : <Warehouse />}>{r.group ? <>{r.group.name} <span className="text-[11.5px] font-normal text-muted">(مستوى، من غير حركات)</span></> : r.loc!.name.ar}</TreeName> },
+    { key: "branch", header: "الفرع", cell: (r) => cc.branchName(r.branchId) },
+    { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (!l ? dash : storeType(l.type) ? `${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}` : <span className="text-warn">غير محدد</span>) },
+    { key: "address", header: "عنوان المخزن", hideOnMobile: true, cell: ({ loc: l }) => l?.address || dash },
+    { key: "map", header: "موقع المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l?.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={l.mapUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>لوكيشن <ExternalLink className="size-3.5" /></a> : dash) },
+    { key: "keeper", header: "امين المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l ? cc.memberById.get(l.keeperId ?? "")?.name ?? "—" : dash) },
     ...(manage && (area.edit || area.delete)
-      ? [{ key: "act", header: "", align: "end" as const, cell: ({ loc: l }: WRow) => (
+      ? [{ key: "act", header: "", align: "end" as const, cell: (r: StoreRow) => (
           <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
-            {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEdit(l)}>تعديل</Button> : null}
-            {area.edit ? <Button size="sm" variant="outline" icon={<MoveRight className="size-4" />} onClick={() => setMove(l)}>نقل</Button> : null}
-            {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDel(l)}>حذف</Button> : null}
+            {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => (r.group ? setGroup(r.group) : setEdit(r.loc!))}>تعديل</Button> : null}
+            {area.edit ? <Button size="sm" variant="outline" icon={<MoveRight className="size-4" />} onClick={() => setMove(r)}>نقل</Button> : null}
+            {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => (r.group ? setDelGroup(r.group) : setDel(r.loc!))}>حذف</Button> : null}
           </span>
         ) }]
       : []),
   ];
+  const moveSave = async (r: StoreRow, p: string) => {
+    if (r.group) await saveLists({ storeGroups: (cc.lists.storeGroups ?? []).map((g) => (g.id === r.group!.id ? { ...g, parentId: p ? p.slice(2) : null } : g)) });
+    else await saveLists({ storeParent: withParent(cc, r.loc!.id, p) });
+  };
   return (
     <div className="grid gap-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[17px] font-bold">قائمة المخازن الحالية</h2>
-        {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>انشاء مخزن</Button> : null}
+        {manage && area.add ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" icon={<GroupIcon />} onClick={() => setGroup("new")}>إضافة مستوى</Button>
+            <Button icon={<Plus />} onClick={() => setEdit("new")}>انشاء مخزن</Button>
+          </div>
+        ) : null}
       </div>
+      <p className="-mt-2 text-[13px] text-muted">المستوى اسم بيجمع مخازن تحته جوه الفرع (مثلاً «غرفة التبريد» وتحتها «ثلاجة 1» و«ثلاجة 2»). المستوى مش مخزن ومش بيقبل حركات. لحد {MAX_DEPTH} مستويات.</p>
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(r) => r.loc.id} onRowClick={(r) => setShow(r.loc)} empty={<EmptyState compact icon={<Warehouse />} title="لا توجد مخازن" />} />
+        <Table columns={columns} rows={rows} rowKey={(r) => r.key} onRowClick={(r) => (r.loc ? setShow(r.loc) : undefined)} empty={<EmptyState compact icon={<Warehouse />} title="لا توجد مخازن" />} />
       </Card>
       {edit ? <WarehouseDialog key={edit === "new" ? "new" : edit.id} row={edit === "new" ? null : edit} code={edit === "new" ? nextCode : (edit.code ?? nextCode)} cc={cc} onClose={() => setEdit(null)} /> : null}
       {show ? <WarehouseView key={show.id} row={cc.locations.find((l) => l.id === show.id) ?? show} cc={cc} onClose={() => setShow(null)} /> : null}
       {del ? <DeleteDialog row={del} cc={cc} onClose={() => setDel(null)} /> : null}
-      {move ? <MoveDialog key={move.id} title={`نقل ${move.name.ar}`} value={storeNodes(cc).find((n) => n.id === move.id)?.parentId ?? ""} options={parentOptions(cc, move.branchId, move.id)} onSave={(p) => saveLists({ storeParent: withParent(cc, move.id, p) })} onClose={() => setMove(null)} /> : null}
+      {group ? <StoreGroupDialog key={group === "new" ? "new" : group.id} cc={cc} row={group === "new" ? null : group} onClose={() => setGroup(null)} /> : null}
+      {delGroup ? <DeleteStoreGroup cc={cc} row={delGroup} onClose={() => setDelGroup(null)} /> : null}
+      {move ? <MoveDialog key={move.key} title={`نقل ${nameOf(move.key)}`} value={storeNodes(cc, cc.warehouses.filter((l) => l.branchId === move.branchId), new Set([move.branchId])).find((n) => n.id === move.key)?.parentId ?? ""} options={storeGroupOptions(cc, move.branchId, move.key)} onSave={(p) => moveSave(move, p)} onClose={() => setMove(null)} /> : null}
     </div>
+  );
+}
+
+/** مستوى في شجرة المخازن: اسم بس جوه فرع */
+function StoreGroupDialog({ cc, row, onClose }: { cc: Cc; row: StoreGroup | null; onClose: () => void }) {
+  const save = useSaveLists(cc);
+  const { toast } = useToast();
+  const [name, setName] = useState(row?.name ?? "");
+  const [branchId, setBranchId] = useState(row?.branchId ?? (cc.branchById.has(cc.branchId) ? cc.branchId : cc.branches[0]?.id ?? ""));
+  const [parent, setParent] = useState(row?.parentId ? gid(row.parentId) : "");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const groups = cc.lists.storeGroups ?? [];
+      const g: StoreGroup = { id: row?.id ?? crypto.randomUUID(), name: name.trim(), parentId: parent ? parent.slice(2) : null, branchId };
+      await save({ storeGroups: row ? groups.map((x) => (x.id === row.id ? g : x)) : [...groups, g] });
+      toast({ tone: "success", title: "تم الحفظ" });
+      onClose();
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} size="sm" title={row ? `تعديل ${row.name}` : "إضافة مستوى للمخازن"}
+      description="اسم بيجمع مخازن تحته جوه الفرع. مش مخزن، ومش بيقبل حركات ولا رصيد."
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!name.trim() || !branchId} onClick={() => void go()}>حفظ</Button></div>}>
+      <div className="grid gap-3">
+        <Input label="الاسم" placeholder="مثلاً: غرفة التبريد" value={name} onChange={(e) => setName(e.target.value)} />
+        {row ? <ReadOnly label="الفرع">{cc.branchName(branchId)}</ReadOnly> : <Select label="الفرع" value={branchId} onChange={(e) => (setBranchId(e.target.value), setParent(""))} options={cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))} />}
+        <Select label="تابع لـ" value={parent} onChange={(e) => setParent(e.target.value)} options={storeGroupOptions(cc, branchId, row ? gid(row.id) : null)} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** حذف مستوى: اللي تحته يطلع لفوق، ومفيش مخزن بيتحذف */
+function DeleteStoreGroup({ cc, row, onClose }: { cc: Cc; row: StoreGroup; onClose: () => void }) {
+  const save = useSaveLists(cc);
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const up = row.parentId ? gid(row.parentId) : null;
+      const storeParent = Object.fromEntries(Object.entries(cc.lists.storeParent ?? {}).flatMap(([k, v]) => (v === gid(row.id) ? (up ? [[k, up]] : []) : [[k, v]])));
+      await save({ storeGroups: (cc.lists.storeGroups ?? []).filter((g) => g.id !== row.id).map((g) => (g.parentId === row.id ? { ...g, parentId: row.parentId } : g)), storeParent });
+      toast({ tone: "success", title: `تم حذف ${row.name}` });
+      onClose();
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحذف", description: String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} size="sm" title={`حذف ${row.name}؟`} description="المخازن والمستويات اللي تحته هتطلع مستوى لفوق، ومش هيتحذف أي مخزن."
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button variant="danger" loading={busy} onClick={() => void go()}>حذف</Button></div>}>
+      {null}
+    </Dialog>
   );
 }
 
@@ -82,6 +152,7 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
   const { toast } = useToast();
   const saveLists = useSaveLists(cc);
   const [parent, setParent] = useState(() => (row ? storeNodes(cc).find((n) => n.id === row.id)?.parentId ?? "" : ""));
+  // مستوى فوق المخزن: أسماء بس (Saqr 19:12). مخزن قديم تحت مخزن بيفضل زي ما هو لحد ما يتنقل
   const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address ?? "", mapUrl: row?.mapUrl ?? "", type: storeType(row?.type)?.id ?? "", keeperId: row?.keeperId ?? "", branchId: row?.branchId ?? (cc.branchById.has(cc.branchId) ? cc.branchId : cc.branches[0]?.id ?? "") });
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -118,7 +189,7 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
         <Input label="اسم المخزن" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود المخزن (ترقيم تلقائي)"><span className="num">{code}</span></ReadOnly>
         <Select label="الفرع الموجود فيه المخزن" value={d.branchId} onChange={(e) => (setD({ ...d, branchId: e.target.value }), setParent(""))} options={cc.branches.length ? cc.branches.map((b) => ({ value: b.id, label: b.name.ar })) : [{ value: "", label: "لا يوجد فرع" }]} />
-        <Select label="تابع لمخزن" value={parent} onChange={(e) => setParent(e.target.value)} options={parentOptions(cc, d.branchId, row?.id ?? null)} hint="مثلاً: ثلاجة 1 تابعة لغرفة التبريد. سيبه «مخزن رئيسي» لو مش تابع لحاجة" />
+        <Select label="تابع لـ" value={parent} onChange={(e) => setParent(e.target.value)} options={[...storeGroupOptions(cc, d.branchId, row?.id ?? null), ...(parent && !parent.startsWith("g:") ? [{ value: parent, label: storeNodeName(cc, parent) }] : [])]} hint="مثلاً: ثلاجة 1 تابعة لمستوى «غرفة التبريد». اعمل المستويات من «إضافة مستوى»" />
         <Select label="نوع المخزن" value={d.type} onChange={(e) => setD({ ...d, type: e.target.value })} options={[...(d.type ? [] : [{ value: "", label: "اختر نوع المخزن" }]), ...storeTypeOptions()]} />
         <Input label="عنوان المخزن" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
         <Input label="موقع المخزن (لينك لوكيشن)" dir="ltr" placeholder="https://maps.google.com/…" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })} />

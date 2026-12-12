@@ -320,7 +320,9 @@ export interface MfgLists {
   branchGroups?: { id: string; name: string; parentId: string | null }[];
   /** branch id → the group it sits under */
   branchParent?: Record<string, string>;
-  /** شجرة المخازن: warehouse id → the warehouse (same branch) it sits under */
+  /** شجرة المخازن (Saqr 2026-12-12 19:12): مستويات فوق المخازن جوه كل فرع، أسماء بس ومن غير حركات (غرفة التبريد ← ثلاجة 1) */
+  storeGroups?: { id: string; name: string; parentId: string | null; branchId: string }[];
+  /** warehouse id → "g:<group id>" it sits under (older rows: a warehouse id of the same branch) */
   storeParent?: Record<string, string>;
   /** وحدة التخزين لمواد الخام */
   storageUnits: string[];

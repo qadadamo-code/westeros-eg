@@ -32,22 +32,55 @@ export function branchRows(cc: Cc): BranchRow[] {
 }
 export const nodeName = (cc: Cc, key: string) => (key.startsWith("g:") ? (cc.lists.branchGroups ?? []).find((g) => gid(g.id) === key)?.name ?? "" : cc.branchById.get(key.slice(2))?.name.ar ?? "");
 
-/** warehouses of one branch as a tree; a parent in another branch (or deleted) is ignored */
-export function storeNodes(cc: Cc, list: StorageLocation[] = cc.warehouses): TreeNode[] {
+export type StoreGroup = NonNullable<MfgLists["storeGroups"]>[number];
+/** warehouses with the levels above them (أسماء بس), per branch; a parent in another branch (or deleted) is ignored */
+export function storeNodes(cc: Cc, list: StorageLocation[] = cc.warehouses, only?: Set<string>): TreeNode[] {
   const up = cc.lists.storeParent ?? {};
+  const branches = only ?? new Set(list === cc.warehouses ? cc.branches.map((b) => b.id) : list.map((l) => l.branchId));
+  const groups = (cc.lists.storeGroups ?? []).filter((g) => branches.has(g.branchId));
+  const gBy = new Map(groups.map((g) => [g.id, g]));
   const byId = new Map(list.map((l) => [l.id, l]));
-  return list.map((l) => {
-    const p = byId.get(up[l.id] ?? "");
-    return { id: l.id, parentId: p && p.branchId === l.branchId ? p.id : null };
-  });
+  const parentOf = (key: string | undefined, branchId: string) => {
+    if (!key) return null;
+    if (key.startsWith("g:")) return gBy.get(key.slice(2))?.branchId === branchId ? key : null;
+    return byId.get(key)?.branchId === branchId ? key : null;
+  };
+  return [
+    ...groups.map((g) => ({ id: gid(g.id), parentId: g.parentId ? parentOf(gid(g.parentId), g.branchId) : null })),
+    ...list.map((l) => ({ id: l.id, parentId: parentOf(up[l.id], l.branchId) })),
+  ];
 }
-/** every warehouse in the order of the branch tree, then its own tree */
-export function storeRows(cc: Cc, list: StorageLocation[]) {
+export interface StoreRow { key: string; depth: number; path: string[]; loc?: StorageLocation; group?: StoreGroup; branchId: string }
+/** every warehouse and level in the order of the branch tree, then its own tree */
+export function storeRows(cc: Cc, list: StorageLocation[]): StoreRow[] {
   const order = new Map(branchRows(cc).filter((r) => r.branch).map((r, i) => [r.branch!.id, i]));
-  const nodes = storeNodes(cc, list);
+  const groups = (cc.lists.storeGroups ?? []).filter((g) => cc.branchById.has(g.branchId) && cc.inView(g.branchId));
+  const nodes = storeNodes(cc, list, new Set([...list.map((l) => l.branchId), ...groups.map((g) => g.branchId)]));
   const byId = new Map(list.map((l) => [l.id, l]));
-  const branches = [...new Set(list.map((l) => l.branchId))].sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
-  return branches.flatMap((b) => flatten(nodes.filter((n) => byId.get(n.id)!.branchId === b), (n) => n).map((r) => ({ loc: byId.get(r.item.id)!, depth: r.depth, path: r.path })));
+  const gBy = new Map(groups.map((g) => [gid(g.id), g]));
+  const branchOf = (id: string) => byId.get(id)?.branchId ?? gBy.get(id)?.branchId ?? "";
+  const branches = [...new Set([...list.map((l) => l.branchId), ...groups.map((g) => g.branchId)])].sort((x, y) => (order.get(x) ?? 1e9) - (order.get(y) ?? 1e9));
+  const keep = nodes.filter((n) => byId.has(n.id) || gBy.has(n.id));
+  return branches.flatMap((b) => flatten(keep.filter((n) => branchOf(n.id) === b), (n) => n).map((r) => ({ key: r.item.id, loc: byId.get(r.item.id), group: gBy.get(r.item.id), depth: r.depth, path: r.path, branchId: b })));
+}
+/** the name of a warehouse or a level in the warehouse tree */
+export const storeNodeName = (cc: Cc, key: string) => (key.startsWith("g:") ? (cc.lists.storeGroups ?? []).find((g) => gid(g.id) === key)?.name ?? "" : cc.locations.find((l) => l.id === key)?.name.ar ?? "");
+/** what a warehouse sits under, top first: ["غرفة التبريد", "ثلاجات"] */
+export function storePath(cc: Cc, l: { id?: string; branchId: string }): string[] {
+  if (!l.id) return [];
+  const nodes = storeNodes(cc, cc.locations.filter((x) => x.branchId === l.branchId), new Set([l.branchId]));
+  const parent = new Map(nodes.map((n) => [n.id, n.parentId]));
+  const out: string[] = [];
+  const seen = new Set([l.id]);
+  for (let p = parent.get(l.id); p && !seen.has(p) && out.length < MAX_DEPTH; p = parent.get(p)) { seen.add(p); out.unshift(storeNodeName(cc, p)); }
+  return out;
+}
+/** the levels (أسماء بس) of a branch a warehouse / level may sit under */
+export function storeGroupOptions(cc: Cc, branchId: string, self: string | null) {
+  const list = cc.warehouses.filter((l) => l.branchId === branchId);
+  const nodes = storeNodes(cc, list, new Set([branchId]));
+  const rows = flatten(nodes, (n) => n).filter((r) => r.item.id.startsWith("g:") && (cc.lists.storeGroups ?? []).find((g) => gid(g.id) === r.item.id)?.branchId === branchId);
+  return [{ value: "", label: "أعلى مستوى في الفرع" }, ...rows.filter((r) => canMoveUnder(nodes, self, r.item.id)).map((r) => ({ value: r.item.id, label: `${"— ".repeat(r.depth - 1)}${storeNodeName(cc, r.item.id)}` }))];
 }
 
 /** the name with its level: indented, with the parents written small under it */
