@@ -24,7 +24,8 @@ export default function StaffDevices() {
   const rows = useMemo(() => all.filter((r) => hrx.visible.some((m) => m.id === r.memberId)), [all, hrx.visible]);
   const [tab, setTab] = useState<"pending" | "active" | "old">("pending");
   const by = staff?.name ?? "";
-  const pending = rows.filter((r) => r.status === "pending");
+  // one line per device: its newest waiting request
+  const pending = rows.filter((r, i) => r.status === "pending" && !rows.slice(0, i).some((o) => o.status === "pending" && o.memberId === r.memberId && userDeviceOf(o).deviceId === userDeviceOf(r).deviceId));
   const active = rows.filter((r) => r.status === "active");
   const shown = tab === "pending" ? pending : tab === "active" ? active : rows.filter((r) => r.status !== "pending" && r.status !== "active");
   const noDevice = hrx.visible.filter((m) => m.active && m.role !== "owner" && m.role !== "admin" && !active.some((r) => r.memberId === m.id));

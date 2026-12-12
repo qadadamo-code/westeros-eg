@@ -51,14 +51,18 @@ function Gate() {
     const key = `${staff.id}|${deviceId}`;
     if (asked.current === key) return;
     asked.current = key;
-    void askDevice(db, staff.id, s.branchId, { deviceId, label: deviceLabel(), auto: true }).catch(() => undefined);
+    // ask the database itself first: a cached empty list on opening used to register the same phone again and again
+    void db.list("staffRequests", { where: { kind: USER_DEVICE, memberId: staff.id } }).then((fresh) => {
+      if (standOf(fresh, staff.id, deviceId).mine) return;
+      return askDevice(db, staff.id, s.branchId, { deviceId, label: deviceLabel(), auto: true });
+    }).catch(() => undefined);
   }, [ready, onShared, lock, staff?.id, st?.stand, st?.mine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready || onShared || !lock || !staff || !st || st.stand === "ok") return null;
   return createPortal(<Blocked stand={st.stand} name={staff.name} phone={staff.phone} otherLabel={st.active ? userDeviceOf(st.active).label : ""} onAsk={(phone, ok) => askDevice(db, staff.id, s.branchId, { deviceId, label: deviceLabel(), phone, phoneOk: ok, change: !!st.active })} onOut={s.lock} />, document.body);
 }
 
-function Blocked({ stand, name, phone, otherLabel, onAsk, onOut }: { stand: "pending" | "other" | "new"; name: string; phone: string | null; otherLabel: string; onAsk: (phone: string, ok: boolean) => Promise<unknown>; onOut: () => void }) {
+function Blocked({ stand, name, phone, otherLabel, onAsk, onOut }: { stand: "pending" | "declined" | "other" | "new"; name: string; phone: string | null; otherLabel: string; onAsk: (phone: string, ok: boolean) => Promise<unknown>; onOut: () => void }) {
   const [typed, setTyped] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,6 +88,12 @@ function Blocked({ stand, name, phone, otherLabel, onAsk, onOut }: { stand: "pen
             <Hourglass className="mx-auto size-10 text-gold" />
             <h2 className="text-[18px] font-bold">في انتظار اعتماد الإدارة</h2>
             <p className="text-[14px] text-muted">أهلاً {name}. طلب اعتماد الجهاز ده وصل للإدارة، وأول ما يتعتمد هيفتح لوحده.</p>
+          </>
+        ) : stand === "declined" ? (
+          <>
+            <Smartphone className="mx-auto size-10 text-danger" />
+            <h2 className="text-[18px] font-bold">الإدارة رفضت الجهاز ده</h2>
+            <p className="text-[14px] text-muted">{name}، حسابك مش هيفتح من الجهاز ده. لو ده موبايلك فعلاً كلّم المدير يعتمده من الموارد البشرية ← أجهزة الموظفين.</p>
           </>
         ) : (
           <>

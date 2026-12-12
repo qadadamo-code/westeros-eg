@@ -19,6 +19,7 @@ describe("staff device", () => {
     expect(standOf(rows, "m1", "d1").stand).toBe("ok");
     expect(standOf(rows, "m1", "d2").stand).toBe("pending");
     expect(standOf(rows, "m1", "d9").stand).toBe("other");
-    expect(standOf(rows, "m2", "d3").stand).toBe("new");
+    expect(standOf(rows, "m2", "d3").stand).toBe("declined");
+    expect(standOf(rows, "m2", "d4").stand).toBe("new");
   });
 });
