@@ -1,12 +1,13 @@
 /** الموظفين: everyone with their department, job, manager, status and missing papers; each one opens their file. */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, IdCard, Plus } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, IdCard, Plus, Users } from "lucide-react";
 import { useDb } from "@/data/hooks";
-import { Avatar, Badge, Button, Card, Dialog, Input, Table, useToast } from "@/ui";
+import { Badge, Button, Dialog, Input, useToast } from "@/ui";
+import { cn } from "@/lib/cn";
+import { Chip, dotOf, PersonRow } from "./look";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
-import { Toolbar } from "../finance/ui";
 import { EMP_STATUS, K, addDays, fileOf, serviceYears, type EmpStatus } from "./model";
 import { makeEmployee, saveDoc, setRole } from "./ops";
 import { useHrx, type Hrx } from "./useHrx";
@@ -45,30 +46,73 @@ export default function Employees() {
     return !s || m.name.includes(s) || (m.phone ?? "").includes(s) || f.employeeNo.includes(s) || (hrx.profileBy.get(m.id)?.nationalId ?? "").includes(s);
   }), [hrx, q, dept, job, status, branch]);
   const exportRows = () => rows.map((m) => { const f = hrx.fileOfMember(m.id); const p = hrx.profileBy.get(m.id); return [f.employeeNo, m.name, hrx.deptOf(m.id)?.name ?? "", hrx.jobOf(m.id)?.name ?? p?.position.ar ?? "", hrx.name(f.managerId), hrx.workplace(m), m.phone ?? f.phone, p?.nationalId ?? "", p?.hireDate ?? "", EMP_STATUS[m.active ? f.empStatus : "ended"].label]; });
+  const counts = useMemo(() => {
+    const emp = hrx.visible.filter((m) => hrx.isEmployee(m.id));
+    return { current: emp.filter((m) => m.active && hrx.fileOfMember(m.id).empStatus !== "ended").length, all: emp.length, users: hrx.visible.filter((m) => !hrx.isEmployee(m.id) && m.role !== "owner").length };
+  }, [hrx]);
+  const tabs: { value: string; label: string; n?: number }[] = [
+    { value: "current", label: "الحاليين", n: counts.current },
+    { value: "", label: "الكل", n: counts.all },
+    { value: "users", label: "مستخدمين مش موظفين", n: counts.users },
+  ];
+  const filters = [dept, job, branch].filter(Boolean).length;
   return (
     <div className="grid gap-4">
-      <Toolbar collapse lead={<SearchBox value={q} onChange={setQ} placeholder="اسم، تليفون، رقم الموظف، الرقم القومي" />}
-        actions={<>
+      <div className="grid gap-3 rounded-2xl border border-line bg-surface p-3 shadow-sf-sm sm:p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-64"><SearchBox value={q} onChange={setQ} placeholder="اسم، تليفون، رقم الموظف، الرقم القومي" /></div>
           <ExportButton file="الموظفين" head={["رقم الموظف", "الاسم", "القسم", "الوظيفة", "المدير المباشر", "مكان العمل", "التليفون", "الرقم القومي", "تاريخ التعيين", "الحالة"]} rows={exportRows} />
           {rights.add ? <Button icon={<Plus />} onClick={() => setAdding(true)}>موظف جديد</Button> : null}
-        </>}>
-        <Sel label="الحالة" value={status} onChange={setStatus} options={[{ value: "current", label: "الموظفين الحاليين" }, { value: "", label: "الكل" }, { value: "users", label: "مستخدمين مش موظفين" }, ...Object.entries(EMP_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
-        <Sel label="القسم" value={dept} onChange={setDept} options={[{ value: "", label: "كل الأقسام" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
-        <Sel label="الوظيفة" value={job} onChange={setJob} options={[{ value: "", label: "كل الوظائف" }, ...hrx.jobs.map((d) => ({ value: d.id, label: d.name }))]} />
-        {hrx.branches.length > 1 ? <Sel label="الفرع" value={branch} onChange={setBranch} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /> : null}
-      </Toolbar>
-      <Card>
-        <Table rows={rows} rowKey={(m) => m.id} onRowClick={(m) => nav(`/hr/e/${m.id}`)} empty="مفيش موظفين بالبحث ده."
-          columns={[
-            { key: "n", header: "الموظف", cell: (m) => <span className="flex items-center gap-2"><Avatar name={m.name} size="sm" /><span className="grid"><span className="font-semibold">{m.name}</span><span className="text-[12px] text-muted">{hrx.fileOfMember(m.id).employeeNo || m.phone || ""}</span></span></span> },
-            { key: "d", header: "القسم والوظيفة", cell: (m) => <span className="grid"><span>{hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar ?? "—"}</span><span className="text-[12px] text-muted">{hrx.deptOf(m.id)?.name ?? ""}</span></span> },
-            { key: "w", header: "مكان العمل", hideOnMobile: true, cell: (m) => hrx.workplace(m) },
-            { key: "h", header: "مدة الخدمة", hideOnMobile: true, cell: (m) => { const h = hrx.profileBy.get(m.id)?.hireDate; return h ? `${serviceYears(h, hrx.today).toFixed(1)} سنة` : "—"; } },
-            ...(status === "users" ? [{ key: "x", header: "", align: "end" as const, cell: (m: (typeof rows)[number]) => rights.edit ? <Button size="sm" onClick={(e) => { e.stopPropagation(); void makeEmployee(db, hrx, m.id, true).then(() => toast({ tone: "success", title: `${m.name} اتعتمد كموظف` })); }}>اعتماد كموظف</Button> : null }] : []),
-            { key: "s", header: "الحالة", cell: (m) => { const st = EMP_STATUS[m.active ? hrx.fileOfMember(m.id).empStatus : "ended"]; const miss = missingDocs(hrx, m.id); return <span className="flex flex-wrap items-center gap-1"><Badge size="sm" tone={st.tone}>{st.label}</Badge>{miss.length && m.active ? <Badge size="sm" tone="warn" icon={<AlertTriangle />}>{miss.length} مستند ناقص</Badge> : null}</span>; } },
-          ]} />
-      </Card>
-      <p className="text-[13px] text-muted"><IdCard className="inline size-4" /> الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا.</p>
+        </div>
+        <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div role="tablist" aria-label="حالة الموظف" className="flex w-max gap-1.5">
+            {tabs.map((t) => <button key={t.value || "all"} role="tab" aria-selected={status === t.value || (t.value === "" && status in EMP_STATUS)} onClick={() => setStatus(t.value)}
+              className={cn("inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition-colors", status === t.value || (t.value === "" && status in EMP_STATUS) ? "border-brass/60 bg-brass-soft text-brass-text" : "border-line text-ink-2 hover:border-line-strong hover:text-ink")}>
+              {t.label}{t.n != null ? <span className="rounded-full bg-surface-3 px-1.5 text-[11.5px] tabular-nums text-ink-2">{t.n}</span> : null}
+            </button>)}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          {status !== "users" && status !== "current" ? <Sel aria-label="الحالة" className="sm:w-44" value={status} onChange={setStatus} options={[{ value: "", label: "كل الحالات" }, ...Object.entries(EMP_STATUS).map(([value, x]) => ({ value, label: x.label }))]} /> : null}
+          <Sel aria-label="القسم" className="sm:w-48" value={dept} onChange={setDept} options={[{ value: "", label: "كل الأقسام" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
+          <Sel aria-label="الوظيفة" className="sm:w-48" value={job} onChange={setJob} options={[{ value: "", label: "كل الوظائف" }, ...hrx.jobs.map((d) => ({ value: d.id, label: d.name }))]} />
+          {hrx.branches.length > 1 ? <Sel aria-label="الفرع" className="sm:w-44" value={branch} onChange={setBranch} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /> : null}
+          {filters ? <button className="text-[13px] font-semibold text-muted underline hover:text-ink" onClick={() => { setDept(""); setJob(""); setBranch(""); }}>امسح التصفية</button> : null}
+        </div>
+      </div>
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <h3 className="flex-1 text-[15px] font-bold">{status === "users" ? "مستخدمين لسه مش موظفين" : "الموظفين"} <span className="text-[13px] font-normal text-muted">({rows.length})</span></h3>
+          <span className="hidden text-[12.5px] text-muted sm:inline">اضغط على أي موظف تفتح ملفه</span>
+        </div>
+        {rows.map((m) => {
+          const f = hrx.fileOfMember(m.id);
+          const st = EMP_STATUS[m.active ? f.empStatus : "ended"];
+          const miss = missingDocs(hrx, m.id);
+          const p = hrx.profileBy.get(m.id);
+          const d = hrx.deptOf(m.id)?.name;
+          const years = p?.hireDate ? serviceYears(p.hireDate, hrx.today) : null;
+          return <PersonRow key={m.id} name={m.name} photo={p?.photoUrl} onClick={() => nav(`/hr/e/${m.id}`)}
+            line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, f.employeeNo ? `رقم ${f.employeeNo}` : m.phone, years != null ? `${years.toFixed(1)} سنة` : null].filter(Boolean).join(" · ") || undefined}
+            chip={d ? <Chip dot={dotOf(d)}>{d}</Chip> : undefined}
+            end={status === "users" ? (rights.edit ? <Button size="sm" onClick={(e) => { e.stopPropagation(); void makeEmployee(db, hrx, m.id, true).then(() => toast({ tone: "success", title: `${m.name} اتعتمد كموظف` })); }}>اعتماد كموظف</Button> : null)
+              : <><Badge size="sm" tone={st.tone}>{st.label}</Badge>{miss.length && m.active ? <Badge size="sm" tone="warn" icon={<AlertTriangle />}><span className="hidden sm:inline">{miss.length} مستند ناقص</span><span className="sm:hidden">{miss.length}</span></Badge> : null}</>} />;
+        })}
+        {rows.length ? null : (
+          <div className="grid justify-items-center gap-3 px-4 py-10 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-surface-3 text-muted"><Users className="size-6" /></span>
+            <p className="text-[14.5px] font-semibold">{q || filters ? "مفيش موظفين بالبحث ده." : status === "users" ? "كل المستخدمين معتمدين كموظفين." : "لسه مفيش موظفين هنا."}</p>
+            {!q && !filters && status !== "users" ? <>
+              <p className="max-w-md text-[13px] text-muted">هات الموظفين من شيت «الموظفين 2026» بكل بياناتهم وتواريخهم، أو اعتمد المستخدمين الموجودين كموظفين.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link to="/hr/archive" className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[13.5px] font-semibold text-surface"><FileSpreadsheet className="size-4" />الموظفين من الشيت</Link>
+                {counts.users ? <button onClick={() => setStatus("users")} className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-[13.5px] font-semibold hover:border-line-strong">اعتماد المستخدمين ({counts.users})</button> : null}
+              </div>
+            </> : null}
+          </div>
+        )}
+      </section>
+      <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا.</p>
       {adding ? <NewEmployee hrx={hrx} onClose={() => setAdding(false)} onDone={(id) => nav(`/hr/e/${id}`)} /> : null}
     </div>
   );
