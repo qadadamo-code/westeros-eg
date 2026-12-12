@@ -15,6 +15,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@finance": path.join(root, "../westeros-finance/src"),
+      "next/dynamic": path.join(root, "src/planet/shims/next-dynamic.tsx"),
+      "next/link": path.join(root, "src/planet/shims/next-link.tsx"),
+      "next/navigation": path.join(root, "src/planet/shims/next-navigation.ts"),
+      "@planet": path.join(root, "src/planet"),
       "@": path.join(root, "src"),
     },
   },

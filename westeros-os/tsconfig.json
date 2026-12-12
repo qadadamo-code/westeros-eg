@@ -18,6 +18,10 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
+      "@planet/*": ["./src/planet/*"],
+      "next/dynamic": ["./src/planet/shims/next-dynamic.tsx"],
+      "next/link": ["./src/planet/shims/next-link.tsx"],
+      "next/navigation": ["./src/planet/shims/next-navigation.ts"],
       "@finance/*": ["../westeros-finance/src/*"]
     }
   },

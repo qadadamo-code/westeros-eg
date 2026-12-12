@@ -115,8 +115,6 @@ const LISTED: Area[] = [
   { id: "driver", screen: "cc-driver", label: "شاشة المندوب", acts: ["view"], note: "طلبات المندوب بس، والموقع بيتبعت طول ما الشاشة مفتوحة، و«استلمت» و«سلمت» في حدود المسافة." },
   { id: "services", screen: "cc-services", label: "شاشة الخدمات", acts: ["view"], note: "نداءات الترابيزات والمرافق، والمهام الدورية بزر «تم»، والتقرير اليومي." },
 
-  { id: "radio.settings", screen: "cc-radio", label: "صلاحيات اللاسلكي والمجموعات", acts: ["view", "edit"] },
-  { id: "radio.log", screen: "cc-radio", label: "سجل المحادثات", acts: ["view"] },
 
   { id: "delivery", screen: "cc-delivery", label: "خدمة التوصيل", acts: ["view", "edit"], note: "التعديل: إضافة وتعديل وحذف طرق التوصيل والمندوبين." },
 ];

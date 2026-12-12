@@ -21,7 +21,7 @@ import { useOpsSettings } from "./settings";
 import type { RadioChannelId } from "./types";
 import { useAlertToasts } from "./alerts/useAlerts";
 import { recorderSupported } from "./radio/recorder";
-import { CcRadio } from "@/modules/cc/talk/runtime";
+import { PlanetHost } from "@/modules/cc/planet/PlanetHost";
 import { KitchenPrinter } from "@/modules/cc/print/KitchenPrinter";
 import { KioskGuard } from "@/modules/cc/kiosk/KioskGuard";
 import { StaffBuyPrompt } from "@/modules/cc/staffbuy/StaffBuyPrompt";
@@ -109,8 +109,8 @@ export function OpsShellExtras() {
   if (!staff || !restaurant || role === "platform_admin") return null;
   return (
     <>
-      {/* the Cost Control version: اللاسلكي only for employees allowed in الإعدادات ← اللاسلكي (Saqr 2026-11-25) */}
-      {COST_CONTROL_ONLY ? <CcRadio /> : <RadioRuntime />}
+      {/* the Cost Control version: Planet CRM's walkie-talkie (ووكي توكي) and its engines (Mohammed 2026-12-12) */}
+      {COST_CONTROL_ONLY ? <PlanetHost /> : <RadioRuntime />}
       {COST_CONTROL_ONLY ? <KitchenPrinter /> : null}
       <PrintRenderer />
       <AutoReady />
