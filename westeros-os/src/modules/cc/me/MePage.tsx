@@ -1,6 +1,6 @@
 /** صفحتي: الحضور والجدول، طلباتي وأرصدة إجازاتي، تدريبي (الدروس والاختبار والشهادة)، تقييماتي، إنذاراتي (إقرار الاستلام)، وقسائم راتبي. */
 import { useState } from "react";
-import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, Clock, FileSignature, FileText, Gavel, Inbox, Printer, Wallet } from "lucide-react";
+import { Award, BookOpen, CalendarDays, CheckCircle2, ClipboardCheck, Clock, FileSignature, FileText, Gavel, Inbox, Printer, Repeat, Wallet } from "lucide-react";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { useDb, useLive } from "@/data/hooks";
 import { useSession } from "@/auth/session";
@@ -105,7 +105,7 @@ export default function MePage() {
       {tab === "time" ? <><ClockCard /><MyLateness hrx={hrx} memberId={me.id} /><MyShifts hrx={hrx} /><MyAttendance /></> : null}
       {tab === "contract" ? <MyContracts hrx={hrx} onSign={signContract} /> : null}
       {tab === "tasks" ? <MyTasksTab memberId={me.id} /> : null}
-      {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} onSwap={() => setTab("time")} /> : null}
+      {tab === "requests" ? <MyRequests hrx={hrx} rows={mine(K.request)} /> : null}
       {tab === "training" ? <MyTraining hrx={hrx} rows={mine(K.progress)} /> : null}
       {tab === "reviews" ? <MyReviews hrx={hrx} rows={mine(K.evaluation)} /> : null}
       {tab === "warnings" ? <MyWarnings hrx={hrx} rows={mine(K.warning)} acks={acks} /> : null}
@@ -128,16 +128,18 @@ const isSwapType = (t: { id: string; name: string }) => t.id === "swap" || /تب
 
 function reqIcon(name: string, leave: boolean, money: boolean) {
   if (/سلف|قرض/.test(name)) return <Wallet />;
+  if (/تبديل/.test(name)) return <Repeat />;
   if (leave || /إجاز|اجاز|راحة|مرض/.test(name)) return <CalendarDays />;
   if (/إذن|اذن|مغادر|تأخير/.test(name)) return <Clock />;
   if (money) return <Wallet />;
   return <FileText />;
 }
 
-function MyRequests({ hrx, rows, onSwap }: { hrx: Hrx; rows: HrDoc[]; onSwap: () => void }) {
+function MyRequests({ hrx, rows }: { hrx: Hrx; rows: HrDoc[] }) {
   const db = useDb();
   const { toast } = useToast();
   const [adding, setAdding] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState(false);
   const me = hrx.staff!;
   const year = hrx.today.slice(0, 4);
   const used = leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, me.id, year);
@@ -151,7 +153,7 @@ function MyRequests({ hrx, rows, onSwap }: { hrx: Hrx; rows: HrDoc[]; onSwap: ()
         <div className="grid grid-cols-2 gap-2.5 px-5 pb-4 sm:grid-cols-3 lg:grid-cols-4">
           {/* السلفة من درج الكاشير بموافقة الموظف، وتبديل الوردية من «شيفتاتي» مع زميله (Mohammed 2026-12-12) */}
           {activeOpts(hrx.settings.requestTypes).filter((t) => !isAdvanceType(t)).map((t) => (
-            <button key={t.id} type="button" onClick={() => (isSwapType(t) ? onSwap() : setAdding(t.id))}
+            <button key={t.id} type="button" onClick={() => (isSwapType(t) ? setSwapping(true) : setAdding(t.id))}
               className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-start transition hover:border-brand/60 hover:bg-brand/5 active:scale-[.98]">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand [&>svg]:size-5">{reqIcon(t.name, !!t.leaveTypeId, !!t.money)}</span>
               <span className="text-[14.5px] font-bold leading-tight">{t.name}</span>
@@ -174,6 +176,7 @@ function MyRequests({ hrx, rows, onSwap }: { hrx: Hrx; rows: HrDoc[]; onSwap: ()
         </ul>
       </Card>
       {adding ? <NewRequestDialog hrx={hrx} self typeId={adding} onClose={() => setAdding(null)} /> : null}
+      {swapping ? <MyShifts hrx={hrx} pickOnly onClose={() => setSwapping(false)} /> : null}
     </div>
   );
 }
