@@ -2,7 +2,7 @@
 import { coordsOf } from "../finance/delivery";
 import { useArea } from "../useAccess";
 import { useEffect, useState } from "react";
-import { ExternalLink, Pencil, Plus, Store, Trash2 } from "lucide-react";
+import { ExternalLink, FolderPlus, MoveRight, Pencil, Plus, Store, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb } from "@/data/hooks";
 import type { Branch } from "@/data/types";
@@ -10,6 +10,8 @@ import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast
 import { ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { ensureBranchAccounts } from "../finance/treasuryOps";
+import { bid, branchRows, DeleteGroup, GroupDialog, GroupIcon, groupOptions, MoveDialog, nodeName, TreeName, useSaveLists, type BranchGroup, type BranchRow } from "./branchTree";
+import { pathText } from "./tree";
 
 /** كود الفرع: the saved code, else the branch's place in the list (the first branch is 1) */
 export const branchCode = (b: Branch, all: Branch[]) => b.code ?? all.indexOf(b) + 1;
@@ -23,29 +25,60 @@ export default function Branches() {
   const manage = role === "owner" || role === "admin";
   const area = useArea();
   const nextCode = Math.max(0, ...cc.branches.map((b) => branchCode(b, cc.branches))) + 1;
-  const columns: Column<Branch>[] = [
-    { key: "code", header: "كود الفرع", cell: (b) => <span className="num text-muted">{branchCode(b, cc.branches)}</span> },
-    { key: "name", header: "اسم الفرع", cell: (b) => <span className="font-semibold">{b.name.ar}{b.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}</span> },
-    { key: "address", header: "عنوان الفرع", hideOnMobile: true, cell: (b) => b.address?.ar || "—" },
-    { key: "map", header: "موقع الفرع", hideOnMobile: true, cell: (b) => (b.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={b.mapUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>لوكيشن <ExternalLink className="size-3.5" /></a> : "—") },
-    { key: "manager", header: "مدير الفرع", cell: (b) => cc.memberById.get(b.managerId ?? "")?.name ?? "—" },
-    { key: "stores", header: "المخازن", align: "end", cell: (b) => <span className="num">{cc.warehouses.filter((l) => l.branchId === b.id).length}</span> },
-    ...(manage && (area.edit || area.delete) ? [{ key: "edit", header: "", align: "end" as const, cell: (b: Branch) => (
+  // شجرة الفروع (Saqr 2026-12-12): المستويات فوق الفروع، والفروع تحتها
+  const [group, setGroup] = useState<BranchGroup | "new" | null>(null);
+  const [delGroup, setDelGroup] = useState<BranchGroup | null>(null);
+  const [move, setMove] = useState<BranchRow | null>(null);
+  const saveLists = useSaveLists(cc);
+  const rows = branchRows(cc).filter((r) => r.group || cc.inView(r.branch!.id));
+  const under = (r: BranchRow) => rows.filter((x) => x.branch && x.path.includes(r.key));
+  const columns: Column<BranchRow>[] = [
+    { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? branchCode(r.branch, cc.branches) : ""}</span> },
+    { key: "name", header: "اسم الفرع", cell: (r) => (
+      <TreeName depth={r.depth} path={pathText(r.path, (k) => nodeName(cc, k))} icon={r.group ? <GroupIcon /> : <Store />}>
+        {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}
+      </TreeName>
+    ) },
+    { key: "address", header: "عنوان الفرع", hideOnMobile: true, cell: (r) => (r.branch ? r.branch.address?.ar || "—" : <span className="text-muted">{under(r).length} فرع</span>) },
+    { key: "map", header: "موقع الفرع", hideOnMobile: true, cell: (r) => (r.branch?.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={r.branch.mapUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>لوكيشن <ExternalLink className="size-3.5" /></a> : "—") },
+    { key: "manager", header: "مدير الفرع", cell: (r) => (r.branch ? cc.memberById.get(r.branch.managerId ?? "")?.name ?? "—" : "") },
+    { key: "stores", header: "المخازن", align: "end", cell: (r) => <span className="num">{(r.branch ? [r.branch] : under(r).map((x) => x.branch!)).reduce((n, b) => n + cc.warehouses.filter((l) => l.branchId === b.id).length, 0)}</span> },
+    ...(manage && (area.edit || area.delete) ? [{ key: "edit", header: "", align: "end" as const, cell: (r: BranchRow) => (
       <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
-        {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEdit(b)}>تعديل</Button> : null}
-        {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDel(b)}>حذف</Button> : null}
+        {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => (r.group ? setGroup(r.group) : setEdit(r.branch!))}>تعديل</Button> : null}
+        {area.edit ? <Button size="sm" variant="outline" icon={<MoveRight className="size-4" />} onClick={() => setMove(r)}>نقل</Button> : null}
+        {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => (r.group ? setDelGroup(r.group) : setDel(r.branch!))}>حذف</Button> : null}
       </span>
     ) }] : []),
   ];
   return (
     <div className="grid gap-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[17px] font-bold">قائمة الفروع</h2>
-        {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة فرع</Button> : null}
+        {manage && area.add ? (
+          <span className="flex flex-wrap gap-2">
+            <Button variant="outline" icon={<FolderPlus />} onClick={() => setGroup("new")}>اضافة مستوى</Button>
+            <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة فرع</Button>
+          </span>
+        ) : null}
       </div>
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={cc.branches.filter((b) => cc.inView(b.id))} rowKey={(b) => b.id} onRowClick={manage && area.edit ? (b) => setEdit(b) : undefined} empty={<EmptyState compact icon={<Store />} title="لا توجد فروع" />} />
+        <Table columns={columns} rows={rows} rowKey={(r) => r.key} onRowClick={manage && area.edit ? (r) => (r.group ? setGroup(r.group) : setEdit(r.branch!)) : undefined} empty={<EmptyState compact icon={<Store />} title="لا توجد فروع" />} />
       </Card>
+      {group ? <GroupDialog key={group === "new" ? "new" : group.id} cc={cc} row={group === "new" ? null : group} onClose={() => setGroup(null)} /> : null}
+      {delGroup ? <DeleteGroup cc={cc} row={delGroup} onClose={() => setDelGroup(null)} /> : null}
+      {move ? (
+        <MoveDialog key={move.key} title={`نقل ${nodeName(cc, move.key)}`} onClose={() => setMove(null)}
+          value={move.group ? move.group.parentId ?? "" : cc.lists.branchParent?.[move.branch!.id] ?? ""}
+          options={groupOptions(cc, move.key)}
+          onSave={async (parent) => {
+            if (move.group) await saveLists({ branchGroups: (cc.lists.branchGroups ?? []).map((g) => (g.id === move.group!.id ? { ...g, parentId: parent || null } : g)) });
+            else {
+              const { [move.branch!.id]: _, ...rest } = cc.lists.branchParent ?? {};
+              await saveLists({ branchParent: parent ? { ...rest, [move.branch!.id]: parent } : rest });
+            }
+          }} />
+      ) : null}
       {edit ? <BranchDialog key={edit === "new" ? "new" : edit.id} row={edit === "new" ? null : edit} code={edit === "new" ? nextCode : branchCode(edit, cc.branches)} cc={cc} onClose={() => setEdit(null)} /> : null}
       {del ? <DeleteBranch key={del.id} row={del} cc={cc} onClose={() => setDel(null)} /> : null}
     </div>
@@ -55,7 +88,14 @@ export default function Branches() {
 function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: number; cc: Cc; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
-  const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address?.ar ?? "", mapUrl: row?.mapUrl ?? "", managerId: row?.managerId ?? "", isCentral: !!row?.isCentral });
+  const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address?.ar ?? "", mapUrl: row?.mapUrl ?? "", managerId: row?.managerId ?? "", isCentral: !!row?.isCentral, parent: (row && cc.lists.branchParent?.[row.id]) || "" });
+  const saveLists = useSaveLists(cc);
+  // تابع لـ: the group the branch sits under
+  const placeIn = async (id: string) => {
+    const { [id]: _, ...rest } = cc.lists.branchParent ?? {};
+    const next = d.parent ? { ...rest, [id]: d.parent } : rest;
+    if ((cc.lists.branchParent?.[id] ?? "") !== d.parent) await saveLists({ branchParent: next });
+  };
   // مواعيد العمل لكل يوم من / إلى (Saqr 2026-12-05)
   const [hours, setHours] = useState<WeekHours>(() => weekHoursOf(row?.openingHours ?? null));
   const [busy, setBusy] = useState(false);
@@ -73,9 +113,12 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         mapUrl: d.mapUrl.trim(), managerId: d.managerId || null, code, isCentral: d.isCentral,
         openingHours: hoursToSave(hours),
       };
-      if (row) await db.update("branches", row.id, fields);
-      else {
+      if (row) {
+        await db.update("branches", row.id, fields);
+        await placeIn(row.id);
+      } else {
         const b = await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code) });
+        await placeIn(b.id);
         if (accounts) {
           try {
             const made = await ensureBranchAccounts(db, b);
@@ -99,6 +142,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم الفرع" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{code}</span></ReadOnly>
+        {(cc.lists.branchGroups ?? []).length ? <Select label="تابع لـ" value={d.parent} onChange={(e) => setD({ ...d, parent: e.target.value })} options={groupOptions(cc, row ? bid(row.id) : null)} /> : null}
         <Input label="عنوان الفرع" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
         <Input label="موقع الفرع (لينك لوكيشن أو الإحداثيات)" dir="ltr" placeholder="30.0626, 31.3417" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })}
           hint={!d.mapUrl.trim() ? "الإحداثيات من جوجل ماب: اضغط مطولاً على مكان الفرع وانسخ الرقمين" : coordsOf(d.mapUrl) ? `تمام: ${coordsOf(d.mapUrl)!.lat.toFixed(5)}, ${coordsOf(d.mapUrl)!.lng.toFixed(5)}` : "اللينك ده مفيهوش الإحداثيات (زي اللينك المختصر maps.app.goo.gl). في جوجل ماب اضغط مطولاً على مكان الفرع وانسخ الرقمين اللي بيظهروا فوق، وحطهم هنا"} />

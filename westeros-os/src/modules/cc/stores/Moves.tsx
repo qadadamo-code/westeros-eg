@@ -92,7 +92,11 @@ export default function Moves() {
 }
 
 /** the warehouse with its branch: "مخزن التبريد (الفرع الرئيسي)" */
-export const whName = (cc: Cc, l: { name: { ar: string }; branchId: string }) => `${l.name.ar} (${cc.branchName(l.branchId)})`;
+/** the warehouse name with the warehouse it sits under (شجرة المخازن) and its branch */
+export const whName = (cc: Cc, l: { id?: string; name: { ar: string }; branchId: string }) => {
+  const up = l.id ? cc.locations.find((x) => x.id === cc.lists.storeParent?.[l.id!] && x.branchId === l.branchId) : undefined;
+  return `${up ? `${up.name.ar} › ` : ""}${l.name.ar} (${cc.branchName(l.branchId)})`;
+};
 
 function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   const db = useDb();

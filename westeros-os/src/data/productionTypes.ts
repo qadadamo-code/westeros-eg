@@ -314,6 +314,12 @@ export interface MfgLists {
   sideOptions?: { id: string; name: string; nameAr?: string; price: number; /** سعر 2 و3 (Saqr 2026-12-04): حسب مستوى سعر قناة البيع، فاضي = سعر 1 */ price2?: number; price3?: number; available?: boolean; menuItemId?: string | null; /** صورة الخيار الإضافي اللي مش صنف رئيسي (Saqr 2026-12-02) */ image?: string | null; /** مكونات الخيار (Saqr 2026-12-03): أصناف المنيو اللي جوه الخيار وكمية كل صنف، لتكلفته وخصم مخزونه */ parts?: { itemId: string; qty: number }[] | null }[];
   /** الإضافات لكل فرع (Saqr 2026-11-28): another branch's own side options (same ids, its own names, prices and on/off); the main branch keeps `sideOptions`. A branch with none yet starts from the main branch's list */
   sideOptionsByBranch?: Record<string, NonNullable<MfgLists["sideOptions"]>>;
+  /** شجرة الفروع (Saqr 2026-12-12): مستويات فوق الفروع (جمهورية مصر ← القاهرة), each under another or at the top */
+  branchGroups?: { id: string; name: string; parentId: string | null }[];
+  /** branch id → the group it sits under */
+  branchParent?: Record<string, string>;
+  /** شجرة المخازن: warehouse id → the warehouse (same branch) it sits under */
+  storeParent?: Record<string, string>;
   /** وحدة التخزين لمواد الخام */
   storageUnits: string[];
   /** وحدة التصنيع لمواد الخام */
