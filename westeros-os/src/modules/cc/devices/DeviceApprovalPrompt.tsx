@@ -15,7 +15,11 @@ import { approveDevice, declineDevice, USER_DEVICE, userDeviceOf } from "./staff
 
 const hm = (iso: string) => new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 /** «بعدين» on this screen: shown again after a reload or when a new one comes */
-const later = new Set<string>();
+// X / «بعدين» is remembered on this device (Saqr 2026-12-12: closing Khaled's request brought it back on every
+// refresh); the request keeps waiting on الموارد البشرية ← أجهزة الموظفين
+const LATER = "westeros.deviceAskLater";
+const later = new Set<string>((() => { try { return (localStorage.getItem(LATER) ?? "").split(",").filter(Boolean); } catch { return []; } })());
+const putLater = (id: string) => { later.add(id); try { localStorage.setItem(LATER, [...later].slice(-100).join(",")); } catch { /* private mode */ } };
 
 export function DeviceApprovalPrompt() {
   const { staff } = useSession();
@@ -29,7 +33,16 @@ export function DeviceApprovalPrompt() {
   const newest = new Map<string, StaffRequest>();
   for (const r of rows) if (r.kind === USER_DEVICE && r.status === "pending" && !userDeviceOf(r).auto && r.memberId && (!newest.has(r.memberId) || newest.get(r.memberId)!.createdAt < r.createdAt)) newest.set(r.memberId, r);
   const asks = [...newest.values()].filter((r) => !later.has(r.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const req = asks[0] ?? null;
+  // the list can open from this device's saved copy, where an approved request still looks pending: ask the database
+  // about the request before showing it (Saqr 2026-12-12: Khaled's approved request popped up on every refresh)
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const db = useDb();
+  const first = asks.find((r) => checked[r.id] !== false) ?? null;
+  useEffect(() => {
+    if (!first || first.id in checked) return;
+    void db.get("staffRequests", first.id).then((cur) => setChecked((c) => ({ ...c, [first.id]: cur?.status === "pending" }))).catch(() => setChecked((c) => ({ ...c, [first.id]: true })));
+  }, [first?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const req = first && checked[first.id] ? first : null;
   useEffect(() => {
     if (!req) return;
     ring();
@@ -37,7 +50,7 @@ export function DeviceApprovalPrompt() {
     return () => clearInterval(t);
   }, [req?.id]);
   if (!req) return null;
-  return <Ask key={req.id} req={req} all={rows} more={asks.length - 1} onLater={() => (later.add(req.id), bump((n) => n + 1))} />;
+  return <Ask key={req.id} req={req} all={rows} more={asks.length - 1} onLater={() => (putLater(req.id), bump((n) => n + 1))} />;
 }
 
 function Ask({ req, all, more, onLater }: { req: StaffRequest; all: StaffRequest[]; more: number; onLater: () => void }) {
@@ -47,8 +60,10 @@ function Ask({ req, all, more, onLater }: { req: StaffRequest; all: StaffRequest
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<"ok" | "no" | null>(null);
   const d = userDeviceOf(req);
+  const [now, setNow] = useState("");
   useEffect(() => {
     if (req.memberId) void db.get("memberships", req.memberId).then((m) => setName(m?.name ?? "")).catch(() => undefined);
+    if (req.memberId) void db.list("staffRequests", { where: { kind: USER_DEVICE, memberId: req.memberId, status: "active" } }).then((r) => setNow(r[0] ? userDeviceOf(r[0]).label || "جهاز" : "")).catch(() => undefined);
   }, [req.memberId, db]);
   const go = async (ok: boolean) => {
     setBusy(ok ? "ok" : "no");
@@ -81,7 +96,8 @@ function Ask({ req, all, more, onLater }: { req: StaffRequest; all: StaffRequest
         </div>
         {d.phone ? <div className="flex items-center justify-between gap-2 border-t border-line pt-2"><span className="text-muted">رقم الموبايل اللي كتبه</span><span className="num" dir="ltr">{d.phone} {d.phoneOk ? "✓" : ""}</span></div> : null}
         {d.phone && !d.phoneOk ? <p className="text-[12.5px] text-warn">مفيش رقم موبايل متسجل للموظف ده نقارنه بيه.</p> : null}
-        {d.change ? <p className="text-[12.5px] text-muted">لو اعتمدته، جهازه القديم هيقف.</p> : null}
+        {now ? <div className="flex items-center justify-between gap-2 border-t border-line pt-2"><span className="text-muted">جهازه المعتمد دلوقتي</span><span>{now}</span></div> : null}
+        {now || d.change ? <p className="text-[12.5px] text-muted">لو اعتمدت الجديد، جهازه القديم هيقف. لو مش عايزه اضغط «ارفض». «بعدين» بتسيبه مستني في أجهزة الموظفين ومش هيطلعلك تاني هنا.</p> : <p className="text-[12.5px] text-muted">«بعدين» بتسيبه مستني في أجهزة الموظفين ومش هيطلعلك تاني هنا.</p>}
       </div>
     </Dialog>
   );
