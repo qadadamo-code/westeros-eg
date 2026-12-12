@@ -11,7 +11,7 @@ export function useMyRadio() {
   const { staff, role } = useSession();
   const settings = useLive("mfgSettings").data[0];
   const members = useLive("memberships", { where: { active: true } }).data;
-  const docs = useLive("finDocs").data;
+  const docs = useLive("finDocs", { where: { kind: DRIVER } }).data;
   return useMemo(() => {
     const lists = listsOf(settings);
     // لاسلكي المندوبين (Saqr 2026-12-03): the drivers linked to a login, and whoever sees مشرف المندوبين

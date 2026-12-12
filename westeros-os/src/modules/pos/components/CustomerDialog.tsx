@@ -61,7 +61,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   // Saqr 2026-11-25: the customer's saved addresses (each keeps its delivery service), or a new one; the driver the order goes on
   const [addrIdx, setAddrIdx] = useState(-1);
   const [driverId, setDriverId] = useState("");
-  const allDrivers = useLive("finDocs").data.filter((x) => x.kind === DRIVER && x.status === "active" && driverOf(x).role === "driver");
+  const allDrivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((x) => x.kind === DRIVER && x.status === "active" && driverOf(x).role === "driver");
 
   useEffect(() => {
     if (!open) return;

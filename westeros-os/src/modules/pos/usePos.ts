@@ -1,4 +1,5 @@
 /** Data every POS screen needs, live. */
+import { DRIVER } from "@/modules/cc/finance/delivery";
 import { listsOf } from "@/modules/cc/lib";
 import { channelFor, taxFor } from "@/data/channels";
 import { useMemo } from "react";
@@ -62,7 +63,7 @@ export function useReceiptSourceBuilder() {
   const tables = useLive("tables").data;
   const customers = useLive("customers").data;
   const zatcaDocs = useLive("zatcaInvoices").data; // KSA only (empty elsewhere)
-  const drivers = useLive("finDocs").data; // الطيارين (المندوبين) live in finDocs
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data; // الطيارين (المندوبين) live in finDocs
   return useMemo(() => {
     if (!settings || !restaurant) return null;
     const base = (check: Check, orders: Order[]) => {
