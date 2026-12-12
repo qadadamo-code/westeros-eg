@@ -161,6 +161,8 @@ export interface FinSettingsData {
   payMethods?: { sales?: PayMethodDef[]; buying?: PayMethodDef[] };
   /** شركات التوصيل والتطبيقات (Saqr 2026-12-11), see modules/cc/partners/model */
   partners?: import("@/modules/cc/partners/model").Partner[];
+  /** ماكينات الفيزا (Saqr 2026-12-11), see modules/cc/finance/visa */
+  visaMachines?: import("@/modules/cc/finance/visa").VisaMachine[];
 }
 
 /** طريقة دفع: اسمها، نوعها في الكاشير (للبيع)، والخزينة أو البنك اللي فلوسها بتروح له، ومفعلة ولا لأ */
