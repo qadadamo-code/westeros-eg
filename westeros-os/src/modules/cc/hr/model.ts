@@ -308,7 +308,7 @@ export interface Interview { id: string; date: string; by: string; score: number
 export interface CandidateData { phone: string; email: string; vacancyId: string | null; stage: string; source: string; rating: number; expected: Units; cv: string | null; notes: string; interviews: Interview[]; custom: Record<string, string>; hiredMemberId?: string | null }
 export interface TaskState extends TaskTpl { done: boolean; by: string; at: string | null; note: string }
 export interface OnboardingData { templateId: string; start: string; tasks: TaskState[] }
-export interface RequestData { typeId: string; from: string | null; to: string | null; amount: Units; text: string; by: string; custom: Record<string, string> }
+export interface RequestData { typeId: string; from: string | null; to: string | null; amount: Units; text: string; by: string; custom: Record<string, string>; /** إذن تأخير أو خروج / ساعات إضافية: من ساعة لساعة (HH:MM) */ hours?: { from: string; to: string } | null }
 export interface DecisionData { requestId: string; step: number; ok: boolean; note: string; by: string; byId: string }
 export interface EvaluationData { period: string; scores: Record<string, number>; total: number; strengths: string; improve: string; goals: string; by: string }
 export interface Lesson { id: string; title: string; body: string; url: string }

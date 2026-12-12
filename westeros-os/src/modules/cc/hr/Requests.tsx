@@ -92,6 +92,7 @@ function RequestDialog({ hrx, r, onClose }: { hrx: Hrx; r: HrDoc; onClose: () =>
       <div className="grid gap-3 text-[14.5px]">
         <div className="grid gap-1 rounded-xl border border-line p-3">
           {d.from ? <p>التاريخ: {dmy(d.from)}{d.to && d.to !== d.from ? ` إلى ${dmy(d.to)} (${spanDays(d.from, d.to)} يوم)` : ""}</p> : null}
+          {d.hours?.from ? <p>من الساعة {d.hours.from} لحد {d.hours.to} ({hoursText(d.hours.from, d.hours.to)})</p> : null}
           {d.amount ? <p>المبلغ: {money(hrx, d.amount)} ج.م</p> : null}
           {d.text ? <p className="whitespace-pre-wrap">{d.text}</p> : null}
           {Object.entries(d.custom ?? {}).filter(([, x]) => x).map(([k, x]) => <p key={k}>{hrx.settings.customFields.request?.find((f) => f.id === k)?.label ?? k}: {x}</p>)}
@@ -112,29 +113,42 @@ function RequestDialog({ hrx, r, onClose }: { hrx: Hrx; r: HrDoc; onClose: () =>
   );
 }
 
-export function NewRequestDialog({ hrx, onClose, self }: { hrx: Hrx; onClose: () => void; self?: boolean }) {
+/** الإذن والساعات الإضافية بالساعات مش بالأيام (Mohammed 2026-12-12) */
+export const byHours = (t: { id: string; excuses?: boolean; leaveTypeId?: string | null } | undefined) => !!t && !t.leaveTypeId && (!!t.excuses || t.id === "permission" || t.id === "overtime");
+export function hoursText(a?: string, b?: string) {
+  if (!a || !b) return undefined;
+  const m = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+  let d = m(b) - m(a); if (d <= 0) d += 1440;
+  return `${Math.floor(d / 60) ? `${Math.floor(d / 60)} ساعة` : ""}${d % 60 ? ` ${d % 60} دقيقة` : ""}`.trim();
+}
+
+const addDaysIso = (d: string, n: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+export function NewRequestDialog({ hrx, onClose, self, typeId }: { hrx: Hrx; onClose: () => void; self?: boolean; typeId?: string }) {
   const db = useDb();
   const { toast } = useToast();
   const types = activeOpts(hrx.settings.requestTypes);
-  const [v, setV] = useState({ memberId: self ? hrx.staff?.id ?? "" : "", typeId: types[0]?.id ?? "", from: "", to: "", amount: "", text: "", custom: {} as Record<string, string> });
+  const [v, setV] = useState({ memberId: self ? hrx.staff?.id ?? "" : "", typeId: typeId ?? types[0]?.id ?? "", from: "", to: "", amount: "", text: "", days: 1, hFrom: "", hTo: "", custom: {} as Record<string, string> });
   const [busy, setBusy] = useState(false);
   const type = types.find((t) => t.id === v.typeId);
   const save = async () => {
     if (!v.memberId) return toast({ tone: "error", title: "اختر الموظف" });
+    if (byHours(type) && (!v.hFrom || !v.hTo)) return toast({ tone: "error", title: "اختار الساعات" });
     const miss = missingCustom(hrx.settings.customFields.request, v.custom);
     if (miss) return toast({ tone: "error", title: `اكتب ${miss}` });
     setBusy(true);
-    try { await newRequest(db, hrx, v.memberId, { typeId: v.typeId, from: v.from || null, to: v.to || v.from || null, amount: fromText(v.amount), text: v.text.trim(), custom: v.custom }); toast({ tone: "success", title: "الطلب اتبعت" }); onClose(); }
+    try { await newRequest(db, hrx, v.memberId, { typeId: v.typeId, from: v.from || null, to: v.to || v.from || null, amount: fromText(v.amount), text: v.text.trim(), custom: v.custom, hours: byHours(type) ? { from: v.hFrom, to: v.hTo } : null }); toast({ tone: "success", title: "الطلب اتبعت" }); onClose(); }
     catch (e) { toast({ tone: "error", title: "تعذر الإرسال", description: err(e) }); } finally { setBusy(false); }
   };
   const lt = hrx.settings.leaveTypes.find((l) => l.id === type?.leaveTypeId);
   const used = lt && v.memberId ? leaveUsed(hrx.by(K.request), hrx.settings.requestTypes, v.memberId, (v.from || hrx.today).slice(0, 4)).get(lt.id) ?? 0 : 0;
   return (
-    <Dialog open onClose={onClose} size="lg" title={self ? "طلب جديد" : "طلب لموظف"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>إرسال</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title={typeId && type ? type.name : self ? "طلب جديد" : "طلب لموظف"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>إرسال</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         {self ? null : <MemberSelect hrx={hrx} value={v.memberId} onChange={(x) => setV({ ...v, memberId: x })} />}
-        <Sel label="نوع الطلب" value={v.typeId} onChange={(x) => setV({ ...v, typeId: x })} options={types.map((t) => ({ value: t.id, label: t.name }))} />
-        {type?.dates ? <><Input label="من" type="date" dir="ltr" value={v.from} onChange={(e) => setV({ ...v, from: e.target.value })} /><Input label="إلى" type="date" dir="ltr" value={v.to} onChange={(e) => setV({ ...v, to: e.target.value })} hint={v.from ? `${spanDays(v.from, v.to || v.from)} يوم` : undefined} /></> : null}
+        {typeId ? null : <Sel label="نوع الطلب" value={v.typeId} onChange={(x) => setV({ ...v, typeId: x })} options={types.map((t) => ({ value: t.id, label: t.name }))} />}
+        {/* الإجازة (Mohammed 2026-12-12): يختار أول يوم وعدد الأيام، مش من وإلى */}
+        {type?.dates && type.leaveTypeId ? <><Input label="أول يوم" type="date" dir="ltr" value={v.from} onChange={(e) => setV({ ...v, from: e.target.value, to: v.days ? addDaysIso(e.target.value, v.days - 1) : e.target.value })} /><Input label="عدد الأيام" dir="ltr" inputMode="numeric" value={v.days ? String(v.days) : ""} onChange={(e) => { const n = Math.max(0, Math.min(90, Number(e.target.value.replace(/\D/g, "")) || 0)); setV({ ...v, days: n, to: v.from && n ? addDaysIso(v.from, n - 1) : v.from }); }} hint={v.from && v.days ? `لحد ${dmy(addDaysIso(v.from, v.days - 1))}` : undefined} /></> : type?.dates ? <><Input label="اليوم" type="date" dir="ltr" value={v.from} onChange={(e) => setV({ ...v, from: e.target.value, to: e.target.value })} />{byHours(type) ? <div className="grid grid-cols-2 gap-3"><Input label="من الساعة" type="time" dir="ltr" value={v.hFrom} onChange={(e) => setV({ ...v, hFrom: e.target.value })} /><Input label="لحد الساعة" type="time" dir="ltr" value={v.hTo} onChange={(e) => setV({ ...v, hTo: e.target.value })} hint={hoursText(v.hFrom, v.hTo)} /></div> : null}</> : null}
         {type?.money ? <Input label="المبلغ" dir="ltr" inputMode="decimal" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /> : null}
         <div className="sm:col-span-2"><Textarea label="التفاصيل" rows={3} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} /></div>
         <CustomInputs fields={hrx.settings.customFields.request} values={v.custom} onChange={(c) => setV({ ...v, custom: c })} />
