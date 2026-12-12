@@ -65,7 +65,7 @@ export default function StaffDevices() {
             { key: "t", header: "التاريخ", hideOnMobile: true, cell: (r) => when(r.createdAt) },
             { key: "s", header: "", align: "end", cell: (r) => !edit ? null : r.status === "pending" ? (
               <span className="inline-flex gap-1"><Button size="sm" onClick={() => approve(r)}><Check className="size-4" /> اعتمد</Button><IconButton label="ارفض" onClick={() => void declineDevice(db, r, by)}><X /></IconButton></span>
-            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by)}><Unlink className="size-4" /> فك الربط</Button> : <Badge size="sm">{r.status === "declined" ? "مرفوض" : "متوقف"}</Badge> },
+            ) : r.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void unbindDevice(db, r, by)}><Unlink className="size-4" /> فك الربط</Button> : r.status === "declined" ? <span className="inline-flex items-center gap-1"><Badge size="sm">مرفوض</Badge><Button size="sm" variant="ghost" onClick={() => approve(r)}><Check className="size-4" /> اعتمده</Button></span> : <Badge size="sm">متوقف</Badge> },
           ]} />
       </Card>
     </div>
