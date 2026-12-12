@@ -224,9 +224,12 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     if (gifts.has(t.id) || !how || how === "cash" || how === "online") continue;
     try {
       const card = await db.get("giftCards", t.giftCardId);
-      const acc = pmAccount.get(how) && j.byId.has(pmAccount.get(how)!) ? pmAccount.get(how)! : METHOD_KEY[how as PaymentMethod] ? linkedAccount(j, METHOD_KEY[how as PaymentMethod]!) : null;
+      // نقاط الموظفين اتحوّلت لكارت (Mohammed 2026-12-12): مصروف «حوافز ومكافآت» مش فلوس دخلت
+      const points = how.startsWith("points:");
+      if (points && !j.settings.links.bonuses) { await ensureKeyAccounts(db, ["bonuses"]); j = await journalContext(db); }
+      const acc = points ? linkedAccount(j, "bonuses") : pmAccount.get(how) && j.byId.has(pmAccount.get(how)!) ? pmAccount.get(how)! : METHOD_KEY[how as PaymentMethod] ? linkedAccount(j, METHOD_KEY[how as PaymentMethod]!) : null;
       if (!acc) throw new JournalError("طريقة الدفع مش مربوطة بحساب");
-      const memo = `بيع كارت هدية ${card?.code ?? ""}`.trim();
+      const memo = (points ? `كارت هدية من نقاط ${card?.recipient?.name ?? "موظف"} ${card?.code ?? ""}` : `بيع كارت هدية ${card?.code ?? ""}`).trim();
       await postSystem(db, { date: cairoDay(t.createdAt), memo, lines: [{ account: acc, debit: t.amount, credit: 0 as Units, memo }, { account: linkedAccount(j, "giftcards"), debit: 0 as Units, credit: t.amount, memo }], branchId: null, kind: "auto", sourceType: GIFT_SRC, sourceId: t.id }, j);
       gifts.add(t.id);
       out.posted++;
