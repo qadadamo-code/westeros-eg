@@ -10,7 +10,7 @@ import type { CashMoveKind } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
-import { methodCounts, methodExpects, type MethodExpect } from "./methodCount";
+import { methodCounts, methodExpects, withDefined, type MethodExpect } from "./methodCount";
 import { clock, ago } from "@/lib/time";
 import { printNode } from "@/lib/receipt";
 import { PageHeader } from "@/shell/PageHeader";
@@ -29,7 +29,8 @@ import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "./drawer";
 import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
 import { memberCan } from "@/modules/cc/perms";
-import { payMethodsOf, zMethodNames } from "@/modules/cc/finance/payMethods";
+import { activePayMethods, payMethodsOf, tenderOf, zMethodNames } from "@/modules/cc/finance/payMethods";
+import { onInBranch } from "@/data/channels";
 import { useShiftOwner } from "./shiftOwner";
 import { DayClosePanel } from "./components/DayCloseParts";
 import { zChannelOf, zDetail } from "./zDetail";
@@ -195,10 +196,9 @@ export default function ShiftPage() {
   }, [shift, receipts, moves, feeOrders, finSettings, rcOrders, posSettings, openPairs]);
   const xr = x && !("error" in x) ? x : null;
   const payExpects = useMemo(() => {
-    const chOf = zChannelOf(posSettings);
-    const app = new Set(rcOrders.filter((o) => chOf(o)?.app).map((o) => o.checkId));
-    return methodExpects(receipts, (id) => app.has(id));
-  }, [receipts, rcOrders, posSettings]);
+    const defs = activePayMethods((finSettings?.data ?? {}) as never, "sales").filter((m) => onInBranch(m, shift?.branchId ?? sessionBranch)).map((m) => ({ id: m.id, name: m.name, method: tenderOf(m) }));
+    return withDefined(methodExpects(receipts), defs);
+  }, [receipts, finSettings, shift?.branchId, sessionBranch]); // eslint-disable-line react-hooks/exhaustive-deps
   const shiftPays = useLive("payments", { where: { checkId: scIds.length ? scIds : ["-"] } }, { enabled: scIds.length > 0 }).data;
   const byPayMethod = useMemo(() => {
     const defs = payMethodsOf((finSettings?.data ?? {}) as never, "sales");
