@@ -1015,3 +1015,9 @@
 /* Westeros: the chat fills the space under the app's top bar */
 .planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 7.5rem); }
 @media (min-width: 640px) { .planet-ui .chat-viewport { height: calc(var(--vvh, 100dvh) - 8.5rem); } }
+
+/* Planet side menu (globals.css): the tree's sliding pill and a hidden scrollbar */
+.nav-pill { background-color: color-mix(in srgb, var(--nav-from, #6366f1) 9%, transparent); }
+[data-theme="dark"] .nav-pill { background-color: color-mix(in srgb, var(--nav-from, #6366f1) 20%, transparent); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
