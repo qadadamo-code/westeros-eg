@@ -26,4 +26,4 @@ const T: Translator = {
   pick: arText => arText,
 }
 export function useT(): Translator { return useMemo(() => T, []) }
-export const tNow = (key: TKey, vars?: Vars): string => translate('ar', key, vars)
+export const tNow = (key: TKey, vars?: Vars, _locale?: string): string => translate('ar', key, vars)

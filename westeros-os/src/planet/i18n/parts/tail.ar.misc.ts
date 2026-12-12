@@ -47,7 +47,7 @@ export const tailMiscAr = {
     "uploadFailed": "تعذّر الرفع",
     "waitUploads": "انتظر اكتمال رفع المرفقات ⏳",
     "someUploadsFailed": "بعض المرفقات لم تُرفع — أعد المحاولة أو أزلها",
-    "planetTeam": "فريق Planet",
+    "planetTeam": "فريق وستروس",
     "copied": "نُسخت",
     "openDetails": "فتح التفاصيل",
     "saveFailedRetry": "تعذّر الحفظ — أعد المحاولة",

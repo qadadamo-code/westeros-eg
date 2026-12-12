@@ -1,0 +1,50 @@
+/* 🎙️ شريط التسجيل الموحّد (`voice-controls.tsx`) — ألوان chatcn بمتغيّراتٍ محصورة على `[data-vc]`
+   (لا تلمس `:root`)، ونسخٌ للّيلي والزجاجي. */
+[data-vc] {
+  --vc-card: #ffffff;
+  --vc-surface: #ffffff;
+  --vc-fg: #0f172a;
+  --vc-muted: #475569;
+  --vc-subtle: #64748b;
+  --vc-fill: #f1f5f9;
+  --vc-fill-hover: #e2e8f0;
+  --vc-border: #cbd5e1;
+  --vc-inv-hover: #334155;
+  --vc-red: #e11d48;
+  --vc-amber: #d97706;
+  --vc-shadow-sm: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 2px -1px rgb(0 0 0 / .06), 0 2px 4px rgb(0 0 0 / .04);
+  --vc-shadow-md: 0 0 0 1px rgb(0 0 0 / .06), 0 2px 4px -1px rgb(0 0 0 / .06), 0 8px 16px -4px rgb(0 0 0 / .08);
+}
+.dark [data-vc] {
+  --vc-card: #1e293b;
+  --vc-surface: #1e293b;
+  --vc-fg: #f1f5f9;
+  --vc-muted: #cbd5e1;
+  --vc-subtle: #94a3b8;
+  --vc-fill: #334155;
+  --vc-fill-hover: #3b4a61;
+  --vc-border: #475569;
+  --vc-inv-hover: #cbd5e1;
+  --vc-red: #fb7185;
+  --vc-amber: #fbbf24;
+  --vc-shadow-sm: 0 0 0 1px rgb(255 255 255 / .08), inset 0 1px 0 rgb(255 255 255 / .03), 0 2px 4px rgb(0 0 0 / .4);
+  --vc-shadow-md: 0 0 0 1px rgb(255 255 255 / .09), inset 0 1px 0 rgb(255 255 255 / .04), 0 8px 16px -4px rgb(0 0 0 / .5);
+}
+html[data-theme="glass"] [data-vc] { --vc-card: rgb(255 255 255 / .62); }
+html.dark[data-theme="glass"] [data-vc] { --vc-card: rgb(15 23 42 / .62); }
+/* القوائم المنبثقة تبقى معتمة — زجاجٌ شفّاف فوق نصٍّ آخر لا يُقرأ */
+html[data-theme="glass"] [data-vc-pop] { --vc-surface: rgb(255 255 255 / .96); }
+html.dark[data-theme="glass"] [data-vc-pop] { --vc-surface: rgb(15 23 42 / .96); }
+
+[data-vc] .vc-focus:focus-visible { outline: 2px solid var(--vc-fg); outline-offset: 2px; }
+
+@keyframes vc-swap { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes vc-pop { from { opacity: 0; transform: scale(.96) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes vc-blink { 50% { opacity: .35; } }
+.vc-swap { animation: vc-swap 150ms cubic-bezier(.23, 1, .32, 1); }
+.vc-pop { animation: vc-pop 180ms cubic-bezier(.23, 1, .32, 1); transform-origin: var(--vc-origin, bottom); }
+.vc-blink { animation: vc-blink 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .vc-swap, .vc-pop, .vc-blink { animation: none; }
+  [data-vc] button:active { transform: none !important; }
+}

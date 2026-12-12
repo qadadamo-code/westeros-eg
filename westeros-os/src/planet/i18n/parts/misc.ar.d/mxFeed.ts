@@ -1,0 +1,35 @@
+import { registerArPart } from '../../core'
+// 🇸🇦 «mxFeed» — قطعةٌ كسولة من جزء «متفرّقات» (`misc.ar.ts` يجمعها للأنواع والاختبارات وحدها).
+export const mxFeed = {
+  now: 'الآن',
+  mins: 'منذ {n} دقيقة',
+  hours: 'منذ {n} ساعة',
+  yesterday: 'أمس',
+  days: 'منذ {n} يوم',
+  pdf: 'ملف PDF',
+  openBig: 'فتح كبير',
+  attached: 'ملف مرفق',
+  preview: 'معاينة',
+  download: 'تحميل',
+  viewImg: 'عرض الصورة',
+  library: 'مكتبة الستيكرتات',
+  make: 'اصنع ستيكر',
+  attachT: 'إرفاق صور / فيديو / ملفات (حتى {n})',
+  camera: 'تصوير بالكاميرا',
+  stickers: 'ستيكرز',
+  stopRec: 'إيقاف التسجيل',
+  rec: 'تسجيل فويس',
+  uploading: 'جارٍ رفع المرفقات…',
+  send: 'إرسال',
+  profile: 'ملف {name}',
+  client: '· العميل',
+  emoji: '🙂 إيموجي',
+  reply: '↩️ رد',
+  whoReacted: 'من تفاعل؟ ({n})',
+  edit: 'تعديل',
+  delete: 'حذف',
+  replyTo: 'رد على {name}... (نص/رابط/صورة/فويس)',
+  reactions: 'التفاعلات 👀',
+}
+
+registerArPart({ mxFeed } as Record<string, unknown>)
