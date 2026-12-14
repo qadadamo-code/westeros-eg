@@ -43,9 +43,10 @@ const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff);
 export function escpos(img: Mono, opts: { cut?: boolean | "full" | "partial"; feed?: number } = {}): Uint8Array {
   const row = img.w / 8;
   const parts: (Uint8Array | number[])[] = [[0x1b, 0x40]];
-  // تقطيع أثناء الطباعة (Saqr 2026-12-14): the picture went in strips of 255 rows and the printer stopped after each one
-  // to take the next. One strip per 1024 rows now (the command allows 2303), so a kitchen ticket prints in one go.
-  const BAND = 1024;
+  // تقطيع أثناء الطباعة (Saqr 2026-12-14): a big strip (255, then 1024 rows) has to reach the printer whole before it
+  // prints, so the paper stopped between strips. Thin strips of 24 rows (one print-head line, under 2 KB) fit the
+  // printer's buffer while the one before is printing, so the paper runs without stopping.
+  const BAND = 24;
   for (let y = 0; y < img.h; y += BAND) {
     const h = Math.min(BAND, img.h - y);
     parts.push([0x1d, 0x76, 0x30, 0x00, row & 0xff, (row >> 8) & 0xff, h & 0xff, (h >> 8) & 0xff]);
