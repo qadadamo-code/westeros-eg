@@ -14,7 +14,7 @@ import { formatMoney, type Units } from "@/lib/money";
 const egp = (u: Units) => formatMoney(u, { lang: "ar" });
 import { Button, Dialog, PinPad, useToast } from "@/ui";
 import { notifyMembers } from "@/modules/cc/hall/staffPush";
-import { limitLeft, mealLeft, staffPrice, STATUS_LABEL, type BuyProfile } from "@/modules/cc/staffbuy/model";
+import { limitLeft, mealLeft, samePhone, staffPrice, STATUS_LABEL, type BuyProfile } from "@/modules/cc/staffbuy/model";
 import { answerRequest, askEmployee, cancelRequest, markUsed, usedOf } from "@/modules/cc/staffbuy/ops";
 import { setBillDiscount } from "../ops";
 import { takePayment } from "../sale";
@@ -163,10 +163,26 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
   const [pinErr, setPinErr] = useState<string | null>(null);
   const pinHere = async (pin: string) => {
     if (!buyer || !restaurant) return false;
-    const m = await repo.auth.verifyPin(restaurant.id, buyer.memberId, pin).catch(() => null);
+    let m = await repo.auth.verifyPin(restaurant.id, buyer.memberId, pin).catch(() => null);
+    // «الرقم السري غلط» وهو صح (Saqr 2026-12-14 18:48): the employee's file can point at an older user row. The PIN is
+    // checked against everyone; it counts when it is the same person (same phone or name), and the message says why otherwise.
     if (!m) {
-      setPinErr("الرقم السري غلط");
-      return false;
+      const any = await repo.auth.verifyAnyPin(restaurant.id, pin).catch((e: { code?: string }) => (e?.code === "pin_locked" ? ("locked" as const) : e?.code === "pin_shared" ? ("shared" as const) : null));
+      const same = (x: { id: string; name: string; phone?: string | null }) => x.id === buyer.memberId || (!!x.phone && buyer.profile.phones.some((p) => samePhone(p, x.phone!))) || (!!x.name.trim() && x.name.trim() === buyer.profile.name.trim());
+      if (any && typeof any === "object" && same(any)) m = any;
+      else {
+        const roster = any ? [] : await repo.auth.pinRoster(restaurant.id).catch(() => []);
+        const me = roster.find((x) => same(x));
+        setPinErr(
+          any === "locked" ? "محاولات كتير غلط، استنى 30 ثانية وجرب تاني"
+          : any === "shared" ? "الرقم السري ده متسجل لأكتر من مستخدم، غيّره من المستخدمين"
+          : any && typeof any === "object" ? `الرقم ده لـ ${any.name}، مش لـ ${buyer.profile.name}`
+          : me && !me.hasPin ? `${buyer.profile.name} مالوش رقم سري، اعمله من المستخدمين`
+          : !me && !any ? `${buyer.profile.name} مش مربوط بمستخدم في النظام، اربطه من ملف الموظف`
+          : "الرقم السري غلط",
+        );
+        return false;
+      }
     }
     setPinErr(null);
     const r = req && req.status === "pending" ? req : await send(false);
