@@ -267,3 +267,7 @@
 }
 .sf-lite .sf-glass { background: var(--sf-surface); }
 .sf-lite .sf-ambient::after { display: none; }
+
+/* كشف الحساب في بابل من جوه نافذة (Saqr 2026-12-14): البطاقة فوق النافذة لحد ما تتقفل أو تتصغر */
+html[data-bubble-front] [data-bubble-cards] { z-index: 90 !important; }
+html[data-bubble-front] .sf-ambient { isolation: auto; }

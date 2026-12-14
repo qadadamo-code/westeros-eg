@@ -1,6 +1,6 @@
 /** Shared pieces of the finance screens: amounts, the period picker, the account picker, printing a table. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, ExternalLink, ListFilter, Printer } from "lucide-react";
+import { ChevronDown, Ellipsis, ListFilter, PictureInPicture2, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/data/hooks";
 import { major, MONEY_MASK, moneyHidden, UNITS_PER_MAJOR, type Units } from "@/lib/money";
@@ -141,14 +141,41 @@ export function AccountSelect({ fin, value, onChange, label, leaf = true, filter
   const hint = useBalanceHint(fin, leaf ? value : null);
   const select = <Select label={label} aria-label={typeof label === "string" ? label : placeholder} className={cn(!noOpen && value ? "min-w-0 flex-1" : className)} value={value} onChange={(e) => onChange(e.target.value)} options={options} hint={hint} />;
   if (noOpen || !value) return select;
-  // فتح الحساب (Saqr 2026-12-09): كشف الحساب في شاشة منفصلة، والشاشة اللي شغال عليها تفضل زي ما هي
-  const open = () => window.open(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/finance/reports/ledger?account=${encodeURIComponent(value)}`, "_blank", "noopener");
+  // فتح الحساب (Saqr 2026-12-14): كشف الحساب في بابل عائمة فوق نفس الصفحة، بتراجع وترجع لشغلك زي ما هو
+  const acc = fin.accounts.find((a) => a.id === value);
   return (
     <div className={cn("flex items-end gap-1.5", className)}>
       {select}
-      <Button type="button" variant="outline" size="sm" icon={<ExternalLink />} aria-label="فتح كشف الحساب" title="فتح كشف الحساب في شاشة منفصلة" className={cn("h-11 shrink-0", hint ? "mb-6" : "")} onClick={open} />
+      <button type="button" aria-label="كشف الحساب" title="كشف الحساب في بابل فوق الصفحة" onClick={() => openLedgerBubble(value, acc ? `كشف ${acc.name.ar}` : "كشف حساب")}
+        className={cn("mb-2.5 grid size-8 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted transition hover:border-primary hover:bg-primary-soft hover:text-primary", hint ? "mb-8" : "")}>
+        <PictureInPicture2 className="size-4" />
+      </button>
     </div>
   );
+}
+
+/** كشف حساب في بابل (فقاعة) فوق الصفحة الحالية؛ لو البابل مش متاحة بيفتح في شاشة منفصلة */
+export async function openLedgerBubble(accountId: string, label: string) {
+  const path = `/finance/reports/ledger?account=${encodeURIComponent(accountId)}`;
+  try {
+    const { bubbleForPath } = await import("@planet/lib/bubbles/registry");
+    const { createBubble, openBubble, updateBubble, getBubbles } = await import("@planet/lib/bubbles/store");
+    const def = bubbleForPath("/finance/reports/ledger");
+    if (def) {
+      const exists = getBubbles().items.some((i) => i.id === def.id);
+      const side = document.documentElement.dir === "rtl" ? "left" : "right";
+      const r = exists ? (updateBubble(def.id, { path, label }), { ok: true }) : createBubble(def.id, { path, label, side, icon: "BookOpen" });
+      if (r.ok && openBubble(def.id)) {
+        // opened from inside a dialog: the card stays above it until it is minimized or closed
+        const { subscribeBubbles } = await import("@planet/lib/bubbles/store");
+        const html = document.documentElement;
+        html.setAttribute("data-bubble-front", "");
+        const off = subscribeBubbles(() => { if (!getBubbles().openIds.includes(def.id)) { html.removeAttribute("data-bubble-front"); off(); } });
+        return;
+      }
+    }
+  } catch { /* falls back below */ }
+  window.open(`${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}`, "_blank", "noopener");
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
