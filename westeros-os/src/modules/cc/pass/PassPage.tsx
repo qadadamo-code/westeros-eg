@@ -64,8 +64,9 @@ export default function PassPage() {
   };
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const hallStaff = hallOf(lists, branchId).system !== "self";
-  // خدمة ذاتية + المطبخ على الطابعات (Saqr 2026-12-14 19:35): the pickup staff say when an order is ready, from here
-  const passReady = !hallStaff && !!printOf(lists, branchId).kitchenPrint;
+  // no KDS kitchen screen (the kitchen works on printers), whatever the hall system: the pickup staff say when an order
+  // is ready, from here (Saqr 2026-12-14 19:35, widened 19:57)
+  const passReady = !!printOf(lists, branchId).kitchenPrint;
   const callWaiter = useCallWaiter();
   const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
   const [pick, setPick] = useState<Ticket | null>(null);
