@@ -5,7 +5,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Hourglass, UserRound, X } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useApproval } from "@/auth/approval";
+import { permFor, useApproval } from "@/auth/approval";
+import { approversFor } from "@/auth/permissions";
+import { listsOf } from "@/modules/cc/lib";
+import { memberCan } from "@/modules/cc/perms";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import { lineUnitPrice } from "@/data/pricing";
 import type { Check, MenuItem, OrderItem, StaffRequest } from "@/data/types";
@@ -161,6 +164,8 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
   }, [open, req?.id, req?.status, ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
   // الموظف يكتب الرقم السري بتاعه على الكاشير نفسه، قبل الإرسال أو وهو مستني (Saqr 2026-12-09)
   const [pinErr, setPinErr] = useState<string | null>(null);
+  const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
+  const BUY = { kind: "staff.buy" } as const;
   const pinHere = async (pin: string) => {
     if (!buyer || !restaurant) return false;
     let m = await repo.auth.verifyPin(restaurant.id, buyer.memberId, pin).catch(() => null);
@@ -170,7 +175,16 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
       const any = await repo.auth.verifyAnyPin(restaurant.id, pin).catch((e: { code?: string }) => (e?.code === "pin_locked" ? ("locked" as const) : e?.code === "pin_shared" ? ("shared" as const) : null));
       const same = (x: { id: string; name: string; phone?: string | null }) => x.id === buyer.memberId || (!!x.phone && buyer.profile.phones.some((p) => samePhone(p, x.phone!))) || (!!x.name.trim() && x.name.trim() === buyer.profile.name.trim());
       if (any && typeof any === "object" && same(any)) m = any;
-      else {
+      // a manager's PIN approves right away (Saqr 2026-12-14 19:05): same as the 3-minute escalation, with no wait
+      else if (any && typeof any === "object" && approversFor(BUY).includes(any.role) && memberCan(any, lists, permFor(BUY)!)) {
+        setPinErr(null);
+        const r = req && req.status === "pending" ? req : await send(false);
+        if (!r) return false;
+        const cur = (await db.get("staffRequests", r.id)) ?? r;
+        await db.update("staffRequests", r.id, { status: "approved", data: { ...cur.data, approvedAt: new Date().toISOString(), managerId: any.id, managerName: any.name } });
+        await complete({ ...cur, status: "approved" }, any.name);
+        return true;
+      } else {
         const roster = any ? [] : await repo.auth.pinRoster(restaurant.id).catch(() => []);
         const me = roster.find((x) => same(x));
         setPinErr(
@@ -196,14 +210,14 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
   // the employee approved: the payment goes on his account, the bill closes and the receipt prints, once per request
   const done = useRef<string | null>(null);
   const [completing, setCompleting] = useState(false);
-  const complete = async (r: StaffRequest) => {
+  const complete = async (r: StaffRequest, manager?: string) => {
     if (!check || !buyer || done.current === r.id) return;
     done.current = r.id;
     setCompleting(true);
     try {
       const p = r.amount > 0 ? await takePayment(db, check, { method: "employee", amount: r.amount, tip: 0, tendered: null, reference: buyer.profile.name }) : null;
       void markUsed(db, r, (p as { id?: string } | null)?.id ?? null).catch(() => undefined);
-      toast({ tone: "success", title: `${buyer.profile.name} وافق`, description: `${egp(r.amount)} على حسابه` });
+      toast({ tone: "success", title: manager ? `${manager} وافق (مدير)` : `${buyer.profile.name} وافق`, description: `${egp(r.amount)} على حسابه` });
       await onPaid();
     } catch (e) {
       done.current = null;

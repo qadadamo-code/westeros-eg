@@ -3,7 +3,8 @@
  * على كل طلب جاهز: «نادي الزبون» (صوت على الجهاز برقم الطلب أو البيجر)، «نادي الويتر» لطلبات الصالة، «سلّم للمندوب» للتوصيل،
  * و«اتسلم» يقفله من الباس.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ring } from "@/modules/cc/hall/alert";
 import { createPortal } from "react-dom";
 import { BellRing, Check, ChefHat, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -67,6 +68,18 @@ export default function PassPage() {
   const tickets = useMemo(() => buildTickets(data.orders, data.items, { includeReady: true, now }), [data.orders, data.items, now]);
   const ready = tickets.filter((t) => t.state === "ready");
   const cooking = tickets.filter((t) => t.state !== "ready");
+  // a clear ring when an order becomes ready (Saqr 2026-12-14 19:07); the first tap anywhere opens the sound
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const on = () => unlockAudio();
+    document.addEventListener("pointerdown", on, { once: true });
+    return () => document.removeEventListener("pointerdown", on);
+  }, []);
+  useEffect(() => {
+    const keys = new Set(ready.map((t) => t.key));
+    if (seen.current && [...keys].some((k) => !seen.current!.has(k))) ring("bell", 3);
+    if (data.orders.length || seen.current) seen.current = keys;
+  }, [ready.map((t) => t.key).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const where = (t: Ticket) => {
     const pager = t.order.pager ? ` · بيجر ${t.order.pager}` : "";
