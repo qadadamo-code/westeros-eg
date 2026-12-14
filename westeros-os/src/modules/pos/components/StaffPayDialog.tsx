@@ -16,6 +16,7 @@ import { formatMoney, type Units } from "@/lib/money";
 
 const egp = (u: Units) => formatMoney(u, { lang: "ar" });
 import { Button, Dialog, PinPad, useToast } from "@/ui";
+import { cn } from "@/lib/cn";
 import { notifyMembers } from "@/modules/cc/hall/staffPush";
 import { limitLeft, mealLeft, samePhone, staffPrice, STATUS_LABEL, type BuyProfile } from "@/modules/cc/staffbuy/model";
 import { answerRequest, askEmployee, cancelRequest, markUsed, usedOf } from "@/modules/cc/staffbuy/ops";
@@ -237,14 +238,16 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
 
   const waiting = req?.status === "pending";
   const declined = req?.status === "declined";
+  const showPin = !!buyer && !!price && (!req || waiting || declined) && !overLimit && charge > 0 && !completing;
   return (
-    <Dialog open={open} onClose={() => void close()} size="md" title="على حساب موظف" description={buyer ? buyer.profile.name : undefined}>
+    <Dialog open={open} onClose={() => void close()} size={showPin ? "lg" : "md"} title="على حساب موظف" description={buyer ? buyer.profile.name : undefined}>
       {!buyer ? (
         <p className="text-[14px] text-muted">الزبون ده مش موظف مسموح له يشتري على حسابه.</p>
       ) : !price ? (
         <p className="text-[14px] text-muted">جاري الحساب…</p>
       ) : (
-        <div className="grid gap-4">
+        // tablet / laptop: the bill on one side, the PIN on the other, so it fits the screen (Saqr 2026-12-14 19:30)
+        <div className={cn("grid content-start gap-4", showPin && "sm:grid-cols-2 sm:gap-x-6 sm:[&>*]:col-start-1")}>
           <dl className="grid gap-1 text-[14.5px]">
             <div className="flex justify-between"><dt className="text-muted">الفاتورة</dt><dd className="num">{egp(price.gross)}</dd></div>
             {price.meal ? <div className="flex justify-between"><dt className="text-muted">وجبة الوردية (مجاناً)</dt><dd className="num">− {egp(price.meal)}</dd></div> : null}
@@ -264,8 +267,8 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
             <p className="rounded-xl bg-ok-soft px-3 py-3 text-[14px] font-semibold text-ok">{STATUS_LABEL[req.status]}</p>
           ) : null}
           {/* الموظف يوافق بالرقم السري على الكاشير نفسه، والموبايل اختياري (Saqr 2026-12-11 21:05) */}
-          {(!req || waiting || declined) && !overLimit && charge > 0 && !completing ? (
-            <div className="grid gap-2">
+          {showPin ? (
+            <div className="grid content-center gap-2 sm:!col-start-2 sm:row-[1/span_8] max-sm:order-none">
               <p className="text-center text-[13.5px] font-semibold">{buyer.profile.name} يكتب الرقم السري بتاعه هنا للموافقة</p>
               <PinPad key={reqId ?? "-"} onComplete={pinHere} error={pinErr} size="md" />
             </div>

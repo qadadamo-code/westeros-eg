@@ -61,7 +61,8 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
   "٠١٢٣٤٥٦٧٨٩".split("").forEach((d) => (keys[d] = () => push(latinDigits(d))));
   useHotkeys(keys, { inInputs: true });
 
-  const key = size === "lg" ? "h-[68px] sm:h-[76px] text-[28px]" : "h-14 text-[22px]";
+    // fits short screens (a tablet on its side, a laptop): the keys shrink with the screen's height (Saqr 2026-12-14 19:30)
+  const key = size === "lg" ? "h-[68px] sm:h-[76px] text-[28px] [@media(max-height:760px)]:h-14 [@media(max-height:760px)]:text-[22px]" : "h-14 text-[22px] [@media(max-height:820px)]:h-12 [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:text-[19px]";
   return (
     <div className="mx-auto w-full max-w-[320px] select-none">
       <motion.div animate={controls} className="mb-2 flex items-center justify-center gap-4" dir="ltr" aria-live="polite" aria-label={t("pin.enter")}>
@@ -80,10 +81,10 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
           );
         })}
       </motion.div>
-      <p className={cn("mb-5 h-5 text-center text-[13.5px] font-semibold", error || state === "bad" ? "text-danger" : "text-transparent")} role="alert">
+      <p className={cn("mb-5 h-5 text-center [@media(max-height:820px)]:mb-2 text-[13.5px] font-semibold", error || state === "bad" ? "text-danger" : "text-transparent")} role="alert">
         {error || (state === "bad" ? t("pin.wrong") : ".")}
       </p>
-      <div className="grid grid-cols-3 gap-3" dir="ltr">
+      <div className="grid grid-cols-3 gap-3 [@media(max-height:820px)]:gap-2" dir="ltr">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <PadKey key={d} className={key} onClick={() => push(d)} disabled={disabled} label={t("pin.digit", { n: d })}>
             {d}

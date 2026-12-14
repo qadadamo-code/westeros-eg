@@ -188,17 +188,22 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
     }
   };
   return (
-    <Dialog open onClose={() => undefined} size="sm" title="طلب موافقة" description={more > 0 ? `وفيه ${more} طلب تاني مستني` : undefined}>
-      <div className="grid gap-4">
+    <Dialog open onClose={() => undefined} size="lg" title="طلب موافقة" description={more > 0 ? `وفيه ${more} طلب تاني مستني` : undefined}>
+      <div className="grid gap-4 sm:grid-cols-2 sm:items-center sm:gap-6">
+        <div className="grid gap-4">
         <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 p-3 text-[14.5px]">
           <div className="flex items-center gap-2 text-[16px] font-bold"><ShieldCheck className="size-5 text-primary" />{d.label}</div>
           <div><span className="text-muted">طلب من: </span><b>{d.by}</b> · <span className="num text-muted">{hm(req.createdAt)}</span></div>
           <div><span className="text-muted">السبب: </span>{d.reason || <span className="text-muted">ما اتكتبش سبب</span>}</div>
           {d.escalated ? <div className="text-[12.5px] font-semibold text-warn">المديرين ما ردوش فالطلب اتبعت للمالك</div> : null}
         </div>
-        <p className="text-center text-[13.5px] font-semibold">اكتب الرقم السري بتاعك للموافقة</p>
-        <PinPad onComplete={approve} error={err} size="md" />
-        <Button variant="secondary" block loading={busy} onClick={() => void decline()}>رفض</Button>
+        <Button variant="secondary" block loading={busy} onClick={() => void decline()} className="max-sm:hidden">رفض</Button>
+        </div>
+        <div className="grid gap-2">
+          <p className="text-center text-[13.5px] font-semibold">اكتب الرقم السري بتاعك للموافقة</p>
+          <PinPad onComplete={approve} error={err} size="md" />
+          <Button variant="secondary" block loading={busy} onClick={() => void decline()} className="sm:hidden">رفض</Button>
+        </div>
       </div>
     </Dialog>
   );

@@ -111,8 +111,9 @@ function Ask({ req }: { req: StaffRequest }) {
     }
   };
   return (
-    <Dialog open onClose={() => undefined} size="md" title="طلب شراء على حسابك" description={`الكاشير ${d.cashier || ""} بيطلب موافقتك`}>
-      <div className="grid gap-4">
+    <Dialog open onClose={() => undefined} size="lg" title="طلب شراء على حسابك" description={`الكاشير ${d.cashier || ""} بيطلب موافقتك`}>
+      <div className="grid gap-4 sm:grid-cols-2 sm:items-center sm:gap-6">
+        <div className="grid gap-4">
         <div className="rounded-2xl border border-line bg-surface-2 p-3">
           <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-muted"><ShoppingBag className="size-4" /> الأصناف</div>
           <ul className="grid gap-1 text-[14px]">
@@ -125,9 +126,13 @@ function Ask({ req }: { req: StaffRequest }) {
           {d.discount ? <div className="flex justify-between"><dt className="text-muted">خصم الموظف {d.pct}%</dt><dd className="num">− {egp(d.discount)}</dd></div> : null}
           <div className="flex justify-between border-t border-line pt-1 text-[17px] font-bold"><dt>على حسابك</dt><dd className="num">{egp(req.amount)}</dd></div>
         </dl>
-        <p className="text-center text-[13.5px] font-semibold">اكتب الرقم السري بتاعك للموافقة (المبلغ بيتخصم من مرتبك)</p>
-        <PinPad onComplete={approve} error={err} size="md" />
-        <Button variant="secondary" block loading={busy} onClick={() => void decline()}>رفض</Button>
+        <Button variant="secondary" block loading={busy} onClick={() => void decline()} className="max-sm:hidden">رفض</Button>
+        </div>
+        <div className="grid gap-2">
+          <p className="text-center text-[13.5px] font-semibold">اكتب الرقم السري بتاعك للموافقة (المبلغ بيتخصم من مرتبك)</p>
+          <PinPad onComplete={approve} error={err} size="md" />
+          <Button variant="secondary" block loading={busy} onClick={() => void decline()} className="sm:hidden">رفض</Button>
+        </div>
       </div>
     </Dialog>
   );
