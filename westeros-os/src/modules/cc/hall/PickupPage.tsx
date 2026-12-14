@@ -11,6 +11,7 @@ import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
 import { fetchPickup, qrOf, subscribePickup, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
+import { listenPickupCall } from "./PushRelay";
 import type { PickupStage } from "./setup";
 
 const STEPS: { stage: PickupStage; label: string }[] = [
@@ -58,11 +59,21 @@ export default function PickupPage() {
     if (!info) return;
     const prev = last.current;
     last.current = info.stage;
-    if (prev && prev !== "ready" && info.stage === "ready") {
-      setCalling(true);
-      void notify(`طلبك رقم ${info.number} جاهز`, info.pager ? `اتفضل استلمه (بيجر ${info.pager})` : "اتفضل استلمه من الاستلام", `pickup-${info.orderId}`);
-    }
+    void prev;
   }, [info]);
+  // the phone rings only when the pickup staff press «نادي الزبون» (Saqr 2026-12-14 19:21), not when the kitchen finishes
+  const infoRef = useRef(info);
+  infoRef.current = info;
+  useEffect(
+    () =>
+      listenPickupCall(repo, orderId, () => {
+        const v = infoRef.current;
+        setCalling(true);
+        if (v) void notify(`طلبك رقم ${v.number} جاهز`, v.pager ? `اتفضل استلمه (بيجر ${v.pager})` : "اتفضل استلمه من الاستلام", `pickup-${v.orderId}`);
+        void load();
+      }),
+    [repo, orderId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   useEffect(() => {
     if (notifyState() === "granted") void subscribePickup(repo, orderId).then((ok) => ok && (setPushed(true), setArmed(true)));
@@ -78,7 +89,7 @@ export default function PickupPage() {
     return () => (clearInterval(t), clearTimeout(stop));
   }, [calling]);
   useEffect(() => {
-    if (info && info.stage !== "ready") setCalling(false);
+    if (info && info.stage === "picked") setCalling(false);
   }, [info?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the screen stays on while waiting, so the page stays awake to call (phones stop a page's work when they lock)

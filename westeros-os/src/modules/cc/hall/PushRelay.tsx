@@ -3,9 +3,9 @@
  * with a customer push subscription turns ready (a trigger sets ready_at), one device claims it and sends the Web Push.
  * Also makes the restaurant's VAPID keys the first time (they stay in the restaurant's own database).
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect } from "react";
 import { useSession } from "@/auth/session";
-import { useLive, useRepo } from "@/data/hooks";
+import { useRepo } from "@/data/hooks";
 import type { Repo } from "@/data/repo";
 import { buildPush, makeVapidKeys, type VapidKeys } from "@/lib/webpush";
 import { pickupUrl } from "./setup";
@@ -40,49 +40,67 @@ export function vapidKeysOf(repo: Repo, restaurantId: string): Promise<VapidKeys
   return keyCache.get(restaurantId)!;
 }
 
+/**
+ * نادي الزبون (Saqr 2026-12-14 19:21): the customer's phone rings only when the pickup staff press «نادي الزبون», not
+ * when the kitchen marks the order ready. The open customer page hears it at once (a realtime message on the order's
+ * own channel, nothing saved), and a phone with the page closed or locked gets the Web Push.
+ */
+export const pickupChannel = (orderId: string) => `pickup-call-${orderId}`;
+export async function callPickupGuest(repo: Repo, restaurantId: string, orderId: string, number: number | string, pager: string | null) {
+  const c = clientOf(repo);
+  if (!c) return;
+  // the open page
+  try {
+    const ch = (c as unknown as { channel(n: string): RtChannel }).channel(pickupChannel(orderId));
+    await new Promise<void>((done) => {
+      const t = setTimeout(done, 4000);
+      ch.subscribe((st: string) => {
+        if (st !== "SUBSCRIBED") return;
+        void ch.send({ type: "broadcast", event: "call", payload: { at: Date.now() } }).finally(() => (clearTimeout(t), done()));
+      });
+    });
+    setTimeout(() => void (c as unknown as { removeChannel(x: RtChannel): unknown }).removeChannel(ch), 1500);
+  } catch {
+    /* the push below still goes */
+  }
+  // the locked phone: every subscription of the order, each call sends again
+  try {
+    const { data: rows } = await c.from("pickup_push").select("id, sub").eq("order_id", orderId);
+    if (!rows?.length) return;
+    const [keys, session] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession()]);
+    if (!keys || !session.data.session) return;
+    for (const r of rows as { id: string; sub: unknown }[]) {
+      try {
+        const msg = await buildPush(r.sub as Parameters<typeof buildPush>[0], { title: `طلبك رقم ${number} جاهز 🔔`, body: pager ? `اتفضل استلمه (بيجر ${pager})` : "اتفضل استلمه من الاستلام", url: pickupUrl(orderId), tag: `pickup-${orderId}` }, keys, location.origin);
+        const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session.access_token}` }, body: JSON.stringify(msg) });
+        const out = (await res.json().catch(() => null)) as { status?: number; detail?: string } | null;
+        if (!res.ok || !out || (out.status ?? 0) >= 300) throw new Error(`push ${res.status}/${out?.status ?? "?"} ${out?.detail ?? ""}`.trim());
+        await c.from("pickup_push").update({ notified_at: new Date().toISOString(), error: null }).eq("id", r.id);
+      } catch (e) {
+        await c.from("pickup_push").update({ error: String((e as Error).message).slice(0, 300) }).eq("id", r.id);
+      }
+    }
+  } catch {
+    /* no push */
+  }
+}
+type RtChannel = { subscribe(cb: (s: string) => void): RtChannel; send(m: { type: "broadcast"; event: string; payload: unknown }): Promise<unknown>; on(t: "broadcast", f: { event: string }, cb: (m: unknown) => void): RtChannel };
+/** the customer page: calls back when the staff press «نادي الزبون» for this order */
+export function listenPickupCall(repo: Repo, orderId: string, onCall: () => void): () => void {
+  const c = clientOf(repo) as unknown as { channel(n: string): RtChannel; removeChannel(x: RtChannel): unknown } | null;
+  if (!c?.channel) return () => undefined;
+  const ch = c.channel(pickupChannel(orderId)).on("broadcast", { event: "call" }, () => onCall()).subscribe(() => undefined);
+  return () => void c.removeChannel(ch);
+}
+
+/** on every staff device: makes the restaurant's push keys early, so the customer page can subscribe */
 export function PushRelay() {
   const repo = useRepo();
   const { restaurant } = useSession();
   const rid = restaurant?.id ?? null;
   const cloud = !!clientOf(repo);
-  const since = useMemo(() => new Date(Date.now() - 6 * 3600_000).toISOString(), []);
-  const rows = useLive("pickupPush", { gte: { createdAt: since } }, { enabled: cloud && !!rid }).data;
-  const due = rows.filter((r) => r.readyAt && !r.notifiedAt);
-  const busy = useRef(new Set<string>());
-
-  // make the keys early, so the customer page can subscribe
   useEffect(() => {
     if (cloud && rid) void vapidKeysOf(repo, rid);
   }, [cloud, rid, repo]);
-
-  useEffect(() => {
-    const c = clientOf(repo);
-    if (!c || !rid) return;
-    for (const r of due) {
-      if (busy.current.has(r.id)) continue;
-      busy.current.add(r.id);
-      void (async () => {
-        // claim: only one device sends
-        const { data: claimed } = await c.from("pickup_push").update({ notified_at: new Date().toISOString() }).eq("id", r.id).is("notified_at", null).select("id");
-        if (!claimed?.length) return;
-        try {
-          const [keys, order, session] = await Promise.all([vapidKeysOf(repo, rid), repo.get("orders", r.orderId), c.auth.getSession()]);
-          if (!keys || !session.data.session) throw new Error("no_keys");
-          const n = order?.number ?? "";
-          const msg = await buildPush(r.sub, { title: `طلبك رقم ${n} جاهز 🔔`, body: order?.pager ? `اتفضل استلمه (بيجر ${order.pager})` : "اتفضل استلمه من الاستلام", url: pickupUrl(r.orderId), tag: `pickup-${r.orderId}` }, keys, location.origin);
-          const res = await fetch("/api/push-relay", {
-            method: "POST",
-            headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session.access_token}` },
-            body: JSON.stringify(msg),
-          });
-          const out = (await res.json().catch(() => null)) as { status?: number; detail?: string } | null;
-          if (!res.ok || !out || (out.status ?? 0) >= 300) throw new Error(`push ${res.status}/${out?.status ?? "?"} ${out?.detail ?? ""}`.trim());
-        } catch (e) {
-          await c.from("pickup_push").update({ error: String((e as Error).message).slice(0, 300) }).eq("id", r.id);
-        }
-      })();
-    }
-  }, [due.map((r) => r.id).join(","), rid]); // eslint-disable-line react-hooks/exhaustive-deps
-
   return null;
 }

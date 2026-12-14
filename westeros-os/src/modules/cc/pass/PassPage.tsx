@@ -8,7 +8,8 @@ import { ring } from "@/modules/cc/hall/alert";
 import { createPortal } from "react-dom";
 import { BellRing, Check, ChefHat, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useRepo } from "@/data/hooks";
+import { callPickupGuest } from "@/modules/cc/hall/PushRelay";
 import type { Order } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -39,7 +40,8 @@ export default function PassPage() {
   const { L } = useT();
   const db = useDb();
   const { toast } = useToast();
-  const { branchId } = useSession();
+  const { branchId, restaurant } = useSession();
+  const repo = useRepo();
   const data = useKitchen();
   const now = useNow(10_000);
   const chName = useChannelName();
@@ -80,6 +82,16 @@ export default function PassPage() {
     if (seen.current && [...keys].some((k) => !seen.current!.has(k))) ring("bell", 3);
     if (data.orders.length || seen.current) seen.current = keys;
   }, [ready.map((t) => t.key).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  // جاهز وما حدا نادى عليه (Saqr 2026-12-14 19:21): the pass device rings again every 30 seconds until the staff call
+  // the customer, the waiter or the driver (or hand it over)
+  const [called, setCalled] = useState<Set<string>>(() => new Set());
+  const mark = (t: Ticket) => setCalled((s) => new Set(s).add(t.key));
+  const waitingCall = ready.filter((t) => !called.has(t.key)).length;
+  useEffect(() => {
+    if (!waitingCall) return;
+    const t = setInterval(() => ring("bell", 2), 30_000);
+    return () => clearInterval(t);
+  }, [waitingCall]);
 
   const where = (t: Ticket) => {
     const pager = t.order.pager ? ` · بيجر ${t.order.pager}` : "";
@@ -106,12 +118,15 @@ export default function PassPage() {
     await applyAction(db, t.items.filter((i) => i.status === "ready"), "serve");
   };
   const callGuest = (t: Ticket) => {
+    mark(t);
+    if (restaurant) void callPickupGuest(repo, restaurant.id, t.order.id, t.order.number, t.order.pager ?? null);
     unlockAudio();
     playCue("ticket");
     say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
     toast({ title: L(`اتنادى على طلب #${t.order.number}`, `Called order #${t.order.number}`), tone: "success", duration: 1500 });
   };
   const callDriver = (t: Ticket) => {
+    mark(t);
     const drv = t.order.driverId ? drivers.find((d) => d.id === t.order.driverId) : null;
     unlockAudio();
     playCue("ticket");
@@ -119,6 +134,7 @@ export default function PassPage() {
     toast({ title: L(`اتنادى على المندوب: طلب #${t.order.number}`, "Driver called"), tone: "success", duration: 1500 });
   };
   const callW = async (t: Ticket) => {
+    mark(t);
     if (hallStaff) await callWaiter(t.order);
     else await pingWaiter(db, t.order);
     toast({ title: L(`اتبعت نداء للويتر: طلب #${t.order.number}`, "Waiter called"), tone: "success", duration: 1500 });
