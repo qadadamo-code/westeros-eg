@@ -20,6 +20,7 @@ import { allPrinters, savedPrintOf, withoutPrinter, withPrinter, withPrintFor } 
 import { BOX_LINK } from "../finance/posSync";
 import { IssuesBadge, IssuesBox, TestPrintButton } from "../print/TestPrint";
 import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
+import { MembersPick } from "./MembersPick";
 import { StationPanel } from "../print/StationPanel";
 import { DeviceReport } from "./DevicesCard";
 import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
@@ -390,17 +391,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
                     <Select label="بعد" value={alertMin} onChange={(e) => setAlertMin(e.target.value)} options={[1, 2, 3, 5, 10, 15].map((m) => ({ value: String(m), label: `${m} دقيقة` }))} />
                     <div className="grid gap-1.5">
                       <span className="text-[13px] font-semibold text-ink-2">التنبيه يوصل لـ</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {members.map((m) => {
-                          const on = alertTo.includes(m.id);
-                          return (
-                            <button key={m.id} type="button" onClick={() => setAlertTo(on ? alertTo.filter((x) => x !== m.id) : [...alertTo, m.id])}
-                              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[13px] font-semibold ${on ? "border-brass bg-brass/15 text-brass-text" : "border-line text-muted"}`}>
-                              {on ? <Check className="size-3.5" /> : null}{m.name}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <MembersPick members={members} value={alertTo} onChange={setAlertTo} />
                     </div>
                   </>
                 ) : null}

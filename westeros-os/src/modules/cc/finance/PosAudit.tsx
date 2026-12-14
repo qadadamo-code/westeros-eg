@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, BadgePercent, BookOpen, CircleDollarSign, RefreshCw, Scale, Undo2, XCircle } from "lucide-react";
 import type { Shift } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
-import { Badge, Button, Card, EmptyState, Segmented, Table, type Column } from "@/ui";
+import { Badge, Button, Card, EmptyState, Segmented, Select, Table, type Column } from "@/ui";
 import { ExportButton } from "../ui";
 import type { ZReportU } from "@/modules/pos/sale";
 import { cairoDay } from "./journal";
@@ -18,6 +18,7 @@ import { useFilter, Tiles } from "./Summaries";
 import { fmt, GroupTitle } from "./ui";
 import { runShiftSync, useShiftSyncState } from "./useStockSync";
 import { useFinance } from "./useFinance";
+import { deviceOf, useDevices } from "../devices/model";
 
 const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
 const inF = (day: string, branchId: string | null, f: { from: string | null; to: string | null; branchId: string | null }) => (!f.from || day >= f.from) && (!f.to || day <= f.to) && (!f.branchId || branchId === f.branchId);
@@ -41,27 +42,44 @@ export default function PosAudit() {
   const items = useLive("orderItems", { where: { status: "void" } }).data;
   const receipts = useLive("receipts", { where: { kind: "RC" } }).data;
   const who = (id: string | null) => (id ? members.find((m) => m.id === id)?.name ?? "—" : "—");
+  // فلتر اسم الجهاز وصاحب الوردية (Saqr 2026-12-14)
+  const regs = useDevices();
+  const devName = (code: string) => { const r = regs.find((x) => (deviceOf(x).code ?? "").toUpperCase() === code.toUpperCase()); return r ? `${deviceOf(r).name} (${code})` : code; };
+  const [dev, setDev] = useState("");
+  const [emp, setEmp] = useState("");
+  const filtered = !!(dev || emp);
+  const since = f.from ? { gte: { issuedAt: `${f.from}T00:00:00` } } : {};
+  const sales = useLive("receipts", { where: { kind: "SC" }, ...since }, { enabled: filtered }).data;
+  const orders = useLive("orders", f.from ? { gte: { openedAt: `${f.from}T00:00:00` } } : {}, { enabled: filtered && items.length > 0 }).data;
+  const inPeriod = useMemo(() => shifts.filter((s) => inF(cairoDay(s.openedAt), s.branchId, f)), [shifts, f]); // eslint-disable-line react-hooks/exhaustive-deps
+  const devices = useMemo(() => [...new Set(inPeriod.map((s) => s.device).filter(Boolean))].sort(), [inPeriod]);
+  const people = useMemo(() => [...new Set(inPeriod.map((s) => s.openedBy).filter((x): x is string => !!x))].map((id) => ({ value: id, label: who(id) })).sort((a, b) => a.label.localeCompare(b.label, "ar")), [inPeriod, members]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shiftOk = (s: Shift) => (!dev || s.device === dev) && (!emp || s.openedBy === emp);
+  const okShifts = useMemo(() => new Set(inPeriod.filter(shiftOk).map((s) => s.id)), [inPeriod, dev, emp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const checkShift = useMemo(() => new Map(sales.filter((r) => r.shiftId).map((r) => [r.checkId, r.shiftId as string])), [sales]);
+  const orderCheck = useMemo(() => new Map(orders.map((o) => [o.id, o.checkId])), [orders]);
+  const okCheck = (checkId: string | null | undefined) => !filtered || (!!checkId && okShifts.has(checkShift.get(checkId) ?? ""));
 
   const rows = useMemo<Row[]>(() => {
     const byShift = new Map(docs.filter((d) => d.status === "posted").map((d) => [salesOf(d).shiftId, d]));
     // فواتير البيع بقيد لكل فاتورة بعد إقفال اليوم (Saqr 2026-12-09)
     const perBill = postedShiftEntries(saleEntries);
     return shifts
-      .filter((s) => inF(cairoDay(s.openedAt), s.branchId, f))
+      .filter((s) => inF(cairoDay(s.openedAt), s.branchId, f) && shiftOk(s))
       .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
       .map((s) => { const d = byShift.get(s.id); const e = perBill.get(s.id) ?? null; return { s, z: (s.zReport as unknown as ZReportU | null) ?? null, docId: d?.id ?? e, entryId: d ? salesOf(d).entryId : e }; });
-  }, [shifts, docs, saleEntries, f]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shifts, docs, saleEntries, f, dev, emp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const review = useMemo<Check[]>(() => {
     const out: Check[] = [];
-    for (const c of checks) if (c.discount && c.status !== "void" && inF(cairoDay(c.closedAt ?? c.openedAt), c.branchId, f))
+    for (const c of checks) if (c.discount && c.status !== "void" && inF(cairoDay(c.closedAt ?? c.openedAt), c.branchId, f) && okCheck(c.id))
       out.push({ id: `d${c.id}`, kind: "discount", at: c.closedAt ?? c.openedAt, ref: c.receiptNo ?? "شيك مفتوح", what: c.discount.kind === "percent" ? `خصم ${c.discount.rate / 100}%` : "خصم مبلغ", amount: c.discountTotal, reason: c.discountReason ?? "", by: c.discountApprovedBy ? `بموافقة ${who(c.discountApprovedBy)}` : "" });
-    for (const i of items) { const at = i.updatedAt ?? i.createdAt; if (inF(cairoDay(at), null, { ...f, branchId: null }))
+    for (const i of items) { const at = i.updatedAt ?? i.createdAt; if (inF(cairoDay(at), null, { ...f, branchId: null }) && okCheck(orderCheck.get(i.orderId)))
       out.push({ id: `v${i.id}`, kind: "void", at, ref: i.firedAt ? "بعد الإرسال للمطبخ" : "قبل الإرسال", what: `${i.qty} × ${i.name.ar}`, amount: Math.round(i.qty * i.unitPrice), reason: i.voidReason ?? "", by: who(i.voidedBy) }); }
-    for (const r of receipts) if (inF(cairoDay(r.issuedAt), r.branchId, f))
+    for (const r of receipts) if (inF(cairoDay(r.issuedAt), r.branchId, f) && (!filtered || okShifts.has(r.shiftId ?? "")))
       out.push({ id: `r${r.id}`, kind: "return", at: r.issuedAt, ref: r.receiptNo, what: r.bill.lines.map((l) => `${l.qty} × ${l.name.ar}`).join("، "), amount: r.bill.payable, reason: "", by: who(r.issuedBy) });
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [checks, items, receipts, f, members]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [checks, items, receipts, f, members, filtered, okShifts, checkShift, orderCheck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closed = rows.filter((r) => r.z);
   const sum = (g: (z: ZReportU) => number) => closed.reduce((s, r) => s + g(r.z!), 0);
@@ -71,7 +89,7 @@ export default function PosAudit() {
   const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> } };
 
   const cols: Column<Row>[] = [
-    { key: "z", header: "الوردية", cell: (r) => <div><div className="flex items-center gap-2 font-semibold"><span>{r.s.device}</span>{r.s.zNumber ? <span className="num text-[12.5px] text-muted" dir="ltr">Z{r.s.zNumber}</span> : null}</div><div className="num text-[12px] text-muted">{time(r.s.openedAt)} ← {time(r.s.closedAt)}</div></div> },
+    { key: "z", header: "الوردية", cell: (r) => <div><div className="flex items-center gap-2 font-semibold"><span>{devName(r.s.device)}</span>{r.s.zNumber ? <span className="num text-[12.5px] text-muted" dir="ltr">Z{r.s.zNumber}</span> : null}</div><div className="num text-[12px] text-muted">{time(r.s.openedAt)} ← {time(r.s.closedAt)}</div></div> },
     { key: "who", header: "الكاشير", hideOnMobile: true, cell: (r) => who(r.s.openedBy) },
     { key: "sales", header: "المبيعات", align: "end", cell: (r) => r.z ? <div><div className="num font-semibold" dir="ltr">{fmt(r.z.sales.total)}</div><div className="text-[12px] text-muted"><span className="num">{r.z.sales.count}</span> فاتورة</div></div> : <span className="text-muted">—</span> },
     { key: "disc", header: "الخصومات", align: "end", hideOnMobile: true, cell: (r) => <span className="num" dir="ltr">{r.z ? fmt(r.z.sales.discount, "—") : "—"}</span> },
@@ -99,6 +117,11 @@ export default function PosAudit() {
   return (
     <div className="grid gap-5">
       {bar}
+      <div className="flex flex-wrap items-end gap-3">
+        <Select label="الجهاز" className="w-48" value={dev} onChange={(e) => setDev(e.target.value)} options={[{ value: "", label: "كل الأجهزة" }, ...devices.map((d) => ({ value: d, label: devName(d) }))]} />
+        <Select label="صاحب الوردية" className="w-56" value={emp} onChange={(e) => setEmp(e.target.value)} options={[{ value: "", label: "كل الموظفين" }, ...people]} />
+        {filtered ? <Button variant="ghost" size="sm" onClick={() => { setDev(""); setEmp(""); }}>امسح الفلتر</Button> : null}
+      </div>
       <Tiles title="الفترة" tiles={[
         { label: "صافي مبيعات الكاشير", value: fmt(sum((z) => z.sales.total) - sum((z) => z.returns.total)), sub: `${closed.length} وردية مقفولة`, icon: <CircleDollarSign /> },
         { label: "الخصومات", value: fmt(sum((z) => z.sales.discount)), icon: <BadgePercent />, tone: "warn" },
