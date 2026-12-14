@@ -88,7 +88,7 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
       </Card>
 
       <Card>
-        <CardHeader icon={<Banknote />} title={`فئات ${currencyName(base)}`} subtitle="الفلوس الورقية والمعدنية اللي بتتعامل بيها، وبتستخدم في عدّ النقدية في الخزينة" />
+        <CardHeader icon={<Banknote />} title="فئات العملة الأساسية" subtitle={`فئات ${currencyName(base)} الورقية والمعدنية اللي بتتعامل بيها، وبتستخدم في عدّ النقدية في الخزينة والدرج`} />
         <div className="flex flex-wrap gap-2 px-5 pb-3">
           {denoms.map((d) => (
             <span key={d} className="inline-flex h-9 items-center gap-1 rounded-full border border-line bg-surface ps-3 pe-1 text-[14px] font-semibold">
