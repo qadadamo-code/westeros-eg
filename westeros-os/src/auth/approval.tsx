@@ -21,7 +21,7 @@ import { useSession } from "./session";
 
 /** the users-list permission that lets a user do the action alone (and approve it for others) */
 export const permFor = (a: Action): SupplyPerm | null =>
-  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : a.kind === "safe.move" ? "pos.safeMove" : a.kind === "safe.receive" ? "pos.safeReceive" : a.kind === "customer.credit" ? "pos.customerCredit" : null;
+  a.kind === "void" ? (a.afterSend ? "pos.void" : null) : a.kind === "refund" ? "pos.closedRefund" : a.kind === "discount" || a.kind === "comp" ? "pos.discount" : a.kind === "safe.move" ? "pos.safeMove" : a.kind === "safe.receive" ? "pos.safeReceive" : a.kind === "customer.credit" ? "pos.customerCredit" : a.kind === "staff.buy" ? "hr.approve" : null;
 
 /** who may approve the action with their PIN: allowed level + the users-list permission, owner first (Saqr 2026-12-08) */
 export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof memberCan>[1], action: Action, except: (string | null | undefined)[]) => {
@@ -30,7 +30,9 @@ export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof 
 };
 
 type Request = { action: Action; label: string; why?: string; resolve: (m: Membership | null) => void };
-const Ctx = createContext<((a: Action, label: string, policy?: Policy, why?: string) => Promise<Membership | null>) | null>(null);
+/** remote: the request goes to the approvers' phones right away; signal: the caller no longer needs it (the dialog closes) */
+export type ApproveOpts = { remote?: boolean; signal?: AbortSignal };
+const Ctx = createContext<((a: Action, label: string, policy?: Policy, why?: string, opts?: ApproveOpts) => Promise<Membership | null>) | null>(null);
 
 export function ApprovalProvider({ children }: { children: ReactNode }) {
   const repo = useRepo();
@@ -53,7 +55,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   const appUrl = () => `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 
   const request = useCallback(
-    async (action: Action, label: string, policy?: Policy, why?: string) => {
+    async (action: Action, label: string, policy?: Policy, why?: string, opts?: ApproveOpts) => {
       const staff = session.staff;
       if (!staff || !scope.restaurantId) return null;
       // صلاحيات الدور من قائمة المستخدمين (Saqr 2026-12-08): a cashier without «إلغاء» / «الخصم» asks a manager, whatever the built-in level
@@ -76,15 +78,20 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       setRemoteMsg(null);
       setReason("");
       setPicked(list.length === 1 ? list[0] : null);
+      if (opts?.signal?.aborted) return null;
       return new Promise<Membership | null>((resolve) => {
         const r = { action, label, why: why?.trim() || undefined, resolve };
         reqRef.current = r;
         setReq(r);
+        setAutoRemote(!!opts?.remote);
+        opts?.signal?.addEventListener("abort", () => { if (reqRef.current === r) finishRef.current(null); }, { once: true });
       });
     },
     [repo, scope.restaurantId, session.staff, toast, t, lists],
   );
 
+  const [autoRemote, setAutoRemote] = useState(false);
+  const finishRef = useRef<(m: Membership | null) => void>(() => undefined);
   const finish = (m: Membership | null) => {
     if (!m && remote && remote.status === "pending" && scope.restaurantId) void db().update("staffRequests", remote.id, { status: "cancelled" }).catch(() => undefined);
     setRemoteId(null);
@@ -92,7 +99,9 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     reqRef.current = null;
     setReq(null);
     setPicked(null);
+    setAutoRemote(false);
   };
+  finishRef.current = finish;
 
   const check = async (pin: string) => {
     if (!scope.restaurantId || !req) return false;
@@ -148,6 +157,12 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       toast({ title: lang === "ar" ? "تعذر إرسال الطلب" : "Could not send", description: e instanceof Error ? e.message : String(e), tone: "error" });
     }
   };
+  // طلب على حساب موظف ما ردش (Saqr 2026-12-14): goes to the managers' phones without a tap
+  useEffect(() => {
+    if (!autoRemote || !req || remoteId || !targets.length) return;
+    setAutoRemote(false);
+    void askRemote();
+  }, [autoRemote, req, remoteId, targets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // the manager answered on his phone (live, and polled every 3 s in case the live update is late: Saqr 2026-12-08 13:21)
   const settle = (row: { status: string; data: Record<string, unknown> } | null) => {
     if (!row || !reqRef.current) return false;

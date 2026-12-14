@@ -141,7 +141,9 @@ export type Action =
   | { kind: "safe.move" }
   | { kind: "safe.receive" }
   /** آجل على حساب زبون (Saqr 2026-12-09): بموافقة مدير عنده «البيع الآجل للزبائن» */
-  | { kind: "customer.credit" };
+  | { kind: "customer.credit" }
+  /** شراء على حساب موظف ما ردش (Saqr 2026-12-14): مدير بصلاحية «الموافقة على طلبات الموظفين» */
+  | { kind: "staff.buy" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -195,6 +197,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
     case "safe.move":
     case "safe.receive":
     case "customer.credit":
+    case "staff.buy":
       // the users-list permission decides (src/auth/approval.tsx); the owner always may
       return role === "owner" ? { ok: true } : need();
   }

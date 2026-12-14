@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Hourglass, UserRound, X } from "lucide-react";
 import { useSession } from "@/auth/session";
+import { useApproval } from "@/auth/approval";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import { lineUnitPrice } from "@/data/pricing";
 import type { Check, MenuItem, OrderItem, StaffRequest } from "@/data/types";
@@ -19,6 +20,8 @@ import { setBillDiscount } from "../ops";
 import { takePayment } from "../sale";
 
 export const STAFF_REASON = "موظف";
+/** الموظف ما ردش (Saqr 2026-12-14): بعد 3 دقايق الطلب بيتحول للمدير */
+const ESCALATE_MS = 180_000;
 export const isStaffDiscount = (c: Pick<Check, "discountReason"> | null) => !!c?.discountReason?.startsWith(STAFF_REASON);
 
 export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part = null, onPaid }: {
@@ -117,10 +120,44 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
     if (!open || !req || req.status !== "pending" || !ringFrom) return;
     let n = 0;
     const t = setInterval(() => {
-      if (Date.now() - ringFrom > 120_000 || ++n > 40) return clearInterval(t);
+      if (Date.now() - ringFrom > ESCALATE_MS || ++n > 60) return clearInterval(t);
       push(req.id, req.amount);
     }, 3000);
     return () => clearInterval(t);
+  }, [open, req?.id, req?.status, ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  // الطلب بيروح لموبايل الموظف أول ما الشاشة تفتح (Saqr 2026-12-14)، والرقم السري على الكاشير لسه متاح
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (!open) autoSent.current = false;
+  }, [open]);
+  useEffect(() => {
+    if (!open || autoSent.current || reqId || busy || !price || overLimit || charge <= 0 || !live.length) return;
+    autoSent.current = true;
+    void send();
+  }, [open, reqId, busy, !!price, overLimit, charge]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ما ردش خلال 3 دقايق: موافقة المدير (رقمه السري هنا أو من موبايله، بيوصله على طول)
+  const approve = useApproval();
+  const [escalated, setEscalated] = useState(false);
+  useEffect(() => {
+    setEscalated(false);
+  }, [reqId]);
+  useEffect(() => {
+    if (!open || !req || req.status !== "pending" || !ringFrom || !buyer) return;
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      setEscalated(true);
+      void approve({ kind: "staff.buy" }, `شراء على حساب ${buyer.profile.name} · ${egp(req.amount)}`, undefined, `${buyer.profile.name} ما ردّ خلال 3 دقايق`, { remote: true, signal: ctl.signal }).then(async (m) => {
+        if (!m || ctl.signal.aborted) return;
+        const cur = await db.get("staffRequests", req.id);
+        if (!cur || cur.status !== "pending") return;
+        await db.update("staffRequests", req.id, { status: "approved", data: { ...cur.data, approvedAt: new Date().toISOString(), managerId: m.id, managerName: m.name } });
+        await complete({ ...cur, status: "approved" });
+      });
+    }, Math.max(0, ringFrom + ESCALATE_MS - Date.now()));
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
   }, [open, req?.id, req?.status, ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
   // الموظف يكتب الرقم السري بتاعه على الكاشير نفسه، قبل الإرسال أو وهو مستني (Saqr 2026-12-09)
   const [pinErr, setPinErr] = useState<string | null>(null);
@@ -190,7 +227,7 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
           {completing ? (
             <p className="flex items-center gap-2 rounded-xl bg-ok-soft px-3 py-3 text-[14px] font-semibold text-ok"><Hourglass className="size-5 animate-pulse" /> {buyer.profile.name} وافق، جاري تقفيل الطلب والطباعة…</p>
           ) : waiting && ringFrom ? (
-            <p className="flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-3 text-[14px] font-semibold text-warn"><Hourglass className="size-5 animate-pulse" /> مستني {buyer.profile.name} يوافق ويكتب الرقم السري من جهازه…</p>
+            <p className="flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-3 text-[14px] font-semibold text-warn"><Hourglass className="size-5 animate-pulse" /> {escalated ? `${buyer.profile.name} ما ردّ خلال 3 دقايق، الطلب اتحول للمدير…` : `مستني ${buyer.profile.name} يوافق من موبايله (بعد 3 دقايق بيتحول للمدير)…`}</p>
           ) : declined ? (
             <p className="flex items-center gap-2 rounded-xl bg-danger-soft px-3 py-3 text-[14px] font-semibold text-danger"><X className="size-5" /> {buyer.profile.name} رفض الطلب</p>
           ) : req ? (
