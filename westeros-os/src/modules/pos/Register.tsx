@@ -818,10 +818,11 @@ export default function Register() {
     return true;
   };
 
-  /** الاستدعاء من غير بيجر: QR على فاتورة طلب الصالة يفتح شاشة الزبون (Saqr 2026-11-29) */
+  /** الاستدعاء من غير بيجر: QR على فاتورة طلب الاستلام يفتح شاشة الزبون (Saqr 2026-11-29, كل الاستلام 2026-12-14) */
   const withPickup = (model: ReceiptModel, os: { id: string; mode: string }[]): ReceiptModel => {
-    const o = os.find((x) => x.mode === "dine_in");
-    return hall.system === "self" && hall.qr.on && o ? { ...model, pickup: { title: hall.qr.title || "تابع طلبك", body: hall.qr.welcome, qr: pickupUrl(o.id) } } : model;
+    // كل طلبات الاستلام (Saqr 2026-12-14): صالة وتيك أواي واستلام، مش التوصيل
+    const o = os.find((x) => (x.mode === "dine_in" && hall.system === "self") || x.mode === "takeaway");
+    return hall.qr.on && o ? { ...model, pickup: { title: hall.qr.title || "تابع طلبك", body: hall.qr.welcome, qr: pickupUrl(o.id) } } : model;
   };
   /** a closed order's receipt, to see and print again (Saqr 2026-11-26) */
   const showClosed = async (c: Check) => {

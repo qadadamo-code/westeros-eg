@@ -245,7 +245,7 @@ function QrCall({ hall, set, readOnly }: PartProps) {
   const questions = [0, 1, 2].map((i) => q.survey.questions[i] ?? DEFAULT_HALL.qr.survey.questions[i]);
   return (
     <Card className="grid gap-3 p-4">
-      <Head icon={<QrCode />} title="الاستدعاء من غير بيجر (QR)" help="QR على فاتورة طلب الصالة. الزبون بيفتحه، فتظهر على موبايله شاشة فيها طلبه ومراحله، وبتستدعيه لما يجهز" />
+      <Head icon={<QrCode />} title="الاستدعاء من غير بيجر (QR)" help="QR على فاتورة كل طلبات الاستلام (الصالة والتيك أواي). الزبون بيفتحه، فتظهر على موبايله شاشة فيها طلبه ومراحله، وبتستدعيه لما يجهز" />
       {q.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
