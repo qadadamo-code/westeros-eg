@@ -25,6 +25,7 @@ import { useFinance, type Fin } from "./useFinance";
 import { drawerMoves, settleDrawerMove, type DrawerMoveRow } from "./drawerSettle";
 import { useSession } from "@/auth/session";
 import { useCc } from "../useCc";
+import { useMay } from "../useAccess";
 import { RawDialog } from "../catalog/RawMaterials";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
@@ -408,7 +409,9 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const [hi, setHi] = useState(0);
   // تعريف صنف جديد من جوه الفاتورة (Saqr 2026-12-14): كرت مادة الخام فوق الفاتورة، وبعد الحفظ بيتضاف سطر
   const [newRaw, setNewRaw] = useState(false);
+  // صلاحية إضافة مواد الخام في الأدوار (Saqr 2026-12-14): نفس زر «إضافة» في المخازن ← مواد الخام
   const { can } = useSession();
+  const may = useMay();
   const matches = useMemo(() => {
     const k = q.trim().toLowerCase();
     if (!k) return [];
@@ -472,7 +475,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                   else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
                   else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
                 }} />
-              {can("inventory.manage") ? <Button type="button" variant="secondary" className="h-12 shrink-0" icon={<Plus />} title="تعريف صنف جديد (مادة خام)" onClick={() => setNewRaw(true)}>صنف جديد</Button> : null}
+              {can("inventory.manage") && may("catalog.raws", "add") ? <Button type="button" variant="secondary" className="h-12 shrink-0" icon={<Plus />} title="تعريف صنف جديد (مادة خام)" onClick={() => setNewRaw(true)}>صنف جديد</Button> : null}
               {matches.length ? (
                 <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
                   {matches.map((it, i) => { const last = lastPrice.get(it.id); return (
