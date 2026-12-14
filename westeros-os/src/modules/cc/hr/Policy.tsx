@@ -13,6 +13,7 @@ import { changedLines, daysText, payLines, policyOf, rulesArticle } from "./poli
 import { saveWithNotice } from "./ops";
 import { useHrx } from "./useHrx";
 import { err } from "./ui";
+import { brandHeader } from "../finance/ui";
 
 export default function PolicyPage() {
   const rights = useArea();
@@ -49,12 +50,13 @@ export function PolicyView({ s, graceMin }: { s: HrSettings; graceMin: number })
   );
 }
 
+const BRAND_CSS_PRINT = ".pbrand{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px;line-height:1.4}.pbrand img{max-height:54px;max-width:150px;object-fit:contain}.pbrand small{color:#555;font-size:11px}";
 const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string);
 export function printPolicy(s: HrSettings, graceMin: number, employer = "") {
   const p = policyOf(s);
   const w = window.open("", "_blank");
   if (!w) return;
-  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(p.title)}</title><style>body{font-family:system-ui,Tahoma,sans-serif;max-width:800px;margin:24px auto;padding:0 16px;line-height:1.9;font-size:14px}h1{text-align:center;font-size:20px}h2{font-size:16px;margin-top:22px}p{white-space:pre-line;margin:0}.sig{display:flex;justify-content:space-between;margin-top:48px}</style></head><body><h1>${esc(p.title)}${employer ? `<br><small>${esc(employer)}</small>` : ""}</h1><p>طبقًا لـ${esc(p.law)}</p>${policyArticles(s, graceMin).map((x) => `<h2>${esc(x.title)}</h2><p>${esc(x.body)}</p>`).join("")}<div class="sig"><div>الطرف الأول (صاحب العمل)<br>التوقيع:</div><div>الطرف الثاني (الموظف)<br>الاسم:<br>التوقيع:</div></div></body></html>`);
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(p.title)}</title><style>body{font-family:system-ui,Tahoma,sans-serif;max-width:800px;margin:24px auto;padding:0 16px;line-height:1.9;font-size:14px}h1{text-align:center;font-size:20px}h2{font-size:16px;margin-top:22px}p{white-space:pre-line;margin:0}.sig{display:flex;justify-content:space-between;margin-top:48px}${BRAND_CSS_PRINT}</style></head><body>${brandHeader()}<h1>${esc(p.title)}${employer ? `<br><small>${esc(employer)}</small>` : ""}</h1><p>طبقًا لـ${esc(p.law)}</p>${policyArticles(s, graceMin).map((x) => `<h2>${esc(x.title)}</h2><p>${esc(x.body)}</p>`).join("")}<div class="sig"><div>الطرف الأول (صاحب العمل)<br>التوقيع:</div><div>الطرف الثاني (الموظف)<br>الاسم:<br>التوقيع:</div></div></body></html>`);
   w.document.close();
   setTimeout(() => w.print(), 300);
 }

@@ -7,6 +7,8 @@ import { major, MONEY_MASK, moneyHidden, UNITS_PER_MAJOR, type Units } from "@/l
 import { Button, Dialog, Input, Select } from "@/ui";
 import type { Fin } from "./useFinance";
 import { useFinPerms } from "./perms";
+import { useSession } from "@/auth/session";
+import { BRAND_LOGO } from "@/lib/receipt/brandLogo";
 
 /**
  * رصيد الحساب جنب اختياره (Mohammed 2026-11-24): the posted balance of the picked account, for users given
@@ -178,6 +180,26 @@ export async function openLedgerBubble(accountId: string, label: string) {
   window.open(`${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}`, "_blank", "noopener");
 }
 
+/**
+ * لوجو الشركة على كل المطبوعات (Saqr 2026-12-14): the logo from the invoice designer (or the house artwork) and the
+ * restaurant name sit on top of every printed report and statement.
+ */
+let BRAND: { logo: string | null; name: string } = { logo: BRAND_LOGO, name: "" };
+export function PrintBrandSync() {
+  const s = useLive("settings").data[0];
+  const name = useSession().restaurant?.name.ar ?? "";
+  const logo = s?.invoice?.design?.logoDataUrl ?? BRAND_LOGO;
+  useEffect(() => { BRAND = { logo, name }; }, [logo, name]);
+  return null;
+}
+export const printBrand = () => BRAND;
+const BRAND_CSS = `.pbrand{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}.pbrand img{max-height:54px;max-width:150px;object-fit:contain}.pbrand b{font-size:15px}.pbrand small{color:#555;font-size:10.5px}`;
+/** the header strip: logo on one side, company name and print time on the other */
+export function brandHeader(): string {
+  const now = new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
+  return `<div class="pbrand"><div>${BRAND.name ? `<b>${esc(BRAND.name)}</b><br>` : ""}<small>اتطبع ${esc(now)}</small></div>${BRAND.logo ? `<img src="${BRAND.logo}" alt="">` : ""}</div>`;
+}
+
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export interface PrintCell { text: string | number; align?: "start" | "end"; bold?: boolean; indent?: number }
 /** طباعة: opens the print dialog on a clean right-to-left page holding only this table. */
@@ -188,8 +210,8 @@ export function printTable(title: string, subtitle: string, head: string[], rows
   };
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page{size:A4;margin:14mm}body{font-family:Tajawal,Arial,sans-serif;color:#000;font-size:12px}h1{font-size:18px;margin:0 0 2px}p{margin:0 0 10px;color:#444}
-    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px}th{background:#eee;text-align:right}tfoot td{font-weight:700;background:#f5f5f5}
-  </style></head><body><h1>${esc(title)}</h1><p>${esc(subtitle)}</p><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => cell(c)).join("")}</tr>`).join("")}</tbody>${foot ? `<tfoot><tr>${foot.map((c) => cell(c)).join("")}</tr></tfoot>` : ""}</table></body></html>`;
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px}th{background:#eee;text-align:right}tfoot td{font-weight:700;background:#f5f5f5}${BRAND_CSS}
+  </style></head><body>${brandHeader()}<h1>${esc(title)}</h1><p>${esc(subtitle)}</p><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => cell(c)).join("")}</tr>`).join("")}</tbody>${foot ? `<tfoot><tr>${foot.map((c) => cell(c)).join("")}</tr></tfoot>` : ""}</table></body></html>`;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0";
@@ -220,12 +242,12 @@ export function Confirm({ open, onClose, onConfirm, title, description, confirmL
 }
 
 /** Prints a free page (a voucher, a statement): right-to-left, black on white. */
-export function printDoc(title: string, body: string, opt: { page?: string; css?: string } = {}) {
+export function printDoc(title: string, body: string, opt: { page?: string; css?: string; noBrand?: boolean } = {}) {
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page{size:${opt.page ?? "A5 landscape"};margin:${opt.page ? "16mm 15mm" : "12mm"}}body{font-family:Tajawal,Arial,sans-serif;color:#000;font-size:13px}h1{font-size:20px;margin:0;text-align:center}
     .row{display:flex;justify-content:space-between;gap:16px;margin:8px 0}.box{border:1px solid #000;padding:6px 10px;border-radius:4px}.lbl{color:#444}.sign{margin-top:36px;display:flex;justify-content:space-between}
-    .sign span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}${opt.css ?? ""}
-  </style></head><body>${body}</body></html>`;
+    .sign span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}${BRAND_CSS}${opt.css ?? ""}
+  </style></head><body>${opt.noBrand ? "" : brandHeader()}${body}</body></html>`;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0";
