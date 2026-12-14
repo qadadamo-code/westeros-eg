@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useBranch } from "@/auth/session";
+import { useBranch, useSession } from "@/auth/session";
 import { useDb, useLive, type Db } from "@/data/hooks";
 import type { DiningTable, FloorDecor, Units, Zone } from "@/data/types";
 import { formatMoney } from "@/lib/money";
@@ -18,8 +18,10 @@ export function useNow(ms = 30_000) {
 }
 
 /** Everything the floor needs, live from every device. */
-export function useFloorData() {
-  const branch = useBranch();
+export function useFloorData(branchId?: string) {
+  const own = useBranch();
+  const { branches } = useSession();
+  const branch = (branchId ? branches.find((b) => b.id === branchId) : null) ?? own;
   const bq = branch ? { branchId: branch.id } : {};
   const since = useMemo(() => startOfDay().toISOString(), []);
   const resSince = useMemo(() => new Date(Date.now() - 6 * 3600_000).toISOString(), []);

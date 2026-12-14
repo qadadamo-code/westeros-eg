@@ -51,7 +51,28 @@ export function keepReceiptPrinter(id: string | null) {
 export const BRANCH_KEYS = ["printers", "receiptPrinterId", "kitchenDefaultPrinterId", "categoryPrinters", "stickerPrinterId", "dayAutoHour", "dayBlockOpen", "stationHostId", "stationAlert"] as const;
 /** the lists with a general setting changed in every branch */
 export const withPrintAll = (lists: MfgLists, branchIds: string[], p: Partial<PrintSetup>): MfgLists =>
-  branchIds.reduce((l, b) => withPrintFor(l, b, p), lists);
+  branchIds.reduce((l, b) => withPrintFor(l, b, keepBranchOwn(savedPrintOf(l, b), p)), lists);
+
+/**
+ * نظام العمل في الصالة والمطبخ لكل فرع (Saqr 2026-12-14): a general change never touches a branch's own kitchen system,
+ * hall system or self-service call method; those are saved for one branch with withPrintFor.
+ */
+function keepBranchOwn(cur: PrintSetup, p: Partial<PrintSetup>): Partial<PrintSetup> {
+  const { kitchenPrint: _k, ...rest } = p;
+  if (!rest.hall) return rest;
+  const own = cur.hall;
+  const h = rest.hall;
+  return {
+    ...rest,
+    hall: {
+      ...h,
+      system: own?.system ?? h.system,
+      pagers: h.pagers ? { ...h.pagers, on: own?.pagers?.on ?? h.pagers.on } : h.pagers,
+      queue: h.queue ? { ...h.queue, on: own?.queue?.on ?? h.queue.on } : h.queue,
+      qr: h.qr ? { ...h.qr, on: own?.qr?.on ?? h.qr.on } : h.qr,
+    },
+  };
+}
 export type BranchPrinter = PrinterDef & { branchId: string };
 /** every branch's printers, each with its branch */
 export function allPrinters(lists: MfgLists, branchIds: string[]): BranchPrinter[] {

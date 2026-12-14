@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { BellRing, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
 import type { HallSetup, HallSystem, PrintSetup } from "@/data/types";
-import { Button, Card, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
+import { Button, Card, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
@@ -22,34 +22,20 @@ const ABOUT: Record<HallSystem, string> = {
   full: "هوست وكابتن أوردر وويتر ومساعد ويتر وخدمات. الطلب بيتسجل على ترابيزة، والويتر بيدخل طلبات الصالة من شاشته، والطباعة من الكاشير بس.",
 };
 
-type Props = { hall: HallSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean };
+type Props = { hall: HallSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; saveBranch: (p: Partial<PrintSetup>) => Promise<unknown>; branchId: string; readOnly: boolean };
 
-export default function HallSettings({ hall, save, readOnly }: Props) {
+export default function HallSettings({ hall, save, saveBranch, branchId, readOnly }: Props) {
   const { can } = useSession();
-  const { toast } = useToast();
   const set = (p: Partial<HallSetup>) => !readOnly && void save({ hall: { ...hall, ...p } });
-  // نظام واحد بس، وبتأكيد قبل التغيير وتنبيه بعده (Saqr 2026-12-02)
-  const [nextSystem, setNextSystem] = useState<HallSystem | null>(null);
+  // نظام الصالة وطريقة الاستدعاء لكل فرع، والتغيير بيتنفذ بـ «حفظ التعديلات» مش برسالة تأكيد (Saqr 2026-12-14)
+  const setOwn = (p: Partial<HallSetup>) => !readOnly && void saveBranch({ hall: { ...hall, ...p } });
   const mode = selfModeOf(hall);
-  const [nextMode, setNextMode] = useState<SelfMode | null>(null);
-  const applySystem = () => {
-    if (!nextSystem) return;
-    const from = HALL_LABEL[hall.system];
-    set({ system: nextSystem });
-    toast({ title: `تم تغيير نظام العمل في الصالة من «${from}» إلى «${HALL_LABEL[nextSystem]}»`, tone: "success" });
-    setNextSystem(null);
-  };
-  const applyMode = () => {
-    if (!nextMode) return;
-    set({ pagers: { ...hall.pagers, on: nextMode === "pager" }, queue: { ...hall.queue, on: nextMode === "queue" }, qr: { ...hall.qr, on: nextMode === "qr" } });
-    toast({ title: `تم تغيير طريقة الاستدعاء من «${mode ? SELF_MODE_LABEL[mode] : "من غير"}» إلى «${SELF_MODE_LABEL[nextMode]}»`, tone: "success" });
-    setNextMode(null);
-  };
+  const pickMode = (m: SelfMode) => setOwn({ pagers: { ...hall.pagers, on: m === "pager" }, queue: { ...hall.queue, on: m === "queue" }, qr: { ...hall.qr, on: m === "qr" } });
   return (
     <div className="grid gap-5">
       <Card className="grid gap-3 p-4">
-        <Head icon={<Utensils />} title="نظام الصالة" help="نظام واحد بس للفرع. الشاشات اللي في قائمة التشغيل بتتغير حسبه" />
-        <Segmented label="نظام الصالة" value={hall.system} onChange={(system) => !readOnly && system !== hall.system && setNextSystem(system)} options={(["self", "semi", "full"] as HallSystem[]).map((v) => ({ value: v, label: HALL_LABEL[v] }))} />
+        <Head icon={<Utensils />} title="نظام الصالة" help="نظام واحد بس للفرع. الشاشات اللي في قائمة التشغيل بتتغير حسبه بعد «حفظ التعديلات»" />
+        <Segmented label="نظام الصالة" value={hall.system} onChange={(system) => system !== hall.system && setOwn({ system })} options={(["self", "semi", "full"] as HallSystem[]).map((v) => ({ value: v, label: HALL_LABEL[v] }))} />
         <p className="text-[13px] text-muted">{ABOUT[hall.system]}</p>
       </Card>
 
@@ -57,7 +43,7 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
         <>
           <Card className="grid gap-3 p-4">
             <Head icon={<BellRing />} title="طريقة استدعاء الزبون" help="طريقة واحدة بس في الخدمة الذاتية" />
-            <Segmented label="طريقة الاستدعاء" value={mode ?? ("" as SelfMode)} onChange={(m) => !readOnly && m !== mode && setNextMode(m)} options={(["pager", "queue", "qr"] as SelfMode[]).map((v) => ({ value: v, label: SELF_MODE_LABEL[v] }))} />
+            <Segmented label="طريقة الاستدعاء" value={mode ?? ("" as SelfMode)} onChange={(m) => m !== mode && pickMode(m)} options={(["pager", "queue", "qr"] as SelfMode[]).map((v) => ({ value: v, label: SELF_MODE_LABEL[v] }))} />
             {!mode ? <p className="text-[13px] text-warn">لسه ما اخترتش طريقة.</p> : null}
           </Card>
           {mode === "pager" ? <Pagers hall={hall} set={set} readOnly={readOnly} /> : null}
@@ -78,23 +64,16 @@ export default function HallSettings({ hall, save, readOnly }: Props) {
 
       <Facilities hall={hall} set={set} readOnly={readOnly} />
 
-      <Card className="grid gap-3 p-4">
-        <Head icon={<LayoutGrid />} title="شكل الصالة" help="الترابيزات وأماكنها وأرقامها (اتنقل هنا من الحسابات)" />
-        {can("floor.edit") ? (
-          <Suspense fallback={<Skeleton className="h-64" />}><FloorPage embedded initialMode="design" /></Suspense>
-        ) : (
-          <p className="text-[13px] text-muted">الدور بتاعك مالوش صلاحية تعديل شكل الصالة.</p>
-        )}
-      </Card>
-      <Dialog open={!!nextSystem} onClose={() => setNextSystem(null)} size="sm" title="تغيير نظام الصالة"
-        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setNextSystem(null)}>رجوع</Button><Button variant="brass" onClick={applySystem}>غيّر النظام</Button></div>}>
-        <p className="text-[15px]">هيتغير نظام العمل في الصالة من <b>«{HALL_LABEL[hall.system]}»</b> إلى <b>«{nextSystem ? HALL_LABEL[nextSystem] : ""}»</b>.</p>
-        <p className="mt-2 text-[13px] text-muted">الشاشات اللي في قائمة التشغيل هتتغير على كل الأجهزة في الفرع.</p>
-      </Dialog>
-      <Dialog open={!!nextMode} onClose={() => setNextMode(null)} size="sm" title="تغيير طريقة الاستدعاء"
-        footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setNextMode(null)}>رجوع</Button><Button variant="brass" onClick={applyMode}>غيّر</Button></div>}>
-        <p className="text-[15px]">هتتغير طريقة استدعاء الزبون من <b>«{mode ? SELF_MODE_LABEL[mode] : "من غير"}»</b> إلى <b>«{nextMode ? SELF_MODE_LABEL[nextMode] : ""}»</b>، والطريقة القديمة هتتقفل.</p>
-      </Dialog>
+      {hall.system !== "self" ? (
+        <Card className="grid gap-3 p-4">
+          <Head icon={<LayoutGrid />} title="شكل الصالة" help="الترابيزات وأماكنها وأرقامها في الفرع ده. بيظهر في الخدمة الكاملة والشبه ذاتية" />
+          {can("floor.edit") ? (
+            <Suspense fallback={<Skeleton className="h-64" />}><FloorPage key={branchId} embedded initialMode="design" branchId={branchId} /></Suspense>
+          ) : (
+            <p className="text-[13px] text-muted">الدور بتاعك مالوش صلاحية تعديل شكل الصالة.</p>
+          )}
+        </Card>
+      ) : null}
     </div>
   );
 }

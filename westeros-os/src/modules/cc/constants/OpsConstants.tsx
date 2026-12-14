@@ -27,9 +27,8 @@ import { DEFAULT_REVIEW_MIN, kitchenTimeOf, orderMinutes } from "@/modules/kitch
 import { printNode } from "@/lib/receipt";
 import { Button, Card, Dialog, IconButton, Input, Segmented, Select, Skeleton, Switch } from "@/ui";
 import { listsOf } from "../lib";
-import { Confirm } from "../finance/ui";
 import { KitchenTicketView, SAMPLE_TICKET, TICKET_KEYS, ticketLayout } from "../print/KitchenTicket";
-import { allPrinters, devicePrinter, savedPrintOf, setDevicePrinter, withPrintAll } from "../print/setup";
+import { allPrinters, devicePrinter, savedPrintOf, setDevicePrinter, withPrintAll, withPrintFor } from "../print/setup";
 import { useSession } from "@/auth/session";
 import { DailySettings } from "@/modules/kitchen/daily/DailySettings";
 import { mainBranchOf, onMenuOf } from "../menu/menuBranch";
@@ -60,6 +59,16 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const ref = branchId && ids.includes(branchId) ? branchId : ids[0] ?? "";
   const setup = savedPrintOf(lists, ref);
   const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintAll(lists, ids.length ? ids : [ref], p) });
+  // نظام العمل في الصالة والمطبخ وشكل الصالة لكل فرع (Saqr 2026-12-14)
+  const [opsBranch, setOpsBranch] = useState(ref);
+  const ob = ids.includes(opsBranch) ? opsBranch : ref;
+  const saveBranch = (p: Partial<PrintSetup>) => db.update("mfgSettings", settings.id, { lists: withPrintFor(lists, ob, p) });
+  const branchPick = branches.length > 1 ? (
+    <Card className="flex flex-wrap items-center gap-3 p-3">
+      <Select aria-label="الفرع" className="min-w-44" value={ob} onChange={(e) => guard(() => setOpsBranch(e.target.value))} options={branches.map((b) => ({ value: b.id, label: b.name.ar }))} />
+      <p className="text-[13px] text-muted">{part === "hall" ? "نظام الصالة وطريقة الاستدعاء وشكل الصالة خاصين بالفرع ده. باقي الإعدادات لكل الفروع." : "نظام العمل في المطبخ خاص بالفرع ده. باقي الإعدادات لكل الفروع."}</p>
+    </Card>
+  ) : null;
   const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
@@ -83,13 +92,13 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kitchen"]} title="أجهزة شاشة المطبخ" help={`${setup.kitchenPrint ? "المطبخ شغال بنظام الطابعات: شاشة المطبخ للعرض بس وبتفتح على أي جهاز. " : ""}في نظام شاشة KDS تسجيل أجهزة شاشة المطبخ إجباري. الجهاز «التفاعلي» بس الشيف يتعامل منه (بيتعمل، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ»، وباقي الأجهزة للعرض.`} />
         : s === "printers" ? <KitchenPrinters settings={settings} readOnly={readOnly} setup={setup} />
         : s === "labels" ? <DailySettings settings={settings} readOnly={readOnly} />
-        : <Kitchen {...P} branchId={ref} />)
+        : <div className="grid gap-5">{branchPick}<Kitchen {...P} setup={savedPrintOf(lists, ob)} saveBranch={saveBranch} branchId={ob} /></div>)
         : part === "kiosk" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["kiosk"]} title="أجهزة الكشك" help="الشاشة اللي الزبون بيطلب منها بنفسه. تسجيلها إجباري زي الكاشير، وكل جهاز ممكن يكون ليه طابعة إيصالات بتاعته. اسم الجهاز بيتسجل على كل طلب." />
         : <Suspense fallback={<Skeleton className="h-40" />}><KioskSettings kiosk={kioskOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
         : part === "hall" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={HALL_KINDS} title="أجهزة الصالة" help="أجهزة كابتن الأوردر (بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير، من غير دفع ولا فواتير مغلقة) وشاشات الهوست والخدمات. القائمة ظاهرة في كل أنظمة الصالة." />
-        : <Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} /></Suspense>)
+        : <div className="grid gap-5">{branchPick}<Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ob)} save={save} saveBranch={saveBranch} branchId={ob} readOnly={readOnly} /></Suspense></div>)
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
         : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
         : s === "zones" ? <DeliverySection part="zones" />
@@ -242,10 +251,9 @@ const FIELDS: [keyof KitchenTicketDesign, string][] = [
   ["appCode", "كود الطلب (تطبيق توصيل)"], ["channel", "قناة البيع"], ["table", "رقم الترابيزة"], ["customer", "اسم العميل"], ["modifiers", "الإضافات"], ["notes", "الملاحظات"], ["time", "الوقت"], ["cashier", "الموظف"],
 ];
 
-function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
+function Kitchen({ setup, save, saveBranch, readOnly, branchId }: Props & { saveBranch: (p: Partial<PrintSetup>) => Promise<unknown>; branchId: string }) {
   const k = setup.kitchen;
   const [catOpen, setCatOpen] = useState(false);
-  const [switchTo, setSwitchTo] = useState<"kds" | "print" | null>(null);
   // the branch's own menu categories (منيو منفصل لكل فرع)
   const { branches } = useSession();
   const main = mainBranchOf(branches);
@@ -257,11 +265,8 @@ function Kitchen({ setup, save, readOnly, branchId }: Props & { branchId: string
       {/* نظام العمل في المطبخ أولاً، والإعدادات تحته حسبه (Saqr 2026-12-04 19:34) */}
       <Card className="grid gap-3 p-4">
         <Head title="نظام العمل في المطبخ" help={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
-        <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && (v === "print") !== setup.kitchenPrint && setSwitchTo(v)} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
+        <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && (v === "print") !== !!setup.kitchenPrint && void saveBranch({ kitchenPrint: v === "print" })} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
       </Card>
-      <Confirm open={!!switchTo} onClose={() => setSwitchTo(null)} confirmLabel="غيّر النظام" title={`تغيير نظام العمل في المطبخ لـ «${switchTo === "print" ? "طابعات" : "شاشة KDS"}»؟`}
-        description={switchTo === "print" ? "الطلبيات هتتطبع على طابعات الفئات، وشاشة المطبخ هتبقى للعرض بس، وكل أوردر هيبقى جاهز لوحده لما وقته يخلص." : "الشيفات هيضغطوا «بدأ» و«جاهز» على شاشة المطبخ، وأجهزة شاشة المطبخ لازم تتسجل وتتوافق عليها، وطابعات المطبخ هتقف."}
-        onConfirm={() => { if (switchTo) void save({ kitchenPrint: switchTo === "print" }); setSwitchTo(null); }} />
       <Card className="grid gap-3 p-4">
         <Head title="ترتيب الأصناف" help="ترتيب الأصناف في طلبية المطبخ المطبوعة وفي شاشة المطبخ" />
         <Segmented label="ترتيب الأصناف" value={setup.kitchenSort ?? "entry"} onChange={(v) => !readOnly && (void save({ kitchenSort: v }), setCatOpen(v === "custom"))}

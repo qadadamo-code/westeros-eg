@@ -35,7 +35,7 @@ const DEFAULT_SIZE: Record<TableShape, { w: number; h: number }> = {
 type Pick = { kind: "transfer" | "merge"; from: string } | null;
 
 /** embedded: inside another page (اعدادات التشغيل > الصالة, شاشة الهوست): no page header, opens in `initialMode` */
-export default function FloorPage({ embedded = false, initialMode }: { embedded?: boolean; initialMode?: CanvasMode } = {}) {
+export default function FloorPage({ embedded = false, initialMode, branchId }: { embedded?: boolean; initialMode?: CanvasMode; branchId?: string } = {}) {
   const f = useDict(floorDict);
   const { loc, L } = useT();
   const db = useDb();
@@ -43,7 +43,7 @@ export default function FloorPage({ embedded = false, initialMode }: { embedded?
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const reduced = useReduced();
-  const data = useFloorData();
+  const data = useFloorData(branchId);
   const { fmtMoney, fmtElapsed, fmtTime } = useFormatters();
   const history = useLayoutHistory();
 
