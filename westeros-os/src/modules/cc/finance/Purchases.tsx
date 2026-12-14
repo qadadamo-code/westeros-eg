@@ -15,7 +15,8 @@ import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { useLinkedStores } from "./linkedStores";
 import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseProblem, purchaseTotals, supplierOf, NO_CREDIT_WHY, type PurchaseLine } from "./purchases";
-import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
+import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
+import { warmJournal } from "./journalOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
 import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
@@ -43,7 +44,8 @@ export default function Purchases() {
   const docs = useLive("finDocs").data;
   const [tabPicked, setTab] = useState<Tab | null>(null);
   const [supplier, setSupplier] = useState<FinDoc | "new" | null>(null);
-  const [invoice, setInvoice] = useState<{ supplierId?: string; request?: StockRequest; drawer?: DrawerMoveRow } | null>(null);
+  const [invoice, setInvoice] = useState<{ supplierId?: string; request?: StockRequest; drawer?: DrawerMoveRow; edit?: FinDoc } | null>(null);
+  const canEdit = perms.has("docs.edit");
   // مدفوعات بدون فاتورة/سند (Saqr 2026-12-10): صرف وإيداع درج الكاشير لحد ما يتسجل لهم مقابل
   const linkId = (key: string) => fin.accounts.find((a) => a.code === fin.settings.links[key])?.id ?? null;
   const pendingId = linkId("drawer.pending"), depositsId = linkId("drawer.in");
@@ -101,11 +103,11 @@ export default function Purchases() {
           <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
             <thead><tr className="text-[12.5px] text-muted">{["رقم", "التاريخ", "المورد", ...(tab === "invoices" ? ["فاتورة المورد", "الاستحقاق"] : []), "قبل الضريبة", "الضريبة", "الإجمالي", "الدفع"].map((h, i) => <th key={i} className="border-b border-line px-3 py-2.5 text-start font-semibold">{h}</th>)}</tr></thead>
             <tbody>{(tab === "invoices" ? invoices : returns).map((d) => { const p = purchaseOf(d); return (
-              <tr key={d.id} className="cursor-pointer border-t border-line/60 hover:bg-surface-2" onClick={() => setShow(d)}>
+              <tr key={d.id} className={cn("cursor-pointer border-t border-line/60 hover:bg-surface-2", d.status === "cancelled" && "text-muted line-through decoration-line")} onClick={() => setShow(d)}>
                 <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}</td><td className="px-3 py-2">{fmtDay(d.date ?? "")}</td><td className="px-3 py-2">{d.name}</td>
                 {tab === "invoices" ? <><td className="num px-3 py-2 text-muted" dir="ltr">{p.invoiceNo || "—"}</td><td className="px-3 py-2">{p.payment === "credit" ? fmtDay(p.due) : "—"}</td></> : null}
                 <td className="num px-3 py-2" dir="ltr">{fmt(p.net)}</td><td className="num px-3 py-2" dir="ltr">{fmt(p.vat, "—")}</td><td className="num px-3 py-2 font-semibold" dir="ltr">{fmt(p.total)}</td>
-                <td className="px-3 py-2"><Badge size="sm" tone={p.payment === "cash" ? "ok" : "brass"}>{p.payment === "cash" ? "نقدي" : "آجل"}</Badge></td>
+                <td className="px-3 py-2">{d.status === "cancelled" ? <Badge size="sm" tone="neutral">{(d.data as { editedTo?: string }).editedTo ? "اتعدلت" : "ملغية"}</Badge> : <Badge size="sm" tone={p.payment === "cash" ? "ok" : "brass"}>{p.payment === "cash" ? "نقدي" : "آجل"}</Badge>}</td>
               </tr>); })}</tbody>
           </table></div></Card>
         ) : <Card><EmptyState compact icon={<FileText />} title={tab === "invoices" ? "لا توجد فواتير شراء" : "لا توجد مرتجعات"} body={tab === "invoices" ? "فاتورة الشراء تدخل البضاعة المخزن بسعرها، وتسجل الضريبة ورصيد المورد في قيد واحد." : "المرتجع يخرج البضاعة من المخزن ويخصم قيمتها من رصيد المورد."} /></Card>
@@ -114,11 +116,11 @@ export default function Purchases() {
       {tab === "ageing" ? <Ageing suppliers={suppliers} /> : null}
 
       {supplier ? <SupplierDialog row={supplier === "new" ? null : supplier} onClose={() => setSupplier(null)} /> : null}
-      {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} drawer={invoice.drawer && pendingId ? { ...invoice.drawer, pendingId } : undefined} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
+      {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} drawer={invoice.drawer && pendingId ? { ...invoice.drawer, pendingId } : undefined} edit={invoice.edit} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
       {ret ? <InvoiceDialog fin={fin} mode="return" suppliers={suppliers.map((s) => s.doc)} supplierId={ret.supplierId} of={ret.of} onClose={() => setRet(null)} onSaved={(d) => { setRet(null); setShow(d); }} /> : null}
       {voucher ? <VoucherDialog fin={fin} row={voucher} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} /> : null}
       {pay ? <PayDialog fin={fin} supplier={suppliers.find((s) => s.doc.id === pay.id)!} onClose={() => setPay(null)} onSaved={(e) => { setPay(null); setView(e); }} /> : null}
-      {show ? <DocView fin={fin} doc={show} onClose={() => setShow(null)} onEntry={() => openEntry(purchaseOf(show).entryId)} onReturn={can && show.kind === PURCHASE ? () => { setRet({ of: show, supplierId: purchaseOf(show).supplierId }); setShow(null); } : undefined} /> : null}
+      {show ? <DocView fin={fin} doc={show} onClose={() => setShow(null)} onEntry={() => openEntry(purchaseOf(show).entryId)} onEdit={canEdit && show.kind === PURCHASE && show.status === "posted" ? () => { setInvoice({ supplierId: purchaseOf(show).supplierId, edit: show }); setShow(null); } : undefined} onOpenDoc={(id) => { const x = docs.find((y) => y.id === id); if (x) setShow(x); }} onReturn={can && show.kind === PURCHASE && show.status === "posted" ? () => { setRet({ of: show, supplierId: purchaseOf(show).supplierId }); setShow(null); } : undefined} /> : null}
       {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
     </div>
   );
@@ -293,7 +295,7 @@ type Row = { key: number; type: "item" | "account"; itemId: string; locationId: 
 let seq = 0;
 const blank = (type: "item" | "account" = "item", locationId = ""): Row => ({ key: ++seq, type, itemId: "", locationId, accountId: "", centreId: "", memo: "", qty: "", price: "", vat: "" });
 
-function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, onClose, onSaved }: { fin: Fin; mode: "invoice" | "return"; suppliers: FinDoc[]; supplierId?: string; of?: FinDoc; request?: StockRequest; drawer?: DrawerMoveRow & { pendingId: string }; onClose: () => void; onSaved: (d: FinDoc) => void }) {
+function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, edit, onClose, onSaved }: { fin: Fin; mode: "invoice" | "return"; suppliers: FinDoc[]; supplierId?: string; of?: FinDoc; request?: StockRequest; drawer?: DrawerMoveRow & { pendingId: string }; /** تعديل فاتورة مسجلة (Saqr 2026-12-14) */ edit?: FinDoc; onClose: () => void; onSaved: (d: FinDoc) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
@@ -304,13 +306,27 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   // طرق الدفع بالشراء كأزرار، والكاش هو التلقائي (Saqr 2026-12-10)
   const buy = useBuyMethods(fin.settings, fin.accounts);
   const active = suppliers.filter((s) => s.status === "active" || s.id === supplierId);
-  const [d, setD] = useState({ supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: (drawer ? "cash" : "credit") as "credit" | "cash", moneyId: drawer?.pendingId ?? buy.cash?.accountId ?? money[0]?.id ?? "", payMethod: drawer ? "" : buy.cash?.name ?? "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : drawer ? drawer.memo : "", branchId: fin.branchId ?? "" });
-  const [rows, setRows] = useState<Row[]>(() => (request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : []));
+  const ep = edit ? purchaseOf(edit) : null;
+  useEffect(() => { warmJournal(db); }, [db]);
+  const [d, setD] = useState(ep ? { supplierId: ep.supplierId, date: edit!.date ?? today(), invoiceNo: ep.invoiceNo, due: ep.payment === "credit" ? ep.due : "", payment: ep.payment, moneyId: ep.moneyId ?? buy.cash?.accountId ?? money[0]?.id ?? "", payMethod: buy.list.find((m) => m.accountId === ep.moneyId)?.name ?? buy.cash?.name ?? "", discount: ep.discount ? toText(ep.discount) : "", note: ep.note, branchId: edit!.branchId ?? "" } : { supplierId: supplierId ?? "", date: today(), invoiceNo: "", due: "", payment: (drawer ? "cash" : "credit") as "credit" | "cash", moneyId: drawer?.pendingId ?? buy.cash?.accountId ?? money[0]?.id ?? "", payMethod: drawer ? "" : buy.cash?.name ?? "", discount: "", note: request ? `طلب شراء رقم ${request.number}` : drawer ? drawer.memo : "", branchId: fin.branchId ?? "" });
+  const [rows, setRows] = useState<Row[]>(() => (ep ? ep.lines.map((l) => ({ ...blank(l.type), itemId: l.itemId ?? "", locationId: l.locationId ?? "", accountId: l.accountId ?? "", centreId: l.centreId ?? "", memo: l.memo ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : request ? request.lines.filter(awaitingInvoice).map((l) => ({ ...blank("item"), itemId: l.itemId, locationId: l.locationId ?? "", qty: String(l.receivedQty) })) : of ? purchaseOf(of).lines.filter((l) => l.type === "item").map((l) => ({ ...blank("item"), itemId: l.itemId ?? "", locationId: l.locationId ?? "", qty: String(l.qty), price: toText(l.price), vat: l.vatBp ? String(l.vatBp / 100) : "" })) : []));
   // الطريقة التلقائية (Saqr 2026-12-11 19:48): مفيش نقدي/آجل؛ خانة بقيمة الفاتورة كاملة، أقل منها = الباقي آجل
   const auto = mode === "invoice" && !drawer && buy.list.length > 0;
   const [paid, setPaid] = useState<{ moneyId: string; amount: number }[]>([]);
+  // تعديل: اللي اتدفع بكل طريقة في الفاتورة الأصلية
+  const initialPaid = useMemo(() => {
+    if (!ep) return undefined;
+    const m: Record<string, string> = {};
+    const sp = ep.splits ?? [];
+    for (const x of sp) m[x.moneyId] = toText(x.amount);
+    if (ep.payment === "cash" && ep.moneyId) m[ep.moneyId] = toText(ep.total - sp.reduce((a, x) => a + x.amount, 0));
+    // آجل: الطريقة الأساسية مفيهاش غير اللي اتدفع فعلا (غير كده هتاخد الباقي كله)
+    const main = ep.moneyId ?? buy.cash?.accountId ?? money[0]?.id;
+    if (ep.payment === "credit" && main && !(main in m)) m[main] = "0";
+    return m;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [askCredit, setAskCredit] = useState(false);
-  const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
+  const [files, setFiles] = useState<{ name: string; url: string }[]>(() => ep?.attachments ?? []);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const supplier = suppliers.find((s) => s.id === d.supplierId);
@@ -375,11 +391,12 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     setBusy(true);
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
-      const doc = mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const pv = { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: null, drawerMoveId: null, ...(foreignPay ? { payRate } : {}) };
+      const doc = edit ? await editPurchase(db, edit.id, pv, actor, today()) : mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
       const over = mode === "invoice" && payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
       if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
-      toast({ tone: "success", title: mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
+      toast({ tone: "success", title: edit ? `تم تعديل الفاتورة ${edit.code}: الجديدة رقم ${doc.code} واتعكس قيد القديمة` : mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
@@ -387,17 +404,17 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const docsAll = useLive("finDocs").data;
   const lastPrice = useMemo(() => {
     const m = new Map<string, number>();
-    const mine = docsAll.filter((x) => x.kind === PURCHASE && purchaseOf(x).supplierId === d.supplierId).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
+    const mine = docsAll.filter((x) => x.kind === PURCHASE && x.status !== "cancelled" && x.id !== edit?.id && purchaseOf(x).supplierId === d.supplierId).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
     for (const x of mine) for (const l of purchaseOf(x).lines) if (l.type === "item" && l.itemId && !m.has(l.itemId)) m.set(l.itemId, l.price);
     return m;
-  }, [docsAll, d.supplierId]);
+  }, [docsAll, d.supplierId, edit?.id]);
   // آخر سعر شراء من أي مورد (Saqr 2026-12-14): تحت خانة السعر
   const lastAny = useMemo(() => {
     const m = new Map<string, { price: number; date: string; supplier: string }>();
-    const all = docsAll.filter((x) => x.kind === PURCHASE && x.id !== of?.id).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
+    const all = docsAll.filter((x) => x.kind === PURCHASE && x.status !== "cancelled" && x.id !== of?.id && x.id !== edit?.id).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
     for (const x of all) for (const l of purchaseOf(x).lines) if (l.type === "item" && l.itemId && !m.has(l.itemId)) m.set(l.itemId, { price: l.price, date: x.date ?? "", supplier: suppliers.find((sp) => sp.id === purchaseOf(x).supplierId)?.name ?? "" });
     return m;
-  }, [docsAll, suppliers, of?.id]);
+  }, [docsAll, suppliers, of?.id, edit?.id]);
   const supBal = useMemo(() => {
     const acc = supplier ? supplierOf(supplier).accountId : null;
     if (!acc) return null;
@@ -447,7 +464,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     all[i + 1]?.focus();
   };
   const head = (n: string, title: string) => <div className="flex items-center gap-2 text-[14.5px] font-bold"><span className="grid size-6 place-items-center rounded-full bg-brass text-[12px] text-bg num">{n}</span>{title}</div>;
-  const title = mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات";
+  const title = edit ? `تعديل فاتورة شراء ${edit.code}` : mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات";
   return (
     <Dialog open onClose={onClose} size="2xl" title={title}>
       {newRaw ? <NewRaw onClose={() => setNewRaw(false)} onSaved={(it) => { setNewRaw(false); addItem(it); }} /> : null}
@@ -552,7 +569,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             <span className="rounded-full bg-surface px-2.5 py-1">{supplierOf(supplier).credit === false ? "نقدي بس" : terms ? `سداد ${terms} يوم` : "نقدي"}</span>
           </div> : null}
           {drawer ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">الدفع من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span></div> : <>
-            {auto ? <BuyPayTiles methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} onExtra={supplier ? setExtra : undefined} onPaid={setPaid} creditText={noCredit ? "لازم يتدفع (المورد مش بيقبل آجل)" : "هيتسجل آجل على المورد"} /> : <>
+            {auto ? <BuyPayTiles initial={initialPaid} methods={buy} method={d.payMethod} moneyId={d.moneyId} onPick={(name, acc) => { setD({ ...d, payMethod: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={t.total} hint={moneyHint} onExtra={supplier ? setExtra : undefined} onPaid={setPaid} creditText={noCredit ? "لازم يتدفع (المورد مش بيقبل آجل)" : "هيتسجل آجل على المورد"} /> : <>
             <Segmented label="الدفع" block value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={mode === "invoice" ? [{ value: "cash", label: "نقدي" }, { value: "credit", label: "آجل", disabled: noCredit, title: noCredit ? NO_CREDIT_WHY : undefined }] : [{ value: "credit", label: "تخصم من رصيد المورد" }, { value: "cash", label: "استلمناها نقدا" }]} />
             {noCredit ? <span className="text-[12px] font-semibold text-warning">{NO_CREDIT_WHY}</span> : null}
             {d.payment === "cash" && !(mode === "invoice" && buy.list.length) ? <>
@@ -595,7 +612,8 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
 
 /* ───────── عرض فاتورة ───────── */
 
-function DocView({ fin, doc, onClose, onEntry, onReturn }: { fin: Fin; doc: FinDoc; onClose: () => void; onEntry: () => void; onReturn?: () => void }) {
+function DocView({ fin, doc, onClose, onEntry, onReturn, onEdit, onOpenDoc }: { fin: Fin; doc: FinDoc; onClose: () => void; onEntry: () => void; onReturn?: () => void; onEdit?: () => void; onOpenDoc?: (id: string) => void }) {
+  const ed = doc.data as { editedTo?: string; editOf?: string; editedBy?: string };
   const items = useLive("stockItems").data;
   const locs = useLive("storageLocations").data;
   const p = purchaseOf(doc);
@@ -612,8 +630,9 @@ function DocView({ fin, doc, onClose, onEntry, onReturn }: { fin: Fin; doc: FinD
     <div class="row" style="justify-content:flex-end"><span>قبل الضريبة: <b>${fmt(p.net)}</b></span><span>الضريبة: <b>${fmt(p.vat)}</b></span><span>الإجمالي: <b>${fmt(p.total)} ج.م</b></span></div>
     ${p.note ? `<div class="box">${esc(p.note)}</div>` : ""}<div class="sign"><span>أمين المخزن</span><span>المحاسب</span><span>المدير</span></div>`);
   return (
-    <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2">{onReturn ? <Button variant="outline" icon={<Undo2 />} onClick={onReturn}>مرتجع من الفاتورة</Button> : null}<PrintButton onClick={print} />{p.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2">{onEdit ? <Button variant="secondary" icon={<Pencil />} onClick={onEdit}>تعديل الفاتورة</Button> : null}{onReturn ? <Button variant="outline" icon={<Undo2 />} onClick={onReturn}>مرتجع من الفاتورة</Button> : null}<PrintButton onClick={print} />{p.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-3 text-[14px]">
+        {doc.status === "cancelled" ? <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13.5px]">{ed.editedTo ? <>الفاتورة دي اتعدلت{ed.editedBy ? ` بواسطة ${ed.editedBy}` : ""} واتعكس قيدها. <button type="button" className="font-bold text-brass-text underline" onClick={() => onOpenDoc?.(ed.editedTo!)}>افتح الفاتورة الجديدة</button></> : "الفاتورة دي ملغية."}</div> : ed.editOf ? <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[13.5px] text-muted">الفاتورة دي تعديل لفاتورة قديمة. <button type="button" className="font-bold text-brass-text underline" onClick={() => onOpenDoc?.(ed.editOf!)}>افتح القديمة</button></div> : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           {[["المورد", doc.name], ["التاريخ", fmtDay(doc.date ?? "")], ["فاتورة المورد", p.invoiceNo || "—"], ["الدفع", `${p.payment === "cash" ? `نقدي: ${fin.byId.get(p.moneyId ?? "")?.name.ar ?? ""}` : isReturn ? "من رصيد المورد" : `آجل، يستحق ${fmtDay(p.due)}`}${p.splits?.length ? ` + ${p.splits.map((x) => `${fin.byId.get(x.moneyId)?.name.ar ?? ""} ${fmt(x.amount)}`).join(" + ")}` : ""}`], ["الفرع", fin.branchName(doc.branchId)], ["سجلها", p.by || "—"]].map(([k, v]) => <div key={k}><dt className="text-[12.5px] text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
         </dl>

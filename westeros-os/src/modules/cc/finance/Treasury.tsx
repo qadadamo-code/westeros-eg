@@ -19,7 +19,8 @@ import { EntryView, ToolsDialog } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
 import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MONEY_LABEL, moneyAccounts, PREPAID, prepaidSchedule, tafqeet, SUPPLIER_CREDIT, VOUCHER_LABEL, voucherLines, voucherProblem, type BankReconData, type PrepaidData, type StatementLine, type VoucherInput, type VoucherType } from "./treasury";
-import { addMoneyAccount, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
+import { addMoneyAccount, editVoucher, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
+import { warmJournal } from "./journalOps";
 import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { VoucherForm } from "./VoucherForm";
@@ -56,7 +57,7 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
   // سندات القبض والصرف live only on /finance/vouchers (Saqr 12-09); the treasury page keeps transfers, counts, prepaid and bank recon
   const onVouchers = start === "vouchers";
   const [tab, setTab] = useState<Tab>(start);
-  const [voucher, setVoucher] = useState<{ type: VoucherType; moneyId?: string } | null>(null);
+  const [voucher, setVoucher] = useState<{ type: VoucherType; moneyId?: string; edit?: FinEntry } | null>(null);
   const [add, setAdd] = useState(false);
   const [count, setCount] = useState<FinAccount | null>(null);
   const [view, setView] = useState<FinEntry | null>(null);
@@ -143,11 +144,11 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
       {tab === "bank" ? <BankRecon fin={fin} can={can} /> : null}
 
       {voucher && voucher.type !== "expense" ? <VoucherForm key={`${voucher.type}-${voucher.moneyId}`} fin={fin} type={voucher.type} moneyId={voucher.moneyId} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} />
-        : voucher ? <ExpenseDialog key={`e-${voucher.moneyId}`} fin={fin} moneyId={voucher.moneyId} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} />
+        : voucher ? <ExpenseDialog key={`e-${voucher.moneyId}-${voucher.edit?.id ?? ""}`} fin={fin} moneyId={voucher.moneyId} edit={voucher.edit} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} />
         : null}
       {add ? <AddMoney fin={fin} onClose={() => setAdd(false)} /> : null}
       {count ? <CashCountDialog fin={fin} account={count} book={stats.get(count.id)?.balance ?? 0} onClose={() => setCount(null)} /> : null}
-      {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
+      {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} onEditPosted={perms.has("docs.edit") && view.kind === "expense" ? () => { setVoucher({ type: "expense", edit: fin.entries.find((x) => x.id === view.id) ?? view }); setView(null); } : undefined} /> : null}
     </div>
   );
 }
@@ -173,7 +174,20 @@ function PartyInput({ value, onChange, suppliers, picked, autoFocus }: { value: 
 }
 const supplierNamed = (docs: FinDoc[], name: string) => { const n = name.trim(); return n ? docs.find((x) => x.kind === SUPPLIER && x.status === "active" && x.name.trim() === n) : undefined; };
 
-function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?: string; onClose: () => void; onSaved: (e: FinEntry) => void }) {
+/** تعديل مصروف مسجل (Saqr 2026-12-14): بنوده ودفعه من سطور قيده */
+function fromEntry(fin: Fin, e: FinEntry) {
+  const vatId = fin.accounts.find((a) => a.code === fin.settings.links["vat.input"])?.id;
+  const items = e.lines.filter((l) => l.debit > 0 && l.account !== vatId && ["expense", "cogs"].includes(fin.byId.get(l.account)?.type ?? ""));
+  const net = items.reduce((a, l) => a + l.debit, 0);
+  const vat = e.lines.filter((l) => l.account === vatId).reduce((a, l) => a + l.debit - l.credit, 0);
+  const pct = net && vat ? String(Math.round((vat / net) * 1000) / 10) : "";
+  const paid: Record<string, string> = {};
+  for (const l of e.lines) if (l.credit > 0 && ["cash", "bank", "wallet"].includes(fin.byId.get(l.account)?.kind ?? "")) paid[l.account] = toText((fromText(paid[l.account] ?? "0") || 0) + l.credit);
+  const credit = e.lines.find((l) => l.credit > 0 && fin.byId.get(l.account)?.type === "liability" && !paid[l.account]);
+  return { items, pct, paid, credit };
+}
+
+function ExpenseDialog({ fin, moneyId, edit, onClose, onSaved }: { fin: Fin; moneyId?: string; edit?: FinEntry; onClose: () => void; onSaved: (e: FinEntry) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
@@ -181,10 +195,15 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
   const suppliers = useLive("finDocs").data;
   const buy = useBuyMethods(fin.settings, fin.accounts);
   const tiles = buy.list.length > 0;
-  const [d, setD] = useState({ date: today(), moneyId: moneyId ?? (tiles ? buy.cash?.accountId : undefined) ?? money[0]?.id ?? "", method: (tiles && !moneyId ? buy.cash?.name : undefined) ?? METHODS[0], onCredit: false, creditId: "", party: "", ref: "", branchId: fin.branchId ?? "", memo: "" });
-  const [rows, setRows] = useState<ExpRow[]>(() => [expRow()]);
+  const src = useMemo(() => (edit ? fromEntry(fin, edit) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { warmJournal(db); }, [db]);
+  const firstPaid = src ? Object.keys(src.paid)[0] : undefined;
+  const [d, setD] = useState(edit && src ? { date: edit.date, moneyId: firstPaid ?? (tiles ? buy.cash?.accountId : undefined) ?? money[0]?.id ?? "", method: String(edit.meta?.method ?? "") || buy.list.find((m) => m.accountId === firstPaid)?.name || METHODS[0], onCredit: !firstPaid && !!src.credit, creditId: src.credit?.account ?? "", party: String(edit.meta?.party ?? ""), ref: String(edit.meta?.ref ?? ""), branchId: edit.branchId ?? "", memo: edit.memo } : { date: today(), moneyId: moneyId ?? (tiles ? buy.cash?.accountId : undefined) ?? money[0]?.id ?? "", method: (tiles && !moneyId ? buy.cash?.name : undefined) ?? METHODS[0], onCredit: false, creditId: "", party: "", ref: "", branchId: fin.branchId ?? "", memo: "" });
+  const [rows, setRows] = useState<ExpRow[]>(() => (src?.items.length ? src.items.map((l) => ({ ...expRow(), accountId: l.account, memo: l.memo ?? "", centreId: l.centreId ?? "", amount: toText(l.debit), vat: src.pct })) : [expRow()]));
+  // آجل في الأصل: الطريقة الأساسية تبدأ بصفر
+  const initialPaid = src ? (Object.keys(src.paid).length ? src.paid : buy.cash ? { [buy.cash.accountId]: "0" } : undefined) : undefined;
   const [splits, setSplits] = useState<SplitRow[]>([]);
-  const [files, setFiles] = useState<FinEntry["attachments"]>([]);
+  const [files, setFiles] = useState<FinEntry["attachments"]>(() => edit?.attachments ?? []);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const nav = useRef<HTMLDivElement>(null);
@@ -220,14 +239,14 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
   const fxValue = fxOn ? voucherLines(input, "vat").reduce((a, l) => a + l.debit, 0) : 0;
   const problem = (items.length ? "" : "اكتب بند واحد على الأقل") || (fxOn && items.length > 1 ? "أكتر من بند مش متاح من خزينة بعملة تانية" : "") || (tiles && onCredit && !sup && !d.creditId ? "" : voucherProblem(input)) || (cashOnly ? (tiles ? "المورد ده مش بيقبل الآجل: اكتب المبلغ المدفوع كامل" : NO_CREDIT_WHY) : "") || (amount > 0 ? cashProblem(voucherLines(input, "vat"), fin.entries, fin.byId) : "");
   const limit = fin.settings.approvalLimit;
-  const waits = limit != null && amount + vat > limit && !actor.canApprove;
+  const waits = !edit && limit != null && amount + vat > limit && !actor.canApprove;
   const trySave = () => { if (problem || busy) return; if (tiles && onCredit) setAskCredit(true); else void save(); };
   const save = async () => {
     if (problem || busy) return;
     setBusy(true);
     try {
-      const e = await saveVoucher(db, input, actor);
-      toast({ tone: "success", title: e.status === "pending" ? "المصروف في انتظار الاعتماد" : `تم ترحيل المصروف رقم ${e.meta.voucherNo}` });
+      const e = edit ? await editVoucher(db, edit.id, input, actor, today()) : await saveVoucher(db, input, actor);
+      toast({ tone: "success", title: edit ? `تم تعديل المصروف: الجديد رقم ${e.meta.voucherNo} واتعكس القديم` : e.status === "pending" ? "المصروف في انتظار الاعتماد" : `تم ترحيل المصروف رقم ${e.meta.voucherNo}` });
       onSaved(e);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
@@ -252,7 +271,7 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
   const head = (n: string, title: string) => <div className="flex items-center gap-2 text-[14.5px] font-bold"><span className="grid size-6 place-items-center rounded-full bg-brass text-[12px] text-bg num">{n}</span>{title}</div>;
   const grid = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_110px_70px_100px_32px]";
   return (
-    <Dialog open onClose={onClose} size="2xl" title="مصروف">
+    <Dialog open onClose={onClose} size="2xl" title={edit ? `تعديل مصروف ${String(edit.meta?.voucherNo ?? "")}` : "مصروف"}>
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid min-w-0 content-start gap-4">
           <section className="grid gap-3">
@@ -292,7 +311,7 @@ function ExpenseDialog({ fin, moneyId, onClose, onSaved }: { fin: Fin; moneyId?:
         </div>
         <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
           {head("3", "الدفع والإجمالي")}
-          {tiles ? <BuyPayTiles methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} onPaid={setPaid} creditText={sup ? `هيتسجل آجل على ${sup.name}` : "هيتسجل آجل"} />
+          {tiles ? <BuyPayTiles initial={initialPaid} methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} onPaid={setPaid} creditText={sup ? `هيتسجل آجل على ${sup.name}` : "هيتسجل آجل"} />
           : <><Segmented label="الدفع" block value={d.onCredit ? "credit" : "cash"} onChange={(v) => set({ onCredit: v === "credit" })} options={[{ value: "cash", label: "مدفوع" }, { value: "credit", label: "آجل" }]} />
           {d.onCredit && sup ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px]">آجل على حساب المورد: <b>{sup.name}</b></div>
             : d.onCredit ? <AccountSelect fin={fin} label="على حساب" value={d.creditId} onChange={(v) => set({ creditId: v })} filter={(a) => a.type === "liability"} />

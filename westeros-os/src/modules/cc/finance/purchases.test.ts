@@ -4,7 +4,9 @@ import { lineUnit } from "../lib";
 import { loadDefaultChart, saveSettings } from "./ops";
 import { submitEntry } from "./journalOps";
 import { ageing, openItems, paySplit, purchaseTotals } from "./purchases";
-import { paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
+import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
+import { syncStock } from "./sync";
+import { editVoucher, saveVoucher } from "./treasuryOps";
 import { financeDb } from "./testDb";
 import { movement, rollup } from "./tree";
 
@@ -49,6 +51,7 @@ describe("purchases", async () => {
     const before = (await db.list("stockLevels")).filter((l) => l.itemId === T.mayo).reduce((s, l) => s + l.qty, 0);
     const doc = await postPurchase(db, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "A-1", due: "2026-12-10", payment: "credit", moneyId: null, discount: 100_000, note: "", branchId: null,
       lines: [{ type: "item", itemId: T.mayo, locationId: T.fridge, qty: 10, price: 200_000, vatBp: 1400 }, { type: "account", accountId: acc["6205"], qty: 1, price: 500_000, vatBp: 0, memo: "نقل" }] }, boss);
+    await syncStock(db);
     // 2,000,000 + 500,000 less 100,000 spread 80,000 / 20,000
     expect([doc.data.net, doc.data.vat, doc.data.total]).toEqual([2_400_000, 268_800, 2_668_800]);
     expect((await db.list("stockLevels")).filter((l) => l.itemId === T.mayo).reduce((s, l) => s + l.qty, 0)).toBe(before + 10 * factor);
@@ -100,5 +103,43 @@ describe("أكتر من طريقة دفع", () => {
     const v = { type: "expense" as const, date: "2026-12-09", moneyId: "cash", otherId: "rent", amount: 1000, vat: 0, party: "", memo: "", branchId: null, splits: [{ moneyId: "bank", amount: 400 }] };
     expect(vp2(v)).toBe("");
     expect(vl2(v).filter((l) => l.credit).map((l) => [l.account, l.credit])).toEqual([["bank", 400], ["cash", 600]]);
+  });
+});
+
+describe("تعديل فاتورة الشراء والمصروف (Saqr 2026-12-14)", async () => {
+  const db = await financeDb();
+  await loadDefaultChart(db);
+  await saveSettings(db, { startDate: "2026-11-01", costing: "average" });
+  const balance = async (code: string) => {
+    const t = rollup(await db.list("finAccounts"), movement(await db.list("finEntries"))).get(code) ?? { debit: 0, credit: 0 };
+    return t.debit - t.credit;
+  };
+  const acc = Object.fromEntries((await db.list("finAccounts")).map((a) => [a.code, a.id]));
+  const sup = await saveSupplier(db, null, { name: "مورد التعديل", active: true, data: { phone: "", taxId: "", address: "", contact: "", note: "", termsDays: 0, withholdBp: 0 } });
+  const supAcc = (await db.list("finAccounts")).find((a) => a.linkType === "supplier" && a.linkId === sup.id)!;
+  const qty = async () => (await db.list("stockLevels")).filter((l) => l.itemId === T.mayo && l.locationId === T.fridge).reduce((s, l) => s + l.qty, 0);
+
+  it("the new invoice replaces the old one: entry reversed, stock and supplier follow the new figures", async () => {
+    const q0 = await qty();
+    const old = await postPurchase(db, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "E-1", due: "2026-11-10", payment: "credit", moneyId: null, discount: 0, note: "", branchId: null, lines: [{ type: "item", itemId: T.mayo, locationId: T.fridge, qty: 10, price: 100_000, vatBp: 0 }] }, boss);
+    await syncStock(db);
+    const fresh = await editPurchase(db, old.id, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "E-1", due: "2026-11-10", payment: "credit", moneyId: null, discount: 0, note: "", branchId: null, lines: [{ type: "item", itemId: T.mayo, locationId: T.fridge, qty: 8, price: 100_000, vatBp: 0 }] }, boss, "2026-11-20");
+    await syncStock(db);
+    const mayo = (await db.get("stockItems", T.mayo))!;
+    expect(await qty()).toBeCloseTo(q0 + 8 * lineUnit(mayo).factor, 3);
+    expect(await balance(supAcc.code)).toBe(-800_000);
+    expect(await balance("2108")).toBe(0);
+    expect((await db.get("finDocs", old.id))!.status).toBe("cancelled");
+    expect((fresh.data as { editOf?: string }).editOf).toBe(old.id);
+    await expect(editPurchase(db, old.id, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "E-1", due: "", payment: "credit", moneyId: null, discount: 0, note: "", branchId: null, lines: [{ type: "account", accountId: acc["6205"], qty: 1, price: 5, vatBp: 0 }] }, boss, "2026-11-20")).rejects.toThrow("قبل كده");
+  });
+
+  it("an expense edit posts the new one and reverses the old", async () => {
+    const e = await saveVoucher(db, { type: "expense", date: "2026-11-11", moneyId: "", otherId: acc["6205"], amount: 300_000, vat: 0, creditId: acc["2101"] === supAcc.id ? "" : supAcc.id, items: [{ accountId: acc["6205"], amount: 300_000, vat: 0, memo: "", centreId: null }], party: "", memo: "", branchId: null, centreId: null, method: "آجل", ref: "" }, boss);
+    const before = await balance("6205");
+    const n = await editVoucher(db, e.id, { type: "expense", date: "2026-11-11", moneyId: "", otherId: acc["6205"], amount: 200_000, vat: 0, creditId: supAcc.id, items: [{ accountId: acc["6205"], amount: 200_000, vat: 0, memo: "", centreId: null }], party: "", memo: "", branchId: null, centreId: null, method: "آجل", ref: "" }, boss, "2026-11-20");
+    expect(await balance("6205")).toBe(before - 100_000);
+    expect((await db.get("finEntries", e.id))!.reversedBy).toBeTruthy();
+    expect(n.meta.editOf).toBe(e.id);
   });
 });

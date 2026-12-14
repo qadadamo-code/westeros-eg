@@ -24,7 +24,8 @@ export interface Actor { id: string | null; name: string; canApprove: boolean }
  * A full read again every 10 minutes catches a draft deleted on another device.
  */
 const JOURNAL_CACHE = new WeakMap<object, { rows: Map<string, FinEntry>; since: string; at: number }>();
-const FULL_EVERY = 10 * 60_000;
+// a full read of the journal is heavy (Saqr 2026-12-14: saving a purchase or an expense was slow); in between only what changed is read
+const FULL_EVERY = 3 * 3600_000;
 const MARGIN = 5 * 60_000;
 async function entriesOf(db: Db): Promise<FinEntry[]> {
   const hit = JOURNAL_CACHE.get(db);
@@ -45,9 +46,8 @@ async function entriesOf(db: Db): Promise<FinEntry[]> {
 const forget = (db: Db, id: string) => JOURNAL_CACHE.get(db)?.rows.delete(id);
 
 async function context(db: Db) {
-  const accounts = await db.list("finAccounts");
-  const entries = await entriesOf(db);
-  const settings = settingsOf((await db.list("finSettings"))[0]);
+  const [accounts, entries, set] = await Promise.all([db.list("finAccounts"), entriesOf(db), db.list("finSettings")]);
+  const settings = settingsOf(set[0]);
   return { accounts, entries, settings, byId: new Map(accounts.map((a) => [a.id, a])) };
 }
 const base = (i: EntryInput, actor: Actor) => ({
@@ -146,6 +146,8 @@ export async function postSystem(db: Db, input: EntryInput & { sourceType: strin
   return row;
 }
 export { context as journalContext };
+/** Reads the journal ahead (when a form opens) so saving only fetches what changed since. */
+export const warmJournal = (db: Db) => { void entriesOf(db).catch(() => undefined); };
 
 /* ───────── قوالب القيود والقيود المتكررة (finDocs) ───────── */
 

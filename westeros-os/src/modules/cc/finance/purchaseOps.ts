@@ -4,7 +4,7 @@ import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import { applyMoves, levelId } from "@/modules/inventory/stock";
 import { toBaseQty } from "../lib";
 import { cairoDay, cashProblem, fiscalYear, JournalError } from "./journal";
-import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
+import { journalContext, postSystem, reverseEntry, submitEntry, type Actor } from "./journalOps";
 import { partyAccount } from "./parties";
 import { baseOf, currencyOf, fx } from "./currency";
 import { payLines, paySplit, PURCHASE, PURCHASE_REF, PURCHASE_RETURN, purchaseLines, purchaseProblem, purchaseTotals, NO_CREDIT_WHY, RETURN_REF, returnLines, SUPPLIER, SUPPLIER_LINK, supplierOf, type PayInput, type PaySplit, type PurchaseData, type PurchaseLine, type SupplierData } from "./purchases";
@@ -32,14 +32,14 @@ const codeOf = (j: Awaited<ReturnType<typeof journalContext>>, key: string) => {
 const momentOf = (date: string) => (date === cairoDay(new Date().toISOString()) ? undefined : `${date}T10:00:00.000Z`);
 const nextNo = (docs: FinDoc[]) => String(Math.max(0, ...docs.map((d) => Number(d.code) || 0)) + 1);
 
-export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null; /** صرف من درج الكاشير this invoice settles (paid from مدفوعات الدرج تحت التسوية) */ drawerMoveId?: string | null; /** نقدي من خزينة بعملة تانية: 1 من عملتها = كام بالعملة الأساسية */ payRate?: number }
+export interface PurchaseInput { supplierId: string; date: string; invoiceNo: string; due: string; payment: "credit" | "cash"; moneyId: string | null; splits?: PaySplit[]; lines: PurchaseLine[]; discount: number; note: string; branchId: string | null; attachments?: { name: string; url: string }[]; /** طلب شراء whose received quantities this invoice enters */ requestId?: string | null; /** صرف من درج الكاشير this invoice settles (paid from مدفوعات الدرج تحت التسوية) */ drawerMoveId?: string | null; /** نقدي من خزينة بعملة تانية: 1 من عملتها = كام بالعملة الأساسية */ payRate?: number; /** تعديل (Saqr 2026-12-14): the invoice this one replaces (its supplier invoice number may repeat) */ replaces?: string | null; /** the caller posts more and syncs the stock entry itself */ skipSync?: boolean }
 
 /** فاتورة شراء: the goods enter their warehouses at the invoice price, the last price of each item follows, and the entry is posted. */
 export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Promise<FinDoc> {
-  const j = await journalContext(db);
+  // everything the invoice needs, read at once (Saqr 2026-12-14: الحفظ كان بطيء)
+  const [j, supplier, itemRows, locRows, docs] = await Promise.all([journalContext(db), db.get("finDocs", v.supplierId), db.list("stockItems"), db.list("storageLocations"), db.list("finDocs", { where: { kind: PURCHASE } })]);
   const problem = purchaseProblem(v, j.settings);
   if (problem) throw new JournalError(problem);
-  const supplier = await db.get("finDocs", v.supplierId);
   if (!supplier || supplier.kind !== SUPPLIER) throw new JournalError("المورد غير موجود");
   if (v.drawerMoveId) {
     const { drawerMoveSettled } = await import("./drawerSettle");
@@ -54,19 +54,17 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
   if (v.payment === "credit" && rest > 0 && supplierOf(supplier).credit === false) throw new JournalError(NO_CREDIT_WHY);
   { const short = cashProblem([...(v.payment === "cash" && rest ? [{ account: v.moneyId!, debit: 0, credit: rest }] : []), ...splits.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount }))], j.entries, j.byId); if (short) throw new JournalError(short); }
   const acc = await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: supplier.id, name: supplier.name, kind: "supplier" });
-  const items = new Map((await db.list("stockItems")).map((i) => [i.id, i]));
-  const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l]));
+  const items = new Map(itemRows.map((i) => [i.id, i]));
+  const locs = new Map(locRows.map((l) => [l.id, l]));
   for (const l of lines) if (l.type === "item" && (!items.get(l.itemId!) || !locs.get(l.locationId!))) throw new JournalError("صنف أو مخزن في الفاتورة غير موجود");
-  const docs = await db.list("finDocs", { where: { kind: PURCHASE } });
-  if (v.invoiceNo.trim() && docs.some((d) => (d.data as { supplierId?: string; invoiceNo?: string }).supplierId === v.supplierId && (d.data as { invoiceNo?: string }).invoiceNo === v.invoiceNo.trim())) throw new JournalError("فاتورة بنفس الرقم مسجلة لهذا المورد");
-  const data: PurchaseData = { supplierId: v.supplierId, invoiceNo: v.invoiceNo.trim(), due: v.due || v.date, payment: v.payment, moneyId: v.payment === "cash" ? v.moneyId : null, ...(splits.length ? { splits } : {}), lines, discount: v.discount, net: t.net, vat: t.vat, total: t.total, entryId: null, note: v.note.trim(), attachments: v.attachments ?? [], by: actor.name, requestId: v.requestId ?? null, ...(v.drawerMoveId ? { drawerMoveId: v.drawerMoveId } : {}) };
+  if (v.invoiceNo.trim() && docs.some((d) => d.id !== v.replaces && d.status !== "cancelled" && (d.data as { supplierId?: string; invoiceNo?: string }).supplierId === v.supplierId && (d.data as { invoiceNo?: string }).invoiceNo === v.invoiceNo.trim())) throw new JournalError("فاتورة بنفس الرقم مسجلة لهذا المورد");
+  const data: PurchaseData = { supplierId: v.supplierId, invoiceNo: v.invoiceNo.trim(), due: v.due || v.date, payment: v.payment, moneyId: v.payment === "cash" ? v.moneyId : null, ...(splits.length ? { splits } : {}), lines, discount: v.discount, net: t.net, vat: t.vat, total: t.total, entryId: null, note: v.note.trim(), attachments: v.attachments ?? [], by: actor.name, requestId: v.requestId ?? null, ...(v.drawerMoveId ? { drawerMoveId: v.drawerMoveId } : {}), ...(v.replaces ? { editOf: v.replaces } : {}) };
   const doc = await db.insert("finDocs", { kind: PURCHASE, code: nextNo(docs), name: supplier.name, branchId: v.branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
   const stock = lines.map((l, i) => ({ l, net: t.nets[i] })).filter((x) => x.l.type === "item");
   if (stock.length) {
     await applyMoves(db, stock.map(({ l, net }) => { const item = items.get(l.itemId!)!, loc = locs.get(l.locationId!)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "receive" as const, qty: toBaseQty(l.qty, item), value: net, refType: PURCHASE_REF, refId: doc.id, groupId: doc.id, note: `فاتورة شراء ${doc.code}: ${supplier.name}`, at: momentOf(v.date) }; }), { items });
     // آخر سعر شراء follows the invoice, so recipes and the next movements are costed at it
-    for (const { l, net } of stock) { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; if (cost > 0 && cost !== item.lastCost) await db.update("stockItems", item.id, { lastCost: cost }); }
-    await syncStock(db);
+    await Promise.all(stock.map(({ l, net }) => { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; return cost > 0 && cost !== item.lastCost ? db.update("stockItems", item.id, { lastCost: cost }) : null; }));
   }
   // العملة (Saqr 2026-12-10): الخزينة بعملة تانية → المبلغ اللي خرج بعملتها بالسعر ده
   const payCur = v.payment === "cash" && v.moneyId ? currencyOf(j.byId.get(v.moneyId), j.settings) : baseOf(j.settings);
@@ -80,8 +78,59 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
     lines: pLines, meta: { supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo, ...(foreignPay ? { fx: { from: payCur, to: null, rate: v.payRate!, amount: Math.round(t.total / v.payRate!) } } : {}) },
   });
   if (v.requestId) await linkInvoice(db, v.requestId, doc.id, lines.filter((l) => l.type === "item").map((l) => l.itemId!), actor);
+  // the stock entry posts in the background after the invoice's own entry (it reads every movement); the save doesn't wait for it
+  if (stock.length && !v.skipSync) void syncStock(db).catch(() => undefined);
   return db.update("finDocs", doc.id, { data: { ...data, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
 }
+
+/**
+ * تعديل فاتورة شراء بعد الترحيل (Saqr 2026-12-14، بصلاحية «docs.edit»): الفاتورة الجديدة تتسجل، وبعدين القديمة تتلغي:
+ * قيدها يتعكس بنفس تاريخها (أو النهارده لو الشهر مقفول)، وأصنافها تخرج من المخازن، وأي فرق تكلفة يروح فروق الأسعار.
+ */
+export async function editPurchase(db: Db, oldId: string, v: PurchaseInput, actor: Actor, today: string): Promise<FinDoc> {
+  const old = await db.get("finDocs", oldId);
+  if (!old || old.kind !== PURCHASE) throw new JournalError("الفاتورة غير موجودة");
+  if (old.status !== "posted") throw new JournalError("الفاتورة دي اتلغت أو اتعدلت قبل كده");
+  const p = old.data as unknown as PurchaseData;
+  const rets = await db.list("finDocs", { where: { kind: PURCHASE_RETURN } });
+  if (rets.some((r) => r.status === "posted" && (r.data as { ofInvoice?: string | null }).ofInvoice === old.id)) throw new JournalError("على الفاتورة دي مرتجع: الغي المرتجع الأول أو سجل مرتجع جديد بدل التعديل");
+  const items = new Map((await db.list("stockItems")).map((i) => [i.id, i]));
+  const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l]));
+  const t0 = purchaseTotals(p.lines, p.discount);
+  const out = p.lines.map((l, i) => ({ l, net: t0.nets[i] })).filter((x) => x.l.type === "item" && items.get(x.l.itemId!) && locs.get(x.l.locationId!));
+  // what the new invoice puts back in the same place counts, so only a real shortfall blocks
+  const back = new Map<string, number>();
+  for (const l of v.lines) if (l.type === "item" && l.itemId && l.locationId && items.get(l.itemId)) back.set(`${l.locationId}|${l.itemId}`, (back.get(`${l.locationId}|${l.itemId}`) ?? 0) + toBaseQty(l.qty, items.get(l.itemId)!));
+  const need = new Map<string, number>();
+  for (const { l } of out) need.set(`${l.locationId}|${l.itemId}`, (need.get(`${l.locationId}|${l.itemId}`) ?? 0) + toBaseQty(l.qty, items.get(l.itemId!)!));
+  for (const [k, q] of need) {
+    const [locId, itemId] = k.split("|");
+    const have = (await db.get("stockLevels", levelId(db.restaurantId, locId, itemId)))?.qty ?? 0;
+    if (q > have + (back.get(k) ?? 0) + 1e-6) throw new JournalError(`«${items.get(itemId)?.name.ar ?? "صنف"}» اتصرف منه بعد الفاتورة في ${locs.get(locId)?.name.ar ?? "المخزن"}، فمينفعش تقل كميته بالتعديل. سجل مرتجع بالفرق.`);
+  }
+  const fresh = await postPurchase(db, { ...v, requestId: null, drawerMoveId: null, replaces: old.id, skipSync: true }, actor);
+  const boss = { ...actor, canApprove: true };
+  let rev: FinEntry | null = null;
+  if (p.entryId) {
+    const memo = `تعديل فاتورة شراء ${old.code} (اتسجلت بدلها ${fresh.code})`;
+    try { rev = await reverseEntry(db, p.entryId, { date: old.date ?? today, memo }, boss); }
+    catch (e) { if (!/مقفول|مقفل/.test(String((e as Error).message))) throw e; rev = await reverseEntry(db, p.entryId, { date: today, memo }, boss); }
+  }
+  if (out.length) {
+    const moves = await applyMoves(db, out.map(({ l }) => { const item = items.get(l.itemId!)!, loc = locs.get(l.locationId!)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "receive" as const, qty: -toBaseQty(l.qty, item), refType: EDIT_REF, refId: old.id, groupId: old.id, note: `تعديل فاتورة شراء ${old.code}: ${old.name}` }; }), { items });
+    const diff = out.reduce((s, x) => s + x.net, 0) + moves.reduce((s, m) => s + m.value, 0);
+    if (diff) {
+      const j = await journalContext(db);
+      const accruedId = codeOf(j, "purchases.accrued"), varianceId = codeOf(j, "price.variance");
+      await postSystem(db, { date: today, memo: `فرق تكلفة تعديل فاتورة شراء ${old.code}`, branchId: old.branchId, kind: "auto", sourceType: `${PURCHASE}-edit`, sourceId: old.id, meta: {},
+        lines: diff > 0 ? [{ account: accruedId, debit: diff, credit: 0, branchId: old.branchId }, { account: varianceId, debit: 0, credit: diff, branchId: old.branchId }] : [{ account: varianceId, debit: -diff, credit: 0, branchId: old.branchId }, { account: accruedId, debit: 0, credit: -diff, branchId: old.branchId }] }, j);
+    }
+  }
+  void syncStock(db).catch(() => undefined);
+  await db.update("finDocs", old.id, { status: "cancelled", data: { ...old.data, cancelEntryId: rev?.id ?? null, editedTo: fresh.id, editedBy: actor.name } });
+  return fresh;
+}
+export const EDIT_REF = "fin_purchase_edit";
 
 export interface ReturnInput { supplierId: string; date: string; lines: PurchaseLine[]; refund: "credit" | "cash"; moneyId: string | null; note: string; branchId: string | null; ofInvoice?: string | null }
 /** مرتجع مشتريات: the goods leave their warehouses and the supplier's balance (or the till) takes the value back. */

@@ -3,7 +3,7 @@ import type { Db } from "@/data/hooks";
 import type { FinAccount, FinDoc, FinEntry } from "@/data/financeTypes";
 import type { Units } from "@/lib/money";
 import { fiscalYear, JournalError, openDate } from "./journal";
-import { journalContext, postSystem, submitEntry, type Actor } from "./journalOps";
+import { journalContext, postSystem, reverseEntry, submitEntry, type Actor } from "./journalOps";
 import { saveAccount, saveSettings } from "./ops";
 import { nextCode } from "./tree";
 import { NO_CREDIT_WHY, SUPPLIER, SUPPLIER_LINK, supplierOf } from "./purchases";
@@ -48,6 +48,23 @@ export async function saveVoucher(db: Db, v: VoucherInput, actor: Actor): Promis
   const known = j.settings.currencies ?? [];
   if ([...rates].some(([code, rate]) => known.find((c) => c.code === code)?.rate !== rate)) await saveSettings(db, { currencies: [...rates].map(([code, rate]) => ({ code, rate })) });
   return saved;
+}
+
+/**
+ * تعديل مصروف بعد الترحيل (Saqr 2026-12-14، بصلاحية «docs.edit»): المصروف الجديد يتسجل ويترحل، والقديم يتعكس بنفس تاريخه
+ * (أو النهارده لو الشهر مقفول)، والاتنين مربوطين ببعض.
+ */
+export async function editVoucher(db: Db, oldId: string, v: VoucherInput, actor: Actor, today: string): Promise<FinEntry> {
+  const old = await db.get("finEntries", oldId);
+  if (!old || old.kind !== "expense") throw new JournalError("المصروف غير موجود");
+  if (old.status !== "posted" || old.reversedBy) throw new JournalError("المصروف ده اتعكس أو اتعدل قبل كده");
+  const boss = { ...actor, canApprove: true };
+  const fresh = await saveVoucher(db, v, boss);
+  const memo = `تعديل مصروف ${String(old.meta?.voucherNo ?? "")} (اتسجل بدله ${String(fresh.meta?.voucherNo ?? "")})`;
+  try { await reverseEntry(db, old.id, { date: old.date, memo }, boss); }
+  catch (e) { if (!/مقفول|مقفل/.test(String((e as Error).message))) throw e; await reverseEntry(db, old.id, { date: today, memo }, boss); }
+  await db.update("finEntries", old.id, { meta: { ...old.meta, editedTo: fresh.id, editedBy: actor.name } });
+  return db.update("finEntries", fresh.id, { meta: { ...fresh.meta, editOf: old.id } });
 }
 
 const PARENT_KEY: Record<string, string> = { cash: "cash.branches", bank: "banks", wallet: "wallets" };

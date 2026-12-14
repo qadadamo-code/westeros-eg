@@ -3,7 +3,7 @@ import { useViewBranchState } from "@/auth/viewBranch";
 import { STOCK_REF_LABEL, STOCK_SOURCE } from "./sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BookOpen, Check, Copy, FilePlus2, Paperclip, Plus, Repeat, RotateCcw, Scale, Search, Trash2, X } from "lucide-react";
+import { BookOpen, Check, Copy, FilePlus2, Paperclip, Pencil, Plus, Repeat, RotateCcw, Scale, Search, Trash2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry, FinEntryKind, FinLine } from "@/data/financeTypes";
 import { cn } from "@/lib/cn";
@@ -215,7 +215,7 @@ function EntryForm({ fin, row, seed, onClose }: { fin: Fin; row: FinEntry | null
   );
 }
 
-export function EntryView({ fin, entry: e, onClose, onEdit, onCopy, onOpen }: { fin: Fin; entry: FinEntry; onClose: () => void; onEdit?: () => void; onCopy?: () => void; onOpen?: (e: FinEntry) => void }) {
+export function EntryView({ fin, entry: e, onClose, onEdit, onCopy, onOpen, onEditPosted }: { fin: Fin; entry: FinEntry; onClose: () => void; onEdit?: () => void; onCopy?: () => void; onOpen?: (e: FinEntry) => void; /** تعديل مصروف مرحل (Saqr 2026-12-14): يتسجل جديد ويتعكس ده */ onEditPosted?: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
@@ -242,6 +242,7 @@ export function EntryView({ fin, entry: e, onClose, onEdit, onCopy, onOpen }: { 
         {onCopy && perms.has("journal.enter") ? <Button variant="secondary" icon={<Copy />} onClick={onCopy}>نسخ في قيد جديد</Button> : null}
         {perms.has("journal.enter") ? <Button variant="secondary" icon={<FilePlus2 />} onClick={() => { setText(e.memo); setAsk("template"); }}>حفظ كقالب</Button> : null}
         {editable && onEdit && perms.has("journal.enter") ? <Button variant="secondary" onClick={onEdit}>تعديل</Button> : null}
+        {onEditPosted && e.status === "posted" && !e.reversedBy && e.kind !== "reversal" ? <Button variant="secondary" icon={<Pencil />} onClick={onEditPosted}>تعديل</Button> : null}
         {editable && perms.has("journal.enter") ? <Button variant="danger-soft" icon={<Trash2 />} loading={busy} onClick={() => run(() => removeDraft(db, e.id), "تم حذف المسودة")}>حذف</Button> : null}
         {e.status === "pending" && actor.canApprove ? <><Button variant="danger-soft" onClick={() => { setText(""); setAsk("reject"); }}>رفض</Button><Button icon={<Check />} loading={busy} onClick={() => run(() => approveEntry(db, e.id, actor), "تم اعتماد وترحيل القيد")}>اعتماد وترحيل</Button></> : null}
         {e.status === "posted" && !e.reversedBy && e.kind !== "reversal" && !fromStock && actor.canApprove ? <Button variant="danger-soft" icon={<RotateCcw />} onClick={() => { setText(""); setDate(today()); setAsk("reverse"); }}>قيد عكسي</Button> : null}

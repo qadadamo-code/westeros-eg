@@ -156,7 +156,7 @@ export function useBuyMethods(settings: Partial<import("@/data/financeTypes").Fi
  * طريقة الدفع في فواتير الشراء والمصاريف. «توزيع على أكتر من طريقة» (Saqr 2026-12-11) بيفتح مربع زي مربع الدفع في الكاشير:
  * كل الطرق قدامك ولكل واحدة خانة مبلغ وزرار «الباقي»، والأولى اللي فيها مبلغ هي الطريقة الأساسية والباقي توزيع.
  */
-export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint, onExtra, extraText, onPaid, creditText }: {
+export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits, total, hint, onExtra, extraText, onPaid, creditText, initial }: {
   methods: { list: PayMethodDef[]; cash: PayMethodDef | null };
   method: string; moneyId: string; onPick: (name: string, accountId: string) => void;
   splits: { moneyId: string; amount: string }[]; onSplits: (rows: { moneyId: string; amount: string }[]) => void;
@@ -168,11 +168,13 @@ export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits
    * كل المدفوع بالطريقة بيرجع هنا؛ أقل من الفاتورة = الباقي آجل (creditText بيوصفه).
    */
   onPaid?: (rows: { moneyId: string; amount: number }[]) => void; creditText?: string;
+  /** تعديل مستند مسجل (Saqr 2026-12-14): اللي اتدفع بكل طريقة وقتها */
+  initial?: Record<string, string>;
 }) {
-  const [spread, setSpread] = useState(() => !onPaid || splits.length > 0);
+  const [spread, setSpread] = useState(() => !onPaid || splits.length > 0 || Object.keys(initial ?? {}).length > 1);
   const cur = methods.list.find((m) => m.name === method && m.accountId === moneyId) ?? methods.list.find((m) => m.accountId === moneyId) ?? null;
   // المبالغ بالطريقة (بالحساب)، والأساسية خانتها = الإجمالي ناقص الباقيين لحد ما حد يكتب فيها
-  const [amt, setAmt] = useState<Record<string, string>>(() => Object.fromEntries(splits.map((r) => [r.moneyId, r.amount])));
+  const [amt, setAmt] = useState<Record<string, string>>(() => initial ?? Object.fromEntries(splits.map((r) => [r.moneyId, r.amount])));
   const others = (acc: string, a = amt) => Object.entries(a).filter(([k]) => k !== acc).reduce((x, [, v]) => x + fromText(v), 0);
   const shown = (m: PayMethodDef) => (m.accountId in amt ? amt[m.accountId] : m.accountId === moneyId ? toText(Math.max(0, total - others(moneyId))) : "");
   const apply = (next: Record<string, string>) => {
