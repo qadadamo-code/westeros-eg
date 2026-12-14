@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Feather, KeyRound, Keyboard, Languages, Lock, LogOut, Monitor, Moon, RotateCcw, Sparkles, Sun, Timer, Users } from "lucide-react";
-import { ChangePinDialog, LockTimeDialog } from "./AccountDialogs";
+import { Bell, Feather, Fingerprint, KeyRound, Keyboard, Languages, Lock, LogOut, Monitor, Moon, RotateCcw, Sparkles, Sun, Timer, Users } from "lucide-react";
+import { BioDialog, ChangePinDialog, LockTimeDialog, NotifyDialog } from "./AccountDialogs";
 import { liteChoice, setLiteChoice } from "@/lib/device";
 import { useSession } from "@/auth/session";
 import { useRoleTitle } from "@/auth/roleTitle";
@@ -19,7 +19,7 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
   const theme = useTheme();
   const { toast } = useToast();
   const [shortcuts, setShortcuts] = useState(false);
-  const [dialog, setDialog] = useState<"pin" | "lockTime" | null>(null);
+  const [dialog, setDialog] = useState<"pin" | "lockTime" | "bio" | "notify" | null>(null);
   const [lite, setLite] = useState<"auto" | "lite" | "full">(() => { const c = liteChoice(); return c === null ? "auto" : c ? "lite" : "full"; });
   if (!s.staff) return null;
   const staff = s.staff;
@@ -107,6 +107,14 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
                 {lang === "ar" ? "تغيير الـPIN" : "Change PIN"}
               </MenuItem>
             ) : null}
+            {staff.hasPin && s.restaurant ? (
+              <MenuItem icon={<Fingerprint />} onClick={() => (close(), setDialog("bio"))}>
+                {lang === "ar" ? "الدخول بالبصمة" : "Fingerprint sign-in"}
+              </MenuItem>
+            ) : null}
+            <MenuItem icon={<Bell />} onClick={() => (close(), setDialog("notify"))}>
+              {lang === "ar" ? "الإشعارات" : "Notifications"}
+            </MenuItem>
             {s.deviceRestaurantId ? (
               <MenuItem icon={<Timer />} onClick={() => (close(), setDialog("lockTime"))}>
                 {lang === "ar" ? "وقت قفل الشاشة" : "Auto-lock time"}
@@ -146,6 +154,8 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
       <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
       {dialog === "pin" ? <ChangePinDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "lockTime" ? <LockTimeDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "bio" ? <BioDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "notify" ? <NotifyDialog onClose={() => setDialog(null)} /> : null}
     </>
   );
 }
