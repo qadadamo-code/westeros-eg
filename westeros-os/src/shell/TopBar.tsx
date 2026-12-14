@@ -5,6 +5,7 @@ import { useTheme } from "@/theme/theme";
 import { IconButton, Kbd, MOD_LABEL, useCommandPalette } from "@/ui";
 import { Mark } from "./Logo";
 import { NotificationsBell } from "./Notifications";
+import { CenterBell } from "@/modules/cc/alerts/AlertBell";
 import { FULL_SYSTEM } from "@/costControl";
 import { SyncIndicator } from "./SyncIndicator";
 import { UserMenu } from "./UserMenu";
@@ -67,7 +68,7 @@ export function TopBar({ title }: { title?: string }) {
             {theme.dark ? <Sun /> : <Moon />}
           </IconButton>
           <InstallApp />
-          {FULL_SYSTEM && <NotificationsBell />}
+          {FULL_SYSTEM ? <NotificationsBell /> : <CenterBell />}
           <div className="ms-1 md:hidden">
             {pageZoomed() ? <ScreenSize zoom={zoom} noWide /> : null}
             <UserMenu />
