@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrderItem } from "@/data/types";
-import { EDIT_REASON, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
+import { EDIT_REASON, needsVoidSlip, sendAlert, stamp, voidAlert } from "./alerts";
 
 const line = (id: string, p: Partial<OrderItem>): OrderItem => ({ id, orderId: "o", itemId: "m", name: { ar: id, en: id }, qty: 1, unitPrice: 100, modifiers: [], notes: "", status: "sent", firedAt: null, voidReason: null, voidedBy: null, updatedAt: "2026-12-04T12:00:00.000Z", ...p }) as OrderItem;
 const T0 = "2026-12-04T12:00:00.000Z";
@@ -38,5 +38,13 @@ describe("kitchen alert slips", () => {
     expect(needsVoidSlip(line("a", { status: "void", firedAt: T0 }))).toBe(true);
     expect(needsVoidSlip(line("a", { status: "void", firedAt: null }))).toBe(false);
     expect(needsVoidSlip(line("a", { status: "void", firedAt: T0, voidReason: EDIT_REASON }))).toBe(false);
+  });
+});
+
+describe("stamp (طباعة مرتين)", () => {
+  it("one spelling for the same moment", () => {
+    expect(stamp("2026-12-14T16:20:00.123Z")).toBe(stamp("2026-12-14T16:20:00.123+00:00"));
+    expect(stamp("2026-12-14T16:20:00+00:00")).toBe("2026-12-14T16:20:00.000Z");
+    expect(stamp("x")).toBe("x");
   });
 });

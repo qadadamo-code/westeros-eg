@@ -39,8 +39,8 @@ const concat = (parts: (Uint8Array | number[])[]): Uint8Array => {
 };
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff);
 
-/** ESC/POS: init, the picture in bands (GS v 0), feed and cut */
-export function escpos(img: Mono, opts: { cut?: boolean; feed?: number } = {}): Uint8Array {
+/** ESC/POS: init, the picture in bands (GS v 0), feed and cut (full unless "partial") */
+export function escpos(img: Mono, opts: { cut?: boolean | "full" | "partial"; feed?: number } = {}): Uint8Array {
   const row = img.w / 8;
   const parts: (Uint8Array | number[])[] = [[0x1b, 0x40]];
   const BAND = 255;
@@ -50,7 +50,9 @@ export function escpos(img: Mono, opts: { cut?: boolean; feed?: number } = {}): 
     parts.push(img.bits.subarray(y * row, (y + h) * row));
   }
   parts.push([0x1b, 0x64, opts.feed ?? 4]);
-  if (opts.cut !== false) parts.push([0x1d, 0x56, 0x42, 0x00]);
+  // تقطيع لنفس الورقة (Saqr 2026-12-14): GS V 66 is a PARTIAL cut, so tickets came out joined. Full cut (GS V 65) unless
+  // the printer is set to partial.
+  if (opts.cut !== false) parts.push([0x1d, 0x56, opts.cut === "partial" ? 0x42 : 0x41, 0x00]);
   return concat(parts);
 }
 

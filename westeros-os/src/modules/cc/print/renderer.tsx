@@ -12,7 +12,7 @@ import { listsOf } from "../lib";
 import { categoryRank, kitchenRoutes, printOf } from "./setup";
 import type { KitchenTicketData } from "./KitchenTicket";
 import { clientOf, drawJob, drawsHere, printLocal, probeDraw } from "./station";
-import { lineOf, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
+import { lineOf, needsVoidSlip, sendAlert, stamp, voidAlert } from "./alerts";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
 const SETTLE_MS = 1000;
@@ -63,18 +63,19 @@ export function usePrintRenderer() {
     for (const [sk, t] of firstSeen.current) if (now - t > 15 * 60_000) firstSeen.current.delete(sk);
     for (const i of items) {
       if (!i.firedAt || i.status === "void" || i.status === "new") continue;
-      if (i.firedAt < CLAIM_V2) continue; // printed under the old ticket keys already
+      const fired = stamp(i.firedAt);
+      if (fired < CLAIM_V2) continue; // printed under the old ticket keys already
       const o = orders.find((x) => x.id === i.orderId);
       if (!o || o.branchId !== branchId) continue;
-      const sk = `${i.id}@${i.firedAt}`;
+      const sk = `${i.id}@${fired}`;
       if (!firstSeen.current.has(sk)) firstSeen.current.set(sk, now);
-      const age = now - Math.max(Date.parse(i.firedAt), firstSeen.current.get(sk)!);
+      const age = now - Math.max(Date.parse(fired), firstSeen.current.get(sk)!);
       if (age < SETTLE_MS) {
         wait = Math.max(wait, SETTLE_MS - age);
         continue;
       }
       for (const { pid, line } of kitchenRoutes(setup, catOf, i)) {
-        const k = `${i.orderId}|${i.firedAt}|${pid}`;
+        const k = `${i.orderId}|${fired}|${pid}`;
         plan.set(k, [...(plan.get(k) ?? []), line]);
       }
     }
@@ -168,7 +169,7 @@ export function usePrintRenderer() {
     let wait = 0;
     const plan = new Map<string, OrderItem[]>();
     for (const i of voided) {
-      if (!needsVoidSlip(i) || i.firedAt! < CLAIM_V2) continue;
+      if (!needsVoidSlip(i) || stamp(i.firedAt!) < CLAIM_V2) continue;
       const o = orders.find((x) => x.id === i.orderId);
       if (!o || o.branchId !== branchId) continue;
       const age = now - Date.parse(i.updatedAt);

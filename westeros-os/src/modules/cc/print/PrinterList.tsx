@@ -73,6 +73,7 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
   const [def, setDef] = useState(isDefault);
   const [backup, setBackup] = useState(printer?.backupId ?? "");
   const [backupSec, setBackupSec] = useState(String(printer?.backupAfterSec ?? 30));
+  const [cut, setCut] = useState<NonNullable<PrinterDef["cut"]>>(printer?.cut ?? "full");
   const branchPrinters = allPrinters(lists, branches.map((b) => b.id)).filter((p) => p.branchId === branch && p.id !== printer?.id && p.kind !== "label" === (kind !== "label"));
   const startCats = printer ? Object.entries(savedPrintOf(lists, printer.branchId).categoryPrinters).filter(([, ids]) => ids.includes(printer.id)).map(([c]) => c) : [];
   const [picked, setPicked] = useState<string[]>(startCats);
@@ -85,7 +86,7 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
     try {
       if (drafts?.dirty && !(await drafts.save())) return;
       const id = printer?.id ?? uuid();
-      const l = withPrinter(lists, { id, name: name.trim(), ip: ip.trim(), paper, kind, branchId: branch, backupId: backup || null, backupAfterSec: Math.max(10, Number(backupSec) || 30) }, { isDefault: def, ...(kind === "kitchen" ? { categories: picked.filter((c) => cats.some((x) => x.id === c)) } : {}) });
+      const l = withPrinter(lists, { id, name: name.trim(), ip: ip.trim(), paper, kind, branchId: branch, backupId: backup || null, backupAfterSec: Math.max(10, Number(backupSec) || 30), ...(kind === "kitchen" ? { cut } : {}) }, { isDefault: def, ...(kind === "kitchen" ? { categories: picked.filter((c) => cats.some((x) => x.id === c)) } : {}) });
       await db.update("mfgSettings", settings.id, { lists: l });
       toast({ tone: "success", title: printer ? "تم حفظ الطابعة" : `اتعرفت طابعة «${name.trim()}»` });
       onClose();
@@ -102,7 +103,7 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
     toast({ tone: "success", title: `اتشالت ${printer.name}` });
     onClose();
   };
-  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, IP: ip, الورق: paper, الفرع: branch, [kind === "label" ? "الطابعة الأساسية" : "الطابعة الافتراضية"]: def, الفئات: [...picked].sort(), "الطابعة الاحتياطية": backup, "التحويل للاحتياطية بعد": backupSec }, save, onClose);
+  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, IP: ip, الورق: paper, الفرع: branch, [kind === "label" ? "الطابعة الأساسية" : "الطابعة الافتراضية"]: def, الفئات: [...picked].sort(), "الطابعة الاحتياطية": backup, "التحويل للاحتياطية بعد": backupSec, القص: cut }, save, onClose);
   return (
     <Dialog open onClose={guard.close} size="lg" title={printer ? `إعدادات ${printer.name}` : kind === "label" ? "طابعة ستيكرات جديدة" : "طابعة مطبخ جديدة"}
       footer={
@@ -120,7 +121,12 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
           <Input label="اسم الطابعة" placeholder={kind === "label" ? "مثلاً: ستيكرات المطبخ المركزي" : "مثلاً: طابعة الجريل"} value={name} onChange={(e) => setName(e.target.value)} />
           <Select label={<HelpLabel label="الفرع" help={kind === "label" ? "الفرع اللي التشغيلات بتطبع ستيكراتها على الطابعة دي (عادة المطبخ المركزي)." : "الطابعة بتطبع طلبيات الفرع ده بس."} />} value={branch} onChange={(e) => setBranch(e.target.value)} options={okBranches.map((b) => ({ value: b.id, label: b.isCentral ? `${b.name.ar} (مطبخ مركزي)` : b.name.ar }))} />
           <Input label={<HelpLabel label="IP" help="عنوان الطابعة على الشبكة، محتاجه لما محطة الطباعة تكون شغالة." />} dir="ltr" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} />
-          {kind === "kitchen" ? <Select label="الورق" value={paper} onChange={(e) => setPaper(e.target.value as PrinterDef["paper"])} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} /> : <Input label={<HelpLabel label="الورق" help="مقاس الستيكر بيتحدد وقت الطباعة." />} value="مقاس الستيكر" disabled />}
+          {kind === "kitchen" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Select label="الورق" value={paper} onChange={(e) => setPaper(e.target.value as PrinterDef["paper"])} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} />
+              <Select label={<HelpLabel label="القص" help="كامل: كل طلبية بتنفصل لوحدها. جزئي: الطابعة بتقص نص قصة والورقة بتفضل ماسكة (لبعض الطابعات القديمة)." />} value={cut} onChange={(e) => setCut(e.target.value as NonNullable<PrinterDef["cut"]>)} options={[{ value: "full", label: "قص كامل" }, { value: "partial", label: "قص جزئي" }]} />
+            </div>
+          ) : <Input label={<HelpLabel label="الورق" help="مقاس الستيكر بيتحدد وقت الطباعة." />} value="مقاس الستيكر" disabled />}
         </div>
         <BackupPicker printers={branchPrinters} value={backup} onChange={setBackup} sec={backupSec} onSec={setBackupSec} />
         <Switch checked={def} onChange={setDef} label={<HelpLabel label={kind === "label" ? "الطابعة الأساسية لستيكرات الفرع" : "طابعة المطبخ الافتراضية للفرع"} help={kind === "label" ? "ستيكرات الصلاحية بتطلع عليها. لو الفرع فيه طابعة ستيكرات واحدة بتبقى هي الأساسية لوحدها." : "أي فئة في المنيو مالهاش طابعة بتطبع على الطابعة دي."} />} />

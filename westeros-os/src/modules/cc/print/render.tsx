@@ -9,18 +9,58 @@ import { flushSync } from "react-dom";
 
 // heights are left to the layout: fixed pixel heights made lines overlap when a font differed (Saqr 2026-11-25)
 const SKIP = new Set(["height", "block-size", "min-height", "min-block-size"]);
-function inlineStyles(src: Element, dst: Element) {
+/**
+ * تعليق الكاشير (Saqr 2026-12-14): every property of every element (~350 each) was copied into the picture, so each
+ * ticket was a huge string the tablet chewed on for seconds. Only what differs from the browser's own default for that
+ * tag is copied now (the defaults come from a blank page, which is what the picture is drawn in).
+ */
+let blank: Document | null = null;
+const defaults = new Map<string, Map<string, string>>();
+function defaultsOf(tag: string): Map<string, string> | null {
+  const hit = defaults.get(tag);
+  if (hit) return hit;
+  try {
+    if (!blank) {
+      const f = document.createElement("iframe");
+      f.setAttribute("aria-hidden", "true");
+      f.tabIndex = -1;
+      f.style.cssText = "position:fixed;left:-20000px;top:0;width:10px;height:10px;border:0;visibility:hidden";
+      document.body.appendChild(f);
+      blank = f.contentDocument;
+      if (!blank) return null;
+      blank.open();
+      blank.write("<!doctype html><html><head></head><body></body></html>");
+      blank.close();
+    }
+    const el = blank.createElement(tag);
+    blank.body.appendChild(el);
+    const cs = blank.defaultView!.getComputedStyle(el);
+    const m = new Map<string, string>();
+    for (let i = 0; i < cs.length; i++) m.set(cs[i], cs.getPropertyValue(cs[i]));
+    el.remove();
+    defaults.set(tag, m);
+    return m;
+  } catch {
+    return null;
+  }
+}
+function inlineStyles(src: Element, dst: Element, parent: CSSStyleDeclaration | null = null) {
   const cs = getComputedStyle(src);
+  const def = defaultsOf(src.tagName.toLowerCase());
   let css = "";
   for (let i = 0; i < cs.length; i++) {
     const p = cs[i];
     if (SKIP.has(p)) continue;
-    css += `${p}:${cs.getPropertyValue(p)};`;
+    const v = cs.getPropertyValue(p);
+    // the default is left out only when the parent has it too (otherwise the copy would inherit the parent's value)
+    // widths stay: a border's computed width is 0 while its style is none, so a copied style alone drew borders
+    if (def && !p.endsWith("width") && def.get(p) === v && (!parent || parent.getPropertyValue(p) === v)) continue;
+    css += `${p}:${v};`;
   }
   (dst as HTMLElement).setAttribute("style", css);
   const a = src.children;
   const b = dst.children;
-  for (let i = 0; i < a.length; i++) if (b[i]) inlineStyles(a[i], b[i]);
+  for (let i = 0; i < a.length; i++) if (b[i]) inlineStyles(a[i], b[i], cs);
 }
 
 /**

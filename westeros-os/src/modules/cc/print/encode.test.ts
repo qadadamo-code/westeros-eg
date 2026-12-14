@@ -16,7 +16,7 @@ describe("printer encoders", () => {
   it("ESC/POS raster header, feed and cut", () => {
     const b = escpos(toMono(px(8, 3, () => true), 8, 3));
     expect([...b.subarray(0, 10)]).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 1, 0, 3, 0]);
-    expect([...b.subarray(-4)]).toEqual([0x1d, 0x56, 0x42, 0]);
+    expect([...b.subarray(-4)]).toEqual([0x1d, 0x56, 0x41, 0]);
   });
   it("TSPL bitmap with 0 = black and copies", () => {
     const b = tspl(toMono(px(8, 1, () => true), 8, 1), { wMm: 50, hMm: 25, copies: 3 });

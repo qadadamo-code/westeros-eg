@@ -40,11 +40,11 @@ const mono = (c: HTMLCanvasElement) => toMono(pixelsOf(c), c.width, c.height);
 
 export async function receiptBytes(model: ReceiptModel, printer: PrinterDef) {
   const m = { ...model, design: { ...model.design, paper: printer.paper } };
-  return escpos(mono(await nodeToCanvas(<ReceiptView model={m} />, dotsFor(printer.paper))));
+  return escpos(mono(await nodeToCanvas(<ReceiptView model={m} />, dotsFor(printer.paper))), { cut: printer.cut ?? "full" });
 }
 
 export async function kitchenBytes(data: KitchenTicketData, setup: PrintSetup, printer: PrinterDef) {
-  return escpos(mono(await nodeToCanvas(<KitchenTicketView data={data} design={setup.kitchen} paper={printer.paper} />, dotsFor(printer.paper))));
+  return escpos(mono(await nodeToCanvas(<KitchenTicketView data={data} design={setup.kitchen} paper={printer.paper} />, dotsFor(printer.paper))), { cut: printer.cut ?? "full" });
 }
 
 export interface StickerPayload {
@@ -162,13 +162,28 @@ export function localStation(): Promise<boolean> {
 /** prints a job straight through the station on this device; false when it isn't here or the send failed */
 export async function printLocal(kind: PrintJob["kind"], payload: Record<string, unknown>, printer: PrinterDef, setup: PrintSetup, copies = 1): Promise<boolean> {
   if (!canDraw || !printer.ip || !(await localStation())) return false;
+  let all: Uint8Array[];
   try {
-    const all = await jobBytes(kind, payload, printer, setup);
-    for (let c = 0; c < Math.max(1, copies); c++) for (const b of all) await sendBytes(printer, b);
-    return true;
+    all = await jobBytes(kind, payload, printer, setup);
   } catch {
-    localOk = Promise.resolve(false);
     return false;
+  }
+  // طباعة مرتين (Saqr 2026-12-14): a send that failed AFTER the bytes may have reached the printer was queued again and
+  // printed a second time. Only a send that surely printed nothing (the program isn't here, the printer didn't answer)
+  // goes to the queue; anything else counts as printed (the cashier can print it again from the order).
+  let sent = 0;
+  try {
+    for (let c = 0; c < Math.max(1, copies); c++) for (const b of all) {
+      await sendBytes(printer, b);
+      sent++;
+    }
+    return true;
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e);
+    const nothing = sent === 0 && (e instanceof TypeError || /not reachable|مالهاش IP/i.test(msg));
+    if (nothing) localOk = Promise.resolve(false);
+    else console.warn("print: send failed after it may have printed, not queued again", msg);
+    return !nothing;
   }
 }
 
@@ -188,7 +203,7 @@ export async function queuePrint(db: Db, job: { printer: PrinterDef; kind: Print
 /** any printable page (تقرير X/Z, Saqr 2026-12-04 23:45) straight to the station's printer; throws when this browser cannot draw it */
 export async function queueNodePrint(db: Db, printer: PrinterDef, node: ReactNode, by: string | null) {
   if (!canDraw) throw new Error("cannot draw here");
-  const bytes = escpos(mono(await nodeToCanvas(node, dotsFor(printer.paper))));
+  const bytes = escpos(mono(await nodeToCanvas(node, dotsFor(printer.paper))), { cut: printer.cut ?? "full" });
   const data = [await chunkOf(printer, bytes)];
   return db.insert("printJobs", { printerId: printer.id, kind: "receipt", payload: {}, copies: 1, status: "queued", error: null, createdBy: by, branchId: db.branchId, data });
 }

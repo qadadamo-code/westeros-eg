@@ -14,7 +14,7 @@ import { useChannelName } from "@/modules/pos/channelName";
 import { listsOf } from "../lib";
 import { KitchenTicketView, type KitchenTicketData } from "./KitchenTicket";
 import { devicePrinter, kitchenRoutes, printOf } from "./setup";
-import { lineOf, needsVoidSlip, sendAlert, voidAlert } from "./alerts";
+import { lineOf, needsVoidSlip, sendAlert, stamp, voidAlert } from "./alerts";
 
 const DONE_KEY = "westeros.printer.done";
 const loadDone = (): Record<string, number> => {
@@ -65,10 +65,10 @@ function Run({ printerId }: { printerId: string }) {
     const fresh = items
       .filter((i) => i.firedAt && i.status !== "void" && Date.parse(i.firedAt) >= startedAt.current - 5_000 && orders.find((o) => o.id === i.orderId)?.branchId === branchId)
       .flatMap((i) => kitchenRoutes(setup, catOf, i).filter((r) => r.pid === printerId).map((r) => r.line))
-      .filter((i) => !done[`${i.id}@${i.firedAt}`]);
+      .filter((i) => !done[`${i.id}@${stamp(i.firedAt!)}`]);
     if (!fresh.length) return;
     const now = Date.now();
-    for (const i of fresh) done[`${i.id}@${i.firedAt}`] = now;
+    for (const i of fresh) done[`${i.id}@${stamp(i.firedAt!)}`] = now;
     // keep a day of printed lines
     for (const [k, t] of Object.entries(done)) if (now - t > 24 * 3600_000) delete done[k];
     try {

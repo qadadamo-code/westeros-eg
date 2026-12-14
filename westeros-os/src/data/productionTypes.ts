@@ -333,6 +333,8 @@ export interface MfgLists {
   branchGroups?: { id: string; name: string; parentId: string | null }[];
   /** branch id → the group it sits under */
   branchParent?: Record<string, string>;
+  /** ملف الشركة (Saqr 2026-12-14): البيانات والمستندات والهوية البصرية، مصدر واحد للطباعة والعقود */
+  company?: CompanyProfile;
   /** شجرة المخازن (Saqr 2026-12-12 19:12): مستويات فوق المخازن جوه كل فرع، أسماء بس ومن غير حركات (غرفة التبريد ← ثلاجة 1) */
   storeGroups?: { id: string; name: string; parentId: string | null; branchId: string }[];
   /** warehouse id → "g:<group id>" it sits under (older rows: a warehouse id of the same branch) */
@@ -434,7 +436,7 @@ export interface RadioSetup {
 }
 
 /** a printer of the system: a name and its paper; it prints from the device set as that printer (see cc/print) */
-export interface PrinterDef { id: string; name: string; paper: "58" | "80"; /** عنوان الطابعة على الشبكة */ ip?: string; /** فواتير الكاشير، طلبيات المطبخ (ESC/POS) أو ستيكرات (TSPL); none = فواتير (older printers did both) */ kind?: "receipt" | "kitchen" | "label"; /** طابعة احتياطية (Saqr 2026-12-09): الشغل يتحول عليها لو دي ما طبعتش بعد backupAfterSec ثانية */ backupId?: string | null; backupAfterSec?: number }
+export interface PrinterDef { id: string; name: string; paper: "58" | "80"; /** عنوان الطابعة على الشبكة */ ip?: string; /** فواتير الكاشير، طلبيات المطبخ (ESC/POS) أو ستيكرات (TSPL); none = فواتير (older printers did both) */ kind?: "receipt" | "kitchen" | "label"; /** طابعة احتياطية (Saqr 2026-12-09): الشغل يتحول عليها لو دي ما طبعتش بعد backupAfterSec ثانية */ backupId?: string | null; backupAfterSec?: number; /** القص بعد كل ورقة (Saqr 2026-12-14): full = الورقة تنفصل (الافتراضي)، partial = تفضل ماسكة */ cut?: "full" | "partial" }
 export interface KitchenTicketDesign {
   fontSize: number;
   header: string;
@@ -599,4 +601,20 @@ export interface StaffTask {
   memberIds?: string[];
   /** يطلب صورة النتيجة عند الانتهاء (default true) */
   photo?: boolean;
+}
+
+/** ملف الشركة (Saqr 2026-12-14) */
+export interface CompanyProfile {
+  nameAr?: string; nameEn?: string; legalForm?: string; activity?: string; founded?: string; slogan?: string;
+  /** السجل التجاري، البطاقة الضريبية… كل واحد برقمه وتاريخ انتهاءه */
+  legal?: { id: string; kind: string; number: string; issued?: string; expires?: string }[];
+  contact?: { address?: string; phones?: string; email?: string; website?: string; whatsapp?: string; facebook?: string; instagram?: string; tiktok?: string };
+  /** data URLs (kept small) and colours */
+  brand?: { logo?: string | null; logoPrint?: string | null; icon?: string | null; primary?: string; secondary?: string; font?: string };
+  /** أرشيف الملفات: path inside the private "company-docs" bucket (or a data URL in the demo) */
+  docs?: { id: string; name: string; category: string; path: string; mime: string; size: number; expires?: string; addedBy?: string; addedAt: string }[];
+  banks?: { id: string; bank: string; accountName?: string; accountNo?: string; iban?: string; branch?: string; swift?: string; onPrint?: boolean }[];
+  /** المفوضين بالتوقيع: names (and signature images) printed under statements */
+  signers?: { id: string; role: string; name: string; signature?: string | null }[];
+  stamp?: string | null;
 }

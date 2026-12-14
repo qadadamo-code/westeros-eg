@@ -36,3 +36,13 @@ export function voidAlert(all: OrderItem[], voided: OrderItem[], orderVoid: bool
 
 /** voided lines that need a slip: sent to the kitchen, not part of an edit */
 export const needsVoidSlip = (i: OrderItem) => i.status === "void" && !!i.firedAt && i.voidReason !== EDIT_REASON;
+
+/**
+ * طباعة مرتين (Saqr 2026-12-14, ticket #38): the screen that sent the order first has the line with its own time text
+ * ("…Z"); the copy from the server says the same moment as "…+00:00". The ticket key was built from the text, so a slow
+ * echo made a second key and a second ticket. Keys use one spelling of the moment now.
+ */
+export const stamp = (t: string) => {
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? t : new Date(ms).toISOString();
+};
