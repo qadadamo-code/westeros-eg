@@ -51,6 +51,7 @@ export const POS_PERMS = [
   { id: "pos.safePost", label: "اعتماد ترحيلات الصناديق للحسابات", help: "للأجهزة اللي الترحيل فيها يدوي: يعتمد حركات الصندوق والخزينة عشان تتقيد في الحسابات (Saqr 2026-12-08)." },
   { id: "pos.boxView", label: "عرض حركة الصناديق والخزائن", help: "يشوف «حركة الصناديق والخزائن» (وصولات الترحيل، اللي في الطريق، ملخص كل يوم لكل جهاز) من زرار في شاشة الوردية، وكمان في الحسابات > المبيعات لمن عنده الحسابات (Saqr 2026-12-08)." },
   { id: "pos.closedPay", label: "تعديل طريقة الدفع لفاتورة مقفولة", help: "من «فواتير مغلقة» يغير طريقة دفع الفاتورة (مثلاً كاش ← فيزا)، والوردية بتتعدل. من غيرها التعديل محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
+  { id: "pos.customerRename", label: "تعديل اسم الزبون من الكاشير", help: "في شاشة بيانات الزبون بالكاشير، بعد اختيار الزبون يقدر يعدل اسمه، وقبل الحفظ بتطلع رسالة تأكيد. من غيرها زرار التعديل مش بيظهر (Saqr 2026-12-14)." },
   { id: "pos.closedRefund", label: "إرجاع فاتورة مقفولة", help: "من «فواتير مغلقة» يعمل مرتجع للفاتورة كلها أو أصناف منها ويختار طريقة دفع المرتجع. من غيرها المرتجع محتاج موافقة مدير بالرقم السري (Saqr 2026-12-04)." },
   { id: "pos.shiftSales", label: "رؤية مبيعات الوردية", help: "في شاشة الوردية يشوف مبيعات الوردية وطرق الدفع وتقرير X. من غيرها الكاشير مش بيشوف المبيعات (Saqr 2026-12-06)." },
   { id: "pos.dayClose", label: "إقفال اليوم", help: "من شاشة الوردية يقفل يوم الشغل: بعد ما كل الورديات تتقفل، ويطبع التقرير النهائي لليوم. اليوم الجديد بيبدأ من لحظة الإقفال (Saqr 2026-12-05)." },
@@ -117,8 +118,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],

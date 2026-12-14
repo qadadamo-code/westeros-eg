@@ -1,6 +1,6 @@
 /** Customer by phone (find or create), delivery address + fee, pickup time. The fee follows مقدم خدمة التوصيل: by the area, by the straight distance from the branch, fixed or typed (خدمة التوصيل, 2026-11-23). */
 import { useEffect, useMemo, useState } from "react";
-import { Bike, Clock, MapPin, Phone, Plus, Trash2, UserPlus, UserRound } from "lucide-react";
+import { Bike, Check, Clock, MapPin, Pencil, Phone, Plus, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { Confirm } from "@/modules/cc/finance/ui";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -12,6 +12,8 @@ import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
 import { Badge, Button, Dialog, Input, Select } from "@/ui";
 import { hasPhone, phoneKey, profileOf, staffQuery } from "@/modules/cc/staffbuy/model";
+import { memberCan } from "@/modules/cc/perms";
+import { listsOf } from "@/modules/cc/lib";
 
 export interface CustomerResult {
   customer: Customer | null;
@@ -49,7 +51,13 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const [pickupIn, setPickupIn] = useState(20);
   // مقدم خدمة التوصيل ومنطقة العنوان أو لوكيشن الزبون: the fee is worked out from them
   const finSettings = useLive("finSettings").data[0];
-  const { branchId, branches } = useSession();
+  const { branchId, branches, staff } = useSession();
+  // تعديل اسم الزبون بعد اختياره (Saqr 2026-12-14): بصلاحية في الأدوار وبرسالة تأكيد
+  const mfg = useLive("mfgSettings", undefined, { enabled: open }).data[0] ?? null;
+  const canRename = memberCan(staff, listsOf(mfg), "pos.customerRename");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [askRename, setAskRename] = useState(false);
+  const [renamingBusy, setRenamingBusy] = useState(false);
   // مقدمي الخدمة الشغالين في فرع الكاشير، والتلقائي الأول (Saqr 2026-11-29)
   const providers = useMemo(() => providersFor(methodsOf(finSettings?.data ?? {}), branchId), [finSettings, branchId]);
   const zones = useLive("deliveryZones", { orderBy: [{ field: "sort" }] }).data.filter((z) => z.active);
@@ -203,6 +211,23 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
           <Input label={L("الموبايل", "Mobile")} icon={<Phone />} value={phone} onChange={(e) => (setPhone(e.target.value), setPicked(null))} inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoFocus />
           <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون، أو «موظف» واسمه", "Type the mobile or the name to search, or «موظف» and a name")} />
         </div>
+        {saved && !staffNow && !readOnly && canRename && saved.name ? (
+          renaming == null ? (
+            <div className="flex items-center gap-2 rounded-xl border border-line px-3 py-2">
+              <UserRound className="size-4 text-muted" />
+              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{saved.name}</span>
+              <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setRenaming(saved.name)}>{L("تعديل الاسم", "Rename")}</Button>
+            </div>
+          ) : (
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Input label={L("الاسم الجديد للزبون", "Customer's new name")} value={renaming} onChange={(e) => setRenaming(e.target.value)} autoFocus />
+              </div>
+              <Button icon={<Check />} disabled={!renaming.trim() || renaming.trim() === saved.name} onClick={() => setAskRename(true)}>{L("حفظ", "Save")}</Button>
+              <Button variant="ghost" icon={<X />} aria-label={L("إلغاء", "Cancel")} onClick={() => setRenaming(null)} />
+            </div>
+          )
+        ) : null}
         {staffNow ? (
           <p className="flex items-center gap-2 rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">
             <UserRound className="size-4" /> {L(`موظف: ${staffNow.name}`, `Staff: ${staffNow.name}`)}{staffNow.pct ? ` · ${L("خصم", "discount")} ${staffNow.pct}%` : ""}{staffNow.meal ? ` · ${L("وجبة الوردية", "shift meal")}` : ""}
@@ -332,6 +357,21 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
         ) : null}
       </div>
       </fieldset>
+      <Confirm open={askRename} onClose={() => setAskRename(false)} loading={renamingBusy} confirmLabel={L("تغيير الاسم", "Rename")}
+        onConfirm={() => void (async () => {
+          if (!saved || !renaming?.trim()) return;
+          setRenamingBusy(true);
+          try {
+            const c = await db.update("customers", saved.id, { name: renaming.trim() });
+            setPicked(c);
+            setName(c.name);
+            setRenaming(null);
+            setAskRename(false);
+          } finally {
+            setRenamingBusy(false);
+          }
+        })()}
+        title={L("تغيير اسم الزبون؟", "Rename the customer?")} description={saved && renaming ? L(`الاسم هيتغير من «${saved.name}» إلى «${renaming.trim()}» في بيانات الزبون وكل طلباته الجاية.`, `«${saved.name}» becomes «${renaming.trim()}».`) : undefined} />
       <Confirm open={dropAddr != null} onClose={() => setDropAddr(null)} onConfirm={() => void removeAddress()} loading={dropping} danger confirmLabel="حذف"
         title="حذف عنوان الزبون؟" description={saved && dropAddr != null ? `«${[saved.addresses[dropAddr]?.address, saved.addresses[dropAddr]?.area].filter(Boolean).join(" · ")}» هيتشال من عناوين ${saved.name || saved.phone}.` : undefined} />
     </Dialog>
