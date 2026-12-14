@@ -264,7 +264,7 @@ function Kitchen({ setup, save, saveBranch, readOnly, branchId }: Props & { save
     <div className="grid gap-5">
       {/* نظام العمل في المطبخ أولاً، والإعدادات تحته حسبه (Saqr 2026-12-04 19:34) */}
       <Card className="grid gap-3 p-4">
-        <Head title="نظام العمل في المطبخ" help={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
+        <Head title="نظام العمل في المطبخ" help={setup.kitchenPrint ? "نظام الطابعات: الطلبيات بتتطبع على طابعات الفئات، وشاشة المطبخ للعرض بس، وشاشة التسليم هي اللي بتحدد إن الأوردر جاهز." : "شاشة KDS: الشيفات بيضغطوا «بدأ» و«جاهز» على شاشة المطبخ التفاعلية."} />
         <Segmented label="نظام العمل في المطبخ" value={setup.kitchenPrint ? "print" : "kds"} onChange={(v) => !readOnly && (v === "print") !== !!setup.kitchenPrint && void saveBranch({ kitchenPrint: v === "print" })} options={[{ value: "kds", label: "شاشة KDS", icon: <MonitorSmartphone /> }, { value: "print", label: "طابعات", icon: <Printer /> }]} />
       </Card>
       <Card className="grid gap-3 p-4">
@@ -311,7 +311,7 @@ function KitchenTimeEdit({ setup, save, readOnly }: Props) {
   const ex = [1, 2, 3, 4, 5, 6].map((n) => `الأوردر ${n} = ${orderMinutes(n, 0, t)} د`).join("، ");
   return (
     <Card className="grid gap-3 p-4">
-      <Head title="حساب الوقت المتوقع للتجهيز" help="الوقت بيظهر للكاشير فوق زر الإرسال، وفي نظام الطابعات الأوردر بيبقى جاهز لوحده لما وقته يخلص" />
+      <Head title="حساب الوقت المتوقع للتجهيز" help="الوقت بيظهر للكاشير فوق زر الإرسال، وبيظهر على شاشة التسليم كوقت متبقي" />
       <div className="grid gap-3 sm:grid-cols-2">
         {num("وقت الأوردر العادي", "baseMin", "دقيقة")}
         {num("لحد كام أوردر في المطبخ", "baseOrders", "أوردر")}

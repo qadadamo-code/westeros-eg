@@ -11,7 +11,6 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
-import { hallOf } from "@/modules/cc/hall/setup";
 import { applyAction } from "./ops";
 import { kitchenTimeOf } from "./autoTime";
 import { dueForReview, reviewMinOf, sendToReview } from "./review";
@@ -21,8 +20,8 @@ export function useAutoReady() {
   const { branchId } = useSession();
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const setup = printOf(lists, branchId);
-  // خدمة ذاتية + طابعات (Saqr 2026-12-14 19:35): the pickup screen says «جاهز», nothing turns ready by the clock
-  const auto = !!setup.kitchenPrint && hallOf(lists, branchId).system !== "self";
+  // Saqr 2026-12-14 20:02: with no kitchen screen the pickup screen says «جاهز»; nothing turns ready by the clock, ever
+  const auto = false;
   const reviewMin = reviewMinOf(setup);
   const on = auto || reviewMin > 0;
   const all = useLive("orderItems", { where: { status: ["sent", "preparing"] } }, { enabled: on }).data;

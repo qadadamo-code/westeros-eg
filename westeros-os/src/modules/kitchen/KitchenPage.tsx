@@ -245,7 +245,7 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
     <div className={cn("flex flex-col gap-4", kiosk && "min-h-dvh p-4 lg:p-5")} onPointerDown={unlockAudio}>
       <style>{KDS_CSS}</style>
       <KitchenPrintAlerts {...printIssues} />
-      {kSetup.kitchenPrint ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">نظام الطابعات: الشاشة للعرض بس، وكل أوردر بيبقى جاهز لوحده لما وقته يخلص.</p> : deviceView ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">{thisDev.data?.deviceKind === "kitchen" && thisDev.data.interactive ? "الشاشة للعرض بس: التعامل مع المطبخ محتاج صلاحية «التعامل مع شاشة المطبخ» في دورك." : "الشاشة دي للعرض بس: التعامل مع الطلبات من جهاز المطبخ التفاعلي."}</p> : null}
+      {kSetup.kitchenPrint ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">نظام الطابعات: الشاشة للعرض بس، وشاشة التسليم هي اللي بتحدد إن الأوردر جاهز.</p> : deviceView ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">{thisDev.data?.deviceKind === "kitchen" && thisDev.data.interactive ? "الشاشة للعرض بس: التعامل مع المطبخ محتاج صلاحية «التعامل مع شاشة المطبخ» في دورك." : "الشاشة دي للعرض بس: التعامل مع الطلبات من جهاز المطبخ التفاعلي."}</p> : null}
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         {kiosk ? (
