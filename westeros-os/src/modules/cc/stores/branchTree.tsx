@@ -35,6 +35,12 @@ export const nodeName = (cc: Cc, key: string) => (key.startsWith("g:") ? (cc.lis
 export type StoreGroup = NonNullable<MfgLists["storeGroups"]>[number];
 /** warehouses with the levels above them (أسماء بس), per branch; a parent in another branch (or deleted) is ignored */
 export function storeNodes(cc: Cc, list: StorageLocation[] = cc.warehouses, only?: Set<string>): TreeNode[] {
+  // Saqr 2026-12-14: المخازن كلها تحت فرعها مباشرة (من غير مستويات أو مخزن جوه مخزن)؛ القديم في lists بيفضل محفوظ بس مش مستخدم
+  void only;
+  return list.map((l) => ({ id: l.id, parentId: null }));
+}
+/** the older nesting (12-12), kept for reference only */
+export function storeNodesNested(cc: Cc, list: StorageLocation[] = cc.warehouses, only?: Set<string>): TreeNode[] {
   const up = cc.lists.storeParent ?? {};
   const branches = only ?? new Set(list === cc.warehouses ? cc.branches.map((b) => b.id) : list.map((l) => l.branchId));
   const groups = (cc.lists.storeGroups ?? []).filter((g) => branches.has(g.branchId));
