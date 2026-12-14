@@ -17,7 +17,7 @@ import { entryRef, KIND_LABEL, statement } from "./journal";
 import { PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseTotals } from "./purchases";
 import { tafqeet } from "./treasury";
 import { isDebit, typeInfo } from "./tree";
-import { AccountSelect, Amount, BranchSelect, esc, fmt, periodLabel, periodOf, PeriodPicker, printDoc, type Period, Toolbar } from "./ui";
+import { AccountSelect, Amount, BranchSelect, esc, fmt, periodLabel, periodOf, PeriodPicker, printDoc, signBox, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 
 type Group = "none" | "day" | "10d" | "month" | "6m" | "year";
@@ -135,7 +135,7 @@ export default function Ledger({ account, onAccount }: { account?: string; onAcc
         ${body || `<tr><td colspan="7" style="text-align:center;color:#666">لا توجد حركات في هذه الفترة</td></tr>`}
       </tbody><tfoot><tr><td colspan="4">الإجمالي والرصيد الختامي</td><td class="n">${fmt(s.debit)}</td><td class="n">${fmt(s.credit)}</td><td class="n">${side(s.closing)}</td></tr></tfoot></table>
       <p class="words">الرصيد الختامي ${sideOf(acc, s.closing) ? `(${sideOf(acc, s.closing)})` : ""}: ${esc(tafqeet(s.closing))}</p>
-      <div class="sign"><span>المحاسب</span><span>المدير المالي</span><span>توقيع ${acc.code.startsWith("2") ? "المورد" : "صاحب الحساب"} بالمطابقة</span></div>`, {
+      <div class="sign">${signBox("المحاسب")}${signBox("المدير المالي")}<span>توقيع ${acc.code.startsWith("2") ? "المورد" : "صاحب الحساب"} بالمطابقة</span></div>`, {
       page: "A4",
       css: `body{font-size:11.5px}h1{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #999;padding:3px 6px;text-align:right;vertical-align:top}th{background:#eee}.n{text-align:left;white-space:nowrap}
         .grp td{background:#f3f3f3;font-weight:700}.grp small{font-weight:400;color:#555}tfoot td{font-weight:700;background:#eaeaea}.det td{border-top:0;font-size:10px;color:#333}

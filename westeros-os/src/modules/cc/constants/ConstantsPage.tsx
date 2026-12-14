@@ -1,7 +1,7 @@
 /** 4- ثوابت النظام: the definitions of the document, in tabs by the main menu they belong to (2026-11-22): المخازن والفروع, التصنيع، الحسابات (خدمة التوصيل صارت قائمة رئيسية لوحدها في الإعدادات). */
 import { AreaGate, useArea } from "../useAccess";
 import { useState, type ReactNode } from "react";
-import { Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide-react";
+import { Building2, Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide-react";
 import { Navigate, useLocation } from "react-router-dom";
 import { RouteTabs } from "@/modules/marketing/ui";
 import { useDb, useDbNow, useLive } from "@/data/hooks";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { codeRanges, rangeProblem, rawRanges, specOf, STORE_TYPES, type CodeKind } from "../lib";
 import { useCc } from "../useCc";
 import FinanceConstants from "./FinanceConstants";
+import CompanyProfile from "../company/CompanyProfile";
 import { DraftScope, useDrafts } from "../Drafts";
 import { FINANCE_ON } from "../finance/flag";
 
@@ -36,6 +37,7 @@ export default function ConstantsPage() {
 
 /** the main menus that have constants (المستخدمين keeps its roles on its own screen) */
 const CONSTANT_TABS = [
+  { to: "/constants/company", label: "ملف الشركة", icon: <Building2 /> },
   { to: "/constants", end: true, label: "المخازن والفروع", icon: <Warehouse /> },
   { to: "/constants/mfg", label: "التصنيع", icon: <Factory /> },
   ...(FINANCE_ON ? [{ to: "/constants/finance", label: "الحسابات", icon: <Landmark /> }] : []),
@@ -43,7 +45,7 @@ const CONSTANT_TABS = [
 
 function ConstantsPageBody() {
   const path = useLocation().pathname.replace(/\/+$/, "");
-  const tab = path.endsWith("/mfg") ? "mfg" : path.endsWith("/finance") ? "finance" : path.endsWith("/ops") ? "ops" : "stores";
+  const tab = path.endsWith("/company") ? "company" : path.endsWith("/mfg") ? "mfg" : path.endsWith("/finance") ? "finance" : path.endsWith("/ops") ? "ops" : "stores";
   const readOnly = !useArea().edit;
   const cc = useCc();
   const db = useDb();
@@ -98,9 +100,10 @@ function ConstantsPageBody() {
       <RouteTabs label="ثوابت النظام" items={CONSTANT_TABS} />
       {readOnly ? <p className="rounded-xl border border-line px-3 py-2 text-[13.5px] text-muted">للمشاهدة بس: الدور بتاعك مالوش صلاحية تعديل ثوابت النظام.</p> : null}
       {tab === "finance" ? <FinanceConstants readOnly={readOnly} /> : null}
+      {tab === "company" ? <AreaGate id="company"><CompanyProfile settings={s} lists={lists} /></AreaGate> : null}
       {tab === "ops" ? <Navigate to="/ops-settings" replace /> : null}
       {/* without تعديل every field and button of the page is locked */}
-      <fieldset disabled={readOnly} className={tab === "finance" || tab === "ops" ? "hidden" : "contents"}>
+      <fieldset disabled={readOnly} className={tab === "finance" || tab === "ops" || tab === "company" ? "hidden" : "contents"}>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {tab === "stores" ? (
           <>

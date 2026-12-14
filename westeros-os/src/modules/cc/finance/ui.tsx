@@ -184,20 +184,32 @@ export async function openLedgerBubble(accountId: string, label: string) {
  * لوجو الشركة على كل المطبوعات (Saqr 2026-12-14): the logo from the invoice designer (or the house artwork) and the
  * restaurant name sit on top of every printed report and statement.
  */
-let BRAND: { logo: string | null; name: string } = { logo: BRAND_LOGO, name: "" };
+let BRAND: { logo: string | null; name: string; line: string; signers: Record<string, { name: string; signature?: string | null }>; stamp: string | null } = { logo: BRAND_LOGO, name: "", line: "", signers: {}, stamp: null };
+/** ملف الشركة (Saqr 2026-12-14) wins: its print logo (black and white), logo, name, address and signers */
 export function PrintBrandSync() {
   const s = useLive("settings").data[0];
-  const name = useSession().restaurant?.name.ar ?? "";
-  const logo = s?.invoice?.design?.logoDataUrl ?? BRAND_LOGO;
-  useEffect(() => { BRAND = { logo, name }; }, [logo, name]);
+  const mfg = useLive("mfgSettings").data[0];
+  const rname = useSession().restaurant?.name.ar ?? "";
+  const co = (mfg?.lists as { company?: import("@/data/types").CompanyProfile } | undefined)?.company;
+  const name = co?.nameAr || rname;
+  const logo = co?.brand?.logoPrint || co?.brand?.logo || s?.invoice?.design?.logoDataUrl || BRAND_LOGO;
+  const line = [co?.contact?.address, co?.contact?.phones].filter(Boolean).join(" · ");
+  const signers = Object.fromEntries((co?.signers ?? []).filter((x) => x.name).map((x) => [x.role, { name: x.name, signature: x.signature }]));
+  const key = JSON.stringify([logo?.length, name, line, signers, co?.stamp?.length]);
+  useEffect(() => { BRAND = { logo, name, line, signers, stamp: co?.stamp ?? null }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+/** a signature box for the role: the signer's name (and signature image) from ملف الشركة, else just the role */
+export function signBox(role: string): string {
+  const x = BRAND.signers[role];
+  return `<span>${esc(role)}${x ? `<br><b>${esc(x.name)}</b>${x.signature ? `<br><img src="${x.signature}" alt="" style="max-height:40px;max-width:120px">` : ""}` : ""}</span>`;
 }
 export const printBrand = () => BRAND;
 const BRAND_CSS = `.pbrand{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}.pbrand img{max-height:54px;max-width:150px;object-fit:contain}.pbrand b{font-size:15px}.pbrand small{color:#555;font-size:10.5px}`;
 /** the header strip: logo on one side, company name and print time on the other */
 export function brandHeader(): string {
   const now = new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
-  return `<div class="pbrand"><div>${BRAND.name ? `<b>${esc(BRAND.name)}</b><br>` : ""}<small>اتطبع ${esc(now)}</small></div>${BRAND.logo ? `<img src="${BRAND.logo}" alt="">` : ""}</div>`;
+  return `<div class="pbrand"><div>${BRAND.name ? `<b>${esc(BRAND.name)}</b><br>` : ""}${BRAND.line ? `<small>${esc(BRAND.line)}</small><br>` : ""}<small>اتطبع ${esc(now)}</small></div>${BRAND.logo ? `<img src="${BRAND.logo}" alt="">` : ""}</div>`;
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

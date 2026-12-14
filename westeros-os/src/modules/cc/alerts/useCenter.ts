@@ -16,6 +16,7 @@ import { tempState } from "../stores/temps";
 import { useShiftSyncState } from "../finance/useStockSync";
 import { FINANCE_ON } from "../finance/flag";
 import { USER_DEVICE, userDeviceOf } from "../devices/staffDevice";
+import { companyOf, expiries } from "../company/model";
 
 export type Level = "high" | "warn" | "info";
 export interface CenterAlert {
@@ -64,6 +65,15 @@ export function useCenterAlerts(): CenterAlert[] {
   return useMemo(() => {
     const out: CenterAlert[] = [];
     const today = todayCairo();
+
+    // ملف الشركة (Saqr 2026-12-14): سجلات وتراخيص ومستندات قبل انتهاءها بـ 30 يوم
+    if (may("company", "view")) {
+      const soon = expiries(companyOf(cc.lists), today);
+      const gone = soon.filter((x) => x.days < 0);
+      const near = soon.filter((x) => x.days >= 0);
+      if (gone.length) out.push({ id: "company:expired", sig: gone.map((x) => x.id + x.expires).join(), level: "high", group: "ملف الشركة", title: `${gone.length} سجل أو مستند منتهي`, detail: gone.map((x) => x.what).slice(0, 4).join("، "), path: "/constants/company" });
+      if (near.length) out.push({ id: "company:soon", sig: near.map((x) => x.id + x.expires).join(), level: near.some((x) => x.days <= 7) ? "high" : "warn", group: "ملف الشركة", title: `${near.length} سجل أو مستند بينتهي قريب`, detail: near.map((x) => `${x.what} بعد ${x.days} يوم`).slice(0, 4).join("، "), path: "/constants/company" });
+    }
 
     // ١ الصلاحية: منتهي، النهارده، بكرة (في المخازن اللي بيشوفها)
     if (stores) {
@@ -136,5 +146,5 @@ export function useCenterAlerts(): CenterAlert[] {
       if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips" });
     }
     return sortAlerts(out);
-  }, [cc, staff, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries]);
+  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries]);
 }

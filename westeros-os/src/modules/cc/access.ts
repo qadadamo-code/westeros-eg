@@ -47,6 +47,7 @@ const LISTED: Area[] = [
   { id: "stores.summary", screen: "cc-stores", label: "ملخص المخازن والفروع", acts: ["view"], summary: true },
 
   { id: "constants", screen: "cc-constants", label: "ثوابت النظام", acts: ["view", "edit"] },
+  { id: "company", screen: "cc-constants", label: "ملف الشركة", acts: ["view", "add", "edit", "delete"], note: "الإضافة والحذف لمستندات الأرشيف (عقود، سجلات، شهادات)." },
   { id: "print.station", screen: "cc-opsset", label: "محطة الطباعة", acts: ["view"], note: "تنزيل برنامج محطة الطباعة وفتح شاشة المحطة على كمبيوتر الطباعة." },
 
   { id: "mfg.make", screen: "cc-mfg", label: "تصنيع صنف", acts: ["view", "add"] },
