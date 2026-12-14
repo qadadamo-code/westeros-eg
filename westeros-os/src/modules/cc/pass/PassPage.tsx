@@ -3,8 +3,9 @@
  * على كل طلب جاهز: «نادي الزبون» (صوت على الجهاز برقم الطلب أو البيجر)، «نادي الويتر» لطلبات الصالة، «سلّم للمندوب» للتوصيل،
  * و«اتسلم» يقفله من الباس.
  */
-import { useMemo, useState } from "react";
-import { BellRing, Check, ChefHat, Megaphone, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { BellRing, Check, ChefHat, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { Order } from "@/data/types";
@@ -13,7 +14,8 @@ import { cn } from "@/lib/cn";
 import { playCue, pingWaiter, unlockAudio, useNow } from "@/lib/service-calls";
 import { Button, Dialog, EmptyState, useToast } from "@/ui";
 import { useKitchen } from "@/modules/kitchen/useKitchen";
-import { buildTickets, type Ticket } from "@/modules/kitchen/kds";
+import { ageLevel, ageMinutes, buildTickets, type Ticket } from "@/modules/kitchen/kds";
+import { useChannelName } from "@/modules/pos/channelName";
 import { applyAction } from "@/modules/kitchen/ops";
 import { listsOf } from "../lib";
 import { hallOf } from "../hall/setup";
@@ -38,7 +40,24 @@ export default function PassPage() {
   const { toast } = useToast();
   const { branchId } = useSession();
   const data = useKitchen();
-  const now = useNow(15_000);
+  const now = useNow(10_000);
+  const chName = useChannelName();
+  // شاشة كاملة (Saqr 2026-12-14): the page over the whole screen, and the browser's full screen where allowed
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const off = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("fullscreenchange", off);
+    return () => document.removeEventListener("fullscreenchange", off);
+  }, []);
+  const toggleFull = () => {
+    if (full) {
+      setFull(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    } else {
+      setFull(true);
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    }
+  };
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const hallStaff = hallOf(lists, branchId).system !== "self";
   const callWaiter = useCallWaiter();
@@ -56,6 +75,18 @@ export default function PassPage() {
     const tb = t.order.tableIds.map((x) => data.tableLabel.get(x) ?? "?").join("+");
     return `${tb ? `ترابيزة ${tb}` : "صالة"}${pager}`;
   };
+  /** محلي / استلام / توصيل / طلبات… (اسم قناة البيع لو موجود) */
+  const typeOf = (t: Ticket) => chName(t.order) || (t.kind === "delivery" ? "توصيل" : t.kind === "takeaway" ? "استلام" : "محلي");
+  const forDriver = (t: Ticket) => t.kind === "delivery" || t.order.source === "aggregator";
+  /** الوقت المتبقي للتجهيز: لحد وقت الجاهزية لو محسوب، وإلا لحد حد التأخير في إعدادات المطبخ */
+  const timing = (t: Ticket) => {
+    const dues = t.items.map((i) => (i.dueAt ? Date.parse(i.dueAt) : 0)).filter(Boolean);
+    const start = Date.parse(t.firedAt);
+    const due = dues.length ? Math.max(...dues) : start + data.settings.redMin * 60_000;
+    const left = Math.round((due - now) / 60_000);
+    const level = dues.length ? (left < 0 ? "red" : left <= 2 ? "amber" : "ok") : ageLevel(ageMinutes(t.firedAt, now), data.settings);
+    return { left, level, text: left < 0 ? `متأخر ${-left} د` : left === 0 ? "دلوقتي" : `باقي ${left} د` };
+  };
   const icon = (t: Ticket) => (t.kind === "delivery" ? <Truck /> : t.kind === "takeaway" ? <ShoppingBag /> : <UtensilsCrossed />);
 
   const serve = async (t: Ticket) => {
@@ -66,6 +97,13 @@ export default function PassPage() {
     playCue("ticket");
     say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
     toast({ title: L(`اتنادى على طلب #${t.order.number}`, `Called order #${t.order.number}`), tone: "success", duration: 1500 });
+  };
+  const callDriver = (t: Ticket) => {
+    const drv = t.order.driverId ? drivers.find((d) => d.id === t.order.driverId) : null;
+    unlockAudio();
+    playCue("ticket");
+    say(`${drv ? `المندوب ${drv.name}` : "المندوب"}، طلب رقم ${t.order.number} جاهز`);
+    toast({ title: L(`اتنادى على المندوب: طلب #${t.order.number}`, "Driver called"), tone: "success", duration: 1500 });
   };
   const callW = async (t: Ticket) => {
     if (hallStaff) await callWaiter(t.order);
@@ -86,11 +124,14 @@ export default function PassPage() {
     toast({ title: L(`طلب #${t.order.number} اتسلم للمندوب ${name}`, "Handed to the driver"), tone: "success" });
   };
 
-  return (
+  const body = (
     <div className="flex flex-col gap-4" onPointerDown={unlockAudio}>
-      <h1 className="flex items-center gap-2 text-[22px] font-bold">
-        <Check className="size-6 text-ok" aria-hidden /> {L("جاهز للتسليم", "Ready")} <span className="num text-muted">({ready.length})</span>
-      </h1>
+      <div className="flex items-center gap-2">
+        <h1 className="flex flex-1 items-center gap-2 text-[22px] font-bold">
+          <Check className="size-6 text-ok" aria-hidden /> {L("جاهز للتسليم", "Ready")} <span className="num text-muted">({ready.length})</span>
+        </h1>
+        <Button variant="secondary" icon={full ? <Minimize2 /> : <Maximize2 />} onClick={toggleFull}>{full ? L("خروج من الشاشة الكاملة", "Exit full screen") : L("شاشة كاملة", "Full screen")}</Button>
+      </div>
       {ready.length ? (
         <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
           {ready.map((t) => {
@@ -99,19 +140,25 @@ export default function PassPage() {
               <li key={t.key} className="flex flex-col rounded-[18px] border-2 border-ok bg-surface shadow-sf-sm">
                 <div className="flex items-center gap-2 rounded-t-[16px] bg-ok px-3 py-2 text-white">
                   <span className="font-display text-[30px] font-bold leading-none" dir="ltr">#{t.order.number}</span>
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{where(t)}</span></span>
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{typeOf(t)} · {where(t)}</span></span>
                 </div>
                 <p className="px-3 py-2 text-[13.5px] text-ink-2">{t.items.map((i) => `${i.qty}× ${typeof i.name === "string" ? i.name : (i.name as { ar?: string }).ar ?? ""}`).join("، ")}</p>
                 <div className="mt-auto grid gap-2 border-t border-line p-2">
-                  {t.kind === "delivery" ? (
-                    <Button size="lg" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
-                      {drv ? L(`سلّم لـ ${drv.name}`, `Hand to ${drv.name}`) : L("سلّم للمندوب", "Hand to driver")}
-                    </Button>
+                  {forDriver(t) ? (
+                    <div className="flex gap-2">
+                      <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callDriver(t)}>{L("نادي المندوب", "Call driver")}</Button>
+                      {t.kind === "delivery" ? (
+                        <Button size="lg" className="flex-1" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
+                          {drv ? L(`سلّم لـ ${drv.name}`, `Hand to ${drv.name}`) : L("سلّم للمندوب", "Hand to driver")}
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : (
                     <div className="flex gap-2">
-                      <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button>
-                      {t.kind === "dine_in" && (hallStaff || t.order.tableIds.length) ? (
-                        <Button size="lg" variant="secondary" className="flex-1" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الويتر", "Call waiter")}</Button>
+                      {/* نادي الزبون: الخدمة الذاتية أو طلب استلام. نادي الجرسون: الخدمة الكاملة أو شبه الذاتية (Saqr 2026-12-14) */}
+                      {t.kind !== "dine_in" || !hallStaff ? <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button> : null}
+                      {t.kind === "dine_in" && hallStaff ? (
+                        <Button size="lg" variant="secondary" className="flex-1" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الجرسون", "Call waiter")}</Button>
                       ) : null}
                     </div>
                   )}
@@ -128,18 +175,26 @@ export default function PassPage() {
       <h2 className="mt-2 flex items-center gap-2 text-[17px] font-bold">
         <ChefHat className="size-5 text-muted" aria-hidden /> {L("بيتحضر", "Cooking")} <span className="num text-muted">({cooking.length})</span>
       </h2>
-      <ul className="flex flex-wrap gap-2">
-        {cooking.map((t) => {
-          const done = t.items.filter((i) => i.status === "ready").length;
-          return (
-            <li key={t.key} className={cn("flex items-center gap-2 rounded-2xl border bg-surface px-3 py-2 [&_svg]:size-4", done ? "border-warn/50" : "border-line")}>
-              <b className="num text-[18px]" dir="ltr">#{t.order.number}</b>
-              {icon(t)}
-              <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
-            </li>
-          );
-        })}
-      </ul>
+      {cooking.length ? (
+        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
+          {cooking.map((t) => {
+            const done = t.items.filter((i) => i.status === "ready").length;
+            const tm = timing(t);
+            return (
+              <li key={t.key} className={cn("grid gap-1 rounded-2xl border-2 bg-surface px-3 py-2", tm.level === "red" ? "border-danger" : tm.level === "amber" ? "border-warn" : "border-line")}>
+                <div className="flex items-center gap-2 [&_svg]:size-4">
+                  <b className="num text-[20px]" dir="ltr">#{t.order.number}</b>
+                  <span className="flex min-w-0 flex-1 items-center gap-1 text-[13px] font-semibold text-ink-2">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
+                  <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
+                </div>
+                <span className={cn("num text-[14px] font-bold", tm.level === "red" ? "text-danger" : tm.level === "amber" ? "text-warn" : "text-ok")}>
+                  {tm.text}{tm.level === "amber" && tm.left >= 0 ? " · قرب يتأخر" : ""}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="text-[13.5px] text-muted">{L("مفيش طلبات بتتحضر", "Nothing cooking")}</p>}
 
       <Dialog open={!!pick} onClose={() => setPick(null)} size="sm" title={pick ? L(`سلّم طلب #${pick.order.number} لمين؟`, "Which driver?") : ""}>
         {drivers.length ? (
@@ -154,4 +209,7 @@ export default function PassPage() {
       </Dialog>
     </div>
   );
+  return full ? createPortal(<FullScreen>{body}</FullScreen>, document.body) : body;
 }
+
+const FullScreen = ({ children }: { children: ReactNode }) => <div className="fixed inset-0 z-[60] overflow-y-auto bg-bg p-4 sm:p-6">{children}</div>;
