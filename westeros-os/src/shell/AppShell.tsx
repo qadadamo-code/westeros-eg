@@ -1,4 +1,5 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
+import { PostingAlert } from "@/modules/cc/finance/PostingAlert";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
 import { savedDeviceCode, useWorkDaysSync } from "@/modules/pos/workDays";
@@ -156,6 +157,8 @@ function MainShell() {
       <NumCalc />
       {/* طلبات التوريد: the message on opening for the employees they wait for */}
       {COST_CONTROL_ONLY ? <SupplyAlerts /> : null}
+      {/* اللي ما اترحلش للحسابات وليش (Saqr 2026-12-14) */}
+      {COST_CONTROL_ONLY ? <PostingAlert /> : null}
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
       <ReviewAlerts />
       {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}

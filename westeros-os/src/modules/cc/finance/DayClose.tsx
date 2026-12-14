@@ -13,7 +13,7 @@ import type { ZReportU } from "@/modules/pos/sale";
 import { Badge, Button, Card, EmptyState, Input } from "@/ui";
 import { cairoDay } from "./journal";
 import { useActor } from "./perms";
-import { CREDIT_SRC, METHOD_LABEL, POS_FROM, postedShiftEntries, SALE_SRC } from "./posSync";
+import { CREDIT_SRC, METHOD_LABEL, POS_FROM, postedShiftEntries, SALE_DAY_SRC, SALE_SRC } from "./posSync";
 import { SALES_DAY, salesOf } from "./sales";
 import { Tiles } from "./Summaries";
 import { BranchSelect, fmt, GroupTitle, Toolbar } from "./ui";
@@ -45,7 +45,7 @@ export default function DayClose() {
   const [busy, setBusy] = useState(false);
   const shifts = useLive("shifts").data;
   const docs = useLive("finDocs", { where: { kind: SALES_DAY } }).data;
-  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC] }, gte: { date: day } }).data;
+  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC, SALE_DAY_SRC] }, gte: { date: day } }).data;
   const members = useLive("memberships").data;
   const openChecks = useLive("checks", { where: { status: ["open", "bill_requested"] } }).data;
   // مراجعة شاشة المطبخ (Saqr 2026-11-27): orders still waiting in «مراجعة»

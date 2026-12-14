@@ -12,7 +12,7 @@ import { ExportButton } from "../ui";
 import type { ZReportU } from "@/modules/pos/sale";
 import { cairoDay } from "./journal";
 import { useActor } from "./perms";
-import { CREDIT_SRC, POS_FROM, postedShiftEntries, SALE_SRC } from "./posSync";
+import { CREDIT_SRC, POS_FROM, postedShiftEntries, SALE_DAY_SRC, SALE_SRC } from "./posSync";
 import { SALES_DAY, salesOf } from "./sales";
 import { useFilter, Tiles } from "./Summaries";
 import { fmt, GroupTitle } from "./ui";
@@ -35,7 +35,7 @@ export default function PosAudit() {
   const [busy, setBusy] = useState(false);
   const shifts = useLive("shifts").data;
   const docs = useLive("finDocs", { where: { kind: SALES_DAY } }).data;
-  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC] }, ...(f.from ? { gte: { date: f.from } } : {}) }).data;
+  const saleEntries = useLive("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC, SALE_DAY_SRC] }, ...(f.from ? { gte: { date: f.from } } : {}) }).data;
   const members = useLive("memberships").data;
   const checks = useLive("checks").data;
   const items = useLive("orderItems", { where: { status: "void" } }).data;

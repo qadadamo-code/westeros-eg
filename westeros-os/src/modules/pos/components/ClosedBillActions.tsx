@@ -13,6 +13,11 @@ import { METHOD_LABEL } from "@/lib/receipt/model";
 import { Button, Dialog, Select, useToast } from "@/ui";
 import { activePayMethods, tenderOf } from "@/modules/cc/finance/payMethods";
 import { returnable } from "../sale";
+import { useSession } from "@/auth/session";
+import { dayCloseOf, useDayCloses } from "../workDays";
+
+/** اللي بيقدروا يكتبوا في الحسابات (قيد التصحيح بعد قفل اليوم) */
+const LEDGER_ROLES = new Set(["owner", "admin", "manager", "accountant"]);
 
 export type MethodOpt = { id: string; label: string; method: PaymentMethod; payMethodId: string | null };
 
@@ -38,7 +43,14 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
   const [pick, setPick] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const chosen = (p: Payment) => opts.find((o) => o.id === pick[p.id]) ?? optOf(opts, p);
+  // قفل الفواتير بعد قفل اليوم (Saqr 2026-12-14): الكاشير ما بيعدلش فاتورة يومها اتقفل، والمدير أو المحاسب بيعدل بقيد تصحيح بتاريخ النهارده
+  const { role } = useSession();
+  const closes = useDayCloses(sale.branchId, sale.device);
+  const dayClosed = closes.some((r) => { const c = dayCloseOf(r); return sale.issuedAt >= c.fromAt && sale.issuedAt < c.toAt; });
+  const ledger = !!role && LEDGER_ROLES.has(role);
+  const locked = dayClosed && !ledger;
   const save = async () => {
+    if (locked) return;
     setBusy(true);
     try {
       const changes: { from: string; to: string; amount: number }[] = [];
@@ -81,7 +93,8 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
   };
   return (
     <Dialog open={open} onClose={onClose} size="sm" title={`تعديل طريقة الدفع · ${sale.receiptNo}`}
-      footer={<Button block size="lg" icon={<Wallet className="size-5" />} loading={busy} disabled={!captured.length} onClick={() => void save()}>احفظ</Button>}>
+      footer={<Button block size="lg" icon={<Wallet className="size-5" />} loading={busy} disabled={!captured.length || locked} onClick={() => void save()}>احفظ</Button>}>
+      {locked ? <p className="mb-3 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-[13.5px] font-semibold leading-relaxed text-warning">يوم الفاتورة دي اتقفل وفواتيره اتقفلت. التعديل من المدير أو المحاسب بقيد تصحيح، والإرجاع لسه متاح.</p> : null}
       {captured.length ? (
         <div className="grid gap-3">
           {captured.map((p) => (
@@ -90,7 +103,7 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
               <Select aria-label="طريقة الدفع" value={chosen(p).id} onChange={(e) => setPick((x) => ({ ...x, [p.id]: e.target.value }))} options={opts.map((o) => ({ value: o.id, label: o.label }))} />
             </div>
           ))}
-          <p className="text-[12.5px] text-muted">الوردية وتقرير X/Z بيتعدلوا. لو الوردية اتقفلت واتسجلت في الحسابات، عدّل القيد من الحسابات كمان.</p>
+          <p className="text-[12.5px] text-muted">{dayClosed ? "اليوم اتقفل: قيد مبيعات اليوم ما بيتغيرش، وبيتعمل قيد تصحيح بتاريخ النهارده من الطريقة القديمة للجديدة." : "الوردية وتقرير X/Z بيتعدلوا، والحسابات بتاخد الطريقة الجديدة مع ترحيل اليوم."}</p>
         </div>
       ) : <p className="text-[14px] text-muted">مفيش دفعات تتعدل على الفاتورة دي.</p>}
     </Dialog>

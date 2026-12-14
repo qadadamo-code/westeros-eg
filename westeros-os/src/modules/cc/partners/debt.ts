@@ -5,7 +5,7 @@
 import type { Db } from "@/data/hooks";
 import type { Units } from "@/lib/money";
 import { journalContext } from "../finance/journalOps";
-import { CREDIT_SRC, SALE_SRC } from "../finance/posSync";
+import { postedReceipts } from "../finance/posSync";
 import { SALES_DAY, salesOf } from "../finance/sales";
 import type { Partner } from "./model";
 
@@ -39,7 +39,7 @@ export async function partnerDebt(db: Db, p: Partner): Promise<PartnerDebt> {
       }
     }
   // bills on its account that are not in the accounts yet
-  const posted = new Set(j.entries.filter((e) => (e.sourceType === SALE_SRC || e.sourceType === CREDIT_SRC) && !e.reversedBy).map((e) => e.sourceId));
+  const posted = new Set(postedReceipts(j.entries).keys());
   const doneShifts = new Set(days.filter((d) => d.status === "posted").map((d) => salesOf(d).shiftId).filter(Boolean));
   const checks = [...new Set(pays.map((x) => x.checkId))];
   const receipts = checks.length ? await db.list("receipts", { where: { checkId: checks } }) : [];

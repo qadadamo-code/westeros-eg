@@ -8,7 +8,7 @@ import { addLine, loadTicket, openTicket } from "@/modules/pos/ops";
 import { cashMove, closeCheck, closeShift, openShift, refundSale, takePayment } from "@/modules/pos/sale";
 import { newMethod, saveMethod } from "./delivery";
 import { loadDefaultChart, saveSettings } from "./ops";
-import { CREDIT_SRC, DRAWER_SRC, SALE_SRC, SHIFT_DIFF_SRC, shiftSales, syncShifts } from "./posSync";
+import { CREDIT_SRC, DRAWER_SRC, postedReceipts, SALE_DAY_SRC, SALE_SRC, SHIFT_DIFF_SRC, shiftSales, syncShifts } from "./posSync";
 import { cairoDay } from "./journal";
 import { SALES_DAY, salesOf } from "./sales";
 
@@ -60,22 +60,29 @@ describe("till shifts in الحسابات", () => {
     expect(short.lines.find((l) => l.account === staff.id)?.debit).toBe(major(5));
     expect((await db.list("finEntries")).some((e) => e.sourceType === SALE_SRC)).toBe(false);
 
-    // after the day closes: each bill (2 sales and the return) its own balanced entry, dated the work day, once
+    // after the day closes (Saqr 2026-12-14): the day's bills (2 sales and the return) in ONE balanced entry, dated the work day, once
     await closeDay(t0);
     const r2 = await syncShifts(db, boss);
     expect(r2.problems).toEqual([]);
-    expect(r2.posted).toBe(3);
+    expect(r2.posted).toBe(1);
     expect((await syncShifts(db, boss)).posted).toBe(0);
-    const sales = (await db.list("finEntries")).filter((e) => e.sourceType === SALE_SRC);
-    expect(sales).toHaveLength(3);
+    const all = await db.list("finEntries");
+    expect(all.some((e) => e.sourceType === SALE_SRC)).toBe(false);
+    const sales = all.filter((e) => e.sourceType === SALE_DAY_SRC);
+    expect(sales).toHaveLength(1);
     expect(sales.every(balanced)).toBe(true);
-    expect(sales.every((e) => e.meta.shiftId === shift.id)).toBe(true);
+    expect(sales[0].meta.shiftIds).toEqual([shift.id]);
+    expect(postedReceipts(all).size).toBe(3);
+    expect(postedReceipts(all).has(ra.receipt.id)).toBe(true);
     expect((await db.list("finDocs", { where: { kind: SALES_DAY } })).length).toBe(0);
-    // the card bill: its money on the card account, the cash bill on the till
-    const card = sales.find((e) => e.sourceId === ra.receipt.id)!;
-    const cash = sales.find((e) => e.sourceId !== ra.receipt.id && e.memo.startsWith("فاتورة"))!;
-    const debitAcc = (e: typeof card) => e.lines.filter((l) => l.debit > 0).map((l) => l.account);
-    expect(debitAcc(card)).not.toEqual(debitAcc(cash));
+    // one line per account: the card money and the till cash are separate debits
+    const debits = sales[0].lines.filter((l) => l.debit > 0).map((l) => l.account);
+    expect(new Set(debits).size).toBe(debits.length);
+    expect(debits.length).toBeGreaterThan(1);
+    // a payment method changed after the posting: a correction dated today, the day's entry untouched
+    const { postPayMethodChange } = await import("./posSync");
+    expect(await postPayMethodChange(db, ra.receipt, [{ amount: major(10), from: { method: "card" }, to: { method: "cash" } }])).toBe("posted");
+    expect((await db.list("finEntries")).filter((e) => e.sourceType === "pos-pay-change")).toHaveLength(1);
     void z;
   });
 
@@ -138,8 +145,8 @@ describe("till shifts in الحسابات", () => {
     await closeDay(t0);
     const r = await syncShifts(db, boss);
     expect(r.problems).toEqual([]);
-    const entries = (await db.list("finEntries")).filter((e) => e.sourceType === SALE_SRC && e.meta.shiftId === shift.id);
-    expect(entries).toHaveLength(3);
+    const entries = (await db.list("finEntries")).filter((e) => e.sourceType === SALE_DAY_SRC && (e.meta.shiftIds as string[]).includes(shift.id));
+    expect(entries).toHaveLength(1);
     expect(entries.every(balanced)).toBe(true);
     const accounts = await db.list("finAccounts");
     const credit = (pred: (n: string) => boolean) => entries.flatMap((e) => e.lines).filter((l) => pred(accounts.find((a) => a.id === l.account)?.name.ar ?? "")).reduce((t, l) => t + l.credit, 0);

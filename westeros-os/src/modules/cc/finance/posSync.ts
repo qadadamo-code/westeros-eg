@@ -7,7 +7,7 @@
  * warehouses' sync). Safe to run again: a shift is posted once.
  */
 import type { Db } from "@/data/hooks";
-import type { FinAccount, FinEntry } from "@/data/financeTypes";
+import type { FinAccount, FinEntry, FinLine } from "@/data/financeTypes";
 import type { PaymentMethod, Receipt, Shift } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
@@ -106,6 +106,30 @@ export const SHIFT_DIFF_SRC = "pos-shift-diff";
 export const DRAWER_SRC = "pos-drawer";
 /** فاتورة بيع مقفولة بتترحّل لوحدها بعد إقفال اليوم (Saqr 2026-12-09) */
 export const SALE_SRC = "pos-sale";
+/** مبيعات يوم بقيد واحد لكل فرع (Saqr 2026-12-14): sourceId = `${dayclose id}:${branch}:${first receipt}`, meta.receiptIds = its bills */
+export const SALE_DAY_SRC = "pos-sale-day";
+type EntryLike = Pick<FinEntry, "id" | "sourceType" | "sourceId" | "reversedBy" | "meta">;
+/** the bills that are in الحسابات: one entry per bill (credit, older days) or inside a day's entry */
+export function postedReceipts(entries: EntryLike[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const e of entries) {
+    if (e.reversedBy) continue;
+    if ((e.sourceType === SALE_SRC || e.sourceType === CREDIT_SRC) && e.sourceId) m.set(e.sourceId, e.id);
+    else if (e.sourceType === SALE_DAY_SRC) for (const id of (e.meta?.receiptIds as string[] | undefined) ?? []) m.set(id, e.id);
+  }
+  return m;
+}
+/** lines on the same account and branch become one line (a day's bills in one entry) */
+export function mergeLines(lines: FinLine[]): FinLine[] {
+  const by = new Map<string, FinLine & { net: number }>();
+  for (const l of lines) {
+    const k = `${l.account}|${l.branchId ?? ""}|${l.centreId ?? ""}`;
+    const cur = by.get(k);
+    if (cur) cur.net += l.debit - l.credit;
+    else by.set(k, { ...l, net: l.debit - l.credit });
+  }
+  return [...by.values()].filter((l) => l.net).map(({ net, ...l }) => ({ ...l, debit: Math.max(0, net) as Units, credit: Math.max(0, -net) as Units }));
+}
 /** بيع كارت هدية بطريقة دفع غير الكاش (التسويق 2026-12-11): sourceId = the issue's giftCardTxns id */
 export const GIFT_SRC = "gift-sale";
 /** the reason of the drawer's paid-in when a gift card is sold for cash: its entry goes to «كروت هدايا مستحقة» */
@@ -114,7 +138,11 @@ export const isGiftReason = (r: string | null | undefined) => !!r && r.startsWit
 /** the shifts whose sales are in الحسابات: per-receipt entries (meta.shiftId) or the older shift summary */
 export const postedShiftEntries = (entries: Pick<FinEntry, "id" | "sourceType" | "reversedBy" | "meta">[]) => {
   const m = new Map<string, string>();
-  for (const e of entries) if ((e.sourceType === SALE_SRC || e.sourceType === CREDIT_SRC) && !e.reversedBy && typeof e.meta?.shiftId === "string" && !m.has(e.meta.shiftId)) m.set(e.meta.shiftId, e.id);
+  for (const e of entries) {
+    if (e.reversedBy) continue;
+    if ((e.sourceType === SALE_SRC || e.sourceType === CREDIT_SRC) && typeof e.meta?.shiftId === "string" && !m.has(e.meta.shiftId)) m.set(e.meta.shiftId, e.id);
+    if (e.sourceType === SALE_DAY_SRC) for (const id of (e.meta?.shiftIds as string[] | undefined) ?? []) if (!m.has(id)) m.set(id, e.id);
+  }
   return m;
 };
 const CREDIT_METHODS: PaymentMethod[] = ["employee", "customer"];
@@ -269,27 +297,43 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   }
   j = await journalContext(db);
 
-  // ٤) فواتير البيع المقفولة بتترحّل بعد إقفال اليوم (Saqr 2026-12-09)، كل فاتورة بقيد لوحدها على حساب طريقة الدفع بتاعتها، بتاريخ يوم الشغل
-  const sold = posted(SALE_SRC);
-  const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string; device?: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
+  // ٤) فواتير البيع المقفولة بتترحّل بعد إقفال اليوم (Saqr 2026-12-09)، على حساب طريقة الدفع بتاعة كل فاتورة، بتاريخ يوم الشغل.
+  // Saqr 2026-12-14: قيد واحد لليوم لكل فرع (الفواتير جواه في meta.receiptIds) بدل قيد لكل فاتورة
+  const sold = new Set(postedReceipts(j.entries).keys());
+  const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ id: r.id, branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string; device?: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
   for (const c of closes.sort((a, b) => a.toAt.localeCompare(b.toAt))) {
-    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && (!c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase()));
-    for (const r of rows) {
-      if (sold.has(r.id) || credit.has(r.id) || (r.shiftId && done.has(r.shiftId))) continue;
+    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && (!c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase()))
+      .filter((r) => !sold.has(r.id) && !credit.has(r.id) && !(r.shiftId && done.has(r.shiftId)));
+    const branches = [...new Set(rows.map((r) => r.branchId ?? ""))];
+    for (const branch of branches) {
+      const mine = rows.filter((r) => (r.branchId ?? "") === branch);
+      const lines: FinLine[] = [], ids: string[] = [], shiftIds = new Set<string>();
+      let sales = 0, returns = 0;
+      for (const r of mine) {
+        try {
+          if (r.shiftId && !shiftCache.has(r.shiftId)) shiftCache.set(r.shiftId, await db.get("shifts", r.shiftId));
+          const s = (r.shiftId ? shiftCache.get(r.shiftId) : null) ?? { id: "", device: "", zNumber: null, branchId: r.branchId, difference: 0 };
+          const { accountOf, deliveryOf } = await receiptAccounts(s, [r]);
+          const input = shiftSales({ ...s, difference: 0 }, [r], accountOf, deliveryOf);
+          const { partyIds } = await deliveryParties(db, { ...input, shiftId: s.id || undefined }, methods);
+          if (partyIds.some((id) => id && !j.byId.has(id))) j = await journalContext(db);
+          lines.push(...salesLines(input, salesIds(j, partyIds), r.branchId, methods));
+          ids.push(r.id);
+          if (s.id) shiftIds.add(s.id);
+          if (r.kind === "RC") returns++; else sales++;
+        } catch (e) {
+          out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      if (!ids.length) continue;
       try {
-        if (r.shiftId && !shiftCache.has(r.shiftId)) shiftCache.set(r.shiftId, await db.get("shifts", r.shiftId));
-        const s = (r.shiftId ? shiftCache.get(r.shiftId) : null) ?? { id: "", device: "", zNumber: null, branchId: r.branchId, difference: 0 };
-        const { accountOf, deliveryOf } = await receiptAccounts(s, [r]);
-        const input = shiftSales({ ...s, difference: 0 }, [r], accountOf, deliveryOf);
-        const { partyIds } = await deliveryParties(db, { ...input, shiftId: s.id || undefined }, methods);
-        if (partyIds.some((id) => id && !j.byId.has(id))) j = await journalContext(db);
-        const lines = salesLines(input, salesIds(j, partyIds), r.branchId, methods);
-        const how = [...new Set(r.payments.map((p) => METHOD_LABEL[p.method]))].join(" + ");
-        await postSystem(db, { date: c.day, memo: `${r.kind === "RC" ? "مرتجع" : "فاتورة"} ${r.receiptNo} · ${how}`, lines, branchId: r.branchId, kind: "auto", sourceType: SALE_SRC, sourceId: r.id, meta: { shiftId: s.id || null, receiptNo: r.receiptNo, day: c.day } }, j);
-        sold.add(r.id);
+        const memo = `مبيعات يوم ${c.day} · ${sales} فاتورة${returns ? ` و${returns} مرتجع` : ""}${c.device ? ` · ${c.device}` : ""}`;
+        await postSystem(db, { date: c.day, memo, lines: mergeLines(lines), branchId: branch || null, kind: "auto", sourceType: SALE_DAY_SRC, sourceId: `${c.id}:${branch}:${ids[0]}`, meta: { day: c.day, receiptIds: ids, shiftIds: [...shiftIds], closeId: c.id } }, j);
+        for (const id of ids) sold.add(id);
         out.posted++;
+        j = await journalContext(db);
       } catch (e) {
-        out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+        out.problems.push(`مبيعات يوم ${c.day}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
       }
     }
   }
@@ -401,21 +445,25 @@ export async function postSafeMoves(db: Db, j: Ctx): Promise<number> {
 }
 
 /**
- * تعديل طريقة الدفع لفاتورة مقفولة (Saqr 2026-12-06): لو وردية الفاتورة اترحّلت للحسابات خلاص، قيد تصحيح بيحوّل المبلغ
- * من حساب الطريقة القديمة لحساب الطريقة الجديدة. لو لسه ما اترحّلتش، ترحيل الوردية بيقرا الطريقة الجديدة لوحده.
+ * تعديل طريقة الدفع لفاتورة مقفولة (Saqr 2026-12-06): لو الفاتورة اترحّلت للحسابات خلاص (قيدها لوحدها، أو جوا قيد
+ * مبيعات اليوم، أو ملخص ورديتها القديم)، قيد تصحيح بتاريخ النهارده بيحوّل المبلغ من حساب الطريقة القديمة للجديدة
+ * (Saqr 2026-12-14: الفاتورة نفسها ما بتتعدلش في الحسابات). لو لسه ما اترحّلتش، الترحيل بيقرا الطريقة الجديدة لوحده.
  */
 export async function postPayMethodChange(
   db: Db,
-  receipt: Pick<Receipt, "id" | "receiptNo" | "shiftId" | "branchId">,
+  receipt: Pick<Receipt, "id" | "receiptNo" | "shiftId" | "branchId"> & { device?: string | null },
   changes: { amount: Units; from: { method: PaymentMethod; payMethodId?: string | null }; to: { method: PaymentMethod; payMethodId?: string | null } }[],
 ): Promise<"posted" | "later" | "none"> {
-  if (!receipt.shiftId || !changes.length) return "none";
-  const posted = (await db.list("finDocs", { where: { kind: SALES_DAY } })).some((d) => d.status === "posted" && salesOf(d).shiftId === receipt.shiftId);
-  if (!posted) return "later";
+  if (!changes.length) return "none";
+  const old = !!receipt.shiftId && (await db.list("finDocs", { where: { kind: SALES_DAY } })).some((d) => d.status === "posted" && salesOf(d).shiftId === receipt.shiftId);
+  const mine = old ? [] : await db.list("finEntries", { where: { sourceType: [SALE_SRC, CREDIT_SRC, SALE_DAY_SRC] } });
+  if (!old && !postedReceipts(mine).has(receipt.id)) return "later";
   const j = await journalContext(db);
   const finData = (await db.list("finSettings"))[0]?.data ?? {};
   const pmAccount = new Map(payMethodsOf(finData as never, "sales").map((m) => [m.id, m.accountId]));
-  const till = tillAccount(j, receipt.branchId).id;
+  const devices = receipt.device ? (await db.list("staffRequests", { where: { kind: "device" } })).filter((r) => r.status !== "cancelled") : [];
+  const deviceId = devices.find((r) => String((r.data as { code?: string }).code ?? "").toUpperCase() === (receipt.device ?? "").toUpperCase())?.id ?? null;
+  const till = (boxAccount(j, deviceId) ?? tillAccount(j, receipt.branchId)).id;
   const acc = (m: PaymentMethod, pm?: string | null) => (m !== "cash" && pm && pmAccount.get(pm) && j.byId.has(pmAccount.get(pm)!) && j.byId.get(pmAccount.get(pm)!)?.active !== false ? pmAccount.get(pm)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
   const lines = changes.flatMap((c) => {
     const a = acc(c.to.method, c.to.payMethodId), b = acc(c.from.method, c.from.payMethodId);
