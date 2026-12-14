@@ -1,7 +1,7 @@
 /** الموظفين: everyone with their department, job, manager, status and missing papers; each one opens their file. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, FileSpreadsheet, IdCard, Plus, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, IdCard, Loader2, Merge, Plus, Users } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import { Badge, Button, Dialog, Input, useToast } from "@/ui";
 import { cn } from "@/lib/cn";
@@ -9,7 +9,8 @@ import { Chip, dotOf, PersonRow } from "./look";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { EMP_STATUS, K, addDays, fileOf, serviceYears, type EmpStatus } from "./model";
-import { makeEmployee, saveDoc, setRole } from "./ops";
+import { makeEmployee, saveDoc, saveSettings, setRole } from "./ops";
+import { unifyAll, type UnifyResult } from "./merge";
 import { useHrx, type Hrx } from "./useHrx";
 import { dupGroups, lookAlikes } from "./dups";
 import { Confirm } from "../finance/ui";
@@ -83,6 +84,7 @@ export default function Employees() {
           {filters ? <button className="text-[13px] font-semibold text-muted underline hover:text-ink" onClick={() => { setDept(""); setJob(""); setBranch(""); }}>امسح التصفية</button> : null}
         </div>
       </div>
+      {rights.edit ? <Unify hrx={hrx} /> : null}
       {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -169,6 +171,56 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
 }
 
 /** نفس الشخص متسجل أكتر من مرة (Saqr 2026-12-14 20:05): the groups, and stopping the extra user (nothing is deleted) */
+/**
+ * توحيد الموظفين المكررين مع الشيت (Saqr 20:18: «عدل ونفذ بدون معاينة»): runs by itself once, the first time someone who
+ * may edit employees opens this page, then stays as a button. Nothing is deleted: the extra users are stopped and their
+ * records move to the kept one (السجل والاسترجاع can undo it).
+ */
+export const UNIFY_EVENT = "westeros:hr-unify";
+function Unify({ hrx }: { hrx: Hrx }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const [step, setStep] = useState<[number, number] | null>(null);
+  const [res, setRes] = useState<UnifyResult | null>(null);
+  const started = useRef(false);
+  const doneAt = (hrx.settingsRow?.data as { unifiedAt?: string } | undefined)?.unifiedAt;
+  const go = async () => {
+    if (started.current) return;
+    started.current = true;
+    setStep([0, 1]);
+    try {
+      await saveSettings(db, hrx, { unifiedAt: new Date().toISOString() } as never);
+      const r = await unifyAll(db, hrx, (a, b) => setStep([a, b]));
+      setRes(r);
+      if (r.problems.length) toast({ tone: "warn", title: "اتوحدوا، وفي ملاحظات", description: r.problems.slice(0, 3).join(" · ") });
+    } catch (e) { toast({ tone: "error", title: "تعذر التوحيد", description: err(e) }); } finally { setStep(null); started.current = false; }
+  };
+  useEffect(() => { const f = () => void go(); window.addEventListener(UNIFY_EVENT, f); return () => window.removeEventListener(UNIFY_EVENT, f); });
+  useEffect(() => { if (!hrx.loading && !doneAt && !started.current && hrx.members.length && hrx.roles.length) void go(); }, [hrx.loading, doneAt, hrx.members.length, hrx.roles.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (step) return (
+    <section role="status" className="flex items-center gap-3 rounded-2xl border border-brass/40 bg-brass-soft/40 p-3 sm:p-4">
+      <Loader2 className="size-5 shrink-0 animate-spin text-brass-text" />
+      <div className="grid min-w-0 flex-1 gap-1">
+        <b className="text-[14px]">بنوحّد الموظفين المكررين ونقارنهم بالشيت…</b>
+        <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-brass transition-[width]" style={{ width: `${Math.round((step[0] / Math.max(1, step[1])) * 100)}%` }} /></div>
+      </div>
+      <span className="text-[12.5px] tabular-nums text-muted">{step[0]}/{step[1]}</span>
+    </section>
+  );
+  if (!res) return null;
+  return (
+    <section className="flex flex-wrap items-start gap-3 rounded-2xl border border-ok/40 bg-ok-soft/40 p-3 sm:p-4">
+      <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" />
+      <div className="grid min-w-0 flex-1 gap-1">
+        <b className="text-[14px]">{res.merged ? `اتوحّد ${res.merged} موظف (اتوقف ${res.stopped} مستخدم زيادة)` : "مفيش موظفين مكررين"}</b>
+        <span className="text-[12.5px] text-muted">{[res.fingers ? `رقم البصمة من الشيت اتحط لـ ${res.fingers}` : "", res.codes ? `كود ${res.codes} اتظبط حسب دوره` : "", "مفيش حاجة اتمسحت، وتقدر ترجع أي خطوة من السجل والاسترجاع"].filter(Boolean).join(" · ")}</span>
+        {res.problems.length ? <ul className="mt-1 list-disc ps-5 text-[12.5px] text-warn">{res.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+      </div>
+      <Button size="sm" variant="ghost" onClick={() => setRes(null)}>تمام</Button>
+    </section>
+  );
+}
+
 function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
   const db = useDb();
   const nav = useNavigate();
@@ -184,8 +236,9 @@ function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
         <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
         <div className="grid gap-0.5">
           <h3 className="text-[15px] font-bold">في {groups.length} {groups.length === 1 ? "شخص متسجل" : "أشخاص متسجلين"} أكتر من مرة</h3>
-          <p className="text-[12.5px] text-muted">نفس الاسم أو الموبايل أو الرقم القومي، بكودين مختلفين (غالباً اتضاف بإيده ومرة تانية من الشيت أو إكسل المستخدمين). سيب اللي بيستعمله في الدخول والبصمة، ووقّف التاني: الإيقاف مش بيمسح حاجة وترجعه من المستخدمين.</p>
+          <p className="text-[12.5px] text-muted">نفس الاسم أو الموبايل أو الرقم القومي، بكودين مختلفين (غالباً اتضاف بإيده ومرة تانية من الشيت أو إكسل المستخدمين). «وحّد الكل» بيسيب اللي بيستعمله في الدخول وينقل له ملف وبيانات وسجل التاني، ويوقف الزيادة من غير ما يمسح حاجة.</p>
         </div>
+        {canEdit ? <Button size="sm" className="ms-auto shrink-0" icon={<Merge />} onClick={() => window.dispatchEvent(new Event(UNIFY_EVENT))}>وحّد الكل</Button> : null}
       </div>
       <div className="grid gap-2 lg:grid-cols-2">
         {groups.map((g) => (

@@ -17,3 +17,16 @@ describe("dupGroups", () => {
     expect(lookAlikes([{ id: "a", name: "مصطفى", phone: "01112223334" }], "مصطفي", "").map((p) => p.id)).toEqual(["a"]);
   });
 });
+
+import { mergeGroups, nameInside } from "./dups";
+describe("nameInside", () => {
+  it("short name inside the long one", () => {
+    expect(nameInside("محمد الحايك", "محمد أحمد الحايك")).toBe(true);
+    expect(nameInside("محمد علي", "محمود علي")).toBe(false);
+    expect(nameInside("محمد", "محمد علي")).toBe(false);
+  });
+  it("likely groups come after sure ones", () => {
+    const g = mergeGroups([{ id: "a", name: "محمد الحايك" }, { id: "b", name: "محمد احمد الحايك" }, { id: "c", name: "سعيد" }, { id: "d", name: "سعيد" }]);
+    expect(g.map((x) => [x.sure, x.group.map((p) => p.id).sort().join()])).toEqual([[true, "c,d"], [false, "a,b"]]);
+  });
+});
