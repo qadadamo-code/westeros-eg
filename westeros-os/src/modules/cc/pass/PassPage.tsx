@@ -21,6 +21,7 @@ import { useChannelName } from "@/modules/pos/channelName";
 import { applyAction } from "@/modules/kitchen/ops";
 import { listsOf } from "../lib";
 import { hallOf } from "../hall/setup";
+import { printOf } from "../print/setup";
 import { useCallWaiter } from "../hall/staffUi";
 import { DRIVER, driverOf } from "../finance/delivery";
 import { assignDriver, pickUp } from "../dispatch/ops";
@@ -63,6 +64,8 @@ export default function PassPage() {
   };
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const hallStaff = hallOf(lists, branchId).system !== "self";
+  // خدمة ذاتية + المطبخ على الطابعات (Saqr 2026-12-14 19:35): the pickup staff say when an order is ready, from here
+  const passReady = !hallStaff && !!printOf(lists, branchId).kitchenPrint;
   const callWaiter = useCallWaiter();
   const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
   const [pick, setPick] = useState<Ticket | null>(null);
@@ -114,6 +117,9 @@ export default function PassPage() {
   };
   const icon = (t: Ticket) => (t.kind === "delivery" ? <Truck /> : t.kind === "takeaway" ? <ShoppingBag /> : <UtensilsCrossed />);
 
+  const markReady = async (t: Ticket) => {
+    await applyAction(db, t.items.filter((i) => i.status === "sent" || i.status === "preparing"), "bump");
+  };
   const serve = async (t: Ticket) => {
     await applyAction(db, t.items.filter((i) => i.status === "ready"), "serve");
   };
@@ -219,6 +225,9 @@ export default function PassPage() {
                 <span className={cn("num text-[14px] font-bold", tm.level === "red" ? "text-danger" : tm.level === "amber" ? "text-warn" : "text-ok")}>
                   {tm.text}{tm.level === "amber" && tm.left >= 0 ? " · قرب يتأخر" : ""}
                 </span>
+                {passReady ? (
+                  <Button size="md" variant="brass" block icon={<Check className="size-4" />} onClick={() => void markReady(t)}>{L("جاهز", "Ready")}</Button>
+                ) : null}
               </li>
             );
           })}
