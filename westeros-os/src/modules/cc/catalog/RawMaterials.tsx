@@ -183,7 +183,7 @@ export default function RawMaterials() {
   );
 }
 
-function RawDialog({ item, cc, cats, readOnly, onClose }: { item: StockItem | null; cc: Cc; cats: string[]; readOnly: boolean; onClose: () => void }) {
+export function RawDialog({ item, cc, cats, readOnly, onClose, onSaved }: { item: StockItem | null; cc: Cc; cats: string[]; readOnly: boolean; onClose: () => void; onSaved?: (item: StockItem) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const [name, setName] = useState(item?.name.ar ?? "");
@@ -211,7 +211,10 @@ function RawDialog({ item, cc, cats, readOnly, onClose }: { item: StockItem | nu
     try {
       const n = name.trim();
       if (item) await db.update("stockItems", item.id, { name: { ar: n, en: item.name.en && item.name.en !== item.name.ar ? item.name.en : n }, sku: sku.trim(), note: s.category, mfg, spec: s, defaultLocationIds: homeIds(item.defaultLocationIds), ...stockFieldsOf(s, cc.lists) });
-      else await db.insert("stockItems", { ...newRaw(cc, n, sku.trim(), s, mfg), defaultLocationIds: home ? [home] : [] });
+      else {
+        const made = await db.insert("stockItems", { ...newRaw(cc, n, sku.trim(), s, mfg), defaultLocationIds: home ? [home] : [] });
+        onSaved?.(made);
+      }
       toast({ tone: "success", title: "تم حفظ مادة الخام" });
       onClose();
     } catch (e) {

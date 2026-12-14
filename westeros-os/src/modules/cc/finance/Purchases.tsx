@@ -23,6 +23,9 @@ import { baseOf, currencyName, currencyOf, currencySymbol, parseRate, rateOf, ra
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
 import { drawerMoves, settleDrawerMove, type DrawerMoveRow } from "./drawerSettle";
+import { useSession } from "@/auth/session";
+import { useCc } from "../useCc";
+import { RawDialog } from "../catalog/RawMaterials";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing";
@@ -387,6 +390,13 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     for (const x of mine) for (const l of purchaseOf(x).lines) if (l.type === "item" && l.itemId && !m.has(l.itemId)) m.set(l.itemId, l.price);
     return m;
   }, [docsAll, d.supplierId]);
+  // آخر سعر شراء من أي مورد (Saqr 2026-12-14): تحت خانة السعر
+  const lastAny = useMemo(() => {
+    const m = new Map<string, { price: number; date: string; supplier: string }>();
+    const all = docsAll.filter((x) => x.kind === PURCHASE && x.id !== of?.id).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code));
+    for (const x of all) for (const l of purchaseOf(x).lines) if (l.type === "item" && l.itemId && !m.has(l.itemId)) m.set(l.itemId, { price: l.price, date: x.date ?? "", supplier: suppliers.find((sp) => sp.id === purchaseOf(x).supplierId)?.name ?? "" });
+    return m;
+  }, [docsAll, suppliers, of?.id]);
   const supBal = useMemo(() => {
     const acc = supplier ? supplierOf(supplier).accountId : null;
     if (!acc) return null;
@@ -396,6 +406,9 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   }, [supplier, fin.entries]);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
+  // تعريف صنف جديد من جوه الفاتورة (Saqr 2026-12-14): كرت مادة الخام فوق الفاتورة، وبعد الحفظ بيتضاف سطر
+  const [newRaw, setNewRaw] = useState(false);
+  const { can } = useSession();
   const matches = useMemo(() => {
     const k = q.trim().toLowerCase();
     if (!k) return [];
@@ -434,6 +447,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const title = mode === "invoice" ? (request ? `فاتورة شراء لطلب الشراء رقم ${request.number}` : drawer ? "فاتورة شراء لصرف من درج الكاشير" : "فاتورة شراء") : of ? `مرتجع من فاتورة ${of.code}` : "مرتجع مشتريات";
   return (
     <Dialog open onClose={onClose} size="2xl" title={title}>
+      {newRaw ? <NewRaw onClose={() => setNewRaw(false)} onSaved={(it) => { setNewRaw(false); addItem(it); }} /> : null}
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid min-w-0 content-start gap-4">
           <section className="grid gap-3">
@@ -448,7 +462,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
 
           <section className="grid gap-2 border-t border-line pt-4">
             {head("2", "الأصناف")}
-            <div className="relative">
+            <div className="relative flex gap-2">
               <input ref={search} value={q} data-nonav placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
                 className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
                 onChange={(e) => { setQ(e.target.value); setHi(0); }}
@@ -458,6 +472,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                   else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
                   else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
                 }} />
+              {can("inventory.manage") ? <Button type="button" variant="secondary" className="h-12 shrink-0" icon={<Plus />} title="تعريف صنف جديد (مادة خام)" onClick={() => setNewRaw(true)}>صنف جديد</Button> : null}
               {matches.length ? (
                 <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
                   {matches.map((it, i) => { const last = lastPrice.get(it.id); return (
@@ -497,7 +512,12 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                         <Input aria-label="البيان" placeholder="البيان" value={r.memo} onChange={(e) => set(r.key, { memo: e.target.value })} />
                         {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => set(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span />}
                       </>}
-                      <Input aria-label={r.type === "item" ? "سعر الوحدة" : "المبلغ"} placeholder={r.type === "item" ? "السعر" : "المبلغ"} dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
+                      {r.type === "item" ? (
+                        <div className="grid min-w-0 gap-0.5">
+                          <Input aria-label="سعر الوحدة" placeholder="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
+                          {(() => { const la = lastAny.get(r.itemId); return la ? <span className="truncate text-[11px] text-muted" title={`${la.supplier} · ${la.date}`}>آخر شراء <b className="num text-ink-2" dir="ltr">{fmt(la.price)}</b></span> : r.itemId ? <span className="text-[11px] text-muted">أول شراء</span> : null; })()}
+                        </div>
+                      ) : <Input aria-label="المبلغ" placeholder="المبلغ" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />}
                       <Input aria-label="ضريبة %" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
                       <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(Math.round((r.type === "account" ? 1 : Number(r.qty) || 0) * fromText(r.price)), "—")}</div>
                       <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" tabIndex={-1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
@@ -652,4 +672,10 @@ function PayDialog({ fin, supplier, onClose, onSaved }: { fin: Fin; supplier: Su
       </div>
     </Dialog>
   );
+}
+
+/** كرت مادة خام جديدة فوق فاتورة الشراء */
+function NewRaw({ onClose, onSaved }: { onClose: () => void; onSaved: (it: StockItem) => void }) {
+  const cc = useCc();
+  return <RawDialog item={null} cc={cc} cats={cc.lists.rawCategories} readOnly={false} onClose={onClose} onSaved={onSaved} />;
 }
