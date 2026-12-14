@@ -3,7 +3,10 @@
  * but anything two modules need lives here so the rules stay in one place.
  */
 import { taxFor } from "./channels";
-import { nowIso, startOfDay } from "@/lib/time";
+import { nowIso } from "@/lib/time";
+import { workDayOf, workDayRange } from "@/lib/workDay";
+/** رقم الطلب بيبدأ من 1 مع يوم الشغل (من الإقفال للإقفال)، مش الساعة 12 بالليل (Saqr 2026-12-14 22:27) */
+const dayStart = () => workDayRange(workDayOf()).from;
 import type { Db } from "./hooks";
 import { priceItems, type CheckTotals } from "./pricing";
 import { listSoon } from "./quick";
@@ -76,7 +79,7 @@ const reserved = new Map<string, number>();
 let numbering: Promise<unknown> = Promise.resolve();
 export function nextOrderNumber(db: Db, branchId: string): Promise<number> {
   const run = numbering.catch(() => undefined).then(async () => {
-    const from = startOfDay().toISOString();
+    const from = dayStart();
     const key = `${branchId}|${from}`;
     const today = await db.list("orders", { where: { branchId }, gte: { openedAt: from } });
     const n = Math.max(today.reduce((m, o) => Math.max(m, o.number), 0), reserved.get(key) ?? 0) + 1;
@@ -89,7 +92,7 @@ export function nextOrderNumber(db: Db, branchId: string): Promise<number> {
 
 /** a bill deleted before the kitchen (Saqr 2026-12-10) gives its number back when it was the last one this device gave out */
 export function releaseOrderNumber(branchId: string, number: number) {
-  const key = `${branchId}|${startOfDay().toISOString()}`;
+  const key = `${branchId}|${dayStart()}`;
   if (reserved.get(key) === number) reserved.set(key, number - 1);
 }
 
