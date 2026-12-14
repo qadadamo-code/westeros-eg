@@ -11,7 +11,7 @@ import { Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input,
 import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
-import { IdCardField } from "./IdCard";
+import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
 import { employeeOf } from "../finance/payroll";
 import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
 import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
@@ -71,6 +71,10 @@ export default function EmployeeFile() {
   );
 }
 
+const CARD_NOTE = "من قراءة البطاقة";
+/** the card image as an employee document */
+const cardDoc = (hrx: Hrx, r: CardApply): StaffDocument => ({ id: newId(), kind: cardDocKind(hrx.settings.docTypes, r.kind) as StaffDocument["kind"], number: r.number.trim(), issuedAt: null, expiresAt: null, fileUrl: r.front, note: CARD_NOTE });
+
 function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const db = useDb();
   const { toast } = useToast();
@@ -83,16 +87,21 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const [rename, setRename] = useState("");
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
   const job = hrx.jobs.find((j) => j.id === f.jobId);
-  const save = async () => {
+  const f0 = f, card0 = card, rename0 = rename;
+  const save = async (o: { f?: FileData; card?: typeof card; rename?: string; doc?: StaffDocument } = {}) => {
+    const f = o.f ?? f0, card = o.card ?? card0, rename = o.rename ?? rename0;
+    const job = hrx.jobs.find((j) => j.id === f.jobId);
     setBusy(true);
     try {
-      const r = await saveFile(db, hrx, memberId, f);
+      const r = await saveFile(db, hrx, memberId, o.doc ? { ...f, employee: true } : f);
       // the cashier knows the employee by his phones: keep the purchase profile in step
       const mem = hrx.memberById.get(memberId);
       if (mem && f.buy?.on) await saveProfile(db, memberId, { name: mem.name, phones: [mem.phone ?? "", f.phone].filter((x) => x.trim()), finEmployeeId: f.finEmployeeId, branchId: mem.branchIds[0] ?? null }, rulesOf(f.buy));
       const c = { nationalId: card.nationalId.trim() || null, birthDate: card.birthDate || null, address: card.address.trim() || null, deviceUserId: card.deviceUserId.trim() || null, photoUrl: card.photoUrl, emergencyContact: card.emName.trim() || card.emPhone.trim() ? { name: card.emName.trim(), phone: card.emPhone.trim(), relation: card.emRelation.trim() } : null, ...(job ? { position: { ar: job.name, en: p?.position.en ?? "" } } : {}) };
-      if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}) });
-      else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
+      // صورة البطاقة بتتسجل في مستندات الموظف (Saqr 2026-12-14 20:19)
+      const docs = o.doc ? [...(p?.documents ?? []).filter((d) => !(d.kind === o.doc!.kind && (d.number === o.doc!.number || d.note === CARD_NOTE))), o.doc] : null;
+      if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}), ...(docs ? { documents: docs } : {}) });
+      else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs ?? [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
       if (rename.trim() && mem && rename.trim() !== mem.name) await db.update("memberships", memberId, { name: rename.trim() });
       setRename("");
       toast({ tone: "success", title: "تم الحفظ", description: r.roleChanged ? `الموظف خد صلاحيات دور "${hrx.roleName(job ? hrx.jobData(job).roleId : null)}"` : undefined });
@@ -107,7 +116,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const kind = f.idKind ?? "national";
   return (
     <Card>
-      <CardHeader icon={<UserRound />} title="بيانات الموظف" subtitle="كل اللي يخص الموظف في مكان واحد، اضغط حفظ بعد أي تعديل." action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={save}>حفظ</Button> : null} />
+      <CardHeader icon={<UserRound />} title="بيانات الموظف" subtitle="كل اللي يخص الموظف في مكان واحد، اضغط حفظ بعد أي تعديل." action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ</Button> : null} />
       <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
         <p className="text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">الوظيفة والتعيين</p>
         <Sel label="القسم" disabled={!edit} value={f.departmentId ?? ""} onChange={(x) => set({ departmentId: x || null })} options={[{ value: "", label: "—" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
@@ -131,11 +140,12 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
             onKind={(k) => set({ idKind: k })}
             onImages={(front, back) => set({ idFront: front, idBack: back })}
             onRead={(r) => {
+              // قراءة البطاقة بتحفظ على طول: الملف + البيانات + صورة البطاقة في المستندات (Saqr 2026-12-14 20:19)
               const d = r.kind === "national" ? decodeEgId(r.number) : null;
-              setF({ ...f, idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) });
-              setCard({ ...card, ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) });
-              if (r.useName) setRename(r.name);
-              toast({ tone: "default", title: "البيانات اتحطت", description: "دوس حفظ عشان تتسجل." });
+              const nf = { ...f, idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) };
+              const nc = { ...card, ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) };
+              setF(nf); setCard(nc);
+              void save({ f: nf, card: nc, rename: r.useName ? r.name : rename, doc: cardDoc(hrx, r) });
             }} />
         </div>
         {rename ? <div className="sm:col-span-2 lg:col-span-3"><Badge tone="info">اسم الموظف هيتغير لـ «{rename}» لما تحفظ</Badge> <button className="text-[13px] underline" onClick={() => setRename("")}>لأ، سيبه</button></div> : null}

@@ -8,9 +8,11 @@ import { cn } from "@/lib/cn";
 import { Chip, dotOf, PersonRow } from "./look";
 import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
-import { EMP_STATUS, K, addDays, fileOf, serviceYears, type EmpStatus } from "./model";
+import { EMP_STATUS, K, addDays, fileOf, newId, serviceYears, type EmpStatus } from "./model";
 import { makeEmployee, saveDoc, saveSettings, setRole } from "./ops";
 import { unifyAll, type UnifyResult } from "./merge";
+import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
+import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
 import { dupGroups, lookAlikes } from "./dups";
 import { Confirm } from "../finance/ui";
@@ -133,29 +135,40 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
   const alike = useMemo(() => lookAlikes(hrx.members, v.name, v.phone), [hrx.members, v.name, v.phone]);
   const job = hrx.jobs.find((j) => j.id === v.jobId);
   const roleFromJob = job ? hrx.jobData(job).roleId : null;
-  const save = async () => {
-    if (!v.name.trim()) return toast({ tone: "error", title: "اكتب الاسم" });
-    if (alike.length && !sure) return setSure(true);
+  const form = v;
+  const [cardImgs, setCardImgs] = useState<{ kind: "national" | "passport"; front: string | null; back: string | null }>({ kind: "national", front: null, back: null });
+  // قراءة البطاقة بتعمل الموظف وملفه على طول، وصورتها بتتسجل في مستنداته (Saqr 2026-12-14 20:19)
+  const lastCard = useRef<CardApply | null>(null);
+  const save = async (got?: CardApply) => {
+    const card = got ?? lastCard.current ?? undefined;
+    const v0 = card?.name ? { ...form, name: card.name } : form;
+    if (!v0.name.trim()) return toast({ tone: "error", title: card ? "مقدرناش نقرا الاسم من البطاقة، اكتبه ودوس إضافة" : "اكتب الاسم" });
+    const alike = lookAlikes(hrx.members, v0.name, v0.phone);
+    if (alike.length && !sure) { setV(v0); return setSure(true); }
+    const v = v0;
     const roleId = roleFromJob ?? v.roleId;
     const role = hrx.roles.find((r) => r.id === roleId);
     if (!role) return toast({ tone: "error", title: "اختر الدور أو وظيفة مربوطة بدور" });
     setBusy(true);
     try {
       const m = await db.insert("memberships", { name: v.name.trim(), phone: v.phone.trim() || null, email: null, branchIds: v.branchId ? [v.branchId] : [], userId: null, role: role.role, color: "#F8BB18", hasPin: false, active: true, lastSeenAt: null } as never);
-      await db.insert("staffProfiles", { membershipId: m.id, nationalId: null, birthDate: null, address: null, hireDate: v.hireDate, contractType: "probation", position: { ar: job?.name ?? "", en: "" }, deviceUserId: null, emergencyContact: null, notes: "", photoUrl: null, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null } as never);
+      const d = card?.kind === "national" ? decodeEgId(card.number) : null;
+      const doc = card?.front ? [{ id: newId(), kind: cardDocKind(hrx.settings.docTypes, card.kind), number: card.number.trim(), issuedAt: null, expiresAt: null, fileUrl: card.front, note: "من قراءة البطاقة" }] : [];
+      await db.insert("staffProfiles", { membershipId: m.id, nationalId: d?.id ?? null, birthDate: d?.birthDate ?? card?.birthDate ?? null, address: card?.address || null, documents: doc, ...(card?.useFace && card.face ? { photoUrl: card.face } : {}), hireDate: v.hireDate, contractType: "probation", position: { ar: job?.name ?? "", en: "" }, deviceUserId: null, emergencyContact: null, notes: "", photoUrl: null, nationality: "EG", contractEnd: null, station: null, foodHandler: true, weeklyOff: [5], terminatedAt: null, terminationReason: null } as never);
       await setRole(db, hrx, m as never, role.id);
-      await saveDoc(db, null, { kind: K.file, memberId: m.id, name: v.name.trim(), branchId: v.branchId || null, status: "probation", data: { ...fileOf(null), jobId: v.jobId || null, departmentId: v.departmentId || (job ? hrx.jobData(job).departmentId : null), managerId: v.managerId || null, phone: v.phone.trim(), probationEnd: addDays(v.hireDate, hrx.settings.probationDays), empStatus: "probation", employee: true } as unknown as Record<string, unknown> });
+      await saveDoc(db, null, { kind: K.file, memberId: m.id, name: v.name.trim(), branchId: v.branchId || null, status: "probation", data: { ...fileOf(null), jobId: v.jobId || null, departmentId: v.departmentId || (job ? hrx.jobData(job).departmentId : null), managerId: v.managerId || null, phone: v.phone.trim(), probationEnd: addDays(v.hireDate, hrx.settings.probationDays), empStatus: "probation", employee: true, ...(card ? { idKind: card.kind, idFront: card.front, idBack: card.back, cardName: card.name, ...(card.gender ? { gender: card.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(card.kind === "passport" && card.number ? { passportNo: card.number } : {}) } : {}) } as unknown as Record<string, unknown> });
       toast({ tone: "success", title: "تم إضافة الموظف", description: "الرقم السري للدخول بيتحدد من المستخدمين." });
       onDone(m.id);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} size="lg" title="موظف جديد" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>{alike.length && sure ? "أضيف برضه" : "إضافة"}</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title="موظف جديد" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={() => void save()}>{alike.length && sure ? "أضيف برضه" : "إضافة"}</Button></div>}>
       {alike.length ? (
         <p className="mb-3 rounded-xl bg-warn-soft px-3 py-2 text-[13px] font-semibold text-warn">
           متسجل قبل كده بنفس الاسم أو الموبايل: {alike.map((m) => `${m.name}${hrx.fileOfMember(m.id).employeeNo ? ` (كود ${hrx.fileOfMember(m.id).employeeNo})` : ""}${m.active ? "" : " · موقوف"}`).join("، ")}. افتح ملفه بدل ما تضيفه تاني{sure ? "، أو دوس «أضيف برضه» لو ده شخص تاني." : "."}
         </p>
       ) : null}
+      <div className="mb-3"><IdCardField kind={cardImgs.kind} front={cardImgs.front} back={cardImgs.back} edit onKind={(k) => setCardImgs({ ...cardImgs, kind: k })} onImages={(front, back) => setCardImgs({ ...cardImgs, front, back })} onRead={(r) => { lastCard.current = { ...r, useName: true }; void save(lastCard.current); }} /></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="الاسم *" autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
         <Input label="التليفون" dir="ltr" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
@@ -170,7 +183,6 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
   );
 }
 
-/** نفس الشخص متسجل أكتر من مرة (Saqr 2026-12-14 20:05): the groups, and stopping the extra user (nothing is deleted) */
 /**
  * توحيد الموظفين المكررين مع الشيت (Saqr 20:18: «عدل ونفذ بدون معاينة»): runs by itself once, the first time someone who
  * may edit employees opens this page, then stays as a button. Nothing is deleted: the extra users are stopped and their
@@ -221,6 +233,7 @@ function Unify({ hrx }: { hrx: Hrx }) {
   );
 }
 
+/** نفس الشخص متسجل أكتر من مرة (Saqr 2026-12-14 20:05): the groups, and stopping the extra user (nothing is deleted) */
 function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
   const db = useDb();
   const nav = useNavigate();

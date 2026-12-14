@@ -68,7 +68,7 @@ export function IdCardField({ kind, front, back, edit, onKind, onImages, onRead 
       </div>
       {busy ? <p className="text-[13px] text-muted">{busy.step}… {busy.pct ? `${busy.pct}%` : ""}</p> : edit ? <p className="text-[12.5px] text-muted">صوّر الكارت لوحده وهو مالي الصورة، في نور كويس ومن غير لمعة. القراءة بتتم على الجهاز نفسه ومجانية؛ أول مرة بتحمّل برنامج القراءة (حوالي 3 ميجا).</p> : null}
       {review ? (
-        <Dialog open onClose={() => setReview(null)} title={`اللي اتقرا من ${label}`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setReview(null)}>إلغاء</Button><Button onClick={() => { onRead({ kind, front: review.image, back, name: review.name.trim(), address: review.address.trim(), number: review.number.trim(), birthDate: info?.birthDate ?? review.birthDate, gender: info?.gender ?? review.gender, face: review.face, useName: review.useName && !!review.name.trim(), useFace: review.useFace }); setReview(null); }}>حطها في الملف</Button></div>}>
+        <Dialog open onClose={() => setReview(null)} title={`اللي اتقرا من ${label}`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setReview(null)}>إلغاء</Button><Button onClick={() => { onRead({ kind, front: review.image, back, name: review.name.trim(), address: review.address.trim(), number: review.number.trim(), birthDate: info?.birthDate ?? review.birthDate, gender: info?.gender ?? review.gender, face: review.face, useName: review.useName && !!review.name.trim(), useFace: review.useFace }); setReview(null); }}>احفظها في الملف</Button></div>}>
           <div className="grid gap-3">
             <p className="text-[13px] text-muted">راجع وصحّح أي حاجة اتقرت غلط قبل ما تحطها.</p>
             <div className="flex items-start gap-3">
@@ -94,4 +94,10 @@ export function IdCardField({ kind, front, back, edit, onKind, onImages, onRead 
       ) : null}
     </div>
   );
+}
+
+/** the employee document type the card image is saved under (HR settings ids: «nid» = بطاقة الرقم القومي) */
+export function cardDocKind(types: { id: string; name: string }[], kind: "national" | "passport"): string {
+  const re = kind === "national" ? /بطاق|قومي/ : /جواز|باسبور/;
+  return types.find((t) => t.id === (kind === "national" ? "nid" : "passport"))?.id ?? types.find((t) => re.test(t.name))?.id ?? (kind === "national" ? "nid" : "passport");
 }
