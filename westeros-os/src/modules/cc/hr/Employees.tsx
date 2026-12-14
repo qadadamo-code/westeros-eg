@@ -11,6 +11,9 @@ import { ExportButton } from "../ui";
 import { EMP_STATUS, K, addDays, fileOf, serviceYears, type EmpStatus } from "./model";
 import { makeEmployee, saveDoc, setRole } from "./ops";
 import { useHrx, type Hrx } from "./useHrx";
+import { dupGroups, lookAlikes } from "./dups";
+import { Confirm } from "../finance/ui";
+import type { Membership } from "@/data/types";
 import { dmy, err, SearchBox, Sel } from "./ui";
 
 export function missingDocs(hrx: Hrx, memberId: string): string[] {
@@ -80,6 +83,7 @@ export default function Employees() {
           {filters ? <button className="text-[13px] font-semibold text-muted underline hover:text-ink" onClick={() => { setDept(""); setJob(""); setBranch(""); }}>امسح التصفية</button> : null}
         </div>
       </div>
+      {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <h3 className="flex-1 text-[15px] font-bold">{status === "users" ? "مستخدمين لسه مش موظفين" : "الموظفين"} <span className="text-[13px] font-normal text-muted">({rows.length})</span></h3>
@@ -123,10 +127,13 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
   const { toast } = useToast();
   const [v, setV] = useState({ name: "", phone: "", jobId: "", roleId: hrx.roles[0]?.id ?? "", departmentId: "", branchId: "", hireDate: hrx.today, managerId: "" });
   const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  const alike = useMemo(() => lookAlikes(hrx.members, v.name, v.phone), [hrx.members, v.name, v.phone]);
   const job = hrx.jobs.find((j) => j.id === v.jobId);
   const roleFromJob = job ? hrx.jobData(job).roleId : null;
   const save = async () => {
     if (!v.name.trim()) return toast({ tone: "error", title: "اكتب الاسم" });
+    if (alike.length && !sure) return setSure(true);
     const roleId = roleFromJob ?? v.roleId;
     const role = hrx.roles.find((r) => r.id === roleId);
     if (!role) return toast({ tone: "error", title: "اختر الدور أو وظيفة مربوطة بدور" });
@@ -141,7 +148,12 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} size="lg" title="موظف جديد" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>إضافة</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title="موظف جديد" footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>{alike.length && sure ? "أضيف برضه" : "إضافة"}</Button></div>}>
+      {alike.length ? (
+        <p className="mb-3 rounded-xl bg-warn-soft px-3 py-2 text-[13px] font-semibold text-warn">
+          متسجل قبل كده بنفس الاسم أو الموبايل: {alike.map((m) => `${m.name}${hrx.fileOfMember(m.id).employeeNo ? ` (كود ${hrx.fileOfMember(m.id).employeeNo})` : ""}${m.active ? "" : " · موقوف"}`).join("، ")}. افتح ملفه بدل ما تضيفه تاني{sure ? "، أو دوس «أضيف برضه» لو ده شخص تاني." : "."}
+        </p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="الاسم *" autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
         <Input label="التليفون" dir="ltr" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
@@ -153,5 +165,57 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
         <Sel label="المدير المباشر" value={v.managerId} onChange={(x) => setV({ ...v, managerId: x })} options={[{ value: "", label: "—" }, ...hrx.members.filter((m) => m.active).map((m) => ({ value: m.id, label: m.name }))]} />
       </div>
     </Dialog>
+  );
+}
+
+/** نفس الشخص متسجل أكتر من مرة (Saqr 2026-12-14 20:05): the groups, and stopping the extra user (nothing is deleted) */
+function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
+  const db = useDb();
+  const nav = useNavigate();
+  const { toast } = useToast();
+  const [stop, setStop] = useState<Membership | null>(null);
+  const [busy, setBusy] = useState(false);
+  const groups = useMemo(() => dupGroups(hrx.visible.filter((m) => m.active && m.role !== "owner").map((m) => ({ ...m, nationalId: hrx.profileBy.get(m.id)?.nationalId ?? null }))), [hrx]);
+  if (!groups.length) return null;
+  const seen = (t: string | null | undefined) => (t ? dmy(t.slice(0, 10)) : "ما دخلش");
+  return (
+    <section className="grid gap-3 rounded-2xl border border-warn/40 bg-warn-soft/40 p-3 sm:p-4">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
+        <div className="grid gap-0.5">
+          <h3 className="text-[15px] font-bold">في {groups.length} {groups.length === 1 ? "شخص متسجل" : "أشخاص متسجلين"} أكتر من مرة</h3>
+          <p className="text-[12.5px] text-muted">نفس الاسم أو الموبايل أو الرقم القومي، بكودين مختلفين (غالباً اتضاف بإيده ومرة تانية من الشيت أو إكسل المستخدمين). سيب اللي بيستعمله في الدخول والبصمة، ووقّف التاني: الإيقاف مش بيمسح حاجة وترجعه من المستخدمين.</p>
+        </div>
+      </div>
+      <div className="grid gap-2 lg:grid-cols-2">
+        {groups.map((g) => (
+          <div key={g[0].id} className="grid gap-1.5 rounded-xl border border-line bg-surface p-2">
+            {g.map((m) => {
+              const f = hrx.fileOfMember(m.id);
+              return (
+                <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+                  <button className="min-w-0 flex-1 text-start" onClick={() => nav(`/hr/e/${m.id}`)}>
+                    <b className="block truncate text-[14px]">{m.name}</b>
+                    <span className="block text-[12px] text-muted">{[f.employeeNo ? `كود ${f.employeeNo}` : "بدون كود", hrx.roleName(hrx.ctx.roleOf(m.id)), m.phone, m.hasPin ? "عنده رقم سري" : "بدون رقم سري", hrx.isEmployee(m.id) ? "ملف موظف" : "مستخدم بس", `آخر دخول ${seen(m.lastSeenAt)}`].filter(Boolean).join(" · ")}</span>
+                  </button>
+                  {canEdit ? <Button size="sm" variant="outline" onClick={() => setStop(m)}>وقّف ده</Button> : null}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <Confirm open={!!stop} onClose={() => setStop(null)} loading={busy} danger confirmLabel="إيقاف"
+        title={stop ? `إيقاف «${stop.name}»؟` : ""} description="المستخدم ده هيتوقف (ما يقدرش يدخل ومش هيظهر في الموظفين الحاليين). مفيش حاجة بتتمسح، وترجعه من المستخدمين في أي وقت."
+        onConfirm={() => void (async () => {
+          if (!stop) return;
+          setBusy(true);
+          try {
+            await db.update("memberships", stop.id, { active: false });
+            toast({ tone: "success", title: `اتوقف «${stop.name}»` });
+            setStop(null);
+          } catch (e) { toast({ tone: "error", title: "تعذر الإيقاف", description: err(e) }); } finally { setBusy(false); }
+        })()} />
+    </section>
   );
 }
