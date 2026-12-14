@@ -33,6 +33,7 @@ const CSS = `
 .sfz .ld{flex:1 1 auto;min-width:2mm;border-bottom:1px dotted #000;margin:0 .8mm;transform:translateY(-.7mm)}
 .sfz .big{font-weight:700;font-size:11.5px}
 .sfz .c{text-align:center}
+.sfz .sub{padding-inline-start:3mm;font-size:9.5px}
 .sfz .hr{border-top:1px dashed #000;margin:1mm 0}
 `;
 
@@ -44,13 +45,13 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
   const tenders = d
     ? [
         ...d.methods.filter((m) => !(hideCash && m.method === "cash")).map((m) => ({ label: m.label, v: (m.sales - m.refunds) as Units })),
-        ...(methodNames ?? []).filter((n) => !(hideCash && n.cash) && !d.methods.some((m) => m.label === n.name)).map((n) => ({ label: n.name, v: 0 as Units })),
       ]
-    : null;
+    : Object.entries(z.byMethod).filter(([m]) => !(hideCash && m === "cash")).map(([m, v]) => ({ label: METHOD_LABEL[m as keyof typeof METHOD_LABEL]?.[lang] ?? m, v }));
+  void methodNames;
   const M = (u: Units | null) => <span className="n">{u == null ? "—" : formatMoney(u, { lang, bare: true })}</span>;
   /** money row (Units) */
-  const R = ({ l, v, big }: { l: string; v: Units | null; big?: boolean }) => (
-    <div className={big ? "row big" : "row"}>
+  const R = ({ l, v, big, sub }: { l: string; v: Units | null; big?: boolean; sub?: boolean }) => (
+    <div className={big ? "row big" : sub ? "row sub" : "row"}>
       <span>{l}</span>
       <span className="ld" />
       {M(v)}
@@ -64,16 +65,39 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       <span className="n">{v}</span>
     </div>
   );
+  /** a row that disappears at zero (Saqr 2026-12-14) */
+  const Z = ({ l, v }: { l: string; v: Units | null }) => (v ? <R l={l} v={v} /> : null);
+  const resultWord = (d: number) => (d > 0 ? L("فائض", "over") : d < 0 ? L("عجز", "short") : L("مطابق", "matched"));
+  const tenderRows = [
+    ...(tenders ?? []),
+    ...(d?.apps ?? []).flatMap((a) => [
+      ...(a.onAccount ? [{ label: a.cash ? `${a.name} ${L("على الحساب", "on account")}` : a.name, v: a.onAccount }] : []),
+      ...(a.cash && !hideCash ? [{ label: a.onAccount ? `${a.name} ${L("كاش", "cash")}` : a.name, v: a.cash }] : []),
+    ]),
+  ].filter((m) => m.v);
+  const tenderSum = tenderRows.reduce((a, m) => a + m.v, 0) as Units;
+  const channelRows = (d?.channels ?? []).filter((c) => c.net);
+  const channelSum = channelRows.reduce((a, c) => a + c.net, 0) as Units;
+  const fees = (z.driverFees ?? 0) as Units;
+  // التقرير بيراجع نفسه: طرق الدفع = قنوات البيع = صافي المبيعات (قبل رسوم المناديب)
+  const netSales = z.sales.total + fees - z.returns.total;
+  const off = (a: number, b: number) => Math.abs(a - b) > 100;
+  const mismatch = hideCash || !d?.channels ? 0 : off(tenderSum, channelSum) ? tenderSum - channelSum : off(tenderSum, netSales) && off(tenderSum, netSales + z.tips) ? tenderSum - netSales : 0;
+  const safe = ((z as { moves?: { kind: string; amount: Units; reason: string }[] }).moves ?? []).filter((m) => m.kind === "out" && isSafeReason(m.reason));
+  const safeOut = safe.reduce((a, m) => a + m.amount, 0);
+  const offCounts = (z.methodCounts ?? []).filter((m) => m.difference);
   return (
     <div className="sfz" dir={lang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
       <h1>{restaurant[lang]} · {title ? title : kind === "Z" ? L(`تقرير Z رقم ${zNumber ?? ""}`, `Z report #${zNumber ?? ""}`) : L("تقرير X", "X report")}</h1>
       <div className="hr" />
       {/* معلومات مجمّعة في سطور (Saqr 2026-12-07) */}
-      {z.device || cashier ? <T l={[z.device ? `${L("الجهاز", "Device")}: ${z.device}` : "", cashier ? `${L("الكاشير", "Cashier")}: ${cashier}` : ""].filter(Boolean).join(" · ")} v={title || z.firstNumber == null ? "" : `${L("فواتير", "Receipts")} ${z.firstNumber}→${z.lastNumber}`} /> : null}
+      {z.device || cashier ? <div className="row"><span>{[z.device ? `${L("الجهاز", "Device")}: ${z.device}` : "", cashier ? `${L("الكاشير", "Cashier")}: ${cashier}` : ""].filter(Boolean).join(" · ")}</span><span /></div> : null}
       {/* وقت ومدة العهدة (Saqr 2026-12-10): short stamps on one line, then the duration */}
       <div className="row"><span>{L("من", "From")} <span className="n">{shortStamp(z.openedAt)}</span></span><span className="ld" /><span>{L("إلى", "To")} <span className="n">{shortStamp(z.closedAt)}</span></span></div>
       <T l={L("مدة العهدة", "Shift length")} v={span(z.openedAt, z.closedAt, lang)} />
+      {/* الفواتير اللي اندفعت وانقفلت خلال العهدة على الجهاز ده (Saqr 2026-12-14) */}
+      {!title && z.firstNumber != null ? <T l={L("فواتير مدفوعة بالعهدة", "Receipts paid in shift")} v={`${z.firstNumber} → ${z.lastNumber}`} /> : null}
       {d?.openByType.length ? (
         <>
           <h2>{L("الفواتير المفتوحة", "Open bills")}</h2>
@@ -84,73 +108,84 @@ export function ZReportView({ z, kind, zNumber, restaurant, cashier, lang, categ
       {z.carried?.count && !d?.openByType.length ? <T l={L(`فواتير مفتوحة اترحلت (${z.carried.count})`, `Open checks carried (${z.carried.count})`)} v={formatMoney(z.carried.total, { lang, bare: true })} /> : null}
       {z.missing?.length ? <T l={L("أرقام في وردية تانية", "Numbers in another shift")} v={z.missing.length > 6 ? `${z.missing.slice(0, 6).join("، ")}…` : z.missing.join("، ")} /> : null}
       <h2>{L(`المبيعات (${z.sales.count} فاتورة)`, `Sales (${z.sales.count})`)}</h2>
-      <R l={L("صافي", "Net")} v={z.sales.net} />
-      <R l={L("خصومات", "Discounts")} v={z.sales.discount} />
-      <R l={L("خدمة", "Service")} v={z.sales.service} />
-      <R l={L("ضريبة ق.م", "VAT")} v={z.sales.vat} />
-      <R l={L("توصيل", "Delivery")} v={z.sales.delivery} />
+      <Z l={L("صافي", "Net")} v={z.sales.net} />
+      <Z l={L("خصومات", "Discounts")} v={z.sales.discount} />
+      <Z l={L("خدمة", "Service")} v={z.sales.service} />
+      <Z l={L("ضريبة ق.م", "VAT")} v={z.sales.vat} />
+      <Z l={L("توصيل", "Delivery")} v={z.sales.delivery} />
       <R l={L("الإجمالي", "Total")} v={z.sales.total} big />
-      <h2>{L(`المرتجعات (${z.returns.count})`, `Returns (${z.returns.count})`)}</h2>
-      <R l={L("الإجمالي", "Total")} v={z.returns.total} />
-      {d ? d.methods.filter((m) => m.refunds && !(hideCash && m.method === "cash")).map((m) => <R key={m.label} l={`  ${m.label}`} v={m.refunds} />) : null}
-      <h2>{L("بطريقة الدفع (صافي)", "By tender (net)")}</h2>
-      {tenders
-        ? tenders.map((m) => <R key={m.label} l={m.label} v={m.v} />)
-        : Object.entries(z.byMethod)
-            .filter(([m]) => !(hideCash && m === "cash"))
-            .map(([m, v]) => <R key={m} l={METHOD_LABEL[m as keyof typeof METHOD_LABEL]?.[lang] ?? m} v={v} />)}
-      {d?.apps.length ? (
+      {z.returns.count || z.returns.total ? (
         <>
-          <div className="row" style={{ fontWeight: 700, marginTop: "1mm" }}><span>{L("تطبيقات التوصيل", "Delivery apps")}</span><span /></div>
-          {d.apps.map((a) => (
-            <div key={a.name}>
-              {/* سطر لكل طريقة دفع باسمها المدخل (Saqr 2026-12-07)؛ older reports grouped by app: both parts */}
-              {a.onAccount && a.cash ? (
-                <>
-                  <R l={`${a.name} ${L("على الحساب", "on account")}`} v={a.onAccount} />
-                  {!hideCash ? <R l={`${a.name} ${L("كاش", "cash")}`} v={a.cash} /> : null}
-                </>
-              ) : a.cash ? (!hideCash ? <R l={a.name} v={a.cash} /> : null) : <R l={a.name} v={a.onAccount} />}
-            </div>
-          ))}
+          <h2>{L(`المرتجعات (${z.returns.count})`, `Returns (${z.returns.count})`)}</h2>
+          <R l={L("الإجمالي", "Total")} v={z.returns.total} />
+          {d ? d.methods.filter((m) => m.refunds && !(hideCash && m.method === "cash")).map((m) => <R key={m.label} l={m.label} v={m.refunds} sub />) : null}
         </>
       ) : null}
-      <R l={L("إكراميات", "Tips")} v={z.tips} />
-      {d ? null : (
+      {/* صافي المبيعات بطريقة الدفع (Saqr 2026-12-14): بأسماء طرق الدفع المعرّفة، والصفر بيختفي */}
+      <h2>{L("صافي المبيعات بطريقة الدفع", "Net sales by tender")}</h2>
+      {tenderRows.map((m) => <R key={m.label} l={m.label} v={m.v} />)}
+      {tenderRows.length > 1 ? <R l={L("الإجمالي", "Total")} v={tenderSum} big /> : null}
+      {channelRows.length ? (
+        <>
+          <h2>{L("صافي المبيعات بقنوات البيع", "Net sales by channel")}</h2>
+          {channelRows.map((c) => <R key={c.name} l={c.name} v={c.net} />)}
+          {channelRows.length > 1 ? <R l={L("الإجمالي", "Total")} v={channelSum} big /> : null}
+        </>
+      ) : null}
+      {mismatch ? <div className="row big" style={{ marginTop: "1mm" }}><span>⚠ {L("فرق بين طرق الدفع والمبيعات", "Tenders differ from sales")}</span><span className="ld" />{M(mismatch)}</div> : null}
+      <Z l={L("إكراميات", "Tips")} v={z.tips} />
+      {d || !Object.keys(z.byCategory).length ? null : (
         <>
           <h2>{L("بالقسم (صافي)", "By station (net)")}</h2>
-          {Object.entries(z.byCategory).map(([c, v]) => <R key={c} l={categoryName(c)} v={v} />)}
+          {Object.entries(z.byCategory).map(([c, v]) => <Z key={c} l={categoryName(c)} v={v} />)}
         </>
       )}
-      {/* الصندوق (Saqr 2026-12-06): إيداع = كاش الفواتير بعد رسوم المناديب + الإيداع اليدوي، صرف = المرتجع الكاش + الصرف اليدوي */}
+      {/* الصندوق (Saqr 2026-12-14): افتتاحي + صافي المبيعات كاش + الإيداع − الصرف = المتوقع. رسوم المناديب داخلة في الكاش وطالعة في الصرف، فما بتعمل عجز وهمي */}
       <h2>{L("الصندوق", "Cash box")}</h2>
-      {!hideCash ? <R l={L("رصيد أول الوردية", "Opening float")} v={z.cash.opening} /> : null}
-      {!hideCash ? <R l={L("إجمالي إيداع", "Total in")} v={z.cash.sales - (z.driverFees ?? 0) + z.cash.moveIn} /> : <R l={L("إيداع يدوي", "Paid in")} v={z.cash.moveIn} />}
-      {!hideCash ? <R l={L("إجمالي صرف", "Total out")} v={-(z.cash.refunds + z.cash.moveOut)} /> : <R l={L("صرف يدوي", "Paid out")} v={-z.cash.moveOut} />}
-      {/* الترحيل للخزينة بالتفصيل تحت الصرف (Saqr 2026-12-08) */}
-      {(() => {
-        const safe = ((z as { moves?: { kind: string; amount: Units; reason: string }[] }).moves ?? []).filter((m) => m.kind === "out" && isSafeReason(m.reason));
-        if (!safe.length) return null;
-        return (
-          <>
-            <R l={L("منها ترحيل للخزينة", "of which to the safe")} v={-safe.reduce((a, m) => a + m.amount, 0) as Units} />
-            {safe.map((m, i) => <T key={i} l={`  ${m.reason.replace(/ · .*$/, "")}`} v={formatMoney(m.amount, { lang, bare: true })} />)}
-          </>
-        );
-      })()}
-      {d ? <R l={L("رسوم توصيل محصّلة", "Delivery fees collected")} v={d.deliveryCollected} /> : null}
-      <R l={L("رسوم توصيل مصروفة (للمناديب)", "Delivery fees paid to drivers")} v={-(z.driverFees ?? 0) as Units} />
-      <h2>{L("النتائج", "Results")}</h2>
-      {!hideCash ? <R l={L("الكاش المتوقع", "Expected cash")} v={z.cash.expected} big /> : null}
-      {z.cash.counted != null ? (
+      {!hideCash ? (
         <>
-          <R l={L("رصيد الكاش الحالي (المعدود)", "Counted cash")} v={z.cash.counted} />
-          {!hideCash ? <R l={(z.cash.difference ?? 0) >= 0 ? L("النتيجة: فائض", "Result: over") : L("النتيجة: عجز", "Result: short")} v={z.cash.difference} big /> : null}
+          <R l={L("رصيد افتتاحي", "Opening float")} v={z.cash.opening} />
+          <R l={L("صافي المبيعات كاش", "Net cash sales")} v={(z.cash.sales - z.cash.refunds) as Units} />
+          {d?.deliveryCollected ? <R l={L("للعلم: رسوم توصيل على الفواتير", "Info: delivery fees on bills")} v={d.deliveryCollected} sub /> : null}
         </>
       ) : null}
-      <h2>{L("الضريبة", "Tax")}</h2>
-      <R l={L("ضريبة ق.م مستحقة", "VAT due")} v={z.vatDue} big />
-      <R l={L("فروق تقريب", "Rounding")} v={z.rounding} />
+      <R l={L("إجمالي الإيداع", "Total in")} v={z.cash.moveIn} />
+      <R l={L("إجمالي الصرف", "Total out")} v={-(z.cash.moveOut + fees) as Units} />
+      {z.cash.moveOut - safeOut ? <R l={L("صرف يدوي", "Paid out")} v={(z.cash.moveOut - safeOut) as Units} sub /> : null}
+      {safeOut ? <R l={L("ترحيل للخزينة", "To the safe")} v={safeOut as Units} sub /> : null}
+      {safe.length > 1 ? safe.map((m, i) => <R key={i} l={m.reason.replace(/ · .*$/, "")} v={m.amount} sub />) : null}
+      {fees ? <R l={L("رسوم توصيل للمناديب", "Delivery fees to drivers")} v={fees} sub /> : null}
+      {!hideCash ? <R l={L("المتوقع بالدرج", "Expected in drawer")} v={z.cash.expected} big /> : null}
+      {/* النتائج (Saqr 2026-12-14): الكاش دايمًا؛ باقي طرق الدفع بس لو فيها عجز أو فائض */}
+      <h2>{L("النتائج", "Results")}</h2>
+      {!hideCash ? <R l={L("كاش متوقع", "Cash expected")} v={z.cash.expected} /> : null}
+      {z.cash.counted != null ? (
+        <>
+          <R l={L("كاش فعلي", "Cash counted")} v={z.cash.counted} />
+          {!hideCash ? <R l={`${L("كاش نتيجة", "Cash result")}: ${resultWord(z.cash.difference ?? 0)}`} v={z.cash.difference} big /> : null}
+        </>
+      ) : null}
+      {offCounts.map((m) => (
+        <div key={m.key}>
+          <div className="hr" />
+          <R l={`${m.label} ${L("متوقع", "expected")}`} v={m.expected} />
+          <R l={`${m.label} ${L("فعلي", "counted")}`} v={m.counted} />
+          <R l={`${m.label} ${L("نتيجة", "result")}: ${resultWord(m.difference)}`} v={m.difference} big />
+        </div>
+      ))}
+      {offCounts.length && !hideCash && z.cash.difference != null ? (
+        <>
+          <div className="hr" />
+          <R l={L("صافي النتيجة", "Net result")} v={(z.cash.difference + offCounts.reduce((a, m) => a + m.difference, 0)) as Units} big />
+        </>
+      ) : null}
+      {z.vatDue || z.rounding ? (
+        <>
+          <h2>{L("الضريبة", "Tax")}</h2>
+          <Z l={L("ضريبة ق.م مستحقة", "VAT due")} v={z.vatDue} />
+          <Z l={L("فروق تقريب", "Rounding")} v={z.rounding} />
+        </>
+      ) : null}
       {children}
       {kind === "Z" && !title ? (
         <div style={{ marginTop: "6mm" }}>

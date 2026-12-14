@@ -16,6 +16,8 @@ export interface ZDetail {
   deliveryCollected: Units;
   /** الفواتير المفتوحة وقت التقرير، لكل نوع فاتورة */
   openByType: { name: string; count: number; total: Units }[];
+  /** صافي المبيعات بقنوات البيع (Saqr 2026-12-14): باسم القناة المعرّفة؛ older reports have none */
+  channels?: { name: string; net: Units }[];
 }
 
 type Tender = Receipt["payments"][number];
@@ -30,15 +32,18 @@ export function zDetail(
   const methods = new Map<string, { label: string; method: string; sales: number; refunds: number }>();
   const apps = new Map<string, { name: string; onAccount: number; cash: number }>();
   let deliveryCollected = 0;
+  const chans = new Map<string, number>();
   for (const r of receipts) {
     const sign = r.kind === "SC" ? 1 : -1;
     if (r.kind === "SC") deliveryCollected += r.bill.deliveryFee ?? 0;
     else deliveryCollected -= r.bill.deliveryFee ?? 0;
     const o = orders.find((x) => x.checkId === r.checkId);
     const ch = o ? channel(o) : null;
+    const cname = ch?.name || "بدون قناة";
     for (const t of r.payments) {
       const amt = Math.abs(t.amount);
       if (!amt) continue;
+      chans.set(cname, (chans.get(cname) ?? 0) + sign * amt);
       if (ch?.app) {
         // باسم طريقة الدفع المدخل (كاش طلبات، حساب طلبات…) (Saqr 2026-12-07)
         const name = labelOf(t);
@@ -68,6 +73,7 @@ export function zDetail(
     apps: [...apps.values()].map((a) => ({ ...a, onAccount: a.onAccount as Units, cash: a.cash as Units })),
     deliveryCollected: deliveryCollected as Units,
     openByType: [...byType.values()].map((g) => ({ ...g, total: g.total as Units })),
+    channels: [...chans].map(([name, net]) => ({ name, net: net as Units })),
   };
 }
 
