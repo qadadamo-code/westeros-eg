@@ -62,7 +62,8 @@ export default function HallSettings({ hall, save, saveBranch, branchId, readOnl
         </Card>
       )}
 
-      <Facilities hall={hall} set={set} readOnly={readOnly} />
+      {/* المرافق في الخدمة الكاملة بس (Saqr 2026-12-14) */}
+      {hall.system === "full" ? <Facilities hall={hall} set={set} readOnly={readOnly} /> : null}
 
       {hall.system !== "self" ? (
         <Card className="grid gap-3 p-4">
