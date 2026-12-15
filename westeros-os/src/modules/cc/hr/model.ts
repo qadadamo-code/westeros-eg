@@ -340,6 +340,28 @@ export const spanDays = (from: string | null, to: string | null) => (from ? Math
 /** years of service, with fractions */
 export const serviceYears = (hired: string | null | undefined, until: string) => (hired ? Math.max(0, daysBetween(hired, until) / 365.25) : 0);
 
+/** مدة الخدمة بالسنين والشهور والأيام (Saqr 2026-12-15 16:05): «2 سنة، 3 شهور، 23 يوم» */
+export function serviceSpan(hired: string, until: string): { y: number; m: number; d: number } {
+  const [a, b] = [hired.slice(0, 10), until.slice(0, 10)];
+  if (!a || a > b) return { y: 0, m: 0, d: 0 };
+  const [y1, m1, d1] = a.split("-").map(Number);
+  const [y2, m2, d2] = b.split("-").map(Number);
+  let months = (y2 - y1) * 12 + (m2 - m1);
+  if (d2 < d1) months -= 1;
+  const ay = y1 + Math.floor((m1 - 1 + months) / 12), am = ((m1 - 1 + months) % 12) + 1;
+  const last = new Date(Date.UTC(ay, am, 0)).getUTCDate();
+  const anchor = Date.UTC(ay, am - 1, Math.min(d1, last));
+  const d = Math.round((Date.UTC(y2, m2 - 1, d2) - anchor) / 86_400_000);
+  const y = Math.floor(months / 12), m = months % 12;
+  return { y, m, d };
+}
+export function serviceText(hired: string | null | undefined, until: string): string {
+  if (!hired) return "";
+  const { y, m, d } = serviceSpan(hired, until);
+  const parts = [y ? `${y} سنة` : "", m ? `${m} ${m === 1 || m > 10 ? "شهر" : "شهور"}` : "", d ? `${d} يوم` : ""].filter(Boolean);
+  return parts.length ? parts.join("، ") : "أول يوم";
+}
+
 /** the next step of a warning: how many of the same violation in the reset window, and what the ladder says */
 export function nextPenalty(v: Violation, past: { date: string | null; violationId: string; status: string }[], on: string): { level: number; penalty: Penalty } {
   const since = addMonths(on, -Math.max(0, v.resetMonths || 0));

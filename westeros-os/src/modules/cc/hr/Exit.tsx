@@ -9,7 +9,7 @@ import { useArea } from "../useAccess";
 import { ExportButton } from "../ui";
 import { esc, fromText, printDoc, toText } from "../finance/ui";
 import { useActor } from "../finance/perms";
-import { K, addDays, dataOf, dayWage, gratuityOf, leaveUsedOf, optName, serviceYears, type ExitData, type TaskState } from "./model";
+import { K, addDays, dataOf, dayWage, gratuityOf, leaveUsedOf, optName, serviceText, serviceYears, type ExitData, type TaskState } from "./model";
 import { finishExit, saveDoc } from "./ops";
 import { openCustody, type CustodyData } from "./Custody";
 import { TaskList } from "./Onboarding";
@@ -30,7 +30,7 @@ export function settlement(hrx: Hrx, memberId: string, lastDay: string) {
   const monthFrac = (Number(lastDay.slice(5, 7)) - 1 + Number(lastDay.slice(8, 10)) / 30) / 12;
   const leaveDays = annual ? Math.max(0, Math.round((annual.days * monthFrac - used) * 10) / 10) : 0;
   const salaryDays = Number(lastDay.slice(8, 10)) || 0;
-  return { years, monthly, wage, gratuity: gratuityOf(hrx.settings.gratuity, years, monthly), leaveDays, leavePay: Math.round(leaveDays * wage), salaryDays, salaryPay: Math.round(salaryDays * wage) };
+  return { years, service: serviceText(hired, lastDay), monthly, wage, gratuity: gratuityOf(hrx.settings.gratuity, years, monthly), leaveDays, leavePay: Math.round(leaveDays * wage), salaryDays, salaryPay: Math.round(salaryDays * wage) };
 }
 
 export default function Exit() {
@@ -130,7 +130,7 @@ function ExitDialog({ hrx, row, onClose }: { hrx: Hrx; row: HrDoc | null; onClos
           <Switch checked={v.rehire} onChange={(r) => setV({ ...v, rehire: r })} label="ينفع يرجع يشتغل تاني" />
         </div>
         <div className="grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-3">
-          <p className="text-[13.5px] text-muted sm:col-span-3">{calc ? `مدة الخدمة ${calc.years.toFixed(2)} سنة · الراتب ${money(hrx, calc.monthly)} · اليومية ${money(hrx, calc.wage)}${calc.monthly ? "" : " (الراتب مش معروف: اربط الموظف بالرواتب أو سجل عقد)"}` : "اختر الموظف"}</p>
+          <p className="text-[13.5px] text-muted sm:col-span-3">{calc ? `مدة الخدمة ${calc.service || `${calc.years.toFixed(2)} سنة`} · الراتب ${money(hrx, calc.monthly)} · اليومية ${money(hrx, calc.wage)}${calc.monthly ? "" : " (الراتب مش معروف: اربط الموظف بالرواتب أو سجل عقد)"}` : "اختر الموظف"}</p>
           <Input label="مكافأة نهاية الخدمة" dir="ltr" value={v.gratuity !== "" ? v.gratuity : toText(calc?.gratuity)} onChange={(e) => setV({ ...v, gratuity: e.target.value })} hint="محسوبة من شرائح الإعدادات، وتقدر تعدلها" />
           <Input label="أيام رصيد الإجازات" dir="ltr" value={v.leaveDays !== "" ? v.leaveDays : String(calc?.leaveDays ?? 0)} onChange={(e) => setV({ ...v, leaveDays: e.target.value })} hint={`= ${money(hrx, leavePay)}`} />
           <Input label={`أيام الشهر الأخير (${calc?.salaryDays ?? 0} يوم)`} disabled value={money(hrx, salaryPay)} hint="بتتصرف في كشف الشهر العادي" />

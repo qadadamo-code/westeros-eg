@@ -13,7 +13,7 @@ import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
 import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
 import { employeeOf } from "../finance/payroll";
-import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand, serviceYears, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
+import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand, serviceText, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
 import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
@@ -40,7 +40,7 @@ export default function EmployeeFile() {
   const p = hrx.profileBy.get(m.id);
   const st = EMP_STATUS[m.active ? f.empStatus : "ended"];
   const miss = missingDocs(hrx, m.id);
-  const years = p?.hireDate ? serviceYears(p.hireDate, hrx.today) : null;
+  const service = p?.hireDate ? serviceText(p.hireDate, hrx.today) : "";
   const dept = hrx.deptOf(m.id)?.name;
   const salary = hrx.salaryOf(m.id);
   const pending = hrx.by(K.request).filter((d) => d.memberId === m.id && d.status === "pending").length;
@@ -60,7 +60,7 @@ export default function EmployeeFile() {
           <Link to="/users"><HeroChip icon={<KeyRound />} tone={m.hasPin || m.userId ? "ok" : "warn"}>{m.hasPin || m.userId ? "له حساب دخول" : "مالوش دخول: اعمله PIN"}</HeroChip></Link>
         </>}
         tiles={<>
-          <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={years != null ? years.toFixed(1) : "—"} sub={p?.hireDate ? `سنة · من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />
+          <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={service || "—"} sub={p?.hireDate ? `من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />
           <HeroTile icon={<Wallet />} label="الراتب" value={salary ? money(hrx, salary) : "—"} sub="شهري" />
           {annualLeft != null ? <HeroTile icon={<Inbox />} label="رصيد الإجازة" value={annualLeft} sub={`من ${annual!.days} يوم`} /> : null}
           <HeroTile icon={<FileText />} label="مستندات ناقصة" value={hrx.isEmployee(m.id) ? miss.length : "—"} sub={!hrx.isEmployee(m.id) ? "مش موظف" : miss.length ? miss.slice(0, 2).join("، ") : "كاملة"} />
