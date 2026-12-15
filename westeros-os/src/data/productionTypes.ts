@@ -578,6 +578,11 @@ export interface HallSetup {
     googleUrl: string;
     /** مكافأة على الاستطلاع بس (جوجل بتمنع المكافأة على التقييم) */
     reward: { on: boolean; kind: "pct" | "amount"; value: number; days: number; note: string };
+    /** لعبة وقت الانتظار (Saqr 2026-12-15 17:45): اختيارية، نقاط توصل لكوبون، وأحسن 3 في الشهر */
+    game?: { on: boolean; target: number; couponOn: boolean; coupon?: { kind: "pct" | "amount"; value: number; days: number; note: string } | null };
+    /** لينك تطبيق/موقع الطلب أونلاين: بانر «نزّل التطبيق» للزبون اللي مش مسجل */
+    appUrl?: string;
+    appOffer?: string;
   };
   /** المرافق اللي الويتر يقدر ينادي الخدمات ليها (حمامات، مدخل، منطقة أطفال…) */
   facilities: string[];

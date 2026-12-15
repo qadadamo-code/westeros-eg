@@ -272,9 +272,43 @@ function QrCall({ hall, set, readOnly }: PartProps) {
               </div>
             ) : null}
           </div>
+          <GameSettings q={q} put={put} readOnly={readOnly} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="لينك تطبيق/موقع الطلب أونلاين" dir="ltr" placeholder="https://..." defaultValue={q.appUrl ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (q.appUrl ?? "") && put({ appUrl: e.target.value.trim() })}
+              hint="بيظهر للزبون اللي مش مسجل بس، ومش بيظهر لو فاتح من التطبيق" />
+            <Input label="رسالة تنزيل التطبيق" defaultValue={q.appOffer ?? DEFAULT_HALL.qr.appOffer} disabled={readOnly} onBlur={(e) => e.target.value !== q.appOffer && put({ appOffer: e.target.value })} />
+          </div>
         </>
       ) : null}
     </Card>
+  );
+}
+
+/** لعبة وقت الانتظار (Saqr 2026-12-15 17:45): اختيارية، النقاط المطلوبة للكوبون، والكوبون نفسه (فاضي = زي مكافأة الاستطلاع) */
+function GameSettings({ q, put, readOnly }: { q: HallSetup["qr"]; put: (p: Partial<HallSetup["qr"]>) => void; readOnly?: boolean }) {
+  const g = { ...DEFAULT_HALL.qr.game!, ...(q.game ?? {}) };
+  const setG = (p: Partial<typeof g>) => put({ game: { ...g, ...p } });
+  const c = g.coupon ?? q.reward;
+  const setC = (p: Partial<typeof c>) => setG({ coupon: { ...c, ...p } });
+  return (
+    <div className="grid gap-2 rounded-xl border border-line p-3">
+      <Switch label={<HelpLabel label="لعبة وقت الانتظار" help="الزبون بيلعب «اجمع المكونات» 30 ثانية وهو مستني. أحسن 3 في الشهر بيظهروا، والزبون المسجل بيظهرله اسمه وآخر سكور ليه" />} checked={g.on} disabled={readOnly} onChange={(on) => setG({ on })} />
+      {g.on ? (
+        <>
+          <Switch label="كوبون خصم لما يوصل للنقاط المطلوبة" checked={g.couponOn} disabled={readOnly} onChange={(couponOn) => setG({ couponOn })} />
+          {g.couponOn ? (
+            <div className="grid gap-3 sm:grid-cols-5">
+              <Input label="النقاط المطلوبة" inputMode="numeric" defaultValue={String(g.target)} disabled={readOnly} hint="الجولة الكويسة بتجيب 150 تقريبًا" onBlur={(e) => { const v = Math.max(10, Math.min(2000, Math.round(Number(e.target.value) || 100))); if (v !== g.target) setG({ target: v }); }} />
+              <Select label="النوع" value={c.kind} disabled={readOnly} onChange={(e) => setC({ kind: e.target.value as "pct" | "amount" })} options={[{ value: "pct", label: "نسبة %" }, { value: "amount", label: "مبلغ" }]} />
+              <Input label={c.kind === "pct" ? "النسبة %" : "المبلغ"} inputMode="decimal" defaultValue={String(c.value)} disabled={readOnly} onBlur={(e) => { const v = Math.max(0, Number(e.target.value) || 0); if (v !== c.value) setC({ value: c.kind === "pct" ? Math.min(100, v) : v }); }} />
+              <Input label="صلاحية (يوم)" inputMode="numeric" defaultValue={String(c.days)} disabled={readOnly} onBlur={(e) => { const v = Math.max(1, Math.round(Number(e.target.value) || 30)); if (v !== c.days) setC({ days: v }); }} />
+              <Input label="وصف للزبون" defaultValue={c.note} disabled={readOnly} onBlur={(e) => e.target.value !== c.note && setC({ note: e.target.value })} />
+            </div>
+          ) : null}
+          <p className="text-[12.5px] text-muted">كوبون واحد بس لكل طلب، سواء من اللعبة أو الاستطلاع.</p>
+        </>
+      ) : null}
+    </div>
   );
 }
 

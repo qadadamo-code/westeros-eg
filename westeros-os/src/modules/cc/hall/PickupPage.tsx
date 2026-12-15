@@ -5,12 +5,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Bell, BellRing, Check, ChefHat, Copy, Gift, PartyPopper, Star } from "lucide-react";
+import { Bell, BellRing, Check, ChefHat, Copy, Download, Gamepad2, Gift, PartyPopper, Star, Trophy } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
-import { fetchPickup, qrOf, subscribePickup, submitPickupSurvey, type PickupInfo, type PickupReward } from "./pickup";
+import { fetchGameBoard, fetchPickup, qrOf, readMe, sendGameScore, subscribePickup, submitPickupSurvey, type GameBoard, type PickupInfo, type PickupReward } from "./pickup";
+import { CatchGame } from "./CatchGame";
+import { isStandalone } from "@/lib/pwa";
 import { listenPickupCall } from "./PushRelay";
 import type { PickupStage } from "./setup";
 
@@ -181,6 +183,7 @@ export default function PickupPage() {
         })}
       </ol>
 
+      {qr.on && qr.game?.on ? <Game info={info} onDone={load} /> : null}
       {rank >= 2 ? <After info={info} onDone={load} /> : null}
       <div className="h-10" />
     </Shell>
@@ -280,5 +283,102 @@ function RewardCard({ reward }: { reward: PickupReward }) {
       <p className="mt-2 text-[12.5px] text-white/60">{copied ? "اتنسخ" : "ورّي الكود أو الـQR للكاشير في طلبك الجاي"} · مرة واحدة · لحد {exp.toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}</p>
       {reward.usedAt ? <p className="mt-1 text-[12.5px] font-bold text-red-300">الكود ده اتستخدم</p> : null}
     </section>
+  );
+}
+
+const MEDAL = ["🥇", "🥈", "🥉"];
+
+/**
+ * لعبة وقت الانتظار (Saqr 2026-12-15 17:45): الشكل العام من تصميم 1، والنقاط المطلوبة للكوبون من تصميم 2. الزبون المسجل
+ * بيترحب بيه باسمه وآخر سكور ليه ومن غير ما نطلب منه ينزل التطبيق. أحسن 3 في الشهر تحت.
+ */
+function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
+  const repo = useRepo();
+  const qr = qrOf(info);
+  const game = qr.game!;
+  const [board, setBoard] = useState<GameBoard | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [result, setResult] = useState<number | null>(null);
+  const [won, setWon] = useState<PickupReward | null>(null);
+  const me = readMe();
+  const [name, setName] = useState(me.name ?? "");
+  useEffect(() => {
+    void fetchGameBoard(repo, info.orderId).then(setBoard);
+  }, [repo, info.orderId]);
+
+  const known = board?.name ?? null;
+  const best = Math.max(board?.mine ?? 0, result ?? 0);
+  const prize = game.coupon ?? qr.reward;
+  const hasReward = !!(info.reward || won);
+  const need = Math.max(0, game.target - best);
+  const end = async (score: number) => {
+    setPlaying(false);
+    setResult(score);
+    const r = await sendGameScore(repo, info.orderId, score, known ? "" : name.trim());
+    setBoard(r.board);
+    if (r.reward) (setWon(r.reward), onDone());
+  };
+  const showInstall = !!qr.appUrl && !known && !isStandalone();
+
+  return (
+    <div className="mx-4 mt-6 grid gap-4">
+      {known ? (
+        <section className="rounded-3xl border border-[#d4b46a]/40 bg-[#d4b46a]/10 p-4 text-center">
+          <p className="text-[18px] font-black text-white">أهلًا {known} 👋</p>
+          <p className="mt-1 text-[13.5px] text-white/70">{board?.lastScore != null ? <>آخر سكور ليك <span className="num font-bold text-[#d4b46a]">{board.lastScore}</span>، تقدر تكسره المرة دي؟</> : "العب وانت مستني طلبك"}</p>
+        </section>
+      ) : null}
+
+      <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+        <h2 className="flex items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 text-[#d4b46a]" /> العب وانت مستني</h2>
+        {game.couponOn && !hasReward ? (
+          <div className="mt-3 grid gap-1.5">
+            <div className="flex justify-between text-[13px]">
+              <span className="text-white/80">{need > 0 ? <>كمان <span className="num font-bold text-[#d4b46a]">{need}</span> نقطة وتاخد {rewardText(prize)}</> : "وصلت للكوبون!"}</span>
+              <span className="num text-white/50">{best}/{game.target}</span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#d4b46a] transition-all" style={{ width: `${Math.min(100, (best / Math.max(1, game.target)) * 100)}%` }} /></div>
+          </div>
+        ) : null}
+
+        <div className="mt-3">
+          {playing ? (
+            <CatchGame onEnd={(s) => void end(s)} />
+          ) : (
+            <div className="grid gap-3">
+              {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#d4b46a]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}
+              {!known ? <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="اسمك (يظهر في الترتيب، اختياري)" className="h-11 rounded-xl border border-white/10 bg-black/30 px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#d4b46a]" /> : null}
+              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#d4b46a] text-[16px] font-bold text-black">{result != null ? "العب تاني" : "ابدأ اللعبة (30 ثانية)"}</button>
+            </div>
+          )}
+        </div>
+        {won && RANK[info.stage] < 2 ? <div className="mt-3"><RewardCard reward={won} /></div> : null}
+        {won && RANK[info.stage] >= 2 ? <p className="mt-3 text-center text-[14px] font-bold text-[#d4b46a]">🎉 كسبت الكوبون، تحت</p> : null}
+      </section>
+
+      {board && board.top.length ? (
+        <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+          <h2 className="flex items-center gap-2 text-[15px] font-bold text-white"><Trophy className="size-5 text-[#d4b46a]" /> أحسن 3 الشهر ده</h2>
+          <ol className="mt-2 grid gap-1.5">
+            {board.top.map((t, i) => (
+              <li key={i} className="flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-[14px]">
+                <span className="text-white"><span className="me-2">{MEDAL[i]}</span>{t.name}</span>
+                <span className="num font-bold text-[#d4b46a]">{t.score}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {showInstall ? (
+        <a href={qr.appUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-3xl border border-white/10 bg-gradient-to-l from-[#d4b46a]/25 to-transparent p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#d4b46a] text-black"><Download className="size-5" /></span>
+          <span className="grid gap-0.5">
+            <span className="text-[14.5px] font-bold text-white">{qr.appOffer || "نزّل تطبيقنا واطلب أونلاين"}</span>
+            <span className="text-[12.5px] text-white/60">اتسجل مرة واحدة وهنعرفك في كل طلب</span>
+          </span>
+        </a>
+      ) : null}
+    </div>
   );
 }

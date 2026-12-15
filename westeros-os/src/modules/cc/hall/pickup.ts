@@ -38,7 +38,7 @@ export const nameOf = (n: unknown): string => (typeof n === "string" ? n : n && 
 /** the screen's settings with defaults filled in */
 export function qrOf(info: Pick<PickupInfo, "qr"> | null): HallSetup["qr"] {
   const q = info?.qr ?? {};
-  return { ...DEFAULT_HALL.qr, ...q, survey: { ...DEFAULT_HALL.qr.survey, ...(q.survey ?? {}) }, reward: { ...DEFAULT_HALL.qr.reward, ...(q.reward ?? {}) } };
+  return { ...DEFAULT_HALL.qr, ...q, survey: { ...DEFAULT_HALL.qr.survey, ...(q.survey ?? {}) }, reward: { ...DEFAULT_HALL.qr.reward, ...(q.reward ?? {}) }, game: { ...DEFAULT_HALL.qr.game!, ...(q.game ?? {}) } };
 }
 
 const stripUse = (r: Order["reward"] | null | undefined): PickupReward | null => (r ? { code: r.code, kind: r.kind, value: r.value, expiresAt: r.expiresAt, note: (r as { note?: string }).note, usedAt: r.usedAt ?? undefined } : null);
@@ -111,4 +111,76 @@ export async function subscribePickup(repo: Repo, orderId: string): Promise<bool
   } catch {
     return false;
   }
+}
+
+/** لعبة وقت الانتظار (Saqr 2026-12-15 17:45): أحسن 3 في الشهر، والزبون المسجل باسمه وآخر سكور ليه */
+export type GameBoard = { name: string | null; lastScore: number | null; mine: number | null; top: { name: string; score: number }[] };
+const ME_KEY = "westeros.pickup.me";
+type Me = { name?: string; best?: number; last?: number };
+export function readMe(): Me {
+  try {
+    return JSON.parse(localStorage.getItem(ME_KEY) || "{}") as Me;
+  } catch {
+    return {};
+  }
+}
+function saveMe(p: Me) {
+  try {
+    localStorage.setItem(ME_KEY, JSON.stringify({ ...readMe(), ...p }));
+  } catch {
+    /* private mode */
+  }
+}
+const LOCAL_BOARD = "westeros.pickup.board";
+function localBoard(mine: number | null): GameBoard {
+  const me = readMe();
+  let top: { name: string; score: number; m: string }[] = [];
+  try {
+    top = JSON.parse(localStorage.getItem(LOCAL_BOARD) || "[]");
+  } catch {
+    /* empty */
+  }
+  const m = new Date().toISOString().slice(0, 7);
+  return { name: me.name ?? null, lastScore: me.last ?? null, mine, top: top.filter((t) => t.m === m).slice(0, 3).map(({ name, score }) => ({ name, score })) };
+}
+
+/** the board, or null when the restaurant's database doesn't have the game yet (falls back to this phone) */
+export async function fetchGameBoard(repo: Repo, orderId: string): Promise<GameBoard> {
+  if (repo.kind !== "local") {
+    try {
+      const b = await rpc<GameBoard | null>(repo, "guest_game_board", { p_order_id: orderId });
+      if (b) {
+        if (b.name) saveMe({ name: b.name });
+        return { ...b, top: b.top ?? [] };
+      }
+    } catch {
+      /* not there yet */
+    }
+  }
+  return localBoard(null);
+}
+
+/** saves a round; returns the reward when this round reached the coupon */
+export async function sendGameScore(repo: Repo, orderId: string, score: number, name: string): Promise<{ reward: PickupReward | null; board: GameBoard }> {
+  const s = Math.max(0, Math.min(2000, Math.round(score)));
+  const me = readMe();
+  saveMe({ best: Math.max(me.best ?? 0, s), last: s, ...(name ? { name } : {}) });
+  if (repo.kind !== "local") {
+    try {
+      const r = await rpc<{ reward: PickupReward | null; board: GameBoard }>(repo, "guest_game_score", { p_order_id: orderId, p_score: s, p_name: name.slice(0, 30) });
+      return { reward: r.reward ?? null, board: { ...r.board, top: r.board?.top ?? [] } };
+    } catch {
+      /* the database doesn't have the game yet: this phone only */
+    }
+  }
+  try {
+    const m = new Date().toISOString().slice(0, 7);
+    const all = (JSON.parse(localStorage.getItem(LOCAL_BOARD) || "[]") as { name: string; score: number; m: string }[]).filter((t) => t.m === m);
+    all.push({ name: name || "انت", score: s, m });
+    all.sort((a, b) => b.score - a.score);
+    localStorage.setItem(LOCAL_BOARD, JSON.stringify(all.slice(0, 10)));
+  } catch {
+    /* private mode */
+  }
+  return { reward: null, board: localBoard(s) };
 }
