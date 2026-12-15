@@ -14,7 +14,7 @@ import { unifyAll, type UnifyResult } from "./merge";
 import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
 import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
-import { CardsImport } from "./CardsImport";
+import { DriveImport } from "./DriveImport";
 import { dupGroups, lookAlikes } from "./dups";
 import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
@@ -73,7 +73,7 @@ export default function Employees() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 basis-64"><SearchBox value={q} onChange={setQ} placeholder="اسم، تليفون، رقم الموظف، الرقم القومي" /></div>
           <ExportButton file="الموظفين" head={["رقم الموظف", "الاسم", "القسم", "الوظيفة", "المدير المباشر", "مكان العمل", "التليفون", "الرقم القومي", "تاريخ التعيين", "الحالة"]} rows={exportRows} />
-          {rights.edit ? <Button variant="secondary" icon={<IdCard />} onClick={() => setCards(true)}>صور البطايق</Button> : null}
+          {rights.edit && !hrx.settings.driveImportDone ? <Button variant="secondary" icon={<IdCard />} onClick={() => setCards(true)}>مستندات الدرايف (مرة واحدة)</Button> : null}
           {rights.add ? <Button icon={<Plus />} onClick={() => setAdding(true)}>موظف جديد</Button> : null}
         </div>
         <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -131,7 +131,7 @@ export default function Employees() {
       </section>
       <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا. سجلهم القديم من الشيت جوه ملف كل موظف ← السجل، أو كله في <Link to="/hr/archive" className="underline">سجل الشيت القديم</Link>.</p>
       {adding ? <NewEmployee hrx={hrx} onClose={() => setAdding(false)} onDone={(id) => nav(`/hr/e/${id}`)} /> : null}
-      {cards ? <CardsImport hrx={hrx} onClose={() => setCards(false)} /> : null}
+      {cards ? <DriveImport hrx={hrx} onClose={() => setCards(false)} /> : null}
     </div>
   );
 }

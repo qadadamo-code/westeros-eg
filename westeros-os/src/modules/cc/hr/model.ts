@@ -119,6 +119,8 @@ export interface HrSettings {
   /** نموذج العقد الأساسي بالخانات {الموظف} {الأجر} … (فاضي = النموذج الأصلي «عقد العمل 2026») */
   contractTemplate?: string;
   docTypes: (Opt & { expires: boolean; required: boolean })[];
+  /** استيراد مستندات الموظفين من فولدر الدرايف مرة واحدة (Saqr 2026-12-15 18:43) خلص */
+  driveImportDone?: boolean;
   leaveTypes: LeaveType[];
   requestTypes: RequestType[];
   stages: Opt[];
