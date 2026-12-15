@@ -11,7 +11,8 @@ import { Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input,
 import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
-import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
+import { IdCardField, type CardApply } from "./IdCard";
+import { applyCardRead, CARD_NOTE } from "./cardApply";
 import { employeeOf, saveEmployee } from "../finance/payroll";
 import { fromText, toText } from "../finance/ui";
 import type { FinDoc } from "@/data/financeTypes";
@@ -74,9 +75,6 @@ export default function EmployeeFile() {
   );
 }
 
-const CARD_NOTE = "من قراءة البطاقة";
-/** the card image as an employee document */
-const cardDoc = (hrx: Hrx, r: CardApply): StaffDocument => ({ id: newId(), kind: cardDocKind(hrx.settings.docTypes, r.kind) as StaffDocument["kind"], number: r.number.trim(), issuedAt: null, expiresAt: null, fileUrl: r.front, note: CARD_NOTE });
 
 function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const db = useDb();
@@ -154,22 +152,13 @@ function CardImages({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const { toast } = useToast();
   const edit = useArea().edit;
   const f = hrx.fileOfMember(memberId);
-  const p = hrx.profileBy.get(memberId);
   const kind = f.idKind ?? "national";
   const put = async (patch: Partial<FileData>, msg = "تم الحفظ") => {
     try { await saveFile(db, hrx, memberId, patch); toast({ tone: "success", title: msg }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); }
   };
   const read = async (r: CardApply) => {
-    const d = r.kind === "national" ? decodeEgId(r.number) : null;
-    const doc = cardDoc(hrx, r);
     try {
-      await saveFile(db, hrx, memberId, { idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, employee: true, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) });
-      const c = { ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) };
-      const docs = [...(p?.documents ?? []).filter((x) => !(x.kind === doc.kind && (x.number === doc.number || x.note === CARD_NOTE))), doc];
-      if (p) await db.update("staffProfiles", p.id, { ...c, documents: docs });
-      else await db.insert("staffProfiles", { nationalId: null, birthDate: null, address: null, photoUrl: null, emergencyContact: null, deviceUserId: null, ...c, membershipId: memberId, hireDate: hrx.today, contractType: "permanent", position: { ar: hrx.jobOf(memberId)?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs, weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
-      const mem = hrx.memberById.get(memberId);
-      if (r.useName && r.name.trim() && mem && r.name.trim() !== mem.name) await db.update("memberships", memberId, { name: r.name.trim() });
+      await applyCardRead(db, hrx, memberId, r);
       toast({ tone: "success", title: "اتقرت البطاقة واتحفظت في الملف" });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); }
   };
