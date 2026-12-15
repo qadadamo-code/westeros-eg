@@ -10,6 +10,7 @@ import type { CashMoveKind } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
+import { countToleranceOf } from "@/modules/cc/finance/currency";
 import { methodCounts, methodExpects, withDefined, type MethodExpect } from "./methodCount";
 import { clock, ago } from "@/lib/time";
 import { printNode } from "@/lib/receipt";
@@ -258,7 +259,10 @@ export default function ShiftPage() {
     if (!shift) return;
     const expected = xr?.cash.expected ?? null;
     const mc = methodCounts(payExpects, counts);
-    const rows = [{ label: L("كاش", "Cash"), ok: expected == null || counted === expected }, ...mc.map((m) => ({ label: m.label, ok: m.difference === 0 }))];
+    // فرق أقل من المسموح في ثوابت الحسابات ما يبانش غلط (Saqr 2026-12-15 16:58)
+    const tol = countToleranceOf(finSettings?.data);
+    const fine = (d: number) => d === 0 || Math.abs(d) < tol;
+    const rows = [{ label: L("كاش", "Cash"), ok: expected == null || fine(counted - expected) }, ...mc.map((m) => ({ label: m.label, ok: fine(m.difference) }))];
     if (!sure && rows.some((r) => !r.ok)) {
       setDlg(null);
       setShort({ counted, counts, rows });
@@ -454,7 +458,7 @@ export default function ShiftPage() {
               <b className={cn("text-[15px]", r.ok ? "text-ok" : "text-danger")}>{r.ok ? L("✓ صح", "✓ OK") : L("✗ غلط", "✗ Wrong")}</b>
             </div>
           ))}
-          <span className="text-[13px] text-muted">{L(`أي عجز هيترحّل على حساب الموظف صاحب الوردية: ${shift?.openedBy ? (names.get(shift.openedBy)?.name ?? "") : ""}، ويتخصم من مرتبه.`, "Any shortage is charged to the shift owner's employee account.")}</span>
+          <span className="text-[13px] text-muted">{L(`أي عجز${countToleranceOf(finSettings?.data) ? ` من ${formatMoney(countToleranceOf(finSettings?.data) as Units, { lang })} وأكتر` : ""} هيترحّل على حساب الموظف صاحب الوردية: ${shift?.openedBy ? (names.get(shift.openedBy)?.name ?? "") : ""}، ويتخصم من مرتبه.`, "Any shortage is charged to the shift owner's employee account.")}</span>
         </div>
       </Dialog>
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} methods={payExpects} onDone={(u, c) => void close(u, c)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />

@@ -1,6 +1,7 @@
 /** ثوابت النظام > الحسابات: the system's currency, and the other currencies accounts may be kept in with their exchange rate. */
 import { useState } from "react";
-import { Banknote, Coins, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Banknote, Coins, Plus, RefreshCw, Scale, Trash2, X } from "lucide-react";
+import { major, UNITS_PER_MAJOR } from "@/lib/money";
 import { useDb } from "@/data/hooks";
 import { Button, Card, CardHeader, IconButton, Input, Select, Switch, useToast } from "@/ui";
 import { baseOf, CURRENCY_LIST, currencyName, currencySymbol, denomsOf, parseDenom, parseRate, rateText } from "../finance/currency";
@@ -89,6 +90,14 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
         <div className="flex items-end gap-2 px-5 pb-5">
           <div className="min-w-0 flex-1"><Select label="إضافة عملة" className="w-full" value={add} disabled={readOnly} onChange={(e) => setAdd(e.target.value)} options={[{ value: "", label: "اختر العملة" }, ...addable.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))]} /></div>
           <Button variant="outline" icon={<Plus />} disabled={readOnly || !add} onClick={async () => { await save({ currencies: [...list, { code: add, rate: 0 }] }, `تمت إضافة ${currencyName(add)}، اكتب سعرها`); setAdd(""); }}>إضافة</Button>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader icon={<Scale />} title="فرق العدّ المسموح في عهدة الكاشير" subtitle="لو الفرق بين العدّ والمتوقع أقل من المبلغ ده، ما بيبانش إن فيه غلط في العدّ، والعجز ما بيتحسبش على حساب الموظف (بيروح فروق خزينة)" />
+        <div className="grid gap-3 px-5 pb-5">
+          <Input label={`أقل من (${currencySymbol(base)})`} dir="ltr" inputMode="decimal" disabled={readOnly} key={String(s.countTolerance ?? 0)} defaultValue={s.countTolerance ? String(s.countTolerance / UNITS_PER_MAJOR) : ""} placeholder="0 = أي فرق بيبان"
+            onBlur={(e) => { const n = Number(e.target.value.replace(/,/g, "").trim() || 0); if (!Number.isFinite(n) || n < 0) { e.target.value = s.countTolerance ? String(s.countTolerance / UNITS_PER_MAJOR) : ""; return; } const u = major(n); if (u !== (s.countTolerance ?? 0)) void save({ countTolerance: u }, n ? `الفرق المسموح: أقل من ${n}` : "أي فرق في العدّ هيبان"); }} />
         </div>
       </Card>
 

@@ -151,6 +151,8 @@ export interface FinSettingsData {
   currencies: { code: string; rate: number }[];
   /** فئات العملة الأساسية (العملات الورقية والمعدنية المتداولة): 0.5، 1، 5 … ؛ used to count cash */
   denominations?: number[];
+  /** فرق العدّ المسموح في عهدة الكاشير (Saqr 2026-12-15 16:58): فرق أقل منه ما يبانش غلط، والعجز ده ما يتحسبش على الموظف */
+  countTolerance?: number;
   /** خانات الكسور في عرض مبالغ العملة الأساسية (0 لـ 3)؛ undefined = 2 */
   moneyPlaces?: number;
   /** update the other currencies' rates once a day from a free public source; undefined = on */

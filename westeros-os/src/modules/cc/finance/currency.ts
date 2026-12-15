@@ -123,3 +123,6 @@ export async function fetchRates(base: string, codes: string[], get: typeof fetc
   }
   throw last instanceof Error ? last : new Error("تعذر جلب الأسعار");
 }
+
+/** فرق العدّ المسموح في عهدة الكاشير بالوحدات (Saqr 2026-12-15 16:58); 0 = أي فرق بيبان */
+export const countToleranceOf = (s: { countTolerance?: number } | null | undefined): number => Math.max(0, Number(s?.countTolerance ?? 0) || 0);

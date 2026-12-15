@@ -13,6 +13,7 @@ import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, postSystem, type Actor } from "./journalOps";
 import { DRIVER, methodsOf, onInvoice } from "./delivery";
+import { countToleranceOf } from "./currency";
 import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
 import { payMethodsOf } from "./payMethods";
@@ -163,6 +164,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const methods = methodsOf(finData);
   /** طرق الدفع للبيع (Saqr 2026-12-04): a non-cash method posts to its own account (طلبات تحت التسوية، بنك…) */
   const pmAccount = new Map(payMethodsOf(finData as never, "sales").map((m) => [m.id, m.accountId]));
+  const tol = countToleranceOf(finData);
   const drivers = await db.list("finDocs", { where: { kind: DRIVER } });
   const memberRows = await db.list("memberships");
   const members = new Map(memberRows.map((m) => [m.id, m.name]));
@@ -275,7 +277,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     const owner = memberRows.find((m) => m.id === s.openedBy) ?? null;
     if (s.difference && !diffs.has(s.id)) {
       try {
-        await postShiftDiff(db, s, tillOf(s), owner);
+        await postShiftDiff(db, s, tillOf(s), owner, undefined, tol);
         out.posted++;
       } catch (e) {
         out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
@@ -288,7 +290,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       const acc = m.payMethodId ? pmAccount.get(m.payMethodId) : null;
       if (!acc) { out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: طريقة ${m.label} من غير حساب`); continue; }
       try {
-        await postShiftDiff(db, { ...s, difference: m.difference as Units }, acc, owner, { src, label: m.label });
+        await postShiftDiff(db, { ...s, difference: m.difference as Units }, acc, owner, { src, label: m.label }, tol);
         out.posted++;
       } catch (e) {
         out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""} ${m.label}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
@@ -349,13 +351,16 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
  * عجز وفائض الوردية (Saqr 2026-12-09): العجز بيتقيد على حساب صاحب الوردية (سلف وعهد الموظفين، فبيتخصم من مرتبه)،
  * والفائض على «فائض الورديات» في الإيرادات الأخرى. Safe to run again: one entry per shift.
  */
-async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string; name: string } | null, method?: { src: string; label: string }): Promise<void> {
+async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string; name: string } | null, method?: { src: string; label: string }, tol = 0): Promise<void> {
   const d = s.difference ?? 0;
   if (!d) return;
   const b = { branchId: s.branchId };
   const label = `${method ? `${method.label} ` : ""}وردية ${s.device} Z${s.zNumber ?? ""}`.trim();
   let other: string;
-  if (d < 0) {
+  // عجز أقل من الفرق المسموح (Saqr 2026-12-15 16:58): ما بيتحسبش على الموظف، بيروح «فروق خزينة»
+  const small = d < 0 && -d < tol;
+  if (small) other = linkedAccount(await journalContext(db), "cash.diff");
+  else if (d < 0) {
     const finId = owner ? await finEmployeeOf(db, owner.id) : null;
     other = owner
       ? (await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: finId || `member:${owner.id}`, name: owner.name, kind: "employee" })).id
@@ -364,7 +369,7 @@ async function postShiftDiff(db: Db, s: Shift, till: string, owner: { id: string
     await ensureKeyAccounts(db, ["shift.surplus"]);
     other = linkedAccount(await journalContext(db), "shift.surplus");
   }
-  const memo = d < 0 ? `عجز ${label}${owner ? ` على ${owner.name}` : ""}` : `فائض ${label}`;
+  const memo = small ? `عجز بسيط ${label} (في حدود المسموح)` : d < 0 ? `عجز ${label}${owner ? ` على ${owner.name}` : ""}` : `فائض ${label}`;
   const lines = d < 0
     ? [{ account: other, debit: -d as Units, credit: 0 as Units, memo, ...b }, { account: till, debit: 0 as Units, credit: -d as Units, memo, ...b }]
     : [{ account: till, debit: d as Units, credit: 0 as Units, memo, ...b }, { account: other, debit: 0 as Units, credit: d as Units, memo, ...b }];
