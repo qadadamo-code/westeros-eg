@@ -53,6 +53,9 @@ export function playCue(cue: Cue, volume = 0.18) {
   }
 }
 
+/** is the sound allowed now (a tap already opened it)? */
+export const audioReady = () => ctx?.state === "running";
+
 /** Call once from a user gesture so later cues are allowed to play. */
 export function unlockAudio() {
   audio();

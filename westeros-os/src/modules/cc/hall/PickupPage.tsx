@@ -29,6 +29,12 @@ export default function PickupPage() {
   const [state, setState] = useState<"loading" | "ok" | "missing">("loading");
   const [perm, setPerm] = useState(notifyState());
   const [dismissed, setDismissed] = useState(false);
+  // «مش دلوقتي» بيرجع يسأل كل 3 دقايق لحد ما الزبون يفعّل التنبيه (Saqr 2026-12-15 16:00)
+  useEffect(() => {
+    if (!dismissed) return;
+    const t = window.setTimeout(() => setDismissed(false), 3 * 60_000);
+    return () => window.clearTimeout(t);
+  }, [dismissed]);
   // armed = the customer tapped «فعّل التنبيه» on this visit: the sound is open and the screen stays on
   const [armed, setArmed] = useState(false);
   const [calling, setCalling] = useState(false);

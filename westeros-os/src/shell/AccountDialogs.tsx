@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { useSession } from "@/auth/session";
 import { useRepo, useLive } from "@/data/hooks";
 import { loadRaw, saveRaw } from "@/lib/storage";
-import { Button, Dialog, Input, PIN_RULE, PinPad, Select, useToast } from "@/ui";
+import { Button, Dialog, Input, PIN_RULE, PinPad, Select, Switch, useToast } from "@/ui";
 
 const LOCK_KEY = "westeros-os.autoLockMinutes";
 
@@ -186,9 +186,22 @@ export function NotifyDialog({ onClose }: { onClose: () => void }) {
           </div>
           {state === "off" ? <Button size="sm" loading={busy} onClick={turnOn}>فعّل</Button> : state === "on" ? <Button size="sm" variant="outline" loading={busy} onClick={test}>جرّب</Button> : null}
         </div>
+        <MuteRow />
         {state === "blocked" ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] font-semibold text-warn">اضغط على القفل جنب عنوان الموقع ← الإشعارات ← سماح، وبعدين ارجع هنا ودوس «فعّل».</p> : null}
         {(state === "no" || state === "off") && ios && !standalone ? <p className="rounded-xl bg-info-soft px-3 py-2 text-[13px] font-semibold text-info">على الآيفون: ثبّت البرنامج الأول (مشاركة ← إضافة للشاشة الرئيسية) وافتحه منها، وبعدين فعّل الإشعارات.</p> : null}
       </div>
     </Dialog>
+  );
+}
+
+/** كتم التنبيهات على الجهاز ده (Saqr 2026-12-15 16:00): بيوقف طلب «فعّل الصوت والإشعارات» كل 3 دقايق */
+export const alertsMuteKey = (staffId: string | null | undefined) => `westeros.alertsMuted.${staffId ?? "device"}`;
+function MuteRow() {
+  const s = useSession();
+  const [muted, setMuted] = useState(() => loadRaw(alertsMuteKey(s.staff?.id)) === "1");
+  return (
+    <div className="rounded-2xl border border-line px-3 py-1">
+      <Switch checked={muted} onChange={(v) => { setMuted(v); saveRaw(alertsMuteKey(s.staff?.id), v ? "1" : "0"); }} label="كتم التنبيهات على الجهاز ده" description="مش هيطلب منك تفعّل الصوت والإشعارات كل شوية." />
+    </div>
   );
 }
