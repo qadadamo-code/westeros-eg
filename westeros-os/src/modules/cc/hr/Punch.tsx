@@ -57,7 +57,7 @@ function FenceCard({ readOnly }: { readOnly: boolean }) {
   return (
     <Card>
       <CardHeader icon={<MapPin />} title="البصمة من الموبايل بالموقع" subtitle="الموظف يبصم من موبايله من «صفحتي» بس لو هو جوه دايرة الفرع. الفرع من غير موقع = البصمة من الموبايل مسموحة من أي مكان." />
-      <div className="grid gap-4">
+      <div className="px-5 pb-5 grid gap-4">
         <Switch checked={mobile} disabled={readOnly} onChange={setMobile} label="مسموح البصمة من الموبايل" />
         {mobile ? hrx.branches.map((b) => {
           const f = fenceOf(b.id);
@@ -108,7 +108,7 @@ function SourceCard({ readOnly }: { readOnly: boolean }) {
   return (
     <Card>
       <CardHeader icon={<Fingerprint />} title="مصدر البصمة لكل وظيفة" subtitle="الحضور والتأخير والإضافي بيتحسبوا من البصمات دي بس. التعديل اليدوي من الإدارة بيتحسب دايمًا." />
-      <div className="grid gap-3">
+      <div className="px-5 pb-5 grid gap-3">
         <div className="grid gap-1"><p className="text-[13.5px] font-semibold">الافتراضي (لأي وظيفة مش متحددة)</p>{pick(def, setDef)}</div>
         <Table rows={hrx.jobs} rowKey={(j) => j.id} empty="مفيش وظائف. ضيفها من «الوظائف وصلاحياتها»."
           columns={[

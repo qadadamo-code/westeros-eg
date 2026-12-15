@@ -178,7 +178,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
     <div className="grid gap-4">
       <Card>
         <CardHeader icon={<Coins />} title="طريقة الحساب" subtitle="كل الأرقام بتتعدل، وأي تعديل بيوصل للموظفين كتنبيه ويتكتب في اللائحة لوحده." />
-        <div className="grid gap-3">
+        <div className="px-5 pb-5 grid gap-3">
           <Segmented label="طريقة خصم التأخير" value={m.method} onChange={(v) => setM({ ...m, method: v })} options={[{ value: "minutes", label: "بالدقيقة ونسبة من اليوم (الشيت)" }, { value: "tiers", label: "شرائح بالأيام" }]} />
           <div className="grid gap-3 sm:grid-cols-3">
             <Input label="أجر اليوم يتقرّب لفوق لأقرب (جنيه)" hint="0 = من غير تقريب" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(m.dayRound)} onChange={(e) => setM({ ...m, dayRound: Math.max(0, num(e.target.value)) })} />
@@ -192,7 +192,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
         <Card>
           <CardHeader icon={<AlarmClock />} title="التأخير" subtitle={minutes ? "المرات في الشهر بتتعد من أول تأخير من غير إذن." : "الخصم بالأيام. أكبر شريحة يوصلها التأخير هي اللي تتحسب."} />
           {minutes ? (
-            <div className="grid gap-3">
+            <div className="px-5 pb-5 grid gap-3">
               <Input label="دقيقة التأخير = كام مرة من أجر الدقيقة" hint="الشيت: 2" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.lateFactor)} onChange={(e) => setM({ ...m, lateFactor: num(e.target.value) })} />
               <div className="grid gap-2">
                 <p className="text-[13.5px] font-semibold">مرات التأخير اللي عليها نسبة ثابتة من أجر اليوم</p>
@@ -213,7 +213,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
               </div>
             </div>
           ) : (
-            <div className="grid gap-3">
+            <div className="px-5 pb-5 grid gap-3">
               <Tiers title="شرائح خصم التأخير" unit="دقيقة تأخير" tiers={att.lateTiers} readOnly={readOnly} onChange={(v) => setAtt({ ...att, lateTiers: v })} />
               <Input label="أول كام مرة تأخير في الشهر من غير خصم" hint="بتتسجل وتبان، بس من غير خصم. 0 = كل مرة بخصم" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(m.lateFree)} onChange={(e) => setM({ ...m, lateFree: Math.max(0, Math.round(num(e.target.value))) })} />
               <div className="grid gap-2">
@@ -235,7 +235,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
         </Card>
         <Card>
           <CardHeader icon={<Ban />} title="الغياب والانصراف بدري والإضافي" />
-          <div className="grid gap-3">
+          <div className="px-5 pb-5 grid gap-3">
             <Input label="خصم يوم الغياب بدون إذن (يوم)" hint="1 = اليوم نفسه، 2 = اليوم ويوم جزاء" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(att.absenceDays)} onChange={(e) => setAtt({ ...att, absenceDays: num(e.target.value) })} />
             {minutes
               ? <Input label="دقيقة الانصراف بدري = كام مرة من أجر الدقيقة" hint="الشيت: 1" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.earlyFactor)} onChange={(e) => setM({ ...m, earlyFactor: num(e.target.value) })} />
