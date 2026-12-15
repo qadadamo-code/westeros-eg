@@ -31,6 +31,8 @@ export interface CenterAlert {
   path: string;
   /** also pops up on opening (expiry + min stock, Saqr's suggestion) */
   popup?: boolean;
+  /** text of the card / row to land on when the alert is opened (Mohammed 2026-12-15: «يوديني على المربع والقسم») */
+  focus?: string;
 }
 
 export const LEVEL: Record<Level, { label: string; color: string; tone: "danger" | "warn" | "info" }> = {
@@ -71,8 +73,8 @@ export function useCenterAlerts(): CenterAlert[] {
       const soon = expiries(companyOf(cc.lists), today);
       const gone = soon.filter((x) => x.days < 0);
       const near = soon.filter((x) => x.days >= 0);
-      if (gone.length) out.push({ id: "company:expired", sig: gone.map((x) => x.id + x.expires).join(), level: "high", group: "ملف الشركة", title: `${gone.length} سجل أو مستند منتهي`, detail: gone.map((x) => x.what).slice(0, 4).join("، "), path: "/constants/company" });
-      if (near.length) out.push({ id: "company:soon", sig: near.map((x) => x.id + x.expires).join(), level: near.some((x) => x.days <= 7) ? "high" : "warn", group: "ملف الشركة", title: `${near.length} سجل أو مستند بينتهي قريب`, detail: near.map((x) => `${x.what} بعد ${x.days} يوم`).slice(0, 4).join("، "), path: "/constants/company" });
+      if (gone.length) out.push({ id: "company:expired", sig: gone.map((x) => x.id + x.expires).join(), level: "high", group: "ملف الشركة", title: `${gone.length} سجل أو مستند منتهي`, detail: gone.map((x) => x.what).slice(0, 4).join("، "), path: "/constants/company", focus: gone[0]?.what });
+      if (near.length) out.push({ id: "company:soon", sig: near.map((x) => x.id + x.expires).join(), level: near.some((x) => x.days <= 7) ? "high" : "warn", group: "ملف الشركة", title: `${near.length} سجل أو مستند بينتهي قريب`, detail: near.map((x) => `${x.what} بعد ${x.days} يوم`).slice(0, 4).join("، "), path: "/constants/company", focus: near[0]?.what });
     }
 
     // ١ الصلاحية: منتهي، النهارده، بكرة (في المخازن اللي بيشوفها)
@@ -85,9 +87,9 @@ export function useCenterAlerts(): CenterAlert[] {
         if (st === "expired" || st === "today" || st === "tomorrow") by[st].push(cc.itemById.get(l.itemId)?.name.ar ?? "صنف");
       }
       const uniq = (a: string[]) => [...new Set(a)];
-      if (by.expired.length) out.push({ id: "expiry:expired", sig: uniq(by.expired).join(), level: "high", group: "المخازن", title: `${uniq(by.expired).length} صنف خلصت صلاحيته`, detail: `${names(uniq(by.expired))}: اعدمه أو سجله هالك`, path: "/stores/expiry", popup: true });
-      if (by.today.length) out.push({ id: "expiry:today", sig: uniq(by.today).join(), level: "high", group: "المخازن", title: `${uniq(by.today).length} صنف صلاحيته بتخلص النهارده`, detail: `${names(uniq(by.today))}: استخدمه الأول`, path: "/stores/expiry", popup: true });
-      if (by.tomorrow.length) out.push({ id: "expiry:tomorrow", sig: uniq(by.tomorrow).join(), level: "warn", group: "المخازن", title: `${uniq(by.tomorrow).length} صنف صلاحيته بتخلص بكرة`, detail: names(uniq(by.tomorrow)), path: "/stores/expiry", popup: true });
+      if (by.expired.length) out.push({ id: "expiry:expired", sig: uniq(by.expired).join(), level: "high", group: "المخازن", title: `${uniq(by.expired).length} صنف خلصت صلاحيته`, detail: `${names(uniq(by.expired))}: اعدمه أو سجله هالك`, path: "/stores/expiry", popup: true, focus: uniq(by.expired)[0] });
+      if (by.today.length) out.push({ id: "expiry:today", sig: uniq(by.today).join(), level: "high", group: "المخازن", title: `${uniq(by.today).length} صنف صلاحيته بتخلص النهارده`, detail: `${names(uniq(by.today))}: استخدمه الأول`, path: "/stores/expiry", popup: true, focus: uniq(by.today)[0] });
+      if (by.tomorrow.length) out.push({ id: "expiry:tomorrow", sig: uniq(by.tomorrow).join(), level: "warn", group: "المخازن", title: `${uniq(by.tomorrow).length} صنف صلاحيته بتخلص بكرة`, detail: names(uniq(by.tomorrow)), path: "/stores/expiry", popup: true, focus: uniq(by.tomorrow)[0] });
 
       // ٢ الحد الأدنى: الفاضي عاجل، وتحت الحد مهم (لكل فرع بيشوفه)
       const branchIds = [...new Set(cc.viewWarehouses.map((l) => l.branchId))];
@@ -99,8 +101,8 @@ export function useCenterAlerts(): CenterAlert[] {
           (st === "empty" ? empty : low).push(`${item.name.ar}${branchIds.length > 1 ? ` (${cc.branchName(b)})` : ""}`);
         }
       }
-      if (empty.length) out.push({ id: "levels:empty", sig: empty.join(), level: "high", group: "المخازن", title: `${empty.length} صنف خلص من المخزن`, detail: names(empty), path: "/stores/levels", popup: true });
-      if (low.length) out.push({ id: "levels:low", sig: low.join(), level: "warn", group: "المخازن", title: `${low.length} صنف تحت الحد الأدنى`, detail: `${names(low)}: اطلب توريد`, path: "/stores/levels", popup: true });
+      if (empty.length) out.push({ id: "levels:empty", sig: empty.join(), level: "high", group: "المخازن", title: `${empty.length} صنف خلص من المخزن`, detail: names(empty), path: "/stores/levels", popup: true, focus: empty[0]?.replace(/ \(.*\)$/, "") });
+      if (low.length) out.push({ id: "levels:low", sig: low.join(), level: "warn", group: "المخازن", title: `${low.length} صنف تحت الحد الأدنى`, detail: `${names(low)}: اطلب توريد`, path: "/stores/levels", popup: true, focus: low[0]?.replace(/ \(.*\)$/, "") });
     }
 
     // ٣ طلبات التوريد والشراء اللي مستنياه هو
@@ -124,26 +126,26 @@ export function useCenterAlerts(): CenterAlert[] {
       });
       const latest = new Map<string, (typeof bad)[number]>();
       for (const b of bad) if (!latest.has(b.w.l.id)) latest.set(b.w.l.id, b);
-      if (latest.size) out.push({ id: "temps:bad", sig: bad.map((b) => b.r.at).join(), level: "high", group: "المخازن", title: `حرارة برا المسموح في ${latest.size} ${latest.size > 1 ? "مخازن" : "مخزن"}`, detail: [...latest.values()].map(({ r, w }) => `${w.l.name.ar} ${r.temp}°`).join("، "), path: "/stores/temps" });
+      if (latest.size) out.push({ id: "temps:bad", sig: bad.map((b) => b.r.at).join(), level: "high", group: "المخازن", focus: [...latest.values()][0]?.w.l.name.ar, title: `حرارة برا المسموح في ${latest.size} ${latest.size > 1 ? "مخازن" : "مخزن"}`, detail: [...latest.values()].map(({ r, w }) => `${w.l.name.ar} ${r.temp}°`).join("، "), path: "/stores/temps" });
       // قراية النهارده لسه ما اتسجلتش بعد ميعادها
       const hm = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" });
       const due = temps.times.filter((t) => t <= hm).length;
       const missing = due ? temps.cold.filter(({ l }) => temps.todayOf(l.id).length < due).map(({ l }) => l.name.ar) : [];
-      if (missing.length) out.push({ id: `temps:missing:${today}:${due}`, sig: missing.join(), level: "info", group: "المخازن", title: "قراية الحرارة لسه ما اتسجلتش", detail: names(missing), path: "/stores/temps" });
+      if (missing.length) out.push({ id: `temps:missing:${today}:${due}`, sig: missing.join(), level: "info", group: "المخازن", title: "قراية الحرارة لسه ما اتسجلتش", detail: names(missing), path: "/stores/temps", focus: missing[0] });
     }
 
     // ٥ الحسابات: اللي ما اترحلش، والقيود المستنية اعتماد
     if (writer) {
       if (sync.problems.length) out.push({ id: "posting", sig: sync.problems.join("|"), level: "high", group: "الحسابات", title: `${sync.problems.length} حاجة ما اترحلتش للحسابات`, detail: sync.problems[0] ?? "", path: "/finance/day" });
-      if (pendingEntries.length) out.push({ id: "entries:pending", sig: pendingEntries.map((e) => e.id).join(), level: "warn", group: "الحسابات", title: `${pendingEntries.length} قيد أو مصروف مستني الاعتماد`, detail: names(pendingEntries.map((e) => e.memo)), path: "/finance/journal" });
+      if (pendingEntries.length) out.push({ id: "entries:pending", sig: pendingEntries.map((e) => e.id).join(), level: "warn", group: "الحسابات", title: `${pendingEntries.length} قيد أو مصروف مستني الاعتماد`, detail: names(pendingEntries.map((e) => e.memo)), path: "/finance/journal", focus: pendingEntries[0]?.memo });
     }
 
     // ٦ شؤون الموظفين: أجهزة مستنية موافقة، وكشف رواتب مستني الاعتماد
     if (hrBoss) {
       const bound = new Set(devices.filter((r) => r.status === "active").map((r) => r.memberId));
       const waiting = [...new Set(devices.filter((r) => r.status === "pending" && !bound.has(r.memberId) && !userDeviceOf(r).auto).map((r) => r.memberId))];
-      if (waiting.length) out.push({ id: "devices", sig: waiting.join(), level: "warn", group: "الموظفين", title: `${waiting.length} موظف مستني موافقة على جهازه`, detail: names(waiting.map((id) => cc.memberById.get(id ?? "")?.name ?? "موظف")), path: "/hr/devices" });
-      if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips" });
+      if (waiting.length) out.push({ id: "devices", sig: waiting.join(), level: "warn", group: "الموظفين", title: `${waiting.length} موظف مستني موافقة على جهازه`, detail: names(waiting.map((id) => cc.memberById.get(id ?? "")?.name ?? "موظف")), path: "/hr/devices", focus: cc.memberById.get(waiting[0] ?? "")?.name });
+      if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips", focus: payrolls[0]?.name });
     }
     return sortAlerts(out);
   }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries]);

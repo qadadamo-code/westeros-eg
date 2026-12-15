@@ -1,6 +1,7 @@
 import { StockSync } from "@/modules/cc/finance/SourceEntry";
 import { PostingAlert } from "@/modules/cc/finance/PostingAlert";
-import { CenterPopup } from "@/modules/cc/alerts/AlertBell";
+import { AlertCenterProvider, CenterPopup } from "@/modules/cc/alerts/AlertBell";
+import { FocusOnArrive } from "./FocusOnArrive";
 import { PrintBrandSync } from "@/modules/cc/finance/ui";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
@@ -128,8 +129,9 @@ function MainShell() {
     document.title = title ? `${title} · ${lang === "ar" ? "وستروس" : "Westeros"}` : lang === "ar" ? "وستروس" : "Westeros";
   }, [title, lang]);
 
-  return (
+  const shell = (
     <div className="sf-ambient flex min-h-dvh">
+      <FocusOnArrive />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-surface focus:px-4 focus:py-2 focus:shadow-sf">
         {lang === "ar" ? "تخطّى للمحتوى" : "Skip to content"}
       </a>
@@ -170,6 +172,8 @@ function MainShell() {
       <StationInstallPrompt />
     </div>
   );
+  // مركز التنبيهات بيتحسب مرة واحدة للجرس وعدادات القائمة والتابات (Mohammed 2026-12-15)
+  return COST_CONTROL_ONLY ? <AlertCenterProvider>{shell}</AlertCenterProvider> : shell;
 }
 
 /** Signed-in, chrome-less (kitchen display / kiosk POS). */
