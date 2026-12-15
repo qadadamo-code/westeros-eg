@@ -43,7 +43,7 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
   };
   const addable = CURRENCY_LIST.filter((c) => c.code !== base && !list.some((x) => x.code === c.code));
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+    <div className="sf-masonry">
       <Card>
         <CardHeader icon={<Coins />} title="العملة الأساسية" subtitle="العملة اللي بتتسجل بيها كل المبالغ والقيود والتقارير في السيستم" />
         <div className="grid gap-3 px-5 pb-5">
@@ -57,19 +57,20 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
 
       <Card>
         <CardHeader icon={<Coins />} title="العملات الأخرى وسعر الصرف" subtitle="التحويل بين حسابين بعملتين مختلفتين بيطلب سعر الصرف" />
-        <ul className="grid gap-2 px-5 pb-3">
+        <ul className="grid px-5 pb-3">
+          {list.length ? <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-line px-1 pb-2 text-[12px] font-semibold text-muted"><span>العملة</span><span>سعر الوحدة بالـ{currencySymbol(base)}</span><span /></li> : null}
           {list.map((c) => {
             const n = usedBy(c.code);
             return (
-              <li key={c.code} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 rounded-xl border border-line p-3">
-                <div className="grid gap-0.5 pb-1.5"><span className="font-bold">{currencyName(c.code)}</span><span className="num text-[12.5px] text-muted" dir="ltr">{c.code}{n ? ` · ${n} حساب` : ""}</span></div>
-                <Input label={`سعر 1 ${c.code} بالـ${currencySymbol(base)}`} dir="ltr" inputMode="decimal" disabled={readOnly} key={`${c.code}-${c.rate}`} defaultValue={rateText(c.rate)}
+              <li key={c.code} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-3 border-b border-line/70 px-1 py-2 last:border-b-0">
+                <div className="grid min-w-0"><span className="truncate font-bold">{currencyName(c.code)}</span><span className="num text-[12.5px] text-muted" dir="ltr">{c.code}{n ? ` · ${n} حساب` : ""}</span></div>
+                <Input aria-label={`سعر 1 ${c.code} بالـ${currencySymbol(base)}`} dir="ltr" inputMode="decimal" disabled={readOnly} key={`${c.code}-${c.rate}`} defaultValue={rateText(c.rate)}
                   onBlur={(e) => { const r = parseRate(e.target.value); if (!r) { e.target.value = rateText(c.rate); return; } if (r !== c.rate) void save({ currencies: list.map((x) => (x.code === c.code ? { ...x, rate: r } : x)) }, `سعر ${c.code}: ${rateText(r)}`); }} />
-                <IconButton label={n ? "عملة حسابات موجودة، غيرها من الحسابات الأول" : "حذف"} disabled={readOnly || !!n} onClick={() => save({ currencies: list.filter((x) => x.code !== c.code) }, `تم حذف ${currencyName(c.code)}`)}><Trash2 /></IconButton>
+                <IconButton size="sm" label={n ? "عملة حسابات موجودة، غيرها من الحسابات الأول" : "حذف"} disabled={readOnly || !!n} onClick={() => save({ currencies: list.filter((x) => x.code !== c.code) }, `تم حذف ${currencyName(c.code)}`)}><Trash2 /></IconButton>
               </li>
             );
           })}
-          {list.length ? null : <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted">كل الحسابات بالعملة الأساسية. أضف عملة لو عندك خزينة أو بنك بعملة تانية.</li>}
+          {list.length ? null : <li className="mt-1 rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted">كل الحسابات بالعملة الأساسية. أضف عملة لو عندك خزينة أو بنك بعملة تانية.</li>}
         </ul>
         {list.length ? (
           <div className="mx-5 mb-3 grid gap-2 rounded-xl bg-surface-2 p-3">

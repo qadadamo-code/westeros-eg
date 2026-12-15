@@ -1,7 +1,7 @@
 /** 4- ثوابت النظام: the definitions of the document, in tabs by the main menu they belong to (2026-11-22): المخازن والفروع, التصنيع، الحسابات (خدمة التوصيل صارت قائمة رئيسية لوحدها في الإعدادات). */
 import { AreaGate, useArea } from "../useAccess";
 import { useState, type ReactNode } from "react";
-import { Building2, Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide-react";
+import { Building2, ChevronDown, Factory, Landmark, Plus, Settings2, Trash2, Warehouse, X } from "lucide-react";
 import { Navigate, useLocation } from "react-router-dom";
 import { RouteTabs } from "@/modules/marketing/ui";
 import { useDb, useDbNow, useLive } from "@/data/hooks";
@@ -9,8 +9,7 @@ import type { CodeRange, MfgCategoryDef, MfgLists, MfgSettings, MfgUnitDef, RawC
 import { RAW_KIND_LABEL, rawKinds } from "@/modules/production/methodSetup";
 import { uuid } from "@/lib/id";
 import { PageHeader } from "@/shell/PageHeader";
-import { Num } from "@/modules/production/ui";
-import { Button, Card, CardHeader, EmptyState, IconButton, Input, Select, useToast } from "@/ui";
+import { Button, Card, CardHeader, EmptyState, IconButton, Input, SwitchTrack, useToast } from "@/ui";
 import { cn } from "@/lib/cn";
 import { codeRanges, rangeProblem, rawRanges, specOf, STORE_TYPES, type CodeKind } from "../lib";
 import { useCc } from "../useCc";
@@ -104,23 +103,25 @@ function ConstantsPageBody() {
       {tab === "ops" ? <Navigate to="/ops-settings" replace /> : null}
       {/* without تعديل every field and button of the page is locked */}
       <fieldset disabled={readOnly} className={tab === "finance" || tab === "ops" || tab === "company" ? "hidden" : "contents"}>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid gap-5">
         {tab === "stores" ? (
           <>
+        <div className="sf-masonry">
         <Chips title="تعريف وحدة التخزين لمواد الخام" subtitle="حذف الوحدة من هنا يشيلها من القائمة فقط، والخامات المسجلة بها تفضل كما هي" values={lists.storageUnits} onChange={(storageUnits) => setLists({ storageUnits })} placeholder="وحدة تخزين جديدة" />
 
         <StoreTypesCard lists={lists} setLists={setLists} used={usedTypes} />
+        </div>
 
-        <Card className="lg:col-span-2">
+        <Card>
           <CardHeader title="تعريف فئات مواد الخام" subtitle="طبيعة الفئة (لحوم، دجاج، تغليف) بيعرف منها النظام القوايم في تعريف المنتجات والباكيج والحسابات. ولكل فئة مدى أكواد: الخام الجديد ياخد أول كود فاضي في فئته" />
-          <CompactList cols={RANGE_COLS} head={["اسم الفئة", "طبيعة الفئة", "بداية الكود", "عدد الأصناف", "الأكواد", ""]} wide>
+          <CompactList cols={RANGE_COLS} head={["اسم الفئة", "طبيعة الفئة", "بداية الكود", "عدد الأصناف", "الأكواد", ""]}>
             {lists.rawCategories.map((c) => (
               <CompactRow key={c} cols={RANGE_COLS}>
                 <SmallInput aria-label="اسم الفئة" defaultValue={c} onBlur={(e) => { const el = e.target; void renameRawCat(c, el.value).then((ok) => { if (!ok) el.value = c; }); }} />
-                <select aria-label="طبيعة الفئة" className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-[13px]" value={rawKinds(lists)[c] ?? ""}
+                <SmallSelect aria-label="طبيعة الفئة" value={rawKinds(lists)[c] ?? ""}
                   onChange={(e) => { const k = { ...rawKinds(lists) }; if (e.target.value) k[c] = e.target.value as RawCatKind; else delete k[c]; void setLists({ rawCategoryKinds: k }); }}>
                   {(Object.keys(RAW_KIND_LABEL) as (RawCatKind | "")[]).map((k) => <option key={k} value={k}>{RAW_KIND_LABEL[k]}</option>)}
-                </select>
+                </SmallSelect>
                 <RangeInputs id={c} ranges={ranges.raw} nameOf={(k) => k} onSave={(r) => saveRange("raw", c, r)} />
                 <IconButton size="sm" label={usedRawCats.has(c) ? "مستخدمة في مواد خام" : "حذف"} disabled={usedRawCats.has(c)} onClick={() => setLists({ rawCategories: lists.rawCategories.filter((x) => x !== c) })}><Trash2 /></IconButton>
               </CompactRow>
@@ -132,18 +133,22 @@ function ConstantsPageBody() {
           </>
         ) : (
           <>
+        <div className="sf-masonry">
         <Card>
-          <CardHeader title="تعريف وحدة التصنيع لمواد الخام" action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => setLists({ mfgUnits: [...lists.mfgUnits, { name: "وحدة جديدة", base: "g", factor: 1 }] })}>وحدة جديدة</Button>} />
-          <ul className="grid gap-2 px-5 pb-5">
+          <CardHeader title="تعريف وحدة التصنيع لمواد الخام" subtitle="كل وحدة بتساوي كام من الوحدة الأساسية (جرام، مل، قطعة)" action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => setLists({ mfgUnits: [...lists.mfgUnits, { name: "وحدة جديدة", base: "g", factor: 1 }] })}>وحدة جديدة</Button>} />
+          <CompactList cols={UNIT_COLS} head={["الاسم", "النوع", "تساوي", ""]}>
             {lists.mfgUnits.map((u, i) => (
-              <li key={i} className="grid items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px_auto]">
-                <Input label="الاسم" defaultValue={u.name} onBlur={(e) => e.target.value.trim() && e.target.value !== u.name && setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, name: e.target.value.trim() } : x)) })} />
-                <Select label="النوع" value={u.base} onChange={(e) => setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, base: e.target.value as MfgUnitDef["base"] } : x)) })} options={(Object.keys(BASE_LABEL) as MfgUnitDef["base"][]).map((b) => ({ value: b, label: BASE_LABEL[b] }))} />
-                <Num label="تساوي" value={u.factor} onChange={(n) => setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, factor: n > 0 ? n : 1 } : x)) })} />
-                <IconButton label="حذف" disabled={lists.mfgUnits.length <= 1} onClick={() => setLists({ mfgUnits: lists.mfgUnits.filter((_, j) => j !== i) })}><Trash2 /></IconButton>
-              </li>
+              <CompactRow key={`${i}:${u.name}`} cols={UNIT_COLS}>
+                <SmallInput aria-label="الاسم" defaultValue={u.name} onBlur={(e) => e.target.value.trim() && e.target.value !== u.name && setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, name: e.target.value.trim() } : x)) })} />
+                <SmallSelect aria-label="النوع" value={u.base} onChange={(e) => setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, base: e.target.value as MfgUnitDef["base"] } : x)) })}>
+                  {(Object.keys(BASE_LABEL) as MfgUnitDef["base"][]).map((b) => <option key={b} value={b}>{BASE_LABEL[b]}</option>)}
+                </SmallSelect>
+                <SmallInput aria-label="تساوي" inputMode="decimal" dir="ltr" className="num" defaultValue={String(u.factor)} onBlur={(e) => { const n = Number(e.target.value.replace(",", ".")); const f = n > 0 ? n : 1; if (f !== u.factor) setLists({ mfgUnits: lists.mfgUnits.map((x, j) => (j === i ? { ...x, factor: f } : x)) }); }} />
+                <IconButton size="sm" label="حذف" disabled={lists.mfgUnits.length <= 1} onClick={() => setLists({ mfgUnits: lists.mfgUnits.filter((_, j) => j !== i) })}><Trash2 /></IconButton>
+              </CompactRow>
             ))}
-          </ul>
+          </CompactList>
+          <div className="pb-2" />
         </Card>
 
         <Chips title="عدد الوجبات في تصنيع صنف" subtitle="الأزرار الجاهزة اللي بيختار منها الشيف عدد الوجبات (بيضرب كميات الوصفة)" placeholder="رقم جديد، مثلا 3"
@@ -160,18 +165,18 @@ function ConstantsPageBody() {
                 <SmallInput aria-label="اسم الفئة" defaultValue={c.name.ar} onBlur={(e) => e.target.value.trim() && e.target.value !== c.name.ar && setCat(c.id, { name: { ar: e.target.value.trim(), en: e.target.value.trim() } })} />
                 <SmallInput aria-label="كود الفئة" inputMode="numeric" dir="ltr" className="num" defaultValue={String(c.code)} onBlur={(e) => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); if (n !== c.code) setCat(c.id, { code: n }); }} />
                 <label className="flex items-center justify-center" title={c.burger && burgerCats.has(c.id) ? "فيها منتجات برجر" : undefined}>
-                  <input type="checkbox" aria-label={`${c.name.ar}: فيها برجر`} className="size-5 accent-[var(--sf-primary)]" checked={!!c.burger} disabled={!!c.burger && burgerCats.has(c.id)} onChange={(e) => setCat(c.id, { burger: e.target.checked ? "beef" : null })} />
+                  <span className="relative inline-flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"><input type="checkbox" role="switch" aria-label={`${c.name.ar}: فيها برجر`} className="peer sr-only" checked={!!c.burger} disabled={!!c.burger && burgerCats.has(c.id)} onChange={(e) => setCat(c.id, { burger: e.target.checked ? "beef" : null })} /><SwitchTrack on={!!c.burger} small /></span>
                 </label>
                 <RangeInputs noText id={c.id} ranges={ranges.product} nameOf={(k) => cats.find((x) => x.id === k)?.name.ar ?? ""} onSave={(r) => saveRange("product", c.id, r)} />
                 <IconButton size="sm" label={usedCats.has(c.id) ? "فيها منتجات، انقلها أولاً" : "حذف"} disabled={usedCats.has(c.id)} onClick={() => patch({ productCategories: cats.filter((x) => x.id !== c.id) })}><Trash2 /></IconButton>
               </CompactRow>
             ))}
           </CompactList>
-          <div className="pb-4" />
+          <div className="pb-2" />
         </Card>
+        </div>
 
-
-        <Card className="lg:col-span-2">
+        <Card>
           <CardHeader title="تعريف اسماء الوصفات" subtitle="الرئيسية، الفرعية، الجزئية. تحت كل اسم: الوصفة دي إيه وبتستخدم في إيه" />
           <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3">
             {(["main", "sub", "marinade"] as const).map((k) => (
@@ -215,9 +220,10 @@ function Chips({ title, subtitle, values, onChange, placeholder, used }: { title
 }
 
 /* ───── compact lists (Saqr 2026-11-28: categories smaller and easier to handle): one short row per category ───── */
-const RANGE_COLS = "grid-cols-[minmax(0,1fr)_84px_76px_76px_auto] sm:grid-cols-[minmax(0,1fr)_100px_96px_96px_110px_auto]";
+const RANGE_COLS = "grid-cols-[minmax(0,1fr)_84px_76px_76px_auto] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto]";
 const PRODUCT_COLS = "grid-cols-[minmax(0,1fr)_52px_56px_72px_72px_auto]";
 const TYPE_COLS = "grid-cols-[minmax(0,1fr)_96px_auto]";
+const UNIT_COLS = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_auto]";
 
 function CompactList({ cols, head, children, wide }: { cols: string; head: string[]; children: ReactNode; wide?: boolean }) {
   return (
@@ -231,6 +237,14 @@ function CompactList({ cols, head, children, wide }: { cols: string; head: strin
 }
 function CompactRow({ cols, children }: { cols: string; children: ReactNode }) {
   return <div className={cn("grid items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-surface-2", cols)}>{children}</div>;
+}
+function SmallSelect({ className, children, ...rest }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className="relative min-w-0">
+      <select {...rest} className={cn("h-9 w-full min-w-0 appearance-none rounded-lg border border-line bg-surface ps-2.5 pe-7 text-[13.5px] outline-none focus:border-brass disabled:opacity-60", className)}>{children}</select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+    </span>
+  );
 }
 function SmallInput({ className, ...rest }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={cn("h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-[14px] outline-none focus:border-brass disabled:opacity-60", className)} />;

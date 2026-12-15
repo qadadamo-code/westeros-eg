@@ -317,3 +317,10 @@ html[data-bubble-front] .sf-ambient { isolation: auto; }
 @keyframes sf-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sf-brass) 0%, transparent); } 15%, 55% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--sf-brass) 85%, transparent), 0 0 28px 4px color-mix(in srgb, var(--sf-brass) 45%, transparent); } 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sf-brass) 60%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .sf-flash { animation: sf-flash 3s cubic-bezier(.22,1,.36,1) both; border-radius: 14px; background-color: color-mix(in srgb, var(--sf-brass) 10%, transparent); transition: background-color 1.5s; }
 tr.sf-flash > td { background-color: color-mix(in srgb, var(--sf-brass) 14%, transparent); }
+
+/* Two-column card layout without holes (Mohammed 2026-12-15: cards of different heights left big empty gaps in a grid).
+   Cards flow down each column; a full-width card goes outside the block. */
+.sf-masonry { column-gap: 1.25rem; }
+@media (min-width: 1024px) { .sf-masonry { columns: 2; } }
+.sf-masonry > * { break-inside: avoid; margin-bottom: 1.25rem; width: 100%; }
+.sf-masonry > *:last-child { margin-bottom: 0; }
