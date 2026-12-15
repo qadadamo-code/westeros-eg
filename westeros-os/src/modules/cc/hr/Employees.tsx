@@ -15,6 +15,7 @@ import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
 import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
 import { dupGroups, lookAlikes } from "./dups";
+import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
 import type { Membership } from "@/data/types";
 import { dmy, err, SearchBox, Sel } from "./ui";
@@ -39,7 +40,9 @@ export default function Employees() {
   const [status, setStatus] = useState("current");
   const [branch, setBranch] = useState("");
   const [adding, setAdding] = useState(false);
-  const rows = useMemo(() => hrx.visible.filter((m) => {
+  const [sort, setSort] = useStaffSort();
+  const [reorder, setReorder] = useState(false);
+  const rows = useMemo(() => orderStaff(hrx.visible.filter((m) => {
     const f = hrx.fileOfMember(m.id);
     const st: EmpStatus = !m.active ? "ended" : f.empStatus;
     if (status === "users") return !hrx.isEmployee(m.id) && m.role !== "owner";
@@ -50,7 +53,7 @@ export default function Employees() {
     if (branch && !(m.branchIds.includes(branch) || !m.branchIds.length)) return false;
     const s = q.trim();
     return !s || m.name.includes(s) || (m.phone ?? "").includes(s) || f.employeeNo.includes(s) || (hrx.profileBy.get(m.id)?.nationalId ?? "").includes(s);
-  }), [hrx, q, dept, job, status, branch]);
+  }), sort, { hireOf: (id) => hrx.profileBy.get(id)?.hireDate, codeOf: (id) => hrx.fileOfMember(id).employeeNo, manual: hrx.settings.staffOrder ?? [] }), [hrx, q, dept, job, status, branch, sort]);
   const exportRows = () => rows.map((m) => { const f = hrx.fileOfMember(m.id); const p = hrx.profileBy.get(m.id); return [f.employeeNo, m.name, hrx.deptOf(m.id)?.name ?? "", hrx.jobOf(m.id)?.name ?? p?.position.ar ?? "", hrx.name(f.managerId), hrx.workplace(m), m.phone ?? f.phone, p?.nationalId ?? "", p?.hireDate ?? "", EMP_STATUS[m.active ? f.empStatus : "ended"].label]; });
   const counts = useMemo(() => {
     const emp = hrx.visible.filter((m) => hrx.isEmployee(m.id));
@@ -83,9 +86,12 @@ export default function Employees() {
           <Sel aria-label="القسم" className="sm:w-48" value={dept} onChange={setDept} options={[{ value: "", label: "كل الأقسام" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
           <Sel aria-label="الوظيفة" className="sm:w-48" value={job} onChange={setJob} options={[{ value: "", label: "كل الوظائف" }, ...hrx.jobs.map((d) => ({ value: d.id, label: d.name }))]} />
           {hrx.branches.length > 1 ? <Sel aria-label="الفرع" className="sm:w-44" value={branch} onChange={setBranch} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /> : null}
+          <Sel aria-label="الترتيب" className="sm:w-40" value={sort} onChange={(v) => setSort(v as StaffSort)} options={SORTS} />
+          {sort === "manual" && rights.edit ? <Button variant="outline" onClick={() => setReorder(true)}>رتّب بإيدك</Button> : null}
           {filters ? <button className="text-[13px] font-semibold text-muted underline hover:text-ink" onClick={() => { setDept(""); setJob(""); setBranch(""); }}>امسح التصفية</button> : null}
         </div>
       </div>
+      {reorder ? <ReorderDialog hrx={hrx} people={rows.map((m) => ({ id: m.id, name: m.name, line: hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {rights.edit ? <Unify hrx={hrx} /> : null}
       {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">

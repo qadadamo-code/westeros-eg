@@ -108,6 +108,8 @@ export function lawIssues(r: ContractRule): { key: keyof ContractRule; text: str
 
 export interface HrSettings {
   contractTypes: Opt[];
+  /** الترتيب اليدوي للموظفين والمستخدمين (Saqr 2026-12-15), ids by order */
+  staffOrder?: string[];
   /** قواعد كل نوع تعاقد بالـ id بتاعه (ruleOf بيكمّل الناقص) */
   contractRules?: Record<string, Partial<ContractRule>>;
   /** أصناف العهدة اللي بتتسلم للموظفين (قيمة الوحدة بالـ Units) */

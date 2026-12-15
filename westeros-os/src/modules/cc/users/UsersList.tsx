@@ -2,6 +2,8 @@
  * المستخدمين: the employees of the company, with search, filters, a toggle that hides the stopped ones, ticking
  * several rows for one action, and the card of an employee (personal data, role and code, workplace, sign-in).
  */
+import { useHrx } from "../hr/useHrx";
+import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "../hr/staffOrder";
 import { useMemo, useRef, useState } from "react";
 import { Building2, Camera, Pencil, Plus, Power, Search, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -59,10 +61,15 @@ export default function UsersList() {
         .filter((m) => role === ALL || (role === "owner" ? m.role === "owner" : m.role !== "owner" && userTypeOf(m, cc.lists)?.id === role))
         .filter((m) => branch === ALL || m.branchIds.length === 0 || m.branchIds.includes(branch))
         .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), profileOf.get(m.id)?.position.ar, profileOf.get(m.id)?.nationalId))
-        .sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || (codes[a.id] ?? 1e9) - (codes[b.id] ?? 1e9) || a.name.localeCompare(b.name, "ar")),
+        .filter(Boolean), // the order comes after: ترتيب حسب الأقدمية أو اختيار المستخدم (Saqr 2026-12-15)
     [members, hide, role, branch, q, cc.lists, codes, profileOf],
   );
-  const sel = useSelection(rows, (m) => m.id);
+  const [sort, setSort] = useStaffSort();
+  const [reorder, setReorder] = useState(false);
+  const hrx = useHrx();
+  const manual = hrx.settings.staffOrder;
+  const ordered = useMemo(() => orderStaff(rows, sort, { hireOf: (id) => profileOf.get(id)?.hireDate, codeOf: (id) => codes[id], manual: manual ?? [] }), [rows, sort, profileOf, codes, manual]);
+  const sel = useSelection(ordered, (m) => m.id);
   const columns: Column<Membership>[] = [
     sel.column,
     { key: "name", header: "الاسم", cell: (m) => <span><span className="font-semibold">{m.name}</span>{profileOf.get(m.id)?.position.ar ? <span className="block text-[12.5px] text-muted">{profileOf.get(m.id)!.position.ar}</span> : null}</span> },
@@ -92,6 +99,8 @@ export default function UsersList() {
         <div className="min-w-[220px] flex-1"><Input icon={<Search />} placeholder="ابحث بالاسم أو الكود أو الموبايل" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="w-full sm:w-48"><Select aria-label="الدور" value={role} onChange={(e) => setRole(e.target.value)} options={[{ value: ALL, label: "كل الأدوار" }, { value: "owner", label: "صاحب الحساب" }, ...types.map((t) => ({ value: t.id, label: t.name }))]} /></div>
         <div className="w-full sm:w-48"><Select aria-label="مكان العمل" value={branch} onChange={(e) => setBranch(e.target.value)} options={[{ value: ALL, label: "كل الفروع" }, ...cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
+        <div className="w-full sm:w-40"><Select aria-label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as StaffSort)} options={SORTS} /></div>
+        {sort === "manual" && area.edit ? <Button variant="outline" onClick={() => setReorder(true)}>رتّب بإيدك</Button> : null}
         <Button variant={hide ? "soft" : "outline"} icon={<Power />} onClick={() => { const v = !hide; setHide(v); saveRaw(HIDE_KEY, v ? "1" : "0"); }}>
           {hide ? `إظهار غير النشطين${stopped ? ` (${stopped})` : ""}` : "إخفاء غير النشطين"}
         </Button>
@@ -113,10 +122,11 @@ export default function UsersList() {
         </div>
       ) : null}
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(m) => m.id} onRowClick={(m) => setEdit(m)} empty={<EmptyState compact icon={<Users />} title={members.length ? "لا يوجد مستخدمين بالبحث ده" : "لا يوجد مستخدمين"} />} />
+        <Table columns={columns} rows={ordered} rowKey={(m) => m.id} onRowClick={(m) => setEdit(m)} empty={<EmptyState compact icon={<Users />} title={members.length ? "لا يوجد مستخدمين بالبحث ده" : "لا يوجد مستخدمين"} />} />
       </Card>
       <p className="text-[13px] text-muted">{rows.length} من {members.length} مستخدم{hide && stopped ? ` · ${stopped} غير نشط مخفي` : ""}</p>
       {edit ? <UserDialog cc={cc} key={edit === "new" ? "new" : edit.id} readOnly={edit === "new" ? !area.add : !area.edit} member={edit === "new" ? null : edit} profile={edit === "new" ? null : profileOf.get(edit.id) ?? null} onClose={() => setEdit(null)} /> : null}
+      {reorder ? <ReorderDialog hrx={hrx} people={ordered.filter((m) => m.role !== "owner").map((m) => ({ id: m.id, name: m.name, line: profileOf.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {bulk === "role" ? <BulkRole cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "branch" ? <BulkBranch cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "delete" ? <BulkDelete cc={cc} members={picked} locked={locked} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
