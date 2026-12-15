@@ -8,6 +8,7 @@ import { useT } from "@/i18n/i18n";
 import { EmptyState, LinkButton } from "@/ui";
 import { homeFor } from "@/modules/registry";
 import { lastScreenOf } from "@/auth/lastScreen";
+import { usePhoneHome } from "@/modules/cc/home/usePhoneHome";
 import { screenAllowed } from "@/modules/screens";
 import { useScreenAccess } from "@/shell/useScreenAccess";
 import { Mark } from "@/shell/Logo";
@@ -53,5 +54,8 @@ export function RequirePermission({ permission, screen, children }: { permission
 export function RoleHome() {
   const { role, staff } = useSession();
   useScreenAccess();
-  return <Navigate to={lastScreenOf(staff?.id) ?? homeFor(role)} replace />;
+  // جوال الموظف الشخصي بيفتح على الشاشة الرئيسية (Saqr 2026-12-15); أجهزة المطعم على شاشات الشغل
+  const home = usePhoneHome();
+  if (!home.ready) return null;
+  return <Navigate to={home.on ? "/home" : lastScreenOf(staff?.id) ?? homeFor(role)} replace />;
 }

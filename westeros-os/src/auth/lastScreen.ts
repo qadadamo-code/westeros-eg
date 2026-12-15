@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { useSession } from "./session";
+import { countUse } from "@/lib/phoneHome";
 
 const KEY = "westeros.lastScreen";
 const read = (): Record<string, string> => {
@@ -24,6 +25,8 @@ export function useRememberScreen() {
     if (!staff?.id || loc.pathname === "/" || loc.pathname.startsWith("/login")) return;
     try {
       localStorage.setItem(KEY, JSON.stringify({ ...read(), [staff.id]: loc.pathname + loc.search }));
+      // الأكثر استخدام على الشاشة الرئيسية للجوال
+      countUse(staff.id, loc.pathname);
     } catch {
       /* storage blocked */
     }

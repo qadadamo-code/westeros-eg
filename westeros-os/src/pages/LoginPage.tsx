@@ -7,8 +7,6 @@ import { ROLE_LABEL } from "@/auth/roles";
 import { useRepo } from "@/data/hooks";
 import { WESTEROS_PASSWORD as DEMO_PASSWORD, WESTEROS_STAFF as DEMO_STAFF } from "@/data/westeros/staff";
 import { useT } from "@/i18n/i18n";
-import { homeFor } from "@/modules/registry";
-import { lastScreenOf } from "@/auth/lastScreen";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, IconButton, Input, useReduced } from "@/ui";
 import { Logo, Mark } from "@/shell/Logo";
@@ -48,7 +46,8 @@ export function LoginPage() {
   useEffect(() => {
     if (s.status === "ready" && s.staff) {
       const from = (location.state as { from?: string } | null)?.from;
-      nav(from && from !== "/" ? from : lastScreenOf(s.staff.id) ?? homeFor(s.role), { replace: true });
+      // "/" lets RoleHome pick: the phone home on a personal phone, else the last or the role's screen
+      nav(from && from !== "/" ? from : "/", { replace: true });
     }
   }, [s.status, s.staff, s.role, nav, location.state]);
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
-import { LayoutGrid } from "lucide-react";
+import { House, LayoutGrid } from "lucide-react";
+import { usePhoneHome } from "@/modules/cc/home/usePhoneHome";
 import { useT, type TKey } from "@/i18n/i18n";
 import { LiquidNavbar } from "@/fx/LiquidNavbar";
 import { useTheme } from "@/theme/theme";
@@ -12,14 +13,20 @@ import { RestaurantSwitcher } from "./Switchers";
 /** Phone bottom bar: the role's 4 key screens + "More" (everything else, in a bottom sheet). */
 export function BottomNav() {
   const { t, loc } = useT();
-  const { mobile, grouped } = useNav();
+  const { mobile: bar, grouped } = useNav();
+  // جوال الموظف: الرئيسية أول زر بالشريط (Saqr 2026-12-15)
+  const phoneHome = usePhoneHome().on;
+  const mobile = phoneHome ? bar.slice(0, 3) : bar;
   const theme = useTheme();
   const [more, setMore] = useState(false);
   const nav = useNavigate();
   const { pathname } = useLocation();
   // the drop rests on the open screen, or on "More" for a screen that is not on the bar
-  const at = mobile.findIndex((m) => [m.nav!.path, ...(m.nav!.activePaths ?? [])].some((p) => matchPath({ path: `${p}/*` }, pathname)) || (m.nav!.path === "/" && pathname === "/"));
-  const current = more || at < 0 ? mobile.length : at;
+  const homeAt = phoneHome && pathname === "/home";
+  const found = mobile.findIndex((m) => [m.nav!.path, ...(m.nav!.activePaths ?? [])].some((p) => matchPath({ path: `${p}/*` }, pathname)) || (m.nav!.path === "/" && pathname === "/"));
+  const off = phoneHome ? 1 : 0;
+  const at = homeAt ? -1 : found;
+  const current = homeAt ? 0 : more || at < 0 ? mobile.length + off : at + off;
   return (
     <>
       {/* the liquid dock: a pill of gold water whose drop runs to the screen you pick (src/fx/LiquidNavbar) */}
@@ -30,8 +37,9 @@ export function BottomNav() {
           tone={theme.dark ? "dark" : "light"}
           compact={false}
           active={current}
-          onChange={(i) => (i < mobile.length ? nav(mobile[i].nav!.path) : setMore(true))}
+          onChange={(i) => (phoneHome && i === 0 ? nav("/home") : i - off < mobile.length ? nav(mobile[i - off].nav!.path) : setMore(true))}
           items={[
+            ...(phoneHome ? [{ label: "الرئيسية", fx: "pop" as const, icon: <House className="size-[21px]" aria-hidden /> }] : []),
             ...mobile.map((m) => {
               const Icon = m.icon;
               return {

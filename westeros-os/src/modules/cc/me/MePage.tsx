@@ -73,7 +73,8 @@ export default function MePage() {
   const db = useDb();
   const { toast } = useToast();
   const me = hrx.staff;
-  const [tab, setTab] = useState<Tab>("time");
+  // ?tab= opens a tab straight from the phone home (Saqr 2026-12-15)
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get("tab") as Tab | null) ?? "time");
   const hrRules = useHr().rules;
   if (!me) return null;
   const mine = (k: string) => hrx.docs.filter((d) => d.kind === k && d.memberId === me.id);

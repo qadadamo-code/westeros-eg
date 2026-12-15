@@ -8,7 +8,6 @@ import { useRepo } from "@/data/hooks";
 import type { Restaurant } from "@/data/types";
 import { WESTEROS_STAFF as DEMO_STAFF } from "@/data/westeros/staff";
 import { useT } from "@/i18n/i18n";
-import { homeFor } from "@/modules/registry";
 import { Badge, Button, EmptyState, Input, PinPad, spring, useReduced, useToast } from "@/ui";
 import { Mark } from "@/shell/Logo";
 import { AuthToggles, StarPattern } from "./AuthChrome";
@@ -69,7 +68,8 @@ export function PinLoginPage() {
     if (s.status !== "ready" || !s.staff) return;
     // a link opened before signing in (a scanned batch sticker) continues to its page
     const from = (location.state as { from?: string } | null)?.from;
-    nav(from && from !== "/" ? from : homeFor(s.role), { replace: true });
+    // "/" lets RoleHome pick: the phone home on a personal phone, else the last or the role's screen
+      nav(from && from !== "/" ? from : "/", { replace: true });
   }, [s.status, s.staff, s.role, nav, location.state]);
 
   useEffect(() => {
