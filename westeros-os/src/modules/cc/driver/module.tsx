@@ -9,6 +9,7 @@ export default defineModule({
   icon: Bike,
   title: { ar: "شاشة المندوب", en: "Driver screen" },
   description: { ar: "طلبات المندوب، الاستلام والتسليم والموقع", en: "The driver's orders, pickup, drop and location" },
+  homeFor: ["delivery"],
   nav: { path: "/driver", group: "service", order: 14, mobile: true },
   routes: [{ path: "/driver", element: lazy(() => import("../dispatch/DriverScreen")) }],
   keywords: ["مندوب", "طيار", "استلام", "تسليم", "driver"],

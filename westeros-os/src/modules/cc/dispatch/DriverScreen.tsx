@@ -4,8 +4,10 @@
  * بخط كبير، ومحفظة الكاش اللي معاه وحدها، وبدله النهارده، ووقت الوصول المتوقع، وزر «مشكلة» بيبلغ المشرف فورًا.
  * «استلمت» من الفرع و«وصلت» عند الزبون في حدود المسافة اللي في اعدادات التشغيل > التوصيل (من 2026-12-02).
  */
-import { useRef, useState } from "react";
-import { Bike, Satellite, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import { Bike, Home, Satellite, Volume2, VolumeX } from "lucide-react";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import { useSession } from "@/auth/session";
 import { cn } from "@/lib/cn";
@@ -63,9 +65,11 @@ export default function DriverScreen() {
 
   if (!me)
     return (
-      <div className="mx-auto max-w-lg p-4">
-        <EmptyState icon={<Bike />} title="حسابك مش مربوط بمندوب" body="المدير يربطه من اعدادات التشغيل > التوصيل > المندوب > «حساب الدخول (شاشة المندوب)»." />
-      </div>
+      <Full>
+        <div className="mx-auto max-w-lg p-4">
+          <EmptyState icon={<Bike />} title="حسابك مش مربوط بمندوب" body="المدير يربطه من اعدادات التشغيل > التوصيل > المندوب > «حساب الدخول (شاشة المندوب)»." />
+        </div>
+      </Full>
     );
 
   const step = cur ? stepOf(cur) : 0;
@@ -128,6 +132,7 @@ export default function DriverScreen() {
   const pr = cur?.o.dispatch?.problem ? PROBLEMS[cur.o.dispatch.problem.kind] : null;
 
   return (
+    <Full>
     <div className="mx-auto grid max-w-lg gap-3 p-3 pb-24" onPointerDown={() => { if (!unlocked.current) { unlocked.current = true; unlockAudio(); } }}>
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -233,5 +238,26 @@ export default function DriverScreen() {
         </div>
       </Dialog>
     </div>
+    </Full>
+  );
+}
+
+/** شاشة المندوب بتظهر شاشة كاملة بس (Saqr 2026-12-15 16:00): فوق القوايم، وأول لمسة بتطلب ملء الشاشة من المتصفح */
+function Full({ children }: { children: ReactNode }) {
+  const nav = useNavigate();
+  useEffect(() => {
+    const go = () => { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined); };
+    document.addEventListener("pointerdown", go);
+    return () => {
+      document.removeEventListener("pointerdown", go);
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+    };
+  }, []);
+  return createPortal(
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-bg [padding-top:env(safe-area-inset-top)]">
+      <button type="button" aria-label="الرئيسية" onClick={() => nav("/")} className="fixed bottom-3 start-3 z-[61] grid size-11 place-items-center rounded-full border border-line bg-surface shadow-sf-sm [margin-bottom:env(safe-area-inset-bottom)]"><Home className="size-5" /></button>
+      {children}
+    </div>,
+    document.body,
   );
 }

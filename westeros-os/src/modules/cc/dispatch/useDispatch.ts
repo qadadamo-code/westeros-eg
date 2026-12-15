@@ -4,6 +4,8 @@ import { useDb, useLive, type Db } from "@/data/hooks";
 import type { Check, Order, OrderItem } from "@/data/types";
 import { useSession } from "@/auth/session";
 import { startOfDay } from "@/lib/time";
+import { taxFor } from "@/data/channels";
+import { priceItems } from "@/data/pricing";
 import { DRIVER, driverOf } from "../finance/delivery";
 import { listsOf } from "../lib";
 import { printOf } from "../print/setup";
@@ -58,7 +60,8 @@ export function useDispatch(days = 1) {
   // الفروع من الداتا مباشرة (الجلسة بتحتفظ بنسخة من وقت الدخول، فلوكيشن الفرع الجديد ما كانش بيظهر، Saqr 9:40)
   const liveBranches = useLive("branches").data;
   const branch = liveBranches.find((b) => b.id === branchId) ?? branches.find((b) => b.id === branchId) ?? liveBranches[0] ?? branches[0] ?? null;
-  const origin = useLive("settings").data[0]?.delivery?.origin ?? null;
+  const appSettings = useLive("settings").data[0];
+  const origin = appSettings?.delivery?.origin ?? null;
   const shop = branchPoint(branch) ?? origin;
   const stats = useRoadStats(branchId ?? null);
   const zones = useLive("deliveryZones").data;
@@ -83,9 +86,11 @@ export function useDispatch(days = 1) {
       const road = roadMinutes(o, stats, shop, zones.find((z) => z.id === o.delivery?.zoneId) ?? null);
       const eta = etaAt(stage, { now, dueAt, pickedUpAt: o.dispatch?.pickedUpAt ?? null, road, wait: o.driverId ? Math.min(stats?.wait ?? 3, 5) : stats?.wait ?? null });
       const open = !!c && (c.status === "open" || c.status === "bill_requested");
-      return { o, c, stage, readyAt, late, mins, due: c ? Math.max(0, c.total - (c.paid ?? 0)) : 0, total: c?.total ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "", eta, road, open };
+      // الفاتورة مش متاحة للحساب ده (أو لسه ما وصلتش): المبلغ من أصناف الطلب نفسها + التوصيل، عشان الطلب ما يبانش «مدفوع» غلط (Saqr 2026-12-15 16:00)
+      const own = c || !appSettings ? null : priceItems(its, { mode: "delivery", tax: taxFor(appSettings, o), deliveryFee: o.deliveryFee }).totals.total;
+      return { o, c, stage, readyAt, late, mins, due: c ? (c.status === "paid" ? 0 : Math.max(0, c.total - (c.paid ?? 0))) : (o.dispatch?.collected ? 0 : own ?? 0), total: c?.total ?? own ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "", eta, road, open };
     });
-  }, [orders, checks, items, customers, rules.lateRoadMin, rules.latePickupMin, rules.unassignedMin, now, stats, zones, shop?.lat, shop?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orders, checks, items, customers, appSettings, rules.lateRoadMin, rules.latePickupMin, rules.unassignedMin, now, stats, zones, shop?.lat, shop?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   return { rows, drivers, locations, rules, shop, branch, now };
 }
 
