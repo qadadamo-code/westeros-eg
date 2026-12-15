@@ -278,7 +278,7 @@ function Kitchen({ setup, save, saveBranch, readOnly, branchId }: Props & { save
       {setup.kitchenPrint ? <CatPrepEdit setup={setup} save={save} readOnly={readOnly} cats={cats} /> : null}
       {!setup.kitchenPrint ? <ReviewEdit setup={setup} save={save} readOnly={readOnly} /> : null}
       {setup.kitchenPrint ? <>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="sf-masonry">
         <Card className="grid gap-3 p-4">
           <Head title="شكل طلبية المطبخ" />
           <Input label="العنوان فوق الطلبية" defaultValue={k.header} disabled={readOnly} onBlur={(e) => e.target.value !== k.header && setK({ header: e.target.value })} />

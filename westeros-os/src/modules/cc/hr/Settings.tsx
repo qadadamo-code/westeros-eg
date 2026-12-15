@@ -25,7 +25,7 @@ export default function Settings() {
   );
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem(TAB_KEY) as Tab) || "general"; } catch { return "general"; } });
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
-  const two = "grid items-start gap-4 lg:grid-cols-2";
+  const two = "sf-masonry";
   return (
     <div className="grid gap-4">
       <ReadOnlyNote show={readOnly} what="تعديل إعدادات الموارد البشرية" />

@@ -1,7 +1,7 @@
 /** تقارير الموارد البشرية: التوزيع على الأقسام والوظائف والفروع، الدوران الوظيفي، تكلفة العمالة كنسبة من المبيعات، الإجازات، الجزاءات، التقييم والتدريب. */
 import { useMemo, useState } from "react";
 import { useLive } from "@/data/hooks";
-import { Card, CardHeader, Input, Table } from "@/ui";
+import { Card, CardHeader, ChartEmpty, Input, Table } from "@/ui";
 import { BarList } from "@/modules/marketing/ui";
 import { ExportButton } from "../ui";
 import { PAYROLL, payrollOf, payrollTotals } from "../finance/payroll";
@@ -58,10 +58,10 @@ export default function Reports() {
         <Card><CardHeader title="الموظفين حسب القسم" /><div className="px-5 pb-5"><BarList rows={byDept} /></div></Card>
         <Card><CardHeader title="حسب الوظيفة" /><div className="px-5 pb-5"><BarList rows={byJob} /></div></Card>
         <Card><CardHeader title="حسب مكان العمل" /><div className="px-5 pb-5"><BarList rows={byBranch} /></div></Card>
-        <Card><CardHeader title="أسباب ترك العمل" /><div className="px-5 pb-5">{reasons.length ? <BarList rows={reasons} /> : <p className="text-[13px] text-muted">مفيش.</p>}</div></Card>
-        <Card><CardHeader title="أيام الإجازات المعتمدة حسب النوع" /><div className="px-5 pb-5">{leave.length ? <BarList rows={leave} /> : <p className="text-[13px] text-muted">مفيش.</p>}</div></Card>
-        <Card><CardHeader title="المخالفات حسب النوع" /><div className="px-5 pb-5">{byViol.length ? <BarList rows={byViol} /> : <p className="text-[13px] text-muted">مفيش.</p>}</div></Card>
-        <Card><CardHeader title="متوسط التقييم حسب القسم" /><div className="px-5 pb-5">{evalDept.length ? <BarList rows={evalDept} format={(v) => `${v}%`} /> : <p className="text-[13px] text-muted">مفيش.</p>}</div></Card>
+        <Card><CardHeader title="أسباب ترك العمل" /><div className="px-5 pb-5">{reasons.length ? <BarList rows={reasons} /> : <ChartEmpty text="لسه مفيش بيانات." />}</div></Card>
+        <Card><CardHeader title="أيام الإجازات المعتمدة حسب النوع" /><div className="px-5 pb-5">{leave.length ? <BarList rows={leave} /> : <ChartEmpty text="لسه مفيش بيانات." />}</div></Card>
+        <Card><CardHeader title="المخالفات حسب النوع" /><div className="px-5 pb-5">{byViol.length ? <BarList rows={byViol} /> : <ChartEmpty text="لسه مفيش بيانات." />}</div></Card>
+        <Card><CardHeader title="متوسط التقييم حسب القسم" /><div className="px-5 pb-5">{evalDept.length ? <BarList rows={evalDept} format={(v) => `${v}%`} /> : <ChartEmpty text="لسه مفيش بيانات." />}</div></Card>
       </div>
       <Card>
         <CardHeader title={`تكلفة العمالة كنسبة من المبيعات ${year}`} subtitle="التكلفة من كشوف الرواتب (الإجمالي + تأمينات الشركة)، والمبيعات من حسابات الإيرادات في القيود المرحلة." action={<ExportButton size="sm" file={`تكلفة العمالة ${year}`} head={["الشهر", "تكلفة العمالة", "المبيعات", "النسبة %"]} rows={() => labour.map((r) => [r.mo, r.cost / 100000, r.sales / 100000, r.pct ?? ""])} />} />

@@ -188,7 +188,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
           <p className="text-[12.5px] text-muted">مثال براتب {sal} ج: اليوم = {day} ج، الساعة ≈ {Math.round(hour * 100) / 100} ج.</p>
         </div>
       </Card>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="sf-masonry">
         <Card>
           <CardHeader icon={<AlarmClock />} title="التأخير" subtitle={minutes ? "المرات في الشهر بتتعد من أول تأخير من غير إذن." : "الخصم بالأيام. أكبر شريحة يوصلها التأخير هي اللي تتحسب."} />
           {minutes ? (

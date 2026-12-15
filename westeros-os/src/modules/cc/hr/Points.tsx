@@ -234,7 +234,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
   const f = (k: Exclude<keyof PointsRules, "violation" | "probationCash" | "reward">, label: string) => <Input key={k} label={label} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(r[k])} onChange={(e) => setR({ ...r, [k]: num(e.target.value) })} />;
   return (
     <div className="grid gap-4">
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="sf-masonry">
         <Card>
           <CardHeader title="بتزيد" />
           <div className="px-5 pb-5 grid gap-3 sm:grid-cols-2">{f("start", "بداية الشهر")}{f("cleanMonth", "شهر من غير تأخير ولا غياب")}{f("task", "كل مهمة خلصت")}{f("cover", "تغطية شيفت زميل")}{f("targetDay", "يوم حقق التارجت")}{f("kudos", "إشادة")}{f("evalPer10", "التقييم: كل 10%")}</div>

@@ -53,7 +53,7 @@ export default function Onboarding() {
         <span className="flex-1" />
         {rights.add ? <Button icon={<Plus />} onClick={() => setAdding(true)}>بدء استلام موظف</Button> : null}
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="sf-masonry">
         {rows.map((d) => {
           const x = dataOf<OnboardingData>(d);
           const done = x.tasks.filter((t) => t.done).length;
@@ -66,7 +66,7 @@ export default function Onboarding() {
             </Card>
           );
         })}
-        {rows.length ? null : <p className="text-[14px] text-muted">مفيش.</p>}
+        {rows.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-8 text-center text-[13.5px] text-muted">مفيش موظفين بيتم استلامهم دلوقتي. ابدأ بـ«بدء استلام موظف».</p>}
       </div>
       {adding ? <StartDialog hrx={hrx} onClose={() => setAdding(false)} /> : null}
       {rm.node}
