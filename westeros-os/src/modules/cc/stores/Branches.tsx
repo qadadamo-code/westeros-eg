@@ -30,7 +30,8 @@ export default function Branches() {
   const [delGroup, setDelGroup] = useState<BranchGroup | null>(null);
   const [move, setMove] = useState<BranchRow | null>(null);
   const saveLists = useSaveLists(cc);
-  const rows = branchRows(cc).filter((r) => r.group || cc.inView(r.branch!.id));
+  // صفحة إدارة الفروع بتعرض كل الفروع دايمًا، مهما كان «الفرع المعروض» (Saqr 2026-12-15 16:42)
+  const rows = branchRows(cc);
   const under = (r: BranchRow) => rows.filter((x) => x.branch && x.path.includes(r.key));
   const columns: Column<BranchRow>[] = [
     { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? branchCode(r.branch, cc.branches) : ""}</span> },

@@ -12,7 +12,9 @@ import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
 import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
-import { employeeOf } from "../finance/payroll";
+import { employeeOf, saveEmployee } from "../finance/payroll";
+import { fromText, toText } from "../finance/ui";
+import type { FinDoc } from "@/data/financeTypes";
 import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand, serviceText, spanDays, type ContractData, type EvaluationData, type FileData, type GradeData, type ProgressData, type RequestData, type WarningData, newId } from "./model";
 import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
@@ -66,8 +68,8 @@ export default function EmployeeFile() {
           <HeroTile icon={<FileText />} label="مستندات ناقصة" value={hrx.isEmployee(m.id) ? miss.length : "—"} sub={!hrx.isEmployee(m.id) ? "مش موظف" : miss.length ? miss.slice(0, 2).join("، ") : "كاملة"} />
         </>} />
       {areaEdit ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[13px] text-muted shadow-sf-sm"><span className="flex-1">{hrx.isEmployee(m.id) ? "معتمد كموظف: المهام والشيفتات والحضور والرواتب بتتحسب عليه." : "مستخدم بس، لسه مش معتمد كموظف."}</span><EmployeeSwitch hrx={hrx} memberId={m.id} /></div> : null}
-      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب والسلف", icon: <Wallet /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
-      {tab === "info" ? <><Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "")} hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /></> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><FileAdvances hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <Docs hrx={hrx} memberId={m.id} /> : <Record hrx={hrx} memberId={m.id} />}
+      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب والمسحوبات", icon: <Wallet /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
+      {tab === "info" ? <Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "") + (m.name ?? "")} hrx={hrx} memberId={m.id} /> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /><FileAdvances hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <><CardImages key={`c${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} memberId={m.id} /><Docs hrx={hrx} memberId={m.id} /></> : <Record hrx={hrx} memberId={m.id} />}
     </div>
   );
 }
@@ -85,7 +87,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const [f, setF] = useState<FileData>(() => { const x = hrx.fileOfMember(memberId); return { ...x, phone: x.phone || hrx.memberById.get(memberId)?.phone || "" }; });
   const [card, setCard] = useState({ nationalId: p?.nationalId ?? "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: p?.deviceUserId ?? "", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
   const [busy, setBusy] = useState(false);
-  const [rename, setRename] = useState("");
+  const [rename, setRename] = useState(hrx.memberById.get(memberId)?.name ?? "");
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
   const job = hrx.jobs.find((j) => j.id === f.jobId);
   const f0 = f, card0 = card, rename0 = rename;
@@ -104,7 +106,6 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}), ...(docs ? { documents: docs } : {}) });
       else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs ?? [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
       if (rename.trim() && mem && rename.trim() !== mem.name) await db.update("memberships", memberId, { name: rename.trim() });
-      setRename("");
       toast({ tone: "success", title: "تم الحفظ", description: r.roleChanged ? `الموظف خد صلاحيات دور "${hrx.roleName(job ? hrx.jobData(job).roleId : null)}"` : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
@@ -129,31 +130,57 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
         {c("deviceUserId", "رقم البصمة على الجهاز")}
         <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
+        <Input label="اسم الموظف" disabled={!edit} value={rename} onChange={(e) => setRename(e.target.value)} hint={edit && f.cardName && f.cardName !== rename ? `الاسم في البطاقة: ${f.cardName}` : undefined} />
+        <Sel label="مكان العمل (الفرع)" disabled={!edit} value={hrx.memberById.get(memberId)?.branchIds[0] ?? ""} onChange={(x) => void db.update("memberships", memberId, { branchIds: x ? [x] : [] }).then(() => toast({ tone: "success", title: "اتغير مكان العمل" }), (e) => toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }))} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />
         <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         {c("address", "العنوان")}
         <Sel label="الجنس" disabled={!edit} value={f.gender ?? ""} onChange={(x) => set({ gender: x as FileData["gender"] })} options={[{ value: "", label: "—" }, { value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }]} />
         {kind === "national" ? <Input label="الرقم القومي" disabled={!edit} dir="ltr" inputMode="numeric" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={card.nationalId.trim() && !nid ? "رقم قومي مش صحيح (14 رقم)" : undefined} /> : t("passportNo", "رقم جواز السفر", true)}
         {kind === "national" && nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
         {kind === "national" && nid ? <Input label="محافظة الميلاد (من الرقم القومي)" disabled value={nid.governorate} /> : null}
-        <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور</p>
-        <div className="sm:col-span-2 lg:col-span-3">
-          <IdCardField kind={kind} front={f.idFront ?? null} back={f.idBack ?? null} edit={edit}
-            onKind={(k) => set({ idKind: k })}
-            onImages={(front, back) => set({ idFront: front, idBack: back })}
-            onRead={(r) => {
-              // قراءة البطاقة بتحفظ على طول: الملف + البيانات + صورة البطاقة في المستندات (Saqr 2026-12-14 20:19)
-              const d = r.kind === "national" ? decodeEgId(r.number) : null;
-              const nf = { ...f, idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) };
-              const nc = { ...card, ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) };
-              setF(nf); setCard(nc);
-              void save({ f: nf, card: nc, rename: r.useName ? r.name : rename, doc: cardDoc(hrx, r) });
-            }} />
-        </div>
-        {rename ? <div className="sm:col-span-2 lg:col-span-3"><Badge tone="info">اسم الموظف هيتغير لـ «{rename}» لما تحفظ</Badge> <button className="text-[13px] underline" onClick={() => setRename("")}>لأ، سيبه</button></div> : null}
+        {kind !== "national" ? null : <p className="text-[12.5px] text-muted sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور وقراءتها في تبويب «المستندات».</p>}
         {hrx.settings.customFields.file?.length ? <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">بيانات إضافية</p> : null}
         <CustomInputs fields={hrx.settings.customFields.file} values={f.custom ?? {}} onChange={(x) => set({ custom: x })} />
         {edit ? <p key="ph" className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
         {edit ? <div className="sm:col-span-2 lg:col-span-3"><ImageField value={card.photoUrl} onChange={(x) => setCard({ ...card, photoUrl: x })} /></div> : null}
+      </div>
+    </Card>
+  );
+}
+
+/** صورة البطاقة أو الباسبور وقراءتها (Saqr 2026-12-15 16:23: مكانها في المستندات); كل تغيير بيتحفظ على طول */
+function CardImages({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const edit = useArea().edit;
+  const f = hrx.fileOfMember(memberId);
+  const p = hrx.profileBy.get(memberId);
+  const kind = f.idKind ?? "national";
+  const put = async (patch: Partial<FileData>, msg = "تم الحفظ") => {
+    try { await saveFile(db, hrx, memberId, patch); toast({ tone: "success", title: msg }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); }
+  };
+  const read = async (r: CardApply) => {
+    const d = r.kind === "national" ? decodeEgId(r.number) : null;
+    const doc = cardDoc(hrx, r);
+    try {
+      await saveFile(db, hrx, memberId, { idKind: r.kind, idFront: r.front, idBack: r.back, cardName: r.name || f.cardName, employee: true, ...(r.gender ? { gender: r.gender } : {}), ...(d ? { birthGov: d.governorate } : {}), ...(r.kind === "passport" && r.number ? { passportNo: r.number } : {}) });
+      const c = { ...(d ? { nationalId: d.id, birthDate: d.birthDate } : r.birthDate ? { birthDate: r.birthDate } : {}), ...(r.address ? { address: r.address } : {}), ...(r.useFace && r.face ? { photoUrl: r.face } : {}) };
+      const docs = [...(p?.documents ?? []).filter((x) => !(x.kind === doc.kind && (x.number === doc.number || x.note === CARD_NOTE))), doc];
+      if (p) await db.update("staffProfiles", p.id, { ...c, documents: docs });
+      else await db.insert("staffProfiles", { nationalId: null, birthDate: null, address: null, photoUrl: null, emergencyContact: null, deviceUserId: null, ...c, membershipId: memberId, hireDate: hrx.today, contractType: "permanent", position: { ar: hrx.jobOf(memberId)?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs, weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
+      const mem = hrx.memberById.get(memberId);
+      if (r.useName && r.name.trim() && mem && r.name.trim() !== mem.name) await db.update("memberships", memberId, { name: r.name.trim() });
+      toast({ tone: "success", title: "اتقرت البطاقة واتحفظت في الملف" });
+    } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); }
+  };
+  return (
+    <Card>
+      <CardHeader icon={<FileText />} title="صورة البطاقة أو الباسبور" subtitle="صوّرها أو ارفعها، والقراءة بتملا بيانات الموظف وبتحفظ الصورة في المستندات على طول." />
+      <div className="px-5 pb-5">
+        <IdCardField kind={kind} front={f.idFront ?? null} back={f.idBack ?? null} edit={edit}
+          onKind={(k) => void put({ idKind: k })}
+          onImages={(front, back) => void put({ idFront: front, idBack: back }, "اتحفظت الصورة")}
+          onRead={(r) => void read(r)} />
       </div>
     </Card>
   );
@@ -184,8 +211,8 @@ function Pay({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
           {fin ? (
             <div className="grid gap-1 rounded-xl border border-line p-3">
               <p className="font-semibold">مربوط بموظف الرواتب: {fin.name} <Badge size="sm" tone={fin.status === "active" ? "ok" : "neutral"}>{fin.status === "active" ? "في الكشوف" : "موقوف"}</Badge></p>
-              {seeSalary ? <p className="text-[14px]">الأساسي {money(hrx, employeeOf(fin).salary)} · البدلات {money(hrx, employeeOf(fin).allowances)} · التأمينات {money(hrx, employeeOf(fin).insEmployee)} · الضريبة {money(hrx, employeeOf(fin).tax)}</p> : <p className="text-[13px] text-muted">الأرقام مخفية: محتاج صلاحية رؤية الرواتب.</p>}
-              <div className="flex flex-wrap gap-2 pt-1"><Link to="/finance/payroll" className="text-[13.5px] underline">تعديل الراتب من الحسابات</Link>{edit ? <button className="text-[13.5px] text-muted underline" onClick={() => link("")}>فك الربط</button> : null}</div>
+              {seeSalary && edit ? <SalaryEdit key={fin.updatedAt} fin={fin} /> : seeSalary ? <p className="text-[14px]">الأساسي {money(hrx, employeeOf(fin).salary)} · البدلات {money(hrx, employeeOf(fin).allowances)} · التأمينات {money(hrx, employeeOf(fin).insEmployee)} · الضريبة {money(hrx, employeeOf(fin).tax)}</p> : <p className="text-[13px] text-muted">الأرقام مخفية: محتاج صلاحية رؤية الرواتب.</p>}
+              <div className="flex flex-wrap gap-2 pt-1"><Link to="/finance/payroll" className="text-[13.5px] underline">كشوف الرواتب في الحسابات</Link>{edit ? <button className="text-[13.5px] text-muted underline" onClick={() => link("")}>فك الربط</button> : null}</div>
             </div>
           ) : edit ? (
             <div className="flex flex-wrap items-end gap-2">
@@ -301,4 +328,31 @@ function EmployeeSwitch({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   return on
     ? <Button size="sm" variant="ghost" onClick={() => { if (window.confirm("إلغاء اعتماده كموظف؟ هيفضل مستخدم بصلاحياته، والمهام والشيفتات والحضور مش هتتحسب عليه.")) void makeEmployee(db, hrx, memberId, false).then(() => toast({ tone: "success", title: "بقى مستخدم بس" })); }}>إلغاء اعتماده كموظف</Button>
     : <Button size="sm" onClick={() => void makeEmployee(db, hrx, memberId, true).then(() => toast({ tone: "success", title: "اتعتمد كموظف" }))}>اعتماد كموظف</Button>;
+}
+
+/** تعديل الراتب من ملف الموظف (Saqr 2026-12-15 16:23): بيتحفظ على موظف الرواتب نفسه، ويبقى أساس الكشف الجاي */
+function SalaryEdit({ fin }: { fin: FinDoc }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const e0 = employeeOf(fin);
+  const [v, setV] = useState({ salary: toText(e0.salary), allowances: toText(e0.allowances), insEmployee: toText(e0.insEmployee), insEmployer: toText(e0.insEmployer), tax: toText(e0.tax) });
+  const [busy, setBusy] = useState(false);
+  const dirty = (Object.keys(v) as (keyof typeof v)[]).some((k) => fromText(v[k]) !== e0[k]);
+  const box = (k: keyof typeof v, label: string) => <Input label={label} dir="ltr" inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />;
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { accountId: _a, ...rest } = e0; void _a;
+      await saveEmployee(db, fin, { name: fin.name, branchId: fin.branchId ?? null, active: fin.status === "active", data: { ...rest, salary: fromText(v.salary), allowances: fromText(v.allowances), insEmployee: fromText(v.insEmployee), insEmployer: fromText(v.insEmployer), tax: fromText(v.tax) } });
+      toast({ tone: "success", title: "اتحفظ الراتب", description: "هيبقى أساس كشف الرواتب الجاي" });
+    } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="grid gap-3 pt-1">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}
+      </div>
+      {dirty ? <div><Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ الراتب</Button></div> : null}
+    </div>
+  );
 }

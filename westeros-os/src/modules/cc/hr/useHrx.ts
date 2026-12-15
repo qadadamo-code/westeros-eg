@@ -32,6 +32,12 @@ export function useHrx(opts: { enabled?: boolean } = {}) {
     const members = allMembers.filter((m) => m.role !== "platform_admin");
     const memberById = new Map(members.map((m) => [m.id, m]));
     const profileBy = new Map<string, StaffProfile>(profiles.map((p) => [p.membershipId, p]));
+    // الصورة الشخصية اللي الموظف رفعها بنفسه من صفحتي (Saqr 2026-12-15 16:14): الأحدث تغلب صورة الملف
+    for (const d of [...by(K.ack)].sort((x, y) => x.createdAt.localeCompare(y.createdAt))) {
+      const url = (d.data as { selfPhoto?: string }).selfPhoto;
+      const p = d.memberId ? profileBy.get(d.memberId) : undefined;
+      if (url && p && d.createdAt > p.updatedAt) profileBy.set(p.membershipId, { ...p, photoUrl: url });
+    }
     const fileRows = new Map<string, HrDoc>(by(K.file).filter((d) => d.memberId).map((d) => [d.memberId!, d]));
     // رقم الموظف = كوده في المستخدمين (Mohammed 2026-12-12), not typed in HR; the old typed number stays for anyone without a code
     const codes = mfg?.chefCodes ?? {};

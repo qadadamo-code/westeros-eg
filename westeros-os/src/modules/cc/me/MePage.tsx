@@ -28,7 +28,8 @@ import { MyCard } from "../marketing/MyCard";
 import { PolicyView } from "../hr/Policy";
 import { MyPoints } from "../hr/MyPoints";
 import { useHr } from "@/modules/hr/useHr";
-import { Scale } from "lucide-react";
+import { Camera, Scale } from "lucide-react";
+import { ImageField } from "../ui";
 
 /** تأخيري وخصمي الشهر ده (زي بلانت): مرات التأخير والدقايق والغياب وأيام الخصم، ويوم بيوم للأيام اللي عليها خصم أو عذر. */
 function MyLateness({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
@@ -89,6 +90,7 @@ export default function MePage() {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHeader icon={<FileText />} kicker="أهلاً" title={me.name} subtitle={[hrx.jobOf(me.id)?.name, hrx.deptOf(me.id)?.name].filter(Boolean).join(" · ") || undefined} />
+      <MyPhoto hrx={hrx} memberId={me.id} />
       <Segmented block label="صفحتي" value={tab} onChange={setTab} className="overflow-x-auto"
         options={[
           { value: "time", label: "حضوري", icon: <CalendarDays /> },
@@ -327,5 +329,31 @@ function MyPay({ hrx, rows, meId, meName }: { hrx: Hrx; rows: HrDoc[]; meId: str
         catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); }
       }} /> : null}
     </div>
+  );
+}
+
+/** كل موظف بيرفع صورته الشخصية بنفسه (Saqr 2026-12-15 16:14) */
+function MyPhoto({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const p = hrx.profileBy.get(memberId);
+  const set = async (url: string | null) => {
+    if (!url) return;
+    try {
+      if (p) {
+        // the employee may file their own row (ack); a manager's device may also update the profile itself
+        await db.insert("hrDocs", { kind: K.ack, name: "صورة شخصية", memberId, branchId: null, status: "active", date: hrx.today, code: "", data: { selfPhoto: url } as never });
+        await db.update("staffProfiles", p.id, { photoUrl: url }).catch(() => undefined);
+      } else {
+        await db.insert("staffProfiles", { membershipId: memberId, photoUrl: url, nationalId: null, birthDate: null, address: null, emergencyContact: null, deviceUserId: null, hireDate: hrx.today, contractType: "permanent", position: { ar: hrx.jobOf(memberId)?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
+      }
+      toast({ tone: "success", title: "اتحفظت صورتك" });
+    } catch (e) { toast({ tone: "error", title: "تعذر حفظ الصورة", description: err(e) }); }
+  };
+  return (
+    <Card>
+      <CardHeader icon={<Camera />} title="صورتي" subtitle="صورتك الشخصية اللي بتظهر في ملفك وللإدارة." />
+      <div className="px-5 pb-5"><ImageField value={p?.photoUrl ?? null} onChange={(u) => void set(u)} /></div>
+    </Card>
   );
 }
