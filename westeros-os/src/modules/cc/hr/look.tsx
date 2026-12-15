@@ -2,10 +2,10 @@
  * شكل الموارد البشرية (Mohammed 2026-12-12: نفس تصميم Planet CRM، بألوان وستروس):
  * بطاقة هوية داكنة بلمعة ذهبي، بطاقات أرقام ببئر أيقونة وشريط لون، صفوف موظفين بصورة، شريط تبويبات سطر واحد بيتمرر.
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { ChevronLeft, type LucideIcon } from "lucide-react";
-import { Avatar } from "@/ui";
+import { Avatar, FoldButton, useFold } from "@/ui";
 import { cn } from "@/lib/cn";
 
 export type LookTone = "brass" | "ok" | "warn" | "danger" | "info" | "neutral";
@@ -122,15 +122,18 @@ export function Chip({ children, dot }: { children: ReactNode; dot?: string }) {
   return <span className="inline-flex max-w-[12rem] items-center gap-1.5 truncate rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink-2">{dot ? <span className="size-2 shrink-0 rounded-full" style={{ background: dot }} /> : null}<span className="truncate">{children}</span></span>;
 }
 /** قسم في كارت: بئر أيقونة + عنوان + وصف قصير، وزرار على الجنب */
-export function SectionHead({ icon, title, sub, action }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+export function SectionHead({ icon, title, sub, action, fold = true }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; action?: ReactNode; fold?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const f = useFold(ref, fold, (p) => p.tagName === "SECTION");
   return (
-    <div className="flex flex-wrap items-start gap-3">
+    <div ref={ref} className="flex flex-wrap items-start gap-3">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(140deg,#f8bb18,#c8930a)] text-[#1a1406] shadow-sf-sm [&_svg]:size-5">{icon}</span>
       <div className="grid min-w-0 flex-1">
         <h3 className="text-[15.5px] font-bold">{title}</h3>
         {sub ? <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{sub}</p> : null}
       </div>
       {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+      {f.can ? <FoldButton open={f.open} onClick={f.toggle} /> : null}
     </div>
   );
 }

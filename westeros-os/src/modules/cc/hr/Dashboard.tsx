@@ -2,14 +2,14 @@
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Award, BellRing, Building2, CalendarClock, Cake, ClipboardCheck, Hourglass, Inbox, Palmtree, UserPlus, UserSearch, Users } from "lucide-react";
 import { useLive } from "@/data/hooks";
-import { Badge } from "@/ui";
+import { Badge, Ring } from "@/ui";
 import { K, addDays, dataOf, type CandidateData, type EvaluationData, type ExitData, type OnboardingData, type RequestData } from "./model";
 import { alertsOf } from "./Contracts";
 import { missingDocs } from "./Employees";
 import { pendingFor } from "./usePending";
 import { useHrx } from "./useHrx";
 import { dmy } from "./ui";
-import { dotOf, Empty, HeroCard, HeroChip, HeroTile, KpiCard, PersonRow, SectionHead } from "./look";
+import { Empty, HeroCard, HeroChip, HeroTile, KpiCard, PersonRow, SectionHead } from "./look";
 
 export default function Dashboard() {
   const hrx = useHrx();
@@ -58,18 +58,23 @@ export default function Dashboard() {
         <KpiCard icon={Award} tone="neutral" label="متوسط تقييم الشهر" value={avgEval != null ? `${avgEval}%` : "—"} sub={evals.length ? `${evals.length} تقييم` : "لسه مفيش تقييمات"} to="/hr/evaluations" />
         <KpiCard icon={CalendarClock} tone={short.length ? "danger" : "neutral"} label="ورديات ناقصة" value={short.length} sub="الأسبوع الجاي" to="/hr/schedule" />
       </div>
-      <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-3">
-        <section className={box + " xl:col-span-2"}>
+      <div className="grid gap-4 sm:gap-5 xl:grid-cols-3">
+        <section className={box + " grid-rows-[auto_1fr] xl:col-span-2"}>
           <SectionHead icon={<Inbox />} title="طلبات مستنية قرارك" sub="إجازات وسلف وأذونات وصلت لدورك في الموافقة." action={more("/hr/requests", "كل الطلبات")} />
-          {pending.length ? <div className="-mx-4 border-t border-line sm:-mx-5">{pending.slice(0, 6).map((r) => { const d = dataOf<RequestData>(r); const t = hrx.settings.requestTypes.find((x) => x.id === d.typeId); return <PersonRow key={r.id} name={hrx.name(r.memberId)} photo={hrx.profileBy.get(r.memberId ?? "")?.photoUrl} line={`${t?.name ?? r.name} · ${d.from ? dmy(d.from) : dmy(r.date)}${d.to && d.to !== d.from ? ` لـ ${dmy(d.to)}` : ""}`} onClick={() => nav("/hr/requests")} />; })}</div> : <Empty icon={<Inbox />}>مفيش طلبات مستنياك.</Empty>}
+          {pending.length ? <div className="-mx-4 border-t border-line sm:-mx-5">{pending.slice(0, 6).map((r) => { const d = dataOf<RequestData>(r); const t = hrx.settings.requestTypes.find((x) => x.id === d.typeId); return <PersonRow key={r.id} name={hrx.name(r.memberId)} photo={hrx.profileBy.get(r.memberId ?? "")?.photoUrl} line={`${t?.name ?? r.name} · ${d.from ? dmy(d.from) : dmy(r.date)}${d.to && d.to !== d.from ? ` لـ ${dmy(d.to)}` : ""}`} onClick={() => nav("/hr/requests")} />; })}</div> : <div className="grid"><Empty icon={<Inbox />}>مفيش طلبات مستنياك.</Empty></div>}
         </section>
         <section className={box}>
           <SectionHead icon={<Building2 />} title="الفريق حسب القسم" sub="عدد الموظفين الشغالين في كل قسم." action={more("/hr/org", "الهيكل")} />
-          {byDept.length ? <div className="flex flex-wrap gap-1.5">{byDept.map(([d, n]) => <span key={d} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[12.5px] font-semibold"><span className="size-2 rounded-full" style={{ background: dotOf(d) }} />{d}<span className="rounded-full bg-surface-3 px-1.5 text-[11.5px] font-bold tabular-nums text-ink-2">{n}</span></span>)}</div> : <Empty icon={<Building2 />}>لسه مفيش موظفين.</Empty>}
-          {recent.length ? <div className="grid gap-1"><p className="text-[12.5px] font-semibold text-muted">آخر المتعينين</p><div className="-mx-4 border-t border-line sm:-mx-5">{recent.map((m) => <PersonRow key={m.id} name={m.name} photo={hrx.profileBy.get(m.id)?.photoUrl} line={[hrx.jobOf(m.id)?.name, hrx.profileBy.get(m.id)?.hireDate ? dmy(hrx.profileBy.get(m.id)?.hireDate) : null].filter(Boolean).join(" · ") || undefined} onClick={() => nav(`/hr/e/${m.id}`)} />)}</div></div> : null}
+          <Ring rows={byDept.map(([d, n]) => ({ key: d, label: d, value: n }))} format={(v) => <span className="num">{v}</span>} total={<span className="num">{active.length}</span>} empty="لسه مفيش موظفين." />
         </section>
       </div>
-      <div className="grid items-start gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="gap-4 sm:gap-5 md:columns-2 xl:columns-3 [&>*]:mb-4 sm:[&>*]:mb-5 [&>*]:break-inside-avoid">
+        {recent.length ? (
+          <section className={box}>
+            <SectionHead icon={<UserPlus />} title="آخر المتعينين" action={more("/hr/employees", "الموظفين")} />
+            <div className="-mx-4 border-t border-line sm:-mx-5">{recent.map((m) => <PersonRow key={m.id} name={m.name} photo={hrx.profileBy.get(m.id)?.photoUrl} line={[hrx.jobOf(m.id)?.name, hrx.profileBy.get(m.id)?.hireDate ? dmy(hrx.profileBy.get(m.id)?.hireDate) : null].filter(Boolean).join(" · ") || undefined} onClick={() => nav(`/hr/e/${m.id}`)} />)}</div>
+          </section>
+        ) : null}
         <section className={box}>
           <SectionHead icon={<BellRing />} title="العقود والمستندات والتجربة" sub="اللي خلص أو قرب يخلص." action={more("/hr/contracts", "العقود")} />
           <ul className="grid gap-2">

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/cn";
 import type { Tone } from "./Badge";
 import { useReduced } from "./motion";
+import { useCountUp } from "./report";
 
 const ICON_TONE: Record<Tone, string> = {
   neutral: "bg-surface-3 text-ink-2",
@@ -17,6 +18,8 @@ const ICON_TONE: Record<Tone, string> = {
 /** KPI tile: label, big value, a sub line, optional sparkline values. */
 export function StatTile({ label, value, sub, icon, tone = "primary", spark, className, index = 0 }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: Tone; spark?: number[]; className?: string; index?: number }) {
   const reduced = useReduced();
+  const valRef = useRef<HTMLDivElement>(null);
+  useCountUp(valRef, [], 1000);
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: 10 }}
@@ -28,8 +31,8 @@ export function StatTile({ label, value, sub, icon, tone = "primary", spark, cla
         {icon ? <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[18px]", ICON_TONE[tone])}>{icon}</span> : null}
         <p className="min-w-0 truncate text-[13.5px] font-semibold text-muted">{label}</p>
       </div>
-      <div className="relative mt-3 truncate font-display text-[23px] font-semibold leading-none tracking-tight sm:text-[30px]">{value}</div>
-      {spark && spark.length > 1 ? <Sparkline values={spark} className="absolute bottom-0 end-0 h-12 w-1/2 opacity-50" /> : null}
+      <div ref={valRef} className="relative mt-3 truncate font-display text-[23px] font-semibold leading-none tracking-tight sm:text-[30px]">{value}</div>
+      {spark && spark.length > 1 && spark.some((v) => v > 0) ? <Sparkline values={spark} className="absolute bottom-0 end-0 h-12 w-1/2 opacity-50" /> : null}
       {sub ? <div className="relative mt-2 truncate text-[12.5px] text-muted">{sub}</div> : null}
     </motion.div>
   );

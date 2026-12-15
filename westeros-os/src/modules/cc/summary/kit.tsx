@@ -3,12 +3,10 @@
  * and the stock figures read from the warehouses.
  */
 import { lowIn } from "../stores/levels";
-import { useMemo, type ReactNode } from "react";
-import { motion } from "motion/react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { MfgBatch } from "@/data/types";
 import { formatMoney } from "@/lib/money";
-import { BarList } from "@/modules/marketing/ui";
-import { Card, CardHeader, useReduced, type BarDatum } from "@/ui";
+import { Card, CardHeader, Delta, Gauge, Heatmap, RankList, Ring, Sparkline, useCountUp, type BarDatum } from "@/ui";
 import type { Cc } from "../useCc";
 
 export type Span = "day" | "week" | "month";
@@ -51,47 +49,9 @@ export function batchSeries(batches: MfgBatch[], span: Span, now = new Date()): 
   });
 }
 
-const PALETTE = ["var(--sf-primary)", "var(--sf-brass)", "var(--sf-info)", "var(--sf-ok)", "var(--sf-warn)", "var(--sf-danger)", "var(--sf-faint)"];
-
-/** a ring of shares with its legend; more than six slices fold into "أخرى" */
+/** a ring of shares with its legend (the report look: focusable slices, share in the middle); more than six fold into "أخرى" */
 export function Donut({ rows, format, empty = "لا توجد بيانات بعد.", center }: { rows: { key: string; label: string; value: number }[]; format?: (v: number) => ReactNode; empty?: string; center?: ReactNode }) {
-  const reduced = useReduced();
-  const sorted = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
-  const slices = sorted.length > 7 ? [...sorted.slice(0, 6), { key: "other", label: "أخرى", value: sorted.slice(6).reduce((a, r) => a + r.value, 0) }] : sorted;
-  const total = slices.reduce((a, r) => a + r.value, 0);
-  if (!total) return <p className="text-[14px] text-muted">{empty}</p>;
-  const R = 40, C = 2 * Math.PI * R;
-  let start = 0;
-  return (
-    <div className="grid items-center gap-4 sm:grid-cols-[150px_minmax(0,1fr)]">
-      <div className="relative mx-auto size-[150px]">
-        <svg viewBox="0 0 100 100" className="size-full -rotate-90" role="img" aria-label="رسم دائري">
-          <circle cx="50" cy="50" r={R} fill="none" stroke="var(--sf-surface-3, rgba(127,127,127,.15))" strokeWidth="14" />
-          {slices.map((s, i) => {
-            const len = (s.value / total) * C;
-            const el = (
-              <motion.circle key={s.key} cx="50" cy="50" r={R} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth="14"
-                strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-start}
-                initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduced ? 0 : i * 0.05 }} />
-            );
-            start += len;
-            return el;
-          })}
-        </svg>
-        {center ? <div className="absolute inset-0 grid place-items-center text-center text-[13px] font-bold leading-tight">{center}</div> : null}
-      </div>
-      <ul className="grid gap-1.5 text-[13.5px]">
-        {slices.map((s, i) => (
-          <li key={s.key} className="flex items-center gap-2">
-            <span className="size-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
-            <span className="min-w-0 flex-1 truncate font-semibold text-ink-2">{s.label}</span>
-            <span className="num font-semibold">{format ? format(s.value) : s.value}</span>
-            <span className="num w-11 text-end text-[12px] text-muted">{Math.round((s.value / total) * 100)}%</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  return <Ring rows={rows} format={format} empty={empty} total={center} />;
 }
 
 /** a card with a title and a bar list (or a line saying there is nothing yet) */
@@ -99,7 +59,7 @@ export function ListCard({ icon, title, subtitle, rows, format, empty = "لا ت
   return (
     <Card className={className}>
       <CardHeader icon={icon} title={title} subtitle={subtitle} />
-      <div className="px-5 pb-5">{rows.length ? <BarList rows={rows} format={format} /> : <p className="text-[14px] text-muted">{empty}</p>}</div>
+      <div className="px-5 pb-5"><RankList rows={rows} format={format} empty={empty} /></div>
     </Card>
   );
 }
@@ -153,4 +113,83 @@ export function useStockFigures(cc: Cc) {
       qtyByItem,
     };
   }, [cc]);
+}
+
+/** % change from the previous figure (NaN when there is nothing to compare with) */
+export const change = (cur: number, prev: number) => (prev ? ((cur - prev) / Math.abs(prev)) * 100 : NaN);
+
+/** the Egyptian week starts on Saturday */
+export const WEEK_DAYS = ["السبت", "الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة"];
+export const DAYPARTS = ["بعد نص الليل", "الصبح", "الضهر", "العصر", "بالليل"];
+const partOf = (h: number) => (h < 6 ? 0 : h < 12 ? 1 : h < 16 ? 2 : h < 20 ? 3 : 4);
+
+/** count (or sum) of things per day part × weekday over the last `days` days */
+export function weekHeat<T>(rows: T[], at: (r: T) => string | null | undefined, days = 28, value: (r: T) => number = () => 1): number[][] {
+  const grid = DAYPARTS.map(() => WEEK_DAYS.map(() => 0));
+  const since = Date.now() - days * 86_400_000;
+  for (const r of rows) {
+    const s = at(r);
+    if (!s) continue;
+    const t = new Date(s);
+    if (Number.isNaN(t.getTime()) || t.getTime() < since) continue;
+    const col = (t.getDay() + 1) % 7; // Sat=0
+    grid[partOf(t.getHours())][col] += value(r);
+  }
+  return grid;
+}
+
+/**
+ * The dark gold pane on top of every summary (the Corbel "callout", in Westeros black and gold): the figure that
+ * matters most counting up, its change from the last period, a sparkline, side chips and a gauge.
+ */
+export function ReportHero({ label, value, delta, deltaLabel = "عن الفترة اللي فاتت", spark, chips, gauge, icon }: {
+  label: ReactNode; value: ReactNode; delta?: number; deltaLabel?: string; spark?: number[]; icon?: ReactNode;
+  chips?: { label: ReactNode; value: ReactNode }[];
+  gauge?: { value: number; label: ReactNode; sub?: ReactNode };
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useCountUp(ref, [], 1100);
+  return (
+    <section className="sf-hero relative overflow-hidden rounded-[26px] p-5 sm:p-6">
+      <div className={gauge ? "relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_300px]" : "relative"}>
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
+            {icon ? <span className="grid size-8 place-items-center rounded-xl bg-brass text-brass-ink [&_svg]:size-4">{icon}</span> : null}
+            {label}
+          </p>
+          <div ref={ref} className="mt-3 truncate font-display text-[34px] font-semibold leading-none tracking-tight sm:text-[44px]">{value}</div>
+          {delta !== undefined && Number.isFinite(delta) ? (
+            <p className="mt-2.5 flex items-center gap-2 text-[12.5px] text-muted"><Delta value={delta} /> {deltaLabel}</p>
+          ) : null}
+          {spark && spark.some((v) => v > 0) ? <Sparkline values={spark} className="mt-4 h-14 w-full max-w-[520px]" /> : null}
+          {chips?.length ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {chips.map((c, i) => (
+                <span key={i} className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-3/60 px-3 py-1.5 text-[12.5px]">
+                  <span className="text-muted">{c.label}</span>
+                  <b className="num font-semibold">{c.value}</b>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {gauge ? <Gauge value={gauge.value} label={gauge.label} sub={gauge.sub} /> : null}
+      </div>
+    </section>
+  );
+}
+
+/** cards packed in two columns without holes (a short card never leaves a gap beside a tall one) */
+export function Masonry({ children }: { children: ReactNode }) {
+  return <div className="gap-5 lg:columns-2 [&>*]:mb-5 [&>*]:break-inside-avoid [&>*:last-child]:mb-0">{children}</div>;
+}
+
+/** a card holding a heatmap of when things happen */
+export function HeatCard({ icon, title, subtitle, values, format, empty }: { icon: ReactNode; title: string; subtitle?: string; values: number[][]; format?: (v: number) => string; empty?: string }) {
+  return (
+    <Card>
+      <CardHeader icon={icon} title={title} subtitle={subtitle} />
+      <div className="px-5 pb-5"><Heatmap rows={DAYPARTS} cols={WEEK_DAYS} values={values} format={format} empty={empty} /></div>
+    </Card>
+  );
 }
