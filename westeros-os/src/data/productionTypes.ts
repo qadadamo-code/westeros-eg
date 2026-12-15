@@ -606,6 +606,10 @@ export interface StaffTask {
 /** ملف الشركة (Saqr 2026-12-14) */
 export interface CompanyProfile {
   nameAr?: string; nameEn?: string; legalForm?: string; activity?: string; founded?: string; slogan?: string;
+  /** لوجو الشركة الرسمي (العقود والقرارات)؛ فاضي = لوجو العلامة */
+  companyLogo?: string | null;
+  /** النشاط والعلامة التجارية (Saqr 2026-12-15 18:31): اللي بيشوفه الزبون (الفاتورة، الموقع، شاشات الزبون) */
+  trade?: { nameAr?: string; nameEn?: string; about?: string };
   /** السجل التجاري، البطاقة الضريبية… كل واحد برقمه وتاريخ انتهاءه */
   legal?: { id: string; kind: string; number: string; issued?: string; expires?: string }[];
   contact?: { address?: string; phones?: string; email?: string; website?: string; whatsapp?: string; facebook?: string; instagram?: string; tiktok?: string };

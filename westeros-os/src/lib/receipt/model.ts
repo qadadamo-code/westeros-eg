@@ -223,9 +223,9 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     language: src.invoice.language,
     title: z && src.kind !== "prebill" ? zatcaTitle(z) : src.kind === "SC" && (design.receiptTitle?.ar?.trim() || design.receiptTitle?.en?.trim()) ? { ar: design.receiptTitle.ar.trim() || design.receiptTitle.en.trim(), en: design.receiptTitle.en.trim() || design.receiptTitle.ar.trim() } : receiptTitle(src.kind, src.tax.vatRegistered),
     brand: {
-      name: src.restaurant.name,
+      name: TRADE.name ?? src.restaurant.name,
       header: src.invoice.header,
-      logo: src.invoice.showLogo ? (design.logoDataUrl ?? BRAND_LOGO) : null,
+      logo: src.invoice.showLogo ? (design.logoDataUrl ?? TRADE.logo ?? BRAND_LOGO) : null,
       branch: f.branch && src.branch ? src.branch.name : null,
       address: f.address && src.branch ? src.branch.address : null,
       phone: f.phone ? (src.branch?.phone ?? src.restaurant.phone) : null,
@@ -257,6 +257,10 @@ export function zatcaTitle(z: Pick<ReceiptZatca, "kind" | "docType">): Localized
 }
 
 /** Extension point for marketing: the receipt promo block, if enabled and in its dates (not on returns). */
+/** النشاط والعلامة التجارية من ملف الشركة (Saqr 2026-12-15 18:31): اسم ولوجو البراند على فاتورة الزبون; set by the shell */
+let TRADE: { name: Localized | null; logo: string | null } = { name: null, logo: null };
+export const setTradeBrand = (t: { name: Localized | null; logo: string | null }) => void (TRADE = t);
+
 export function promoBlock(src: Pick<ReceiptSource, "invoice" | "kind" | "issuedAt" | "restaurant">): ReceiptModel["promo"] {
   const p = src.invoice.promo;
   if (!p?.enabled || src.kind === "RC") return null;

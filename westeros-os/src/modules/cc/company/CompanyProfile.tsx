@@ -4,7 +4,7 @@
  * Saved in mfgSettings.lists.company, so the changes are held as drafts until «حفظ التعديلات» like the other constants.
  */
 import { useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Building2, Contact, ExternalLink, FileText, Image as ImageIcon, Landmark, Palette, PenLine, Plus, ScrollText, Stamp, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Building2, Contact, Store, ExternalLink, FileText, Image as ImageIcon, Landmark, Palette, PenLine, Plus, ScrollText, Stamp, Trash2, Upload } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useRepo } from "@/data/hooks";
 import type { CompanyProfile as Company, MfgLists, MfgSettings } from "@/data/types";
@@ -36,7 +36,8 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[19px] font-bold">{c.nameAr || "اسم الشركة"}</h2>
-            <p className="truncate text-[13.5px] text-muted">{[c.nameEn, c.legalForm, c.activity].filter(Boolean).join(" · ") || "كمّل بيانات الشركة تحت"}</p>
+            <p className="truncate text-[13.5px] text-muted">{[c.nameEn, c.legalForm].filter(Boolean).join(" · ") || "كمّل بيانات الشركة تحت"}</p>
+            {c.trade?.nameAr || c.trade?.about ? <p className="mt-1 text-[14px]"><b className="text-brass-text">{c.trade?.nameAr}</b>{c.trade?.about ? <span className="text-ink-2"> · {c.trade.about}</span> : null}</p> : null}
           </div>
           <div className="grid w-full gap-1.5 sm:w-56">
             <div className="flex justify-between text-[12.5px] font-semibold"><span className="text-muted">اكتمال الملف</span><span className="num">{pct}%</span></div>
@@ -56,22 +57,38 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
 
       <fieldset disabled={readOnly} className="contents">
         <div className="sf-masonry">
-          <Section icon={<Building2 />} title="البيانات الأساسية" subtitle="الاسم ده بيطلع على الفواتير والتقارير وعقود الموظفين">
+          <Group title="بيانات الشركة" sub="الكيان القانوني: بتستخدم في الحسابات والعقود والقرارات والكشوفات والتقارير المالية" />
+          <Section icon={<Building2 />} title="البيانات الأساسية للشركة" subtitle="اسم الشركة ده بيطلع على التقارير والكشوفات وعقود الموظفين">
             <div className="grid gap-3 sm:grid-cols-2">
               <Text label="اسم الشركة بالعربي" value={c.nameAr} onSave={(nameAr) => set({ nameAr })} />
               <Text label="الاسم بالإنجليزي" value={c.nameEn} onSave={(nameEn) => set({ nameEn })} dir="ltr" />
               <Select label="الشكل القانوني" value={c.legalForm ?? ""} onChange={(e) => void set({ legalForm: e.target.value })} options={[{ value: "", label: "اختار" }, ...LEGAL_FORMS.map((f) => ({ value: f, label: f }))]} />
-              <Text label="النشاط" value={c.activity} onSave={(activity) => set({ activity })} placeholder="مطعم وجبات سريعة" />
+              <Text label="نوع النشاط (في السجل)" value={c.activity} onSave={(activity) => set({ activity })} placeholder="مطعم وجبات سريعة" />
               <Text label="تاريخ التأسيس" type="date" value={c.founded} onSave={(founded) => set({ founded })} />
-              <Text label="الشعار اللفظي" value={c.slogan} onSave={(slogan) => set({ slogan })} />
+              <ImagePick label="لوجو الشركة الرسمي (اختياري)" value={c.companyLogo} onPick={(companyLogo) => set({ companyLogo })} small />
             </div>
           </Section>
 
-          <Section icon={<Contact />} title="التواصل" subtitle="العنوان والتليفونات بتطلع تحت اسم الشركة في التقارير">
+          <Section icon={<Contact />} title="عنوان وتواصل الشركة" subtitle="العنوان الرسمي والتليفونات بتطلع تحت اسم الشركة في التقارير والكشوفات">
             <div className="grid gap-3 sm:grid-cols-2">
               <Text label="العنوان" value={c.contact?.address} onSave={(address) => set({ contact: { ...c.contact, address } })} wrap="sm:col-span-2" />
               <Text label="التليفونات" value={c.contact?.phones} onSave={(phones) => set({ contact: { ...c.contact, phones } })} dir="ltr" />
               <Text label="الإيميل" value={c.contact?.email} onSave={(email) => set({ contact: { ...c.contact, email } })} dir="ltr" type="email" />
+            </div>
+          </Section>
+
+          <Group title="النشاط والعلامة التجارية" sub="اللي بيشوفه الزبون: فاتورة الكاشير، الموقع، شاشات الزبون والمنيو" />
+          <Section icon={<Store />} title="النشاط" subtitle="اسم المطعم أو البراند اللي الزبون يعرفه، وتعريف قصير بيه">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Text label="اسم النشاط بالعربي" value={c.trade?.nameAr} onSave={(nameAr) => set({ trade: { ...c.trade, nameAr } })} placeholder="وستروس" />
+              <Text label="اسم النشاط بالإنجليزي" value={c.trade?.nameEn} onSave={(nameEn) => set({ trade: { ...c.trade, nameEn } })} dir="ltr" placeholder="Westeros" />
+              <Text label="تعريف النشاط" value={c.trade?.about} onSave={(about) => set({ trade: { ...c.trade, about } })} wrap="sm:col-span-2" placeholder="برجر وساندويتشات" />
+              <Text label="الشعار اللفظي" value={c.slogan} onSave={(slogan) => set({ slogan })} wrap="sm:col-span-2" />
+            </div>
+          </Section>
+
+          <Section icon={<Contact />} title="تواصل الزبائن" subtitle="الموقع والسوشيال ميديا والواتساب اللي بيظهروا للزبون">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Text label="الموقع" value={c.contact?.website} onSave={(website) => set({ contact: { ...c.contact, website } })} dir="ltr" />
               <Text label="واتساب" value={c.contact?.whatsapp} onSave={(whatsapp) => set({ contact: { ...c.contact, whatsapp } })} dir="ltr" />
               <Text label="فيسبوك" value={c.contact?.facebook} onSave={(facebook) => set({ contact: { ...c.contact, facebook } })} dir="ltr" />
@@ -81,7 +98,7 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
           </Section>
 
 
-          <Section icon={<Palette />} title="الهوية البصرية" subtitle="اللوجو بيطلع على كل التقارير والكشوفات المطبوعة. لوجو الطباعة (أبيض وأسود) بيتفضّل في الطباعة لو موجود">
+          <Section icon={<Palette />} title="الهوية البصرية للنشاط" subtitle="اللوجو والألوان بتاعة البراند: على فاتورة الكاشير وشاشات الزبون، وعلى التقارير لو الشركة ملهاش لوجو رسمي. لوجو الطباعة (أبيض وأسود) بيتفضّل في الطباعة">
             <div className="grid gap-3 sm:grid-cols-3">
               <ImagePick label="اللوجو" value={c.brand?.logo} onPick={(logo) => set({ brand: { ...c.brand, logo } })} />
               <ImagePick label="لوجو الطباعة (أبيض وأسود)" value={c.brand?.logoPrint} onPick={(logoPrint) => set({ brand: { ...c.brand, logoPrint } })} />
@@ -93,6 +110,7 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
             </div>
           </Section>
 
+          <Group title="مستندات وحسابات الشركة" sub="البنوك والمفوضين والسجلات الرسمية" />
           <Section icon={<Landmark />} title="الحسابات البنكية" subtitle="الحساب اللي عليه علامة «على المطبوعات» بيطلع في الفواتير والكشوفات للتحويل"
             action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => void set({ banks: [...(c.banks ?? []), { id: uuid(), bank: "" }] })}>إضافة</Button>}>
             {(c.banks ?? []).length ? (
@@ -165,6 +183,16 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
       </fieldset>
 
       <Docs c={c} set={set} />
+    </div>
+  );
+}
+
+/** a heading across the whole width between the two halves of the profile */
+function Group({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 [column-span:all] lg:col-span-2">
+      <h3 className="flex items-center gap-2 text-[17px] font-bold before:h-5 before:w-1.5 before:rounded-full before:bg-brass">{title}</h3>
+      <span className="text-[13px] text-muted">{sub}</span>
     </div>
   );
 }
