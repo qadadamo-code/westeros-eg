@@ -11,7 +11,7 @@ import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
 import { fetchGameBoard, fetchPickup, qrOf, readMe, sendGameScore, subscribePickup, submitPickupSurvey, type GameBoard, type PickupInfo, type PickupReward } from "./pickup";
-import { CatchGame } from "./CatchGame";
+import { gameOf, GameView } from "./games";
 import { isStandalone } from "@/lib/pwa";
 import { listenPickupCall } from "./PushRelay";
 import type { PickupStage } from "./setup";
@@ -330,7 +330,7 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
       ) : null}
 
       <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
-        <h2 className="flex items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 text-[#d4b46a]" /> العب وانت مستني</h2>
+        <h2 className="flex items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 text-[#d4b46a]" /> العب وانت مستني: {gameOf(game.kind).name}</h2>
         {game.couponOn && !hasReward ? (
           <div className="mt-3 grid gap-1.5">
             <div className="flex justify-between text-[13px]">
@@ -343,12 +343,12 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
 
         <div className="mt-3">
           {playing ? (
-            <CatchGame onEnd={(s) => void end(s)} />
+            <GameView kind={gameOf(game.kind).id} onEnd={(s) => void end(s)} />
           ) : (
             <div className="grid gap-3">
               {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#d4b46a]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}
               {!known ? <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="اسمك (يظهر في الترتيب، اختياري)" className="h-11 rounded-xl border border-white/10 bg-black/30 px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#d4b46a]" /> : null}
-              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#d4b46a] text-[16px] font-bold text-black">{result != null ? "العب تاني" : "ابدأ اللعبة (30 ثانية)"}</button>
+              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#d4b46a] text-[16px] font-bold text-black">{result != null ? "العب تاني" : `ابدأ «${gameOf(game.kind).name}»`}</button>
             </div>
           )}
         </div>

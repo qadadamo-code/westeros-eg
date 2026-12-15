@@ -1,0 +1,16 @@
+/** ألعاب شاشة الزبون (Saqr 2026-12-15 19:11): 3 ألعاب بس، والمطعم بيختار واحدة من الاعدادات */
+import { CatchGame } from "../CatchGame";
+import { FlappyBurger } from "./FlappyBurger";
+import { MazeGame } from "./MazeGame";
+
+export type GameKind = "catch" | "maze" | "flappy";
+export const GAMES: { id: GameKind; name: string; icon: string; about: string }[] = [
+  { id: "catch", name: "اصطاد المكونات", icon: "🧺", about: "اصطاد المكونات وابني البرجر، وابعد عن النار" },
+  { id: "maze", name: "الأكيل الهربان", icon: "🍟", about: "كُل بطاطس وبرجر واهرب من الكابتن" },
+  { id: "flappy", name: "البرجر الطاير", icon: "🍔", about: "رفرف واهرب من إيدين الناس الجعانة" },
+];
+export const gameOf = (k: string | undefined) => GAMES.find((g) => g.id === k) ?? GAMES[0];
+
+export function GameView({ kind, onEnd }: { kind: GameKind; onEnd: (score: number) => void }) {
+  return kind === "maze" ? <MazeGame onEnd={onEnd} /> : kind === "flappy" ? <FlappyBurger onEnd={onEnd} /> : <CatchGame onEnd={onEnd} />;
+}

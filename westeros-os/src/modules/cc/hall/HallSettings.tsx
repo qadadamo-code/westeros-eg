@@ -13,6 +13,7 @@ import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
 import { DEFAULT_HALL, HALL_LABEL } from "./setup";
+import { GAMES, gameOf, type GameKind } from "./games";
 
 const FloorPage = lazy(() => import("@/modules/floor/FloorPage"));
 
@@ -292,13 +293,15 @@ function GameSettings({ q, put, readOnly }: { q: HallSetup["qr"]; put: (p: Parti
   const setC = (p: Partial<typeof c>) => setG({ coupon: { ...c, ...p } });
   return (
     <div className="grid gap-2 rounded-xl border border-line p-3">
-      <Switch label={<HelpLabel label="لعبة وقت الانتظار" help="الزبون بيلعب «اجمع المكونات» 30 ثانية وهو مستني. أحسن 3 في الشهر بيظهروا، والزبون المسجل بيظهرله اسمه وآخر سكور ليه" />} checked={g.on} disabled={readOnly} onChange={(on) => setG({ on })} />
+      <Switch label={<HelpLabel label="لعبة وقت الانتظار" help="الزبون بيلعب اللعبة اللي تختارها وهو مستني، وبتصعب مع الوقت. أحسن 3 في الشهر بيظهروا، والزبون المسجل بيظهرله اسمه وآخر سكور ليه" />} checked={g.on} disabled={readOnly} onChange={(on) => setG({ on })} />
       {g.on ? (
         <>
+          <Select label="اللعبة" value={gameOf(g.kind).id} disabled={readOnly} onChange={(e) => setG({ kind: e.target.value as GameKind })} options={GAMES.map((x) => ({ value: x.id, label: `${x.icon} ${x.name}: ${x.about}` }))} />
+          <a href={`${import.meta.env.BASE_URL}play`} target="_blank" rel="noreferrer" className="text-[13px] font-semibold text-primary">جرّب الألعاب ←</a>
           <Switch label="كوبون خصم لما يوصل للنقاط المطلوبة" checked={g.couponOn} disabled={readOnly} onChange={(couponOn) => setG({ couponOn })} />
           {g.couponOn ? (
             <div className="grid gap-3 sm:grid-cols-5">
-              <Input label="النقاط المطلوبة" inputMode="numeric" defaultValue={String(g.target)} disabled={readOnly} hint="الجولة الكويسة بتجيب 150 تقريبًا" onBlur={(e) => { const v = Math.max(10, Math.min(2000, Math.round(Number(e.target.value) || 100))); if (v !== g.target) setG({ target: v }); }} />
+              <Input label="النقاط المطلوبة" inputMode="numeric" defaultValue={String(g.target)} disabled={readOnly} hint={`الجولة الكويسة بتجيب ${({ catch: 150, maze: 80, flappy: 30 } as const)[gameOf(g.kind).id]} تقريبًا`} onBlur={(e) => { const v = Math.max(10, Math.min(2000, Math.round(Number(e.target.value) || 100))); if (v !== g.target) setG({ target: v }); }} />
               <Select label="النوع" value={c.kind} disabled={readOnly} onChange={(e) => setC({ kind: e.target.value as "pct" | "amount" })} options={[{ value: "pct", label: "نسبة %" }, { value: "amount", label: "مبلغ" }]} />
               <Input label={c.kind === "pct" ? "النسبة %" : "المبلغ"} inputMode="decimal" defaultValue={String(c.value)} disabled={readOnly} onBlur={(e) => { const v = Math.max(0, Number(e.target.value) || 0); if (v !== c.value) setC({ value: c.kind === "pct" ? Math.min(100, v) : v }); }} />
               <Input label="صلاحية (يوم)" inputMode="numeric" defaultValue={String(c.days)} disabled={readOnly} onBlur={(e) => { const v = Math.max(1, Math.round(Number(e.target.value) || 30)); if (v !== c.days) setC({ days: v }); }} />

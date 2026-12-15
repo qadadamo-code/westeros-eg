@@ -11,6 +11,7 @@ export default defineModule({
   description: { ar: "أرقام الطلبات اللي بتتحضر واللي جاهزة، على شاشة في الصالة", en: "Orders being prepared and ready, on a hall screen" },
   routes: [
     { path: "/queue", element: lazy(() => import("./QueuePage")), layout: "bare", title: { ar: "شاشة الاستدعاء", en: "Pickup screen" } },
+    { path: "/play", element: lazy(() => import("./games/GamesPage")), layout: "guest", title: { ar: "ألعاب", en: "Games" } },
     { path: "/p/:orderId", element: lazy(() => import("./PickupPage")), layout: "guest", title: { ar: "طلبك", en: "Your order" } },
   ],
   keywords: ["كيو", "استدعاء", "بيجر", "queue", "pager"],
