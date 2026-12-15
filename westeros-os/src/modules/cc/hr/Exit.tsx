@@ -42,6 +42,7 @@ export default function Exit() {
   const rm = useRemove();
   const [open, setOpen] = useState<HrDoc | "new" | null>(null);
   const [finish, setFinish] = useState<HrDoc | null>(null);
+  const [stopAcc, setStopAcc] = useState(true);
   const [busy, setBusy] = useState(false);
   const rows = useMemo(() => hrx.by(K.exit).filter((d) => hrx.visible.some((m) => m.id === d.memberId)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")), [hrx]);
   const print = (d: HrDoc) => {
@@ -75,13 +76,14 @@ export default function Exit() {
       </Card>
       {open ? <ExitDialog hrx={hrx} row={open === "new" ? null : open} onClose={() => setOpen(null)} /> : null}
       {finish ? (
-        <Dialog open onClose={() => setFinish(null)} size="sm" title={`إنهاء خدمة ${finish.name}`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFinish(null)}>رجوع</Button><Button variant="danger" loading={busy} onClick={async () => { setBusy(true); try { await finishExit(db, hrx, finish, actor); toast({ tone: "success", title: "انتهت خدمة الموظف" }); setFinish(null); } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); } }}>إنهاء الخدمة</Button></div>}>
+        <Dialog open onClose={() => setFinish(null)} size="sm" title={`إنهاء خدمة ${finish.name}`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFinish(null)}>رجوع</Button><Button variant="danger" loading={busy} onClick={async () => { setBusy(true); try { await finishExit(db, hrx, finish, actor, stopAcc); toast({ tone: "success", title: "انتهت خدمة الموظف" }); setFinish(null); } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); } }}>إنهاء الخدمة</Button></div>}>
           <ul className="grid list-disc gap-1 ps-5 text-[14px]">
-            <li>الموظف هيتوقف ومش هيقدر يدخل السيستم.</li>
+            <li>{stopAcc ? "حسابه هيتوقف ومش هيقدر يدخل السيستم." : "حسابه هيفضل شغال كمستخدم، بس مش موظف."}</li>
             <li>هيتوقف في الرواتب ومش هيدخل الكشوف الجديدة.</li>
             <li>المستحقات (المكافأة والإجازات والأخرى ناقص الخصومات) هتتسجل حافز في كشف شهر آخر يوم. أيام الشهر نفسه بتتحسب في الكشف العادي.</li>
             {dataOf<ExitData>(finish).clearance.some((t) => !t.done) ? <li className="font-semibold text-warn">لسه في مهام إخلاء طرف ما خلصتش.</li> : null}
           </ul>
+          <div className="mt-3"><Switch checked={stopAcc} onChange={setStopAcc} label="أوقف حساب الدخول بتاعه كمان" description="لو هيفضل يدخل السيستم كمستخدم (زي محاسب خارجي) اقفلها" /></div>
         </Dialog>
       ) : null}
       {rm.node}

@@ -1,7 +1,7 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlarmClock, ArrowRight, Award, Building2, CalendarDays, FileText, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { AlarmClock, KeyRound, ArrowRight, Award, Building2, CalendarDays, FileText, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
 import { FileAdvances, FileOldRecord, FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
 import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
@@ -57,6 +57,7 @@ export default function EmployeeFile() {
           {hrx.ctx.roleOf(m.id) ? <HeroChip icon={<Shield />}>{hrx.roleName(hrx.ctx.roleOf(m.id))}</HeroChip> : null}
           <HeroChip tone={st.tone === "ok" ? "ok" : st.tone === "danger" ? "danger" : "warn"}>{st.label}</HeroChip>
           {f.managerId ? <HeroChip icon={<UserRound />}>المدير: {hrx.name(f.managerId)}</HeroChip> : null}
+          <Link to="/users"><HeroChip icon={<KeyRound />} tone={m.hasPin || m.userId ? "ok" : "warn"}>{m.hasPin || m.userId ? "له حساب دخول" : "مالوش دخول: اعمله PIN"}</HeroChip></Link>
         </>}
         tiles={<>
           <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={years != null ? years.toFixed(1) : "—"} sub={p?.hireDate ? `سنة · من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />

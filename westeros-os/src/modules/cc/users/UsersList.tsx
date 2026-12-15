@@ -1,16 +1,18 @@
 /**
- * المستخدمين: the employees of the company, with search, filters, a toggle that hides the stopped ones, ticking
- * several rows for one action, and the card of an employee (personal data, role and code, workplace, sign-in).
+ * المستخدمين: the sign-in accounts, with their role titles (Saqr 2026-12-15): search, filters, a toggle that hides the
+ * stopped ones, ticking several rows for one action, and the account card (role and code, workplace, sign-in,
+ * permissions). Employee data lives in the HR employee file; a user becomes an employee from the «موظف» column.
  */
+import { useNavigate } from "react-router-dom";
 import { useHrx } from "../hr/useHrx";
-import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "../hr/staffOrder";
+import { makeEmployee } from "../hr/ops";
 import { useMemo, useRef, useState } from "react";
-import { Building2, Camera, Pencil, Plus, Power, Search, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { BadgeCheck, Building2, Pencil, Plus, Power, Search, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { useDialogChanges } from "../Drafts";
 import type { Membership, MfgUserType } from "@/data/types";
-import type { ContractType, StaffProfile } from "@/data/hrTypes";
+import type { StaffProfile } from "@/data/hrTypes";
 import { searchHit } from "@/lib/search";
 import { loadRaw, saveRaw } from "@/lib/storage";
 import { Badge, Button, Card, Dialog, EmptyState, Input, PIN_RULE, Select, Switch, Table, useToast, type Column } from "@/ui";
@@ -18,17 +20,23 @@ import { useSelection } from "../catalog/Bulk";
 import { nextUserCode, rangeOf, userTypeOf, userTypesOf } from "../lib";
 import { useCc, type Cc } from "../useCc";
 import { useArea } from "../useAccess";
-import { PersonPhoto } from "@/modules/hr/ui";
-import { fileToDataUrl } from "@/modules/hr/image";
 import { ExportButton } from "../ui";
 import { memberPermIds, memberPermsDiff, permsOfRole } from "../perms";
 import { PermissionsEditor } from "./Roles";
 import { ExcelImport } from "../catalog/Import";
-import { CONTRACTS, exportUsers, importUsers, USER_FIELDS, USER_HEAD } from "./usersExcel";
+import { exportUsers, importUsers, USER_FIELDS, USER_HEAD } from "./usersExcel";
 
 const HIDE_KEY = "westeros-os.users.hideStopped";
 const ALL = "*";
-const today = () => new Date().toISOString().slice(0, 10);
+const SORT_KEY = "westeros.usersSort";
+type UserSort = "role" | "name" | "code" | "seen";
+const USER_SORTS: { value: UserSort; label: string }[] = [
+  { value: "role", label: "بالدور" },
+  { value: "name", label: "بالاسم" },
+  { value: "code", label: "بالكود" },
+  { value: "seen", label: "آخر دخول" },
+];
+const seenText = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ar-EG", { day: "numeric", month: "short" }) : "—");
 
 /** مكان العمل: one branch, or every branch (an empty list) */
 const workplace = (cc: Cc, m: Pick<Membership, "branchIds">) => (m.branchIds.length ? m.branchIds.map((b) => cc.branchName(b)).join("، ") : "كل الفروع");
@@ -60,24 +68,46 @@ export default function UsersList() {
         .filter((m) => !hide || m.active)
         .filter((m) => role === ALL || (role === "owner" ? m.role === "owner" : m.role !== "owner" && userTypeOf(m, cc.lists)?.id === role))
         .filter((m) => branch === ALL || m.branchIds.length === 0 || m.branchIds.includes(branch))
-        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), profileOf.get(m.id)?.position.ar, profileOf.get(m.id)?.nationalId))
+        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), roleName(cc, m)))
         .filter(Boolean), // the order comes after: ترتيب حسب الأقدمية أو اختيار المستخدم (Saqr 2026-12-15)
     [members, hide, role, branch, q, cc.lists, codes, profileOf],
   );
-  const [sort, setSort] = useStaffSort();
-  const [reorder, setReorder] = useState(false);
+  const [sort, setSortRaw] = useState<UserSort>(() => (loadRaw(SORT_KEY) as UserSort | null) ?? "role");
+  const setSort = (v: UserSort) => { setSortRaw(v); saveRaw(SORT_KEY, v); };
   const hrx = useHrx();
-  const manual = hrx.settings.staffOrder;
-  const ordered = useMemo(() => orderStaff(rows, sort, { hireOf: (id) => profileOf.get(id)?.hireDate, codeOf: (id) => codes[id], manual: manual ?? [] }), [rows, sort, profileOf, codes, manual]);
+  const go = useNavigate();
+  // ترتيب المستخدمين: صاحب الحساب أول، وبعدين حسب الاختيار (الأقدمية للموظفين بس)
+  const ordered = useMemo(() => {
+    const code = (m: Membership) => codes[m.id] ?? 1e9;
+    const by = (a: Membership, b: Membership) =>
+      sort === "role" ? roleName(cc, a).localeCompare(roleName(cc, b), "ar") || code(a) - code(b)
+      : sort === "code" ? code(a) - code(b)
+      : sort === "seen" ? (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? "")
+      : 0;
+    return [...rows].sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || by(a, b) || a.name.localeCompare(b.name, "ar"));
+  }, [rows, sort, codes, cc]);
+  const toEmployee = async (m: Membership) => {
+    try {
+      await makeEmployee(db, hrx, m.id, true);
+      toast({ tone: "success", title: `${m.name} بقى موظف`, description: "كمّل بياناته في ملفه" });
+      go(`/hr/e/${m.id}`);
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر", description: String((e as Error).message ?? e) });
+    }
+  };
   const sel = useSelection(ordered, (m) => m.id);
   const columns: Column<Membership>[] = [
     sel.column,
-    { key: "name", header: "الاسم", cell: (m) => <span><span className="font-semibold">{m.name}</span>{profileOf.get(m.id)?.position.ar ? <span className="block text-[12.5px] text-muted">{profileOf.get(m.id)!.position.ar}</span> : null}</span> },
+    { key: "name", header: "الاسم", cell: (m) => <span><span className="font-semibold">{m.name}</span><span className="block text-[12.5px] text-muted">{roleName(cc, m)}</span></span> },
     { key: "code", header: "الكود", cell: (m) => <span className="num">{codes[m.id] || "—"}</span> },
     { key: "role", header: "الدور", cell: (m) => roleName(cc, m) },
     { key: "branch", header: "مكان العمل", hideOnMobile: true, cell: (m) => workplace(cc, m) },
     { key: "phone", header: "الموبايل", hideOnMobile: true, cell: (m) => <span className="num" dir="ltr">{m.phone || "—"}</span> },
     { key: "pin", header: "PIN", hideOnMobile: true, cell: (m) => (m.hasPin ? <Badge tone="ok" size="sm">له PIN</Badge> : <Badge tone="neutral" size="sm">بدون</Badge>) },
+    { key: "seen", header: "آخر دخول", hideOnMobile: true, cell: (m) => <span className="num text-[13px] text-muted">{seenText(m.lastSeenAt)}</span> },
+    { key: "emp", header: "موظف", cell: (m) => m.role === "owner" ? <span className="text-faint">—</span> : hrx.isEmployee(m.id)
+      ? <button type="button" onClick={(e) => { e.stopPropagation(); go(`/hr/e/${m.id}`); }} className="inline-flex items-center gap-1 text-[13px] font-semibold text-success hover:underline [&_svg]:size-4"><BadgeCheck />موظف</button>
+      : area.edit ? <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); void toEmployee(m); }}>اعمله موظف</Button> : <span className="text-[13px] text-muted">مستخدم بس</span> },
     { key: "active", header: "الحالة", cell: (m) => (m.active ? <Badge tone="ok" size="sm">نشط</Badge> : <Badge tone="neutral" size="sm">غير نشط</Badge>) },
   ];
   const picked = sel.rows;
@@ -99,14 +129,13 @@ export default function UsersList() {
         <div className="min-w-[220px] flex-1"><Input icon={<Search />} placeholder="ابحث بالاسم أو الكود أو الموبايل" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="w-full sm:w-48"><Select aria-label="الدور" value={role} onChange={(e) => setRole(e.target.value)} options={[{ value: ALL, label: "كل الأدوار" }, { value: "owner", label: "صاحب الحساب" }, ...types.map((t) => ({ value: t.id, label: t.name }))]} /></div>
         <div className="w-full sm:w-48"><Select aria-label="مكان العمل" value={branch} onChange={(e) => setBranch(e.target.value)} options={[{ value: ALL, label: "كل الفروع" }, ...cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
-        <div className="w-full sm:w-40"><Select aria-label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as StaffSort)} options={SORTS} /></div>
-        {sort === "manual" && area.edit ? <Button variant="outline" onClick={() => setReorder(true)}>رتّب بإيدك</Button> : null}
+        <div className="w-full sm:w-36"><Select aria-label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as UserSort)} options={USER_SORTS} /></div>
         <Button variant={hide ? "soft" : "outline"} icon={<Power />} onClick={() => { const v = !hide; setHide(v); saveRaw(HIDE_KEY, v ? "1" : "0"); }}>
           {hide ? `إظهار غير النشطين${stopped ? ` (${stopped})` : ""}` : "إخفاء غير النشطين"}
         </Button>
         {cc.prod.settings ? <ExportButton file="المستخدمين" head={USER_HEAD} rows={() => exportUsers(excel, rows)} /> : null}
-        {cc.prod.settings ? <ExcelImport noun="موظفين" fields={USER_FIELDS} run={(sheet, dry) => importUsers(db, excel, sheet, dry)} skipNote="من غير كود، كود برا مدى أكواد الأدوار، كود جديد من غير اسم، دور مختلف عن مدى الكود، أو فرع ونوع تعاقد مش معروفين." /> : null}
-        {area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>موظف جديد</Button> : null}
+        {cc.prod.settings ? <ExcelImport noun="مستخدمين" fields={USER_FIELDS} run={(sheet, dry) => importUsers(db, excel, sheet, dry)} skipNote="من غير كود، كود برا مدى أكواد الأدوار، كود جديد من غير اسم، دور مختلف عن مدى الكود، أو فرع مش معروف." /> : null}
+        {area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>مستخدم جديد</Button> : null}
       </div>
       {picked.length ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary-soft/40 px-3 py-2">
@@ -126,7 +155,6 @@ export default function UsersList() {
       </Card>
       <p className="text-[13px] text-muted">{rows.length} من {members.length} مستخدم{hide && stopped ? ` · ${stopped} غير نشط مخفي` : ""}</p>
       {edit ? <UserDialog cc={cc} key={edit === "new" ? "new" : edit.id} readOnly={edit === "new" ? !area.add : !area.edit} member={edit === "new" ? null : edit} profile={edit === "new" ? null : profileOf.get(edit.id) ?? null} onClose={() => setEdit(null)} /> : null}
-      {reorder ? <ReorderDialog hrx={hrx} people={ordered.filter((m) => m.role !== "owner").map((m) => ({ id: m.id, name: m.name, line: profileOf.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {bulk === "role" ? <BulkRole cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "branch" ? <BulkBranch cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "delete" ? <BulkDelete cc={cc} members={picked} locked={locked} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
@@ -134,7 +162,7 @@ export default function UsersList() {
   );
 }
 
-/** بطاقة الموظف */
+/** حساب المستخدم (Saqr 2026-12-15): sign-in account only; employee data lives in the HR employee file */
 function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member: Membership | null; profile: StaffProfile | null; readOnly?: boolean; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
@@ -143,20 +171,8 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
   const types = userTypesOf(cc.lists);
   const settings = cc.prod.settings;
   const [name, setName] = useState(member?.name ?? "");
-  const [position, setPosition] = useState(profile?.position.ar ?? "");
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
-  const [nationalId, setNationalId] = useState(profile?.nationalId ?? "");
-  const [birthDate, setBirthDate] = useState(profile?.birthDate ?? "");
-  const [address, setAddress] = useState(profile?.address ?? "");
-  const [hireDate, setHireDate] = useState(profile?.hireDate ?? today());
-  const [contract, setContract] = useState<ContractType>(profile?.contractType ?? "permanent");
-  const [device, setDevice] = useState(profile?.deviceUserId ?? "");
-  const [emName, setEmName] = useState(profile?.emergencyContact?.name ?? "");
-  const [emPhone, setEmPhone] = useState(profile?.emergencyContact?.phone ?? "");
-  const [notes, setNotes] = useState(profile?.notes ?? "");
-  const [photo, setPhoto] = useState<string | null>(profile?.photoUrl ?? null);
-  const photoInput = useRef<HTMLInputElement>(null);
   // a new employee saved once (then a PIN problem) is updated on the next try, never inserted twice
   const created = useRef<string | null>(null);
   const [branch, setBranch] = useState(member?.branchIds[0] ?? (member ? ALL : cc.branchId || ALL));
@@ -189,7 +205,7 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
   const emailLocked = !!member?.userId && !(canPin && (!owner || staff?.role === "owner"));
   const emailChanged = !!member?.userId && !!email.trim() && email.trim().toLowerCase() !== (member.email ?? "").toLowerCase();
   const emailBad = emailChanged && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
-  const valid = !!name.trim() && pinOk && pwOk && !emailBad && !codeProblem && (owner || !!type) && !!hireDate;
+  const valid = !!name.trim() && pinOk && pwOk && !emailBad && !codeProblem && (owner || !!type);
   const save = async () => {
     setBusy(true);
     try {
@@ -205,14 +221,6 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
       if (!id) throw new Error("لم يُحفظ المستخدم");
       if (pin) await db.repo.auth.setPin(db.restaurantId, id, pin);
       if (password && member?.userId && db.repo.auth.setMemberPassword) await db.repo.auth.setMemberPassword(db.restaurantId, member.id, password);
-      const card = {
-        nationalId: nationalId.trim() || null, birthDate: birthDate || null, address: address.trim() || null, hireDate, contractType: contract,
-        position: { ar: position.trim(), en: profile?.position.en ?? "" }, deviceUserId: device.trim() || null,
-        emergencyContact: emName.trim() || emPhone.trim() ? { name: emName.trim(), phone: emPhone.trim(), relation: profile?.emergencyContact?.relation ?? "" } : null,
-        notes: notes.trim(), photoUrl: photo,
-      };
-      if (profile) await db.update("staffProfiles", profile.id, card);
-      else await db.insert("staffProfiles", { ...card, membershipId: id, nationality: "EG", contractEnd: null, station: null, foodHandler: false, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null });
       if (!owner && type && settings) {
         const memberPerms = { ...(cc.lists.memberPerms ?? {}) };
         if (custom && canPin) memberPerms[id] = memberPermsDiff(type, ids);
@@ -223,41 +231,29 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
       onClose();
     } catch (e) {
       const msg = String((e as Error).message ?? e);
-      toast({ tone: "error", title: "تعذر الحفظ", description: /device_user_id/.test(msg) ? "رقم البصمة مستخدم مع موظف آخر" : /pin_taken/.test(msg) ? "الـPIN ده مستخدم مع موظف تاني، اختار PIN غيره" : /6 digits|6 أرقام/.test(msg) ? "الـPIN لازم يكون 6 أرقام" : /password_short/.test(msg) ? "كلمة السر لازم 8 حروف أو أرقام على الأقل" : /email_taken/.test(msg) ? "الإيميل ده مستخدم مع حساب تاني" : /email_bad/.test(msg) ? "الإيميل مكتوب غلط" : msg });
+      toast({ tone: "error", title: "تعذر الحفظ", description: /pin_taken/.test(msg) ? "الـPIN ده مستخدم مع مستخدم تاني، اختار PIN غيره" : /6 digits|6 أرقام/.test(msg) ? "الـPIN لازم يكون 6 أرقام" : /password_short/.test(msg) ? "كلمة السر لازم 8 حروف أو أرقام على الأقل" : /email_taken/.test(msg) ? "الإيميل ده مستخدم مع حساب تاني" : /email_bad/.test(msg) ? "الإيميل مكتوب غلط" : msg });
     } finally {
       setBusy(false);
     }
   };
   const h3 = "text-[14.5px] font-bold";
   // اقفل من غير حفظ: رسالة بالتعديلات وتحتها حفظ أو إلغاء (Saqr 2026-12-08)
-  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, "المسمى الوظيفي": position, "رقم الموبايل": phone, الإيميل: email, "الرقم القومي": nationalId, "تاريخ الميلاد": birthDate, العنوان: address, "تاريخ التعيين": hireDate, "نوع التعاقد": contract, "رقم البصمة": device, "اسم شخص للتواصل": emName, موبايله: emPhone, ملاحظات: notes, الصورة: photo, الفرع: branch, الدور: typeId, الكود: typed, PIN: pin, "كلمة السر": password, "الموظف نشط": active }, () => (valid ? save() : undefined), onClose);
+  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, "رقم الموبايل": phone, الإيميل: email, الفرع: branch, الدور: typeId, الكود: typed, PIN: pin, "كلمة السر": password, "المستخدم نشط": active }, () => (valid ? save() : undefined), onClose);
   return (
-    <Dialog open onClose={guard.close} size="xl" title={member ? `بيانات ${member.name}` : "موظف جديد"}
-      footer={<div className="flex items-center justify-end gap-2">{!type && !owner ? <span className="me-auto text-[13px] text-danger">اختر دور الموظف</span> : null}<Button variant="ghost" onClick={guard.close}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ التعديلات</Button>}</div>}>
+    <Dialog open onClose={guard.close} size="xl" title={member ? `حساب ${member.name}` : "مستخدم جديد"}
+      footer={<div className="flex items-center justify-end gap-2">{!type && !owner ? <span className="me-auto text-[13px] text-danger">اختر دور المستخدم</span> : null}<Button variant="ghost" onClick={guard.close}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ التعديلات</Button>}</div>}>
       {guard.el}
       <fieldset disabled={readOnly} className="grid gap-5">
         <section className="grid gap-3">
-          <h3 className={h3}>البيانات الأساسية</h3>
-          <div className="flex items-center gap-4">
-            <PersonPhoto m={{ name: name || "؟", color: member?.color ?? "#F8BB18" }} p={{ photoUrl: photo }} size="xl" />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" icon={<Camera />} onClick={() => photoInput.current?.click()}>{photo ? "غيّر الصورة" : "صورة الموظف"}</Button>
-              {photo ? <Button size="sm" variant="ghost" onClick={() => setPhoto(null)}>شيل الصورة</Button> : null}
-            </div>
-            <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setPhoto(await fileToDataUrl(f, 320)); }} />
-          </div>
+          <h3 className={h3}>الحساب</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
-            <Input label="المسمى الوظيفي" placeholder="مثلاً: شيف صوصات" value={position} onChange={(e) => setPosition(e.target.value)} />
-            <Input label="رقم الموبايل" hint="الموظف بيكتبه مع الـPIN أول مرة يدخل من أي موبايل" inputMode="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <Input label="رقم الموبايل" hint="المستخدم بيكتبه مع الـPIN أول مرة يدخل من أي موبايل" inputMode="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <Input label={member?.userId ? "الإيميل (بيدخل بيه السيستم)" : "الإيميل"} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} disabled={emailLocked} hint={emailLocked ? "تغيير إيميل الدخول للإدارة العليا بس" : undefined} error={emailBad ? "الإيميل مكتوب غلط" : undefined} />
-            <Input label="الرقم القومي" inputMode="numeric" dir="ltr" maxLength={14} value={nationalId} onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ""))} />
-            <Input label="تاريخ الميلاد" type="date" dir="ltr" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-            <div className="sm:col-span-2"><Input label="العنوان" value={address} onChange={(e) => setAddress(e.target.value)} /></div>
           </div>
         </section>
         <section className="grid gap-3">
-          <h3 className={h3}>العمل</h3>
+          <h3 className={h3}>الدور ومكان العمل</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {owner ? (
               <Input label="الدور" value="صاحب الحساب (كل الصلاحيات)" disabled />
@@ -268,30 +264,20 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
               </div>
             )}
             <Select label="مكان العمل (الفرع)" value={branch} onChange={(e) => setBranch(e.target.value)} options={[{ value: ALL, label: "كل الفروع" }, ...cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />
-            {codeProblem ? <p className="text-[13px] text-danger sm:col-span-2">{codeProblem}</p> : !owner ? <p className="text-[13px] text-muted sm:col-span-2">الكود بيظهر بين القوسين في رقم التشغيلة. الفرع بيحدد فرع طلبات التوريد اللي الموظف يعملها.</p> : null}
-            <Input label="تاريخ التعيين" type="date" dir="ltr" value={hireDate} onChange={(e) => setHireDate(e.target.value)} />
-            <Select label="نوع التعاقد" value={contract} onChange={(e) => setContract(e.target.value as ContractType)} options={CONTRACTS} />
-            <Input label="رقم البصمة" hint="رقم الموظف على جهاز البصمة" inputMode="numeric" dir="ltr" value={device} onChange={(e) => setDevice(e.target.value.replace(/\s/g, ""))} />
-          </div>
-        </section>
-        <section className="grid gap-3">
-          <h3 className={h3}>للطوارئ</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="اسم شخص للتواصل" value={emName} onChange={(e) => setEmName(e.target.value)} />
-            <Input label="موبايله" inputMode="tel" dir="ltr" value={emPhone} onChange={(e) => setEmPhone(e.target.value)} />
+            {codeProblem ? <p className="text-[13px] text-danger sm:col-span-2">{codeProblem}</p> : !owner ? <p className="text-[13px] text-muted sm:col-span-2">الكود بيظهر بين القوسين في رقم التشغيلة. الفرع بيحدد فرع طلبات التوريد اللي المستخدم يعملها.</p> : null}
           </div>
         </section>
         <section className="grid gap-3">
           <h3 className={h3}>الدخول للسيستم</h3>
           {canPin ? (
-            <Input label={member ? "PIN جديد من 6 أرقام (اتركه فاضي لو مش هتغيره)" : "PIN للدخول (6 أرقام)"} hint="ممنوع يتكرر: كل موظف ليه PIN مختلف" inputMode="numeric" dir="ltr" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            <Input label={member ? "PIN جديد من 6 أرقام (اتركه فاضي لو مش هتغيره)" : "PIN للدخول (6 أرقام)"} hint="ممنوع يتكرر: كل مستخدم ليه PIN مختلف" inputMode="numeric" dir="ltr" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
           ) : (
-            <p className="text-[13px] text-muted">{member?.hasPin ? "الموظف ليه PIN. " : ""}تحديد وتغيير الـPIN للإدارة العليا بس.</p>
+            <p className="text-[13px] text-muted">{member?.hasPin ? "المستخدم ليه PIN. " : ""}تحديد وتغيير الـPIN للإدارة العليا بس.</p>
           )}
           {canPin && member?.userId ? (
             <Input label="كلمة سر جديدة للدخول بالإيميل (اتركها فاضية لو مش هتغيرها)" type="password" autoComplete="new-password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} error={pwOk ? undefined : "8 حروف أو أرقام على الأقل"} />
           ) : null}
-          {member && !owner && member.id !== staff?.id ? <Switch checked={active} onChange={setActive} label="الموظف نشط" description="الموظف غير النشط لا يقدر يدخل السيستم" /> : null}
+          {member && !owner && member.id !== staff?.id ? <Switch checked={active} onChange={setActive} label="المستخدم نشط" description="المستخدم غير النشط لا يقدر يدخل السيستم" /> : null}
         </section>
         {!owner && type ? (
           <section className="grid gap-3">
@@ -301,7 +287,6 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
             {custom ? <PermissionsEditor has={(x) => ids.has(x)} set={setPerm} base={roleIds} /> : null}
           </section>
         ) : null}
-        <Input label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </fieldset>
     </Dialog>
   );

@@ -167,11 +167,12 @@ export async function startOnboarding(db: Db, hrx: Hrx, memberId: string, name: 
 }
 
 /** إنهاء الخدمة: the employee stops (no sign-in, out of new payrolls); their dues go to the month's payroll as a حافز */
-export async function finishExit(db: Db, hrx: Hrx, ex: HrDoc, actor: Actor): Promise<void> {
+export async function finishExit(db: Db, hrx: Hrx, ex: HrDoc, actor: Actor, stopAccount = true): Promise<void> {
   const d = dataOf<ExitData>(ex);
   const memberId = ex.memberId!;
   const member = hrx.memberById.get(memberId);
-  if (member && member.role !== "owner") await db.update("memberships", memberId, { active: false });
+  // حساب الدخول بيتوقف معاه إلا لو الإدارة اختارت تسيبه (Saqr 2026-12-15: المستخدم مش شرط يكون موظف)
+  if (stopAccount && member && member.role !== "owner") await db.update("memberships", memberId, { active: false });
   const prof = hrx.profileBy.get(memberId);
   if (prof) await db.update("staffProfiles", prof.id, { terminatedAt: d.lastDay, terminationReason: hrx.settings.exitReasons.find((r) => r.id === d.reasonId)?.name ?? d.type });
   await saveFile(db, hrx, memberId, { empStatus: "ended" });

@@ -1,5 +1,6 @@
 /**
- * المستخدمين ↔ اكسل: every field of the employee card in one sheet, and back.
+ * المستخدمين ↔ اكسل: the sign-in account of each user in one sheet, and back. Employee data (national ID, hire
+ * date, contract, fingerprint...) lives in the HR employee file and its own sheet (Saqr 2026-12-15).
  * Import (his rule 2026-11-17): matched by the employee code; an existing code updates that employee, a new code adds
  * one. The code decides the role (each role has its own code range); a role column that names another role leaves
  * the row out. A new employee has no PIN: it is set from his card. The owner has no code and is never imported.
@@ -23,41 +24,26 @@ export const CONTRACTS: { value: ContractType; label: string }[] = [
 export const USER_FIELDS: ImportField[] = [
   { key: "الكود", aliases: ["كود الموظف", "كود", "رقم الموظف", "code"] },
   { key: "الاسم", aliases: ["اسم الموظف", "الموظف", "name"] },
-  { key: "المسمى الوظيفي", aliases: ["الوظيفة", "position"] },
   { key: "الدور", aliases: ["نوع المستخدم", "role"] },
   { key: "مكان العمل", aliases: ["الفرع", "branch"] },
   { key: "الموبايل", aliases: ["رقم الموبايل", "التليفون", "الهاتف", "phone"] },
   { key: "الإيميل", aliases: ["البريد", "email"] },
-  { key: "الرقم القومي", aliases: ["رقم البطاقة"] },
-  { key: "تاريخ الميلاد" },
-  { key: "العنوان" },
-  { key: "تاريخ التعيين" },
-  { key: "نوع التعاقد", aliases: ["التعاقد"] },
-  { key: "رقم البصمة", aliases: ["كود البصمة"] },
-  { key: "اسم شخص للطوارئ", aliases: ["الطوارئ"] },
-  { key: "موبايل الطوارئ" },
   { key: "الحالة" },
-  { key: "ملاحظات" },
 ];
 export const USER_HEAD = USER_FIELDS.map((f) => f.key);
 
 interface Ctx { members: Membership[]; profiles: StaffProfile[]; settings: MfgSettings; branches: { id: string; name: { ar: string } }[] }
 
-const contractLabel = (c: ContractType | undefined) => CONTRACTS.find((x) => x.value === c)?.label ?? "";
 const branchesText = (ctx: Ctx, m: Membership) => (m.branchIds.length ? m.branchIds.map((b) => ctx.branches.find((x) => x.id === b)?.name.ar ?? "").join("، ") : "كل الفروع");
 
 /** the rows of the sheet, in the columns of USER_HEAD */
 export function exportUsers(ctx: Ctx, members: Membership[]): Cell[][] {
   const lists = listsOf(ctx.settings);
   const codes = ctx.settings.chefCodes ?? {};
-  return members.map((m) => {
-    const p = ctx.profiles.find((x) => x.membershipId === m.id);
-    return [
-      codes[m.id] ?? "", m.name, p?.position.ar ?? "", m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
-      m.phone ?? "", m.email ?? "", p?.nationalId ?? "", p?.birthDate ?? "", p?.address ?? "", p?.hireDate ?? "", contractLabel(p?.contractType),
-      p?.deviceUserId ?? "", p?.emergencyContact?.name ?? "", p?.emergencyContact?.phone ?? "", m.active ? "نشط" : "غير نشط", p?.notes ?? "",
-    ];
-  });
+  return members.map((m) => [
+    codes[m.id] ?? "", m.name, m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
+    m.phone ?? "", m.email ?? "", m.active ? "نشط" : "غير نشط",
+  ]);
 }
 
 /** a date typed or saved by Excel: 2026-11-21, 21/11/2026, or Excel's day number */
@@ -111,11 +97,6 @@ export async function importUsers(db: Db, ctx: Ctx, rows: Record<string, string>
         branchIds = [b.id];
       }
     }
-    const day = (k: string, fallback: string | null) => (has(r, k) ? ((r[k] ?? "").trim() ? sheetDay(r[k]) : null) : fallback);
-    const prof = old ? ctx.profiles.find((p) => p.membershipId === old.id) : undefined;
-    const contractText = (r["نوع التعاقد"] ?? "").trim();
-    const contract = contractText ? CONTRACTS.find((c) => norm(c.label) === norm(contractText))?.value : undefined;
-    if (contractText && !contract) { skip(`نوع التعاقد "${contractText}" مش معروف (الكود ${code})`); continue; }
     const text = (k: string, fallback: string | null | undefined) => (has(r, k) ? (r[k] ?? "").trim() : fallback ?? "");
     const status = (r["الحالة"] ?? "").trim();
     const active = status ? norm(status) !== norm("غير نشط") && !/موقوف|متوقف/.test(status) : old?.active ?? true;
@@ -123,20 +104,6 @@ export async function importUsers(db: Db, ctx: Ctx, rows: Record<string, string>
     if (dry) continue;
     const base = { name, phone: text("الموبايل", old?.phone) || null, email: text("الإيميل", old?.email) || null, branchIds, role: type.role, active };
     const mid = old ? (await db.update("memberships", old.id, base)).id : (await db.insert("memberships", { ...base, userId: null, color: "#F8BB18", hasPin: false, lastSeenAt: null })).id;
-    const em = { name: text("اسم شخص للطوارئ", prof?.emergencyContact?.name), phone: text("موبايل الطوارئ", prof?.emergencyContact?.phone) };
-    const card = {
-      position: { ar: text("المسمى الوظيفي", prof?.position.ar), en: prof?.position.en ?? "" },
-      nationalId: text("الرقم القومي", prof?.nationalId).replace(/\D/g, "") || null,
-      birthDate: day("تاريخ الميلاد", prof?.birthDate ?? null),
-      address: text("العنوان", prof?.address) || null,
-      hireDate: day("تاريخ التعيين", prof?.hireDate ?? null) ?? prof?.hireDate ?? new Date().toISOString().slice(0, 10),
-      contractType: contract ?? prof?.contractType ?? "permanent",
-      deviceUserId: text("رقم البصمة", prof?.deviceUserId) || null,
-      emergencyContact: em.name || em.phone ? { ...em, relation: prof?.emergencyContact?.relation ?? "" } : null,
-      notes: text("ملاحظات", prof?.notes),
-    };
-    if (prof) await db.update("staffProfiles", prof.id, card);
-    else await db.insert("staffProfiles", { ...card, membershipId: mid, photoUrl: null, nationality: "EG", contractEnd: null, station: null, foodHandler: false, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null });
     codes[mid] = code;
     typeOf[mid] = type.id;
     byCode.set(code, mid);

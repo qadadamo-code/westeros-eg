@@ -76,7 +76,8 @@ describe("employees to Excel and back", async () => {
     const c2 = await ctx();
     const m = c2.members.find((x) => x.name === "موظف تجربة")!;
     expect(c2.settings.chefCodes[m.id]).toBe(from);
-    expect(c2.profiles.find((p) => p.membershipId === m.id)?.hireDate).toBe("2026-11-21");
+    // employee data stays in the HR file (Saqr 2026-12-15): the users sheet makes no employee card
+    expect(c2.profiles.find((p) => p.membershipId === m.id)).toBeUndefined();
     // the same code again updates, and an untied column keeps its value
     const again = await importUsers(db, c2, [{ "الكود": String(from), "الاسم": "موظف تجربة 2" }], false);
     expect([again.added.length, again.updated.length]).toEqual([0, 1]);
@@ -85,6 +86,6 @@ describe("employees to Excel and back", async () => {
     expect([m3.name, m3.phone]).toEqual(["موظف تجربة 2", "0100"]);
     const sheet = exportUsers(c3, [m3]);
     expect(sheet[0][USER_HEAD.indexOf("الكود")]).toBe(from);
-    expect(sheet[0][USER_HEAD.indexOf("تاريخ التعيين")]).toBe("2026-11-21");
+    expect(USER_HEAD.includes("تاريخ التعيين")).toBe(false);
   });
 });
