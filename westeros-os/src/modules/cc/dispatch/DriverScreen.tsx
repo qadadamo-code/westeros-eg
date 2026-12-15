@@ -1,5 +1,5 @@
 /**
- * شاشة المندوب «زر واحد» (Saqr 2026-12-11، المرحلة 1 من تطوير التوصيل): طلب واحد قدامه في المرة، وزرار كبير بالخطوة الجاية بس
+ * شاشة المندوب «زر واحد» (Saqr 2026-12-11، المرحلة 1 من تطوير التوصيل): كل طلباته في لستة بيرتبها حسب طريقه، والطلب المختار قدامه، وزرار كبير بالخطوة الجاية بس
  * (استلمت ← وصلت للزبون ← سلّمت وخدت الفلوس)، بالصور والألوان والأرقام الكبيرة، وصوت عربي واهتزاز. المبلغ المطلوب تحصيله
  * بخط كبير، ومحفظة الكاش اللي معاه وحدها، وبدله النهارده، ووقت الوصول المتوقع، وزر «مشكلة» بيبلغ المشرف فورًا.
  * «استلمت» من الفرع و«وصلت» عند الزبون في حدود المسافة اللي في اعدادات التشغيل > التوصيل (من 2026-12-02).
@@ -39,9 +39,24 @@ export default function DriverScreen() {
   const { rows, drivers, rules, shop, now } = useDispatch();
   const me = drivers.find((d) => staff && driverOf(d).memberId === staff.id) ?? null;
   const mine = me ? rows.filter((r) => r.o.driverId === me.id && r.stage !== "new") : [];
-  const active = mine.filter((r) => r.stage !== "delivered").sort((a, b) => rank(a) - rank(b) || a.o.openedAt.localeCompare(b.o.openedAt));
+  // كل طلبات المندوب قدامه، وهو بيرتبهم حسب طريقه (Saqr 2026-12-15 18:44): الترتيب محفوظ على موبايله
+  const routeKey = `westeros.driverRoute.${me?.id ?? ""}`;
+  const [route, setRoute] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(routeKey) || "[]") as string[]; } catch { return []; } });
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => { try { setRoute(JSON.parse(localStorage.getItem(routeKey) || "[]") as string[]); } catch { /* private mode */ } }, [routeKey]);
+  const byDefault = mine.filter((r) => r.stage !== "delivered").sort((a, b) => rank(a) - rank(b) || a.o.openedAt.localeCompare(b.o.openedAt));
+  const pos = (id: string) => { const i = route.indexOf(id); return i < 0 ? 1e6 : i; };
+  const active = byDefault.map((r, i) => ({ r, i })).sort((a, b) => pos(a.r.o.id) - pos(b.r.o.id) || a.i - b.i).map((x) => x.r);
   const done = mine.filter((r) => r.stage === "delivered");
-  const cur = active[0] ?? null;
+  const cur = active.find((r) => r.o.id === focus) ?? active[0] ?? null;
+  const moveRoute = (id: string, d: -1 | 1) => {
+    const ids = active.map((r) => r.o.id);
+    const i = ids.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setRoute(ids);
+    try { localStorage.setItem(routeKey, JSON.stringify(ids)); } catch { /* private mode */ }
+  };
   const onRoad = active.some((r) => r.stage === "road");
   const gps = useRiderGps(db, me && staff ? staff.id : null, !!me, onRoad || active.some((r) => r.stage === "pass"));
   const fix = gps.last ? { lat: gps.last.lat, lng: gps.last.lng, accuracy: gps.last.accuracy } : null;
@@ -157,13 +172,39 @@ export default function DriverScreen() {
       ) : null}
       {level === "over" ? <div className="rounded-2xl bg-danger px-4 py-3 text-center text-[17px] font-black text-white">ورّد الفلوس للكاشير قبل ما تاخد طلب جديد</div> : null}
 
+      {active.length > 1 ? (
+        <div className="grid gap-2 rounded-3xl border border-line bg-surface p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[17px] font-black">🛵 طلباتك ({active.length})</span>
+            <span className="text-[12.5px] text-muted">رتّبهم حسب طريقك بالأسهم</span>
+          </div>
+          <ol className="grid gap-1.5">
+            {active.map((r, i) => {
+              const on = r.o.id === cur?.o.id;
+              return (
+                <li key={r.o.id} className={cn("flex items-center gap-2 rounded-2xl border-2 px-2 py-2", on ? "border-primary bg-primary-soft" : r.late ? "border-danger" : "border-line")}>
+                  <span className="num grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-[15px] font-black">{i + 1}</span>
+                  <button type="button" onClick={() => setFocus(r.o.id)} className="grid min-w-0 flex-1 text-start">
+                    <span className="truncate text-[15px] font-bold">طلب <span className="num">{r.o.number}</span> · {r.o.delivery?.area || r.cust || "زبون"}</span>
+                    <span className="truncate text-[12.5px] text-muted">{STEPS[stepOf(r) + 1]?.icon} {r.stage === "road" ? (r.o.dispatch?.arrivedAt ? "عند الزبون" : "في الطريق") : r.stage === "pass" ? "جاهز تستلمه" : "في المطبخ"}{r.due > 0 ? <> · حصّل <span className="num">{money(r.due)}</span></> : " · مدفوع"}</span>
+                  </button>
+                  <span className="flex shrink-0 flex-col">
+                    <button type="button" aria-label="لفوق" disabled={i === 0} onClick={() => moveRoute(r.o.id, -1)} className="grid h-7 w-10 place-items-center rounded-t-xl border border-line text-[16px] disabled:opacity-30">▲</button>
+                    <button type="button" aria-label="لتحت" disabled={i === active.length - 1} onClick={() => moveRoute(r.o.id, 1)} className="grid h-7 w-10 place-items-center rounded-b-xl border border-t-0 border-line text-[16px] disabled:opacity-30">▼</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      ) : null}
+
       {cur && btn ? (
         <div className={cn("grid gap-3 rounded-3xl border-2 bg-surface p-4 shadow-sm", cur.late ? "border-danger" : pr ? "border-warn" : "border-line")}>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[26px] font-black">طلب <span className="num">{cur.o.number}</span></span>
             <span className="flex items-center gap-1.5">
               {left != null ? <span className={cn("num rounded-full px-3 py-1 text-[15px] font-bold", cur.late ? "bg-danger text-white" : "bg-surface-2")}>⏱ {left} د</span> : null}
-              {active.length > 1 ? <span className="rounded-full bg-primary-soft px-2.5 py-1 text-[13px] font-bold text-primary">+{active.length - 1} بعده</span> : null}
             </span>
           </div>
           <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-2 py-2" aria-label="خطوات الطلب">
