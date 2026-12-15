@@ -72,7 +72,7 @@ export function CardHeader({ title, subtitle, icon, action, className, fold = tr
       {icon ? <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-3 text-ink-2 [&_svg]:size-[18px]">{icon}</span> : null}
       <div className={cn("min-w-0 flex-1", can && "cursor-pointer select-none")} onClick={can ? toggle : undefined}>
         <h3 className="truncate font-sans text-[15.5px] font-bold">{title}</h3>
-        {subtitle ? <p className="truncate text-[12.5px] text-muted">{subtitle}</p> : null}
+        {subtitle ? <p className="line-clamp-2 text-[12.5px] leading-snug text-muted">{subtitle}</p> : null}
       </div>
       {action}
       {can ? <FoldButton open={open} onClick={toggle} /> : null}

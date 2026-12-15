@@ -2,8 +2,8 @@
  * لائحة العمل الداخلية (Mohammed 2026-12-12): المواد بتتعدل من الإدارة، ومادة «الحضور والرواتب» بتتكتب لوحدها من القواعد الحالية.
  * قواعد الصرف والسلف والإجازات هنا. أي تعديل = تنبيه بيظهر للموظفين (PolicyGate) ويتسجل في سجل التعديلات.
  */
-import { useState } from "react";
-import { BellRing, BookOpen, Plus, Printer, Save, Trash2, Wallet } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { BellRing, BookOpen, Plus, Printer, Save, Scale, Search, Trash2, Wallet } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import { Badge, Button, Card, CardHeader, Input, Segmented, Textarea, useToast } from "@/ui";
 import { useHr } from "@/modules/hr/useHr";
@@ -14,6 +14,7 @@ import { saveWithNotice } from "./ops";
 import { useHrx } from "./useHrx";
 import { err } from "./ui";
 import { brandHeader } from "../finance/ui";
+import { cn } from "@/lib/cn";
 
 export default function PolicyPage() {
   const rights = useArea();
@@ -35,17 +36,107 @@ export function policyArticles(s: HrSettings, graceMin: number): PolicyArticle[]
   return list;
 }
 
-export function PolicyView({ s, graceMin }: { s: HrSettings; graceMin: number }) {
+/** سطر من نص المادة: بند (-)، بند مترقم (1.)، أو فقرة. الجزاءات «النص: القيمة» بتطلع القيمة في شارة. */
+type Line = { kind: "bullet" | "num" | "text"; no?: string; text: string; tag?: string };
+function linesOf(body: string, tagged: boolean): Line[] {
+  return body.split("\n").map((l) => l.trim()).filter(Boolean).map((l): Line => {
+    const num = /^(\d+)[.)]\s*(.*)$/.exec(l);
+    const bullet = /^[-•·]\s*(.*)$/.exec(l);
+    const kind: Line["kind"] = num ? "num" : bullet ? "bullet" : "text";
+    let text = num ? num[2] : bullet ? bullet[1] : l;
+    let tag: string | undefined;
+    if (tagged && num) {
+      const at = text.lastIndexOf(":");
+      if (at > 0 && text.length - at < 40) { tag = text.slice(at + 1).trim(); text = text.slice(0, at).trim(); }
+    }
+    return { kind, no: num?.[1], text, tag };
+  });
+}
+const hit = (t: string, q: string) => !q || t.toLowerCase().includes(q);
+function Mark({ text, q }: { text: string; q: string }) {
+  if (!q) return <>{text}</>;
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return <>{text}</>;
+  return <>{text.slice(0, i)}<mark className="rounded bg-brass/35 px-0.5 text-ink">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
+
+/**
+ * اللائحة للعرض (الموارد البشرية وصفحة الموظف). Mohammed 2026-12-15 «الشكل ركيك»: لوحة عنوان، فهرس جانبي ثابت،
+ * كل مادة كارت مترقم بيتطوي، البنود بنقط ذهبية، والجزاءات بقيمتها في شارة، وبحث جوه النص.
+ */
+export function PolicyView({ s, graceMin, actions }: { s: HrSettings; graceMin: number; actions?: ReactNode }) {
   const p = policyOf(s);
+  const list = policyArticles(s, graceMin);
+  const [q, setQ] = useState("");
+  const qq = q.trim().toLowerCase();
+  const parsed = list.map((x) => ({ x, lines: linesOf(x.body, x.id === "penalties") }));
+  const shown = parsed
+    .map((a) => ({ ...a, lines: hit(a.x.title.toLowerCase(), qq) ? a.lines : a.lines.filter((l) => hit(l.text.toLowerCase() + " " + (l.tag ?? ""), qq)) }))
+    .filter((a) => a.lines.length || hit(a.x.title.toLowerCase(), qq));
+  const items = parsed.reduce((n, a) => n + a.lines.filter((l) => l.kind !== "text").length, 0);
+  const last = p.notices.length ? p.notices[p.notices.length - 1].at : "";
+  const go = (id: string) => document.getElementById(`art-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
-    <div className="grid gap-3">
-      <p className="text-[13px] text-muted">{p.title}، طبقًا لـ{p.law}.</p>
-      {policyArticles(s, graceMin).map((x) => (
-        <Card key={x.id}>
-          <h3 className="mb-2 text-[15px] font-bold">{x.title}{x.id === "rules" ? <Badge size="sm" tone="info" className="ms-2">بيتحدث لوحده</Badge> : null}</h3>
-          <p className="whitespace-pre-line text-[14px] leading-7">{x.body}</p>
-        </Card>
-      ))}
+    <div className="grid gap-4">
+      <section className="sf-hero relative overflow-hidden rounded-3xl p-5 sm:p-6">
+        <div className="relative flex flex-wrap items-center gap-4">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(140deg,#f8bb18,#c8930a)] text-[#1a1406] shadow-sf [&_svg]:size-7"><Scale /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold tracking-wide text-primary">{s.employer?.name || "وستروس"}</p>
+            <h2 className="text-[22px] leading-snug font-bold sm:text-[24px]">{p.title}</h2>
+            <p className="mt-0.5 text-[13.5px] text-muted">طبقًا لـ{p.law}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[12px] font-semibold">
+              <span className="rounded-full border border-line bg-surface-3 px-2.5 py-1">{list.length} مواد</span>
+              <span className="rounded-full border border-line bg-surface-3 px-2.5 py-1">{items} بند</span>
+              {last ? <span className="rounded-full border border-line bg-surface-3 px-2.5 py-1">آخر تعديل {new Date(last).toLocaleDateString("ar-EG", { dateStyle: "medium", timeZone: "Africa/Cairo" })}</span> : null}
+            </div>
+          </div>
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        </div>
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="grid gap-3 lg:sticky lg:top-20">
+          <Input icon={<Search />} placeholder="دوّر في اللائحة…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="دوّر في اللائحة" />
+          <nav aria-label="فهرس اللائحة" className="sf-card hidden rounded-[22px] border border-line p-2 lg:grid">
+            {list.map((x, i) => (
+              <button key={x.id} type="button" onClick={() => go(x.id)} className="flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] leading-5 text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink">
+                <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-surface-3 text-[11.5px] font-bold tabular-nums">{i + 1}</span>
+                <span className="line-clamp-2 min-w-0 flex-1">{x.title.replace(/\s*\(.*?\)\s*$/, "").replace(/^[^:]*?:\s*/, "")}</span>
+              </button>
+            ))}
+          </nav>
+        </aside>
+
+        <div className="grid gap-3">
+          {shown.length ? shown.map(({ x, lines }) => {
+            const i = list.findIndex((y) => y.id === x.id);
+            const auto = x.id === "rules";
+            return (
+              <Card key={x.id} id={`art-${x.id}`} className="scroll-mt-20" data-focus={x.title}>
+                <CardHeader
+                  icon={<span className="text-[13px] font-bold tabular-nums">{i + 1}</span>}
+                  title={<Mark text={x.title} q={qq} />}
+                  subtitle={auto ? "بيتكتب لوحده من القواعد الحالية، فدايمًا محدّث" : lines.some((l) => l.kind !== "text") ? `${lines.filter((l) => l.kind !== "text").length} بند` : undefined}
+                  action={auto ? <Badge size="sm" tone="info">بيتحدث لوحده</Badge> : null}
+                />
+                <ul className={cn("grid gap-0.5 px-5 pb-5", lines.some((l) => l.tag) && "2xl:grid-cols-2 2xl:gap-x-6")}>
+                  {lines.map((l, j) => (
+                    <li key={j} className="flex items-start gap-3 rounded-xl px-2 py-1 text-[14px] leading-7 transition-colors hover:bg-surface-3/60">
+                      {l.kind === "num"
+                        ? <span className="mt-1 grid size-5 shrink-0 place-items-center rounded-md bg-surface-3 text-[11px] font-bold tabular-nums text-muted">{l.no}</span>
+                        : l.kind === "bullet" ? <span aria-hidden className="mt-[11px] size-1.5 shrink-0 rounded-full bg-brass" /> : null}
+                      <span className={cn("min-w-0", !l.tag && "flex-1")}><Mark text={l.text} q={qq} /></span>
+                      {l.tag ? <span aria-hidden className="mt-[18px] min-w-4 flex-1 border-b border-dotted border-line-strong" /> : null}
+                      {l.tag ? <span className="mt-0.5 shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12.5px] font-semibold whitespace-nowrap"><Mark text={l.tag} q={qq} /></span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            );
+          }) : <Card><p className="px-5 py-8 text-center text-[13.5px] text-muted">مفيش حاجة في اللائحة فيها «{q}».</p></Card>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -92,7 +183,7 @@ function Articles({ canEdit }: { canEdit: boolean }) {
       <p className="text-[13px] text-muted">مادة «الحضور والرواتب» مش هنا، لأنها بتتكتب لوحدها من القواعد (التأخير والخصومات، والصرف والسلف والإجازات).</p>
       {edit.map((a, i) => (
         <Card key={a.id}>
-          <div className="grid gap-2">
+          <div className="grid gap-2 p-5">
             <div className="flex items-end gap-2">
               <Input label="عنوان المادة" wrapClassName="flex-1" value={a.title} onChange={(e) => setEdit(edit.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
               <button type="button" aria-label="امسح المادة" className="grid size-10 place-items-center rounded-lg text-muted hover:bg-surface-3" onClick={() => setEdit(edit.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
@@ -110,13 +201,10 @@ function Articles({ canEdit }: { canEdit: boolean }) {
     </div>
   );
   return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap gap-2">
-        {canEdit ? <Button icon={<BookOpen />} onClick={() => setEdit(pol.articles.map((a) => ({ ...a })))}>عدّل اللائحة</Button> : null}
-        <Button variant="secondary" icon={<Printer />} onClick={() => printPolicy(hrx.settings, hr.rules.graceMin, hrx.settings.employer?.name ?? "")}>اطبع</Button>
-      </div>
-      <PolicyView s={hrx.settings} graceMin={hr.rules.graceMin} />
-    </div>
+    <PolicyView s={hrx.settings} graceMin={hr.rules.graceMin} actions={<>
+      {canEdit ? <Button icon={<BookOpen />} onClick={() => setEdit(pol.articles.map((a) => ({ ...a })))}>عدّل اللائحة</Button> : null}
+      <Button variant="secondary" icon={<Printer />} onClick={() => printPolicy(hrx.settings, hr.rules.graceMin, hrx.settings.employer?.name ?? "")}>اطبع</Button>
+    </>} />
   );
 }
 
@@ -145,7 +233,7 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader icon={<Wallet />} title="صرف المرتبات والسلف" />
-        <div className="grid gap-3">
+        <div className="grid gap-3 px-5 pb-5">
           <div className="grid gap-3 sm:grid-cols-3">{f("payFrom", "الصرف من يوم")}{f("payTo", "لـ يوم")}{f("reviewHours", "المراجعة خلال (ساعة)")}</div>
           {f("advancePct", "أقصى مجموع سلف في الشهر (% من الراتب)", "الموظف ما يقدرش يطلب أكتر من كده من صفحته")}
           <div className="grid gap-2">
@@ -162,7 +250,7 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
       </Card>
       <Card>
         <CardHeader icon={<BookOpen />} title="الإجازات والاستقالة" />
-        <div className="grid gap-3">
+        <div className="grid gap-3 px-5 pb-5">
           {f("leaveNoticeDays", "طلب الإجازة قبلها بكام يوم", "الموظف مش هيقدر يطلب إجازة (غير المرضية) أقرب من كده. الإدارة تقدر تسجل في أي وقت")}
           {f("unapprovedLeaveDays", "الإجازة من غير موافقة = خصم كام يوم من الرصيد")}
           {f("resignNoticeDays", "الاستقالة قبل آخر يوم بكام يوم")}
@@ -192,7 +280,7 @@ function Log() {
       {rights.edit ? (
         <Card>
           <CardHeader icon={<BellRing />} title="ابعت قرار أو تنبيه للموظفين" subtitle="بيظهر لكل موظف في نافذة لحد ما يضغط «قريت»." />
-          <div className="grid gap-2">
+          <div className="grid gap-2 px-5 pb-5">
             <Input label="العنوان" value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} />
             <Textarea label="النص (كل نقطة في سطر)" rows={3} value={t.text} onChange={(e) => setT({ ...t, text: e.target.value })} />
             <Button icon={<BellRing />} className="w-fit" onClick={send}>ابعت</Button>
@@ -201,7 +289,7 @@ function Log() {
       ) : null}
       <Card>
         <CardHeader icon={<BookOpen />} title="سجل التعديلات" subtitle="كل تعديل في القواعد أو اللائحة، ومين قراه من الموظفين." />
-        <div className="grid gap-2">
+        <div className="grid gap-2 px-5 pb-5">
           {pol.notices.length ? [...pol.notices].reverse().map((n) => (
             <div key={n.id} className="rounded-xl border border-line p-3 text-[13.5px]">
               <div className="flex flex-wrap items-center gap-2">

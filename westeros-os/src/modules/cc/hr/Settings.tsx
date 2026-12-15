@@ -1,9 +1,10 @@
 /** إعدادات الموارد البشرية: every list the HR screens choose from, editable (add, rename, stop, reorder, delete). */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Award, CalendarDays, Clock4, FileSignature, Gift, Plus, ShieldAlert, SlidersHorizontal, Trash2, UserPlus, Users } from "lucide-react";
 import { useDb } from "@/data/hooks";
-import { Button, Card, CardHeader, Input, Switch, useToast } from "@/ui";
+import { Button, Card, CardHeader, IconButton, Input, Switch, useToast } from "@/ui";
 import { useArea } from "../useAccess";
-import { GroupTitle } from "../finance/ui";
+import { TabBar } from "./look";
 import { ACTION_LABEL, type Checklist, type Criterion, type LeaveType, type Opt, type Penalty, type RequestType, type TaskTpl, type Violation, type HrSettings, newId, STEP_LABEL, type Approver } from "./model";
 import { saveSettings } from "./ops";
 import { BYLAW_PENALTIES } from "./policy";
@@ -22,61 +23,78 @@ export default function Settings() {
   const opt = (k: keyof HrSettings, title: string, subtitle?: string) => (
     <ListEditor<Opt> title={title} subtitle={subtitle} readOnly={readOnly} items={s[k] as Opt[]} onSave={put(k) as (v: Opt[]) => Promise<void>} cols={[{ key: "name", label: "الاسم", type: "text" }]} blank={() => ({ id: "", name: "", active: true })} />
   );
+  const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem(TAB_KEY) as Tab) || "general"; } catch { return "general"; } });
+  const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
+  const two = "grid items-start gap-4 lg:grid-cols-2";
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <ReadOnlyNote show={readOnly} what="تعديل إعدادات الموارد البشرية" />
-      <General readOnly={readOnly} />
+      <TabBar label="أقسام الإعدادات" value={tab} onChange={pick} items={TABS.map((t) => ({ value: t.value, label: t.label, icon: t.icon }))} />
 
-      <GroupTitle>الموظفين والعقود</GroupTitle>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        {opt("contractTypes", "أنواع العقود")}
-        <ListEditor title="أنواع المستندات" subtitle="المستندات اللي بتنتهي بيطلع لها تنبيه قبل انتهائها، والمطلوبة بتظهر ناقصة في ملف الموظف." readOnly={readOnly} items={s.docTypes} onSave={put("docTypes")}
-          cols={[{ key: "name", label: "المستند", type: "text" }, { key: "expires", label: "له تاريخ انتهاء", type: "switch" }, { key: "required", label: "مطلوب", type: "switch" }]} blank={() => ({ id: "", name: "", active: true, expires: false, required: false })} />
-      </div>
-      <ContractRules hrx={hrx} readOnly={readOnly} />
+      {tab === "general" ? <General readOnly={readOnly} /> : null}
 
-      <GroupTitle>الإجازات والطلبات</GroupTitle>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ListEditor<LeaveType> title="أنواع الإجازات" subtitle="الرصيد السنوي لكل نوع، والرصيد بيتحسب من الطلبات المعتمدة." readOnly={readOnly} items={s.leaveTypes} onSave={put("leaveTypes")}
-          cols={[{ key: "name", label: "النوع", type: "text" }, { key: "days", label: "أيام في السنة", type: "number" }, { key: "paid", label: "مدفوعة", type: "switch" }, { key: "carry", label: "الباقي يترحل", type: "switch" }]} blank={() => ({ id: "", name: "", active: true, days: 0, paid: true, carry: false })} />
-        <ListEditor<RequestType> title="أنواع الطلبات وسلسلة الموافقات" subtitle="كل نوع طلب ليه خطوات موافقة بالترتيب. افتح التفاصيل عشان تحدد الخطوات." readOnly={readOnly} items={s.requestTypes} onSave={put("requestTypes")}
-          cols={[{ key: "name", label: "النوع", type: "text" }, { key: "dates", label: "فيه تواريخ", type: "switch" }, { key: "money", label: "فيه مبلغ", type: "switch" }]}
+      {tab === "contracts" ? <>
+        <div className={two}>
+          {opt("contractTypes", "أنواع العقود")}
+          <ListEditor title="أنواع المستندات" subtitle="اللي ليها تاريخ انتهاء بيطلع لها تنبيه، والمطلوبة بتظهر ناقصة في ملف الموظف." readOnly={readOnly} items={s.docTypes} onSave={put("docTypes")}
+            cols={[{ key: "name", label: "المستند", type: "text" }, { key: "expires", label: "بينتهي", type: "switch" }, { key: "required", label: "مطلوب", type: "switch" }]} blank={() => ({ id: "", name: "", active: true, expires: false, required: false })} />
+        </div>
+        <ContractRules hrx={hrx} readOnly={readOnly} />
+      </> : null}
+
+      {tab === "leave" ? <div className={two}>
+        <ListEditor<LeaveType> title="أنواع الإجازات" subtitle="الرصيد السنوي لكل نوع، وبيتحسب من الطلبات المعتمدة." readOnly={readOnly} items={s.leaveTypes} onSave={put("leaveTypes")}
+          cols={[{ key: "name", label: "النوع", type: "text" }, { key: "days", label: "أيام/سنة", type: "number", width: "w-20" }, { key: "paid", label: "مدفوعة", type: "switch" }, { key: "carry", label: "بتترحل", type: "switch" }]} blank={() => ({ id: "", name: "", active: true, days: 0, paid: true, carry: false })} />
+        <ListEditor<RequestType> title="أنواع الطلبات وسلسلة الموافقات" subtitle="كل نوع ليه خطوات موافقة بالترتيب، من «التفاصيل»." readOnly={readOnly} items={s.requestTypes} onSave={put("requestTypes")}
+          cols={[{ key: "name", label: "النوع", type: "text" }, { key: "dates", label: "تواريخ", type: "switch" }, { key: "money", label: "مبلغ", type: "switch" }]}
           blank={() => ({ id: "", name: "", active: true, steps: ["direct", "hr"] })}
           render={(r, set) => <RequestTypeEditor r={r} set={set} readOnly={readOnly} />} />
-      </div>
+      </div> : null}
 
-      <GroupTitle>التوظيف</GroupTitle>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        {opt("stages", "مراحل التوظيف", "المتقدم بيتنقل بين المراحل دي بالترتيب. \"تم التعيين\" و\"مرفوض\" بيقفلوا الطلب.")}
+      {tab === "hiring" ? <div className={two}>
+        {opt("stages", "مراحل التوظيف", "المتقدم بيتنقل بينها بالترتيب. «تم التعيين» و«مرفوض» بيقفلوا الطلب.")}
         {opt("sources", "مصادر المتقدمين")}
-        <ListEditor<Checklist> title="قوائم استلام الموظف الجديد" subtitle="مهام أول أيام الموظف، ومين مسؤول عن كل مهمة، وبعد كام يوم من بدايته." readOnly={readOnly} items={s.onboarding} onSave={put("onboarding")}
+        <ListEditor<Checklist> title="قوائم استلام الموظف الجديد" subtitle="مهام أول أيام الموظف، ومين مسؤول عن كل مهمة، وبعد كام يوم." readOnly={readOnly} items={s.onboarding} onSave={put("onboarding")}
           cols={[{ key: "name", label: "اسم القائمة", type: "text" }]} blank={() => ({ id: "", name: "", active: true, tasks: [] })}
           render={(r, set) => <TasksEditor tasks={r.tasks} onChange={(tasks) => set({ ...r, tasks })} readOnly={readOnly} />} />
-      </div>
+      </div> : null}
 
-      <GroupTitle>التقييم والتدريب</GroupTitle>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ListEditor<Criterion> title="معايير التقييم" subtitle="كل معيار بيتقيم من 5، والوزن بيحدد أهميته في النتيجة." readOnly={readOnly} items={s.criteria} onSave={put("criteria")}
-          cols={[{ key: "name", label: "المعيار", type: "text" }, { key: "weight", label: "الوزن", type: "number" }, { key: "help", label: "شرح للمقيم", type: "text" }]} blank={() => ({ id: "", name: "", active: true, weight: 10 })} />
+      {tab === "review" ? <div className={two}>
+        <ListEditor<Criterion> title="معايير التقييم" subtitle="كل معيار من 5، والوزن بيحدد أهميته في النتيجة." readOnly={readOnly} items={s.criteria} onSave={put("criteria")}
+          cols={[{ key: "name", label: "المعيار", type: "text" }, { key: "weight", label: "الوزن", type: "number", width: "w-20" }, { key: "help", label: "شرح للمقيم", type: "text" }]} blank={() => ({ id: "", name: "", active: true, weight: 10 })} />
         {opt("courseCategories", "تصنيفات التدريب")}
-      </div>
+      </div> : null}
 
-      <GroupTitle>الإنذارات ونهاية الخدمة</GroupTitle>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ListEditor<Violation> title="المخالفات وسلم الجزاءات" subtitle="كل مخالفة ليها سلم: أول مرة كذا، تاني مرة كذا... والعد بيبدأ من جديد بعد عدد الشهور." readOnly={readOnly} items={s.violations} onSave={put("violations")}
-          cols={[{ key: "name", label: "المخالفة", type: "text" }, { key: "resetMonths", label: "يتصفر بعد (شهور)", type: "number", width: "w-36" }]} blank={() => ({ id: "", name: "", active: true, resetMonths: 6, ladder: [{ action: "written", days: 0 }] })}
-          render={(r, set) => <LadderEditor ladder={r.ladder} onChange={(ladder) => set({ ...r, ladder })} readOnly={readOnly} />} />
-        {!readOnly ? <BylawPenalties /> : null}
-        {opt("exitReasons", "أسباب ترك العمل")}
-        {opt("exitQuestions", "أسئلة مقابلة الخروج")}
-        <Card>
-          <CardHeader title="مهام إخلاء الطرف" subtitle="بتتعمل لكل موظف بتنتهي خدمته قبل صرف مستحقاته." />
-          <div className="px-5 pb-5"><TasksEditor tasks={s.clearance} onChange={(t) => put("clearance")(t)} readOnly={readOnly} save /></div>
-        </Card>
-      </div>
+      {tab === "exit" ? <div className={two}>
+        <div className="grid gap-4">
+          {!readOnly ? <BylawPenalties /> : null}
+          <ListEditor<Violation> title="المخالفات وسلم الجزاءات" subtitle="أول مرة كذا، تاني مرة كذا… والعد بيتصفر بعد عدد الشهور." readOnly={readOnly} items={s.violations} onSave={put("violations")}
+            cols={[{ key: "name", label: "المخالفة", type: "text" }, { key: "resetMonths", label: "يتصفر (شهر)", type: "number", width: "w-24" }]} blank={() => ({ id: "", name: "", active: true, resetMonths: 6, ladder: [{ action: "written", days: 0 }] })}
+            render={(r, set) => <LadderEditor ladder={r.ladder} onChange={(ladder) => set({ ...r, ladder })} readOnly={readOnly} />} />
+        </div>
+        <div className="grid gap-4">
+          {opt("exitReasons", "أسباب ترك العمل")}
+          {opt("exitQuestions", "أسئلة مقابلة الخروج")}
+          <Card>
+            <CardHeader title="مهام إخلاء الطرف" subtitle="بتتعمل لكل موظف بتنتهي خدمته قبل صرف مستحقاته." />
+            <div className="px-5 pb-5"><TasksEditor tasks={s.clearance} onChange={(t) => put("clearance")(t)} readOnly={readOnly} save /></div>
+          </Card>
+        </div>
+      </div> : null}
     </div>
   );
 }
+
+type Tab = "general" | "contracts" | "leave" | "hiring" | "review" | "exit";
+const TAB_KEY = "westeros.hrSettingsTab";
+const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
+  { value: "general", label: "عام", icon: <SlidersHorizontal /> },
+  { value: "contracts", label: "العقود والمستندات", icon: <FileSignature /> },
+  { value: "leave", label: "الإجازات والطلبات", icon: <CalendarDays /> },
+  { value: "hiring", label: "التوظيف", icon: <UserPlus /> },
+  { value: "review", label: "التقييم والتدريب", icon: <Award /> },
+  { value: "exit", label: "الجزاءات ونهاية الخدمة", icon: <ShieldAlert /> },
+];
 
 function General({ readOnly }: { readOnly: boolean }) {
   const hrx = useHrx();
@@ -87,38 +105,61 @@ function General({ readOnly }: { readOnly: boolean }) {
   const [busy, setBusy] = useState(false);
   const n = (k: "alertDays" | "probationDays" | "noticeDays" | "monthDays" | "passMark", label: string, hint?: string) => <Input label={label} hint={hint} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v[k])} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) || 0 })} />;
   const save = async () => { setBusy(true); try { await saveSettings(db, hrx, v); toast({ tone: "success", title: "تم الحفظ" }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); } };
+  const setG = (i: number, k: "fromYears" | "months", x: string) => setV({ ...v, gratuity: v.gratuity.map((g, j) => (j === i ? { ...g, [k]: Number(x) || 0 } : g)) });
+  const base = { alertDays: s.alertDays, probationDays: s.probationDays, noticeDays: s.noticeDays, monthDays: s.monthDays, passMark: s.passMark, jobSetsRole: s.jobSetsRole, pushDeductions: s.pushDeductions, gratuity: s.gratuity, minStaff: s.minStaff };
+  const dirty = !readOnly && JSON.stringify(v) !== JSON.stringify(base);
   return (
-    <Card>
-      <CardHeader title="الإعدادات العامة" action={readOnly ? null : <Button size="sm" loading={busy} onClick={save}>حفظ</Button>} />
-      <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3 lg:grid-cols-5">
-        {n("alertDays", "تنبيه قبل الانتهاء (يوم)", "للعقود والمستندات")}
-        {n("probationDays", "فترة التجربة (يوم)")}
-        {n("noticeDays", "فترة الإخطار (يوم)")}
-        {n("monthDays", "أيام الشهر لحساب اليومية")}
-        {n("passMark", "درجة النجاح في التدريب %")}
-        <div className="sm:col-span-3 lg:col-span-5 grid gap-2">
-          <Switch disabled={readOnly} checked={v.jobSetsRole} onChange={(x) => setV({ ...v, jobSetsRole: x })} label="الوظيفة بتحدد صلاحيات الموظف" description="لما تحط موظف في وظيفة، بياخد دور الوظيفة (وصلاحياته وأقسامه) تلقائياً. الأدوار نفسها بتتعدل من المستخدمين ← الأدوار." />
-          <Switch disabled={readOnly} checked={v.pushDeductions} onChange={(x) => setV({ ...v, pushDeductions: x })} label="خصم الجزاءات ينزل على الراتب تلقائياً" description="الإنذار اللي فيه خصم بيتسجل خصم في الحسابات ← حركات الموظفين ويدخل كشف رواتب الشهر." />
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Card className="lg:col-span-2">
+        <CardHeader icon={<Clock4 />} title="المدد والحسابات" subtitle="بتتطبق على كل الموظفين، وتقدر تغيرها لكل نوع عقد من «العقود والمستندات»." />
+        <div className="grid gap-x-4 gap-y-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-5">
+          {n("alertDays", "تنبيه قبل الانتهاء (يوم)", "للعقود والمستندات")}
+          {n("probationDays", "فترة التجربة (يوم)")}
+          {n("noticeDays", "فترة الإخطار (يوم)")}
+          {n("monthDays", "أيام الشهر لليومية")}
+          {n("passMark", "النجاح في التدريب %")}
         </div>
-        <div className="sm:col-span-3 lg:col-span-5 grid gap-2">
-          <span className="text-[13px] font-semibold">مكافأة نهاية الخدمة (شهور راتب عن كل سنة)</span>
-          {v.gratuity.map((g, i) => (
-            <div key={i} className="flex flex-wrap items-end gap-2">
-              <Input label="من سنة" wrapClassName="w-28" dir="ltr" disabled={readOnly} value={String(g.fromYears)} onChange={(e) => setV({ ...v, gratuity: v.gratuity.map((x, j) => (j === i ? { ...x, fromYears: Number(e.target.value) || 0 } : x)) })} />
-              <Input label="شهور عن كل سنة" wrapClassName="w-36" dir="ltr" disabled={readOnly} value={String(g.months)} onChange={(e) => setV({ ...v, gratuity: v.gratuity.map((x, j) => (j === i ? { ...x, months: Number(e.target.value) || 0 } : x)) })} />
-              {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => setV({ ...v, gratuity: v.gratuity.filter((_, j) => j !== i) })}>حذف</Button>}
-            </div>
-          ))}
-          {readOnly ? null : <div><Button size="sm" variant="outline" onClick={() => setV({ ...v, gratuity: [...v.gratuity, { fromYears: 10, months: 1 }] })}>إضافة شريحة</Button></div>}
+      </Card>
+      <Card>
+        <CardHeader icon={<SlidersHorizontal />} title="التشغيل التلقائي" />
+        <div className="grid divide-y divide-line px-5 pb-3">
+          <div className="py-1"><Switch disabled={readOnly} checked={v.jobSetsRole} onChange={(x) => setV({ ...v, jobSetsRole: x })} label="الوظيفة بتحدد الصلاحيات" description="الموظف بياخد دور وظيفته وصلاحياته تلقائيًا. الأدوار بتتعدل من المستخدمين ← الأدوار." /></div>
+          <div className="py-1"><Switch disabled={readOnly} checked={v.pushDeductions} onChange={(x) => setV({ ...v, pushDeductions: x })} label="خصم الجزاءات ينزل على الراتب" description="الإنذار اللي فيه خصم بيتسجل في حركات الموظفين ويدخل كشف الشهر." /></div>
         </div>
-        <div className="sm:col-span-3 lg:col-span-5 grid gap-2">
-          <span className="text-[13px] font-semibold">أقل عدد موظفين في اليوم لكل فرع (تنبيه لو الورديات ناقصة ناس)</span>
-          <div className="flex flex-wrap gap-2">
-            {hrx.branches.map((b) => <Input key={b.id} label={b.name.ar} wrapClassName="w-40" dir="ltr" disabled={readOnly} value={String(v.minStaff[b.id] ?? "")} onChange={(e) => setV({ ...v, minStaff: { ...v.minStaff, [b.id]: Number(e.target.value) || 0 } })} />)}
-          </div>
+      </Card>
+      <Card>
+        <CardHeader icon={<Users />} title="أقل عدد موظفين في اليوم" subtitle="تنبيه لو ورديات الفرع ناقصة ناس." />
+        <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
+          {hrx.branches.map((b) => <Input key={b.id} label={b.name.ar} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v.minStaff[b.id] ?? "")} onChange={(e) => setV({ ...v, minStaff: { ...v.minStaff, [b.id]: Number(e.target.value) || 0 } })} />)}
         </div>
-      </div>
-    </Card>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader icon={<Gift />} title="مكافأة نهاية الخدمة" subtitle="شهور راتب عن كل سنة خدمة، حسب الشريحة." />
+        <div className="grid px-5 pb-5">
+          {v.gratuity.length ? <div className="hidden items-center gap-3 border-b border-line px-2 pb-2 text-[12px] font-semibold text-muted sm:flex"><span className="w-32">من سنة</span><span className="w-40">شهور عن كل سنة</span><span className="flex-1">يعني</span></div> : null}
+          <ul className="grid">
+            {v.gratuity.map((g, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-3 border-b border-line/70 px-2 py-1.5 last:border-b-0">
+                <Input aria-label="من سنة" placeholder="من سنة" wrapClassName="w-32" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(g.fromYears)} onChange={(e) => setG(i, "fromYears", e.target.value)} />
+                <Input aria-label="شهور عن كل سنة" placeholder="شهور" wrapClassName="w-40" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(g.months)} onChange={(e) => setG(i, "months", e.target.value)} />
+                <span className="min-w-0 flex-1 text-[13px] text-muted">من السنة {g.fromYears}: {g.months} شهر عن كل سنة</span>
+                {readOnly ? null : <IconButton label="حذف الشريحة" size="sm" onClick={() => setV({ ...v, gratuity: v.gratuity.filter((_, j) => j !== i) })}><Trash2 /></IconButton>}
+              </li>
+            ))}
+          </ul>
+          {v.gratuity.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-[13.5px] text-muted">مفيش شرايح.</p>}
+          {readOnly ? null : <div className="pt-3"><Button size="sm" variant="outline" icon={<Plus />} onClick={() => setV({ ...v, gratuity: [...v.gratuity, { fromYears: 10, months: 1 }] })}>إضافة شريحة</Button></div>}
+        </div>
+      </Card>
+      {dirty ? (
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-ink px-4 py-2.5 text-surface shadow-sf lg:col-span-2">
+          <span className="size-2 rounded-full bg-brass" />
+          <span className="flex-1 text-[13.5px] font-semibold">في تعديلات لسه ما اتحفظتش</span>
+          <Button size="sm" variant="ghost" className="text-surface hover:bg-white/10" onClick={() => setV(base)}>تراجع</Button>
+          <Button size="sm" loading={busy} onClick={save}>احفظ</Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -136,7 +177,7 @@ function RequestTypeEditor({ r, set, readOnly }: { r: RequestType; set: (r: Requ
         <div key={i} className="flex items-end gap-2">
           <span className="pb-3 text-[13px] text-muted">{i + 1}.</span>
           <Sel label="مين يوافق" className="min-w-56" disabled={readOnly} value={st} onChange={(x) => set({ ...r, steps: r.steps.map((y, j) => (j === i ? (x as Approver) : y)) })} options={choices} />
-          {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => set({ ...r, steps: r.steps.filter((_, j) => j !== i) })}>حذف</Button>}
+          {readOnly ? null : <IconButton label="حذف" size="sm" onClick={() => set({ ...r, steps: r.steps.filter((_, j) => j !== i) })}><Trash2 /></IconButton>}
         </div>
       ))}
       {readOnly ? null : <div><Button size="sm" variant="outline" onClick={() => set({ ...r, steps: [...r.steps, "hr"] })}>إضافة خطوة</Button></div>}
@@ -152,16 +193,20 @@ function TasksEditor({ tasks, onChange, readOnly, save }: { tasks: TaskTpl[]; on
   const list = save ? rows ?? tasks : tasks;
   const put = (t: TaskTpl[]) => (save ? setRows(t) : onChange(t));
   return (
-    <div className="grid gap-2">
-      {list.map((t, i) => (
-        <div key={t.id} className="flex flex-wrap items-end gap-2">
-          <Input label="المهمة" wrapClassName="min-w-48 flex-1" disabled={readOnly} value={t.text} onChange={(e) => put(list.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
-          <Sel label="المسؤول" className="w-40" disabled={readOnly} value={t.who} onChange={(w) => put(list.map((x, j) => (j === i ? { ...x, who: w } : x)))} options={WHO} />
-          <Input label="بعد كام يوم" wrapClassName="w-24" dir="ltr" disabled={readOnly} value={String(t.dueDay)} onChange={(e) => put(list.map((x, j) => (j === i ? { ...x, dueDay: Number(e.target.value) || 0 } : x)))} />
-          {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => put(list.filter((_, j) => j !== i))}>حذف</Button>}
-        </div>
-      ))}
-      {readOnly ? null : <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => put([...list, { id: newId(), text: "", who: "hr", dueDay: 0 }])}>إضافة مهمة</Button>{save && rows ? <Button size="sm" onClick={async () => { await onChange(rows); setRows(null); }}>حفظ</Button> : null}</div>}
+    <div className="grid">
+      {list.length ? <div className="hidden items-center gap-2 border-b border-line px-1 pb-2 text-[12px] font-semibold text-muted sm:flex"><span className="min-w-0 flex-1">المهمة</span><span className="w-40">المسؤول</span><span className="w-24">بعد كام يوم</span>{readOnly ? null : <span className="w-8" />}</div> : null}
+      <ul className="grid">
+        {list.map((t, i) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-2 border-b border-line/70 px-1 py-1.5 last:border-b-0 sm:flex-nowrap">
+            <Input aria-label="المهمة" placeholder="المهمة" wrapClassName="min-w-0 flex-1 basis-48" disabled={readOnly} value={t.text} onChange={(e) => put(list.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+            <Sel aria-label="المسؤول" className="w-40" disabled={readOnly} value={t.who} onChange={(w) => put(list.map((x, j) => (j === i ? { ...x, who: w } : x)))} options={WHO} />
+            <Input aria-label="بعد كام يوم" placeholder="يوم" wrapClassName="w-24" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(t.dueDay)} onChange={(e) => put(list.map((x, j) => (j === i ? { ...x, dueDay: Number(e.target.value) || 0 } : x)))} />
+            {readOnly ? null : <IconButton label="حذف" size="sm" onClick={() => put(list.filter((_, j) => j !== i))}><Trash2 /></IconButton>}
+          </li>
+        ))}
+      </ul>
+      {list.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">مفيش مهام.</p>}
+      {readOnly ? null : <div className="flex gap-2 pt-3"><Button size="sm" variant="outline" icon={<Plus />} onClick={() => put([...list, { id: newId(), text: "", who: "hr", dueDay: 0 }])}>إضافة مهمة</Button>{save && rows ? <Button size="sm" onClick={async () => { await onChange(rows); setRows(null); }}>حفظ</Button> : null}</div>}
     </div>
   );
 }
@@ -176,7 +221,7 @@ function LadderEditor({ ladder, onChange, readOnly }: { ladder: Penalty[]; onCha
           {p.action === "deduct" || p.action === "suspend" || p.action === "final" ? <Input label="أيام خصم" wrapClassName="w-24" dir="ltr" disabled={readOnly} value={String(p.days)} onChange={(e) => onChange(ladder.map((x, j) => (j === i ? { ...x, days: Number(e.target.value) || 0 } : x)))} /> : null}
           {p.action === "deduct" ? <Input label="مبلغ ثابت (ج)" wrapClassName="w-28" dir="ltr" disabled={readOnly} value={String(p.fixed ?? 0)} onChange={(e) => onChange(ladder.map((x, j) => (j === i ? { ...x, fixed: Number(e.target.value) || 0 } : x)))} /> : null}
           {p.action === "deduct" ? <Switch checked={!!p.itemValue} disabled={readOnly} onChange={(v) => onChange(ladder.map((x, j) => (j === i ? { ...x, itemValue: v } : x)))} label="+ قيمة الصنف" /> : null}
-          {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => onChange(ladder.filter((_, j) => j !== i))}>حذف</Button>}
+          {readOnly ? null : <IconButton label="حذف" size="sm" onClick={() => onChange(ladder.filter((_, j) => j !== i))}><Trash2 /></IconButton>}
         </div>
       ))}
       {readOnly ? null : <div><Button size="sm" variant="outline" onClick={() => onChange([...ladder, { action: "deduct", days: 1 }])}>إضافة درجة</Button></div>}
@@ -202,7 +247,7 @@ function BylawPenalties() {
   return (
     <Card>
       <CardHeader title="جدول جزاءات لائحة العمل" subtitle={`${missing.length} مخالفة من اللائحة لسه مش موجودة هنا (خناقة 5 أيام، 100 / 50 / 30 جنيه، قيمة الصنف).`} />
-      <Button disabled={busy} onClick={load}>ضيفهم</Button>
+      <div className="px-5 pb-5"><Button disabled={busy} onClick={load}>ضيفهم</Button></div>
     </Card>
   );
 }
