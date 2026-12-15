@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ring } from "@/modules/cc/hall/alert";
 import { createPortal } from "react-dom";
-import { BellRing, Check, ChefHat, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
+import { BellRing, Check, ChefHat, ChevronDown, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import { callPickupGuest } from "@/modules/cc/hall/PushRelay";
@@ -76,6 +76,8 @@ export default function PassPage() {
   const cooking = tickets.filter((t) => t.state !== "ready");
   // a clear ring when an order becomes ready (Saqr 2026-12-14 19:07); the first tap anywhere opens the sound
   const seen = useRef<Set<string> | null>(null);
+  /** orders this pass device marked ready itself */
+  const mine = useRef<Set<string>>(new Set());
   useEffect(() => {
     const on = () => unlockAudio();
     document.addEventListener("pointerdown", on, { once: true });
@@ -83,14 +85,41 @@ export default function PassPage() {
   }, []);
   useEffect(() => {
     const keys = new Set(ready.map((t) => t.key));
-    if (seen.current && [...keys].some((k) => !seen.current!.has(k))) ring("bell", 3);
+    // جاهز من شاشة المطبخ بس اللي يرن؛ اللي ضغط «جاهز» من جهاز التسليم نفسه ما يرنش (Saqr 2026-12-15 15:51)
+    if (seen.current && ready.some((t) => !seen.current!.has(t.key) && !mine.current.has(t.order.id))) ring("bell", 3);
     if (data.orders.length || seen.current) seen.current = keys;
   }, [ready.map((t) => t.key).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   // جاهز وما حدا نادى عليه (Saqr 2026-12-14 19:21): the pass device rings again every 30 seconds until the staff call
   // the customer, the waiter or the driver (or hand it over)
   const [called, setCalled] = useState<Set<string>>(() => new Set());
   const mark = (t: Ticket) => setCalled((s) => new Set(s).add(t.key));
-  const waitingCall = ready.filter((t) => !called.has(t.key)).length;
+  const waitingCall = ready.filter((t) => !called.has(t.key) && !mine.current.has(t.order.id)).length;
+  /** كروت مفتوحة لعرض الأصناف (Saqr 2026-12-15 15:33) */
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const nm = (n: unknown) => (typeof n === "string" ? n : ((n as { ar?: string; en?: string } | null)?.ar ?? (n as { en?: string } | null)?.en ?? ""));
+  const lines = (t: Ticket) => (
+    <ul className="grid gap-1.5 px-3 pb-2 text-[14px]">
+      {t.items.map((i) => (
+        <li key={i.id} className="flex items-start gap-2">
+          <b className="num min-w-[2ch] text-ink" dir="ltr">{i.qty}×</b>
+          <span className="min-w-0 flex-1">
+            <span className={cn("font-semibold", i.status === "ready" ? "text-ok" : "text-ink")}>{nm(i.name)}</span>
+            {i.modifiers?.length ? <span className="block text-[12.5px] text-ink-2">{i.modifiers.map((m) => nm(m.name)).join("، ")}</span> : null}
+            {i.notes ? <span className="block text-[12.5px] font-semibold text-warn">{i.notes}</span> : null}
+          </span>
+          {i.status === "ready" ? <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-label={L("جاهز", "Ready")} /> : null}
+        </li>
+      ))}
+    </ul>
+  );
+  const summary = (t: Ticket) => t.items.map((i) => `${i.qty}× ${nm(i.name)}`).join("، ");
+  const fold = (t: Ticket, cls: string) => (
+    <button type="button" aria-expanded={open.has(t.key)} onClick={() => toggle(t.key)} className={cn("flex w-full items-start gap-2 text-start", cls)}>
+      <span className={cn("min-w-0 flex-1", open.has(t.key) ? "font-semibold text-ink" : "line-clamp-2")}>{open.has(t.key) ? L(`الأصناف (${t.items.length})`, `Items (${t.items.length})`) : summary(t)}</span>
+      <ChevronDown className={cn("mt-0.5 size-4 shrink-0 text-muted transition-transform", open.has(t.key) && "rotate-180")} aria-hidden />
+    </button>
+  );
   useEffect(() => {
     if (!waitingCall) return;
     const t = setInterval(() => ring("bell", 2), 30_000);
@@ -119,6 +148,7 @@ export default function PassPage() {
   const icon = (t: Ticket) => (t.kind === "delivery" ? <Truck /> : t.kind === "takeaway" ? <ShoppingBag /> : <UtensilsCrossed />);
 
   const markReady = async (t: Ticket) => {
+    mine.current.add(t.order.id);
     await applyAction(db, t.items.filter((i) => i.status === "sent" || i.status === "preparing"), "bump");
   };
   const serve = async (t: Ticket) => {
@@ -162,14 +192,14 @@ export default function PassPage() {
 
   const body = (
     <div className="flex flex-col gap-4" onPointerDown={unlockAudio}>
-      <div className="flex items-center gap-2">
-        <h1 className="flex flex-1 items-center gap-2 text-[22px] font-bold">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[22px] font-bold">
           <Check className="size-6 text-ok" aria-hidden /> {L("جاهز للتسليم", "Ready")} <span className="num text-muted">({ready.length})</span>
         </h1>
         <Button variant="secondary" icon={full ? <Minimize2 /> : <Maximize2 />} onClick={toggleFull}>{full ? L("خروج من الشاشة الكاملة", "Exit full screen") : L("شاشة كاملة", "Full screen")}</Button>
       </div>
       {ready.length ? (
-        <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+        <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))]">
           {ready.map((t) => {
             const drv = t.order.driverId ? drivers.find((d) => d.id === t.order.driverId) : null;
             return (
@@ -178,23 +208,24 @@ export default function PassPage() {
                   <span className="font-display text-[30px] font-bold leading-none" dir="ltr">#{t.order.number}</span>
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{typeOf(t)} · {where(t)}</span></span>
                 </div>
-                <p className="px-3 py-2 text-[13.5px] text-ink-2">{t.items.map((i) => `${i.qty}× ${typeof i.name === "string" ? i.name : (i.name as { ar?: string }).ar ?? ""}`).join("، ")}</p>
+                {fold(t, "px-3 py-2 text-[13.5px] text-ink-2")}
+                {open.has(t.key) ? lines(t) : null}
                 <div className="mt-auto grid gap-2 border-t border-line p-2">
                   {forDriver(t) ? (
-                    <div className="flex gap-2">
-                      <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callDriver(t)}>{L("نادي المندوب", "Call driver")}</Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => callDriver(t)}>{L("نادي المندوب", "Call driver")}</Button>
                       {t.kind === "delivery" ? (
-                        <Button size="lg" className="flex-1" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
+                        <Button size="lg" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
                           {drv ? L(`سلّم لـ ${drv.name}`, `Hand to ${drv.name}`) : L("سلّم للمندوب", "Hand to driver")}
                         </Button>
                       ) : null}
                     </div>
                   ) : (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {/* نادي الزبون: الخدمة الذاتية أو طلب استلام. نادي الجرسون: الخدمة الكاملة أو شبه الذاتية (Saqr 2026-12-14) */}
-                      {t.kind !== "dine_in" || !hallStaff ? <Button size="lg" variant="brass" className="flex-1" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button> : null}
+                      {t.kind !== "dine_in" || !hallStaff ? <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button> : null}
                       {t.kind === "dine_in" && hallStaff ? (
-                        <Button size="lg" variant="secondary" className="flex-1" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الجرسون", "Call waiter")}</Button>
+                        <Button size="lg" variant="secondary" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الجرسون", "Call waiter")}</Button>
                       ) : null}
                     </div>
                   )}
@@ -212,7 +243,7 @@ export default function PassPage() {
         <ChefHat className="size-5 text-muted" aria-hidden /> {L("بيتحضر", "Cooking")} <span className="num text-muted">({cooking.length})</span>
       </h2>
       {cooking.length ? (
-        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
+        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))]">
           {cooking.map((t) => {
             const done = t.items.filter((i) => i.status === "ready").length;
             const tm = timing(t);
@@ -223,6 +254,8 @@ export default function PassPage() {
                   <span className="flex min-w-0 flex-1 items-center gap-1 text-[13px] font-semibold text-ink-2">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
                   <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
                 </div>
+                {fold(t, "text-[12.5px] text-ink-2")}
+                {open.has(t.key) ? <div className="-mx-3">{lines(t)}</div> : null}
                 <span className={cn("num text-[14px] font-bold", tm.level === "red" ? "text-danger" : tm.level === "amber" ? "text-warn" : "text-ok")}>
                   {tm.text}{tm.level === "amber" && tm.left >= 0 ? " · قرب يتأخر" : ""}
                 </span>
