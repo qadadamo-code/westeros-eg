@@ -9,7 +9,7 @@ import { BarChart3, Camera, ClipboardCheck, Image as ImageIcon, Plus, Trash2, Us
 import { useLive, useRepo } from "@/data/hooks";
 import type { HallSetup, PrintSetup, StaffTask } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, Input, Segmented, Switch } from "@/ui";
+import { Badge, Button, Card, Dialog, IconButton, Input, Segmented, Switch } from "@/ui";
 import { memberReport, modeOf, periodRange, type PeriodKey } from "./logic";
 import { whenOf } from "./MyTasks";
 import { photoUrl } from "./photo";
@@ -50,23 +50,29 @@ function Editor({ hall, save, readOnly, branchId }: Props) {
     <Card className="grid gap-3 p-4">
       <Head icon={<ClipboardCheck />} title="مهام الموظفين" help="اختار الموظف وحدد مهامه. المهمة بتظهر له في «صفحتي» وفي شاشة الخدمات، ولما يخلص بيصور النتيجة ويدوس «تم»."
         action={readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={add}>مهمة</Button>} />
-      <div className="flex flex-wrap gap-1.5">
-        {[{ id: "all", name: "الكل" }, { id: "general", name: "مهام عامة" }, ...staff].map((m) => (
-          <button key={m.id} type="button" onClick={() => setWho(m.id)} className={cn("rounded-full border px-3 py-1.5 text-[13px] font-semibold", who === m.id ? "border-brass bg-brass text-black" : "border-line bg-surface-2")}>
-            {m.name}{m.id !== "all" ? ` (${tasks.filter((t) => (m.id === "general" ? !t.memberIds?.length : t.memberIds?.includes(m.id))).length})` : ""}
-          </button>
-        ))}
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 no-scrollbar sm:flex-wrap" role="radiogroup" aria-label="الموظف">
+        {[{ id: "all", name: "الكل" }, { id: "general", name: "مهام عامة" }, ...staff].map((m) => {
+          const n = m.id === "all" ? tasks.length : tasks.filter((t) => (m.id === "general" ? !t.memberIds?.length : t.memberIds?.includes(m.id))).length;
+          const on = who === m.id;
+          return (
+            <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => setWho(m.id)}
+              className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors", on ? "border-transparent bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong")}>
+              {m.name}
+              {n ? <span className={cn("min-w-5 rounded-full px-1.5 text-center font-mono text-[11.5px]", on ? "bg-bg/20" : "bg-brass/20 text-brass-text")}>{n}</span> : null}
+            </button>
+          );
+        })}
       </div>
       {shown.length ? (
         <div className="grid gap-2">
           {shown.map((t) => {
             const mode = modeOf(t);
             return (
-              <div key={t.id} className="grid gap-2 rounded-xl border border-line p-3">
-                <div className="grid items-end gap-2 sm:grid-cols-[2fr_1.4fr_auto]">
+              <div key={t.id} className="grid gap-3 rounded-2xl border border-line bg-surface-2/40 p-4">
+                <div className="grid items-end gap-3 sm:grid-cols-[2fr_1.4fr_auto]">
                   <Input label="المهمة" defaultValue={t.title} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== t.title && edit(t.id, { title: e.target.value.trim() || t.title })} />
                   <Input label="المكان" defaultValue={t.place} disabled={readOnly} placeholder="الحمامات" onBlur={(e) => e.target.value.trim() !== t.place && edit(t.id, { place: e.target.value.trim() })} />
-                  {readOnly ? null : <Button variant="ghost" size="sm" aria-label="امسح المهمة" icon={<Trash2 />} onClick={() => put(tasks.filter((x) => x.id !== t.id))} />}
+                  {readOnly ? null : <IconButton size="sm" label="امسح المهمة" className="mb-1.5 hover:text-danger" onClick={() => put(tasks.filter((x) => x.id !== t.id))}><Trash2 /></IconButton>}
                 </div>
                 <Segmented size="sm" label="التوقيت" value={mode} onChange={(v) => edit(t.id, { mode: v })}
                   options={[{ value: "shift", label: "مرة خلال الدوام" }, { value: "at", label: "في مواعيد محددة" }, { value: "every", label: "كل كام دقيقة" }]} />
@@ -77,10 +83,10 @@ function Editor({ hall, save, readOnly, branchId }: Props) {
                     <Input label="لحد" type="time" defaultValue={t.to ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.to ?? "") && edit(t.id, { to: e.target.value })} />
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[13px]">
                   <Users className="size-4 text-muted" />
                   {t.memberIds?.length ? t.memberIds.map((id) => <Badge key={id} size="sm" tone="brass">{name.get(id) ?? "موظف"}</Badge>) : <Badge size="sm">عامة لأي موظف</Badge>}
-                  {readOnly ? null : <Button size="sm" variant="ghost" onClick={() => setPick(t.id)}>الموظفين</Button>}
+                  {readOnly ? null : <Button size="sm" variant="outline" onClick={() => setPick(t.id)}>اختار الموظفين</Button>}
                   <span className="flex-1" />
                   <Switch label="صورة عند الانتهاء" checked={t.photo !== false} disabled={readOnly} onChange={(v: boolean) => edit(t.id, { photo: v })} />
                 </div>
@@ -90,7 +96,12 @@ function Editor({ hall, save, readOnly, branchId }: Props) {
           })}
         </div>
       ) : (
-        <p className="text-[13px] text-muted">لسه مفيش مهام هنا. مثال: تنظيف الحمامات كل 60 دقيقة، أو ترتيب المخزن مرة خلال الدوام.</p>
+        <div className="grid place-items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-8 text-center">
+          <ClipboardCheck className="size-7 text-faint" aria-hidden />
+          <p className="text-[13.5px] font-semibold text-ink-2">لسه مفيش مهام هنا</p>
+          <p className="text-[12.5px] text-muted">مثال: تنظيف الحمامات كل 60 دقيقة، أو ترتيب المخزن مرة خلال الدوام.</p>
+          {readOnly ? null : <Button size="sm" variant="outline" icon={<Plus />} onClick={add} className="mt-1">أضف مهمة</Button>}
+        </div>
       )}
       <Dialog open={!!picking} onClose={() => setPick(null)} title="الموظفين المسؤولين" description="لو ما اخترتش حد، المهمة بتبقى عامة لأي موظف." size="sm">
         {picking ? (

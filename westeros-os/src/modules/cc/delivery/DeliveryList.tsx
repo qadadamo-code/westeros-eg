@@ -38,7 +38,7 @@ export default function DeliveryList({ readOnly, methodsOnly }: { readOnly: bool
     } catch (e) { toast({ tone: "error", title: "تعذر الحذف", description: err(e) }); } finally { setBusy(false); }
   };
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+    <div className={methodsOnly ? "grid gap-5" : "grid items-start gap-5 lg:grid-cols-2"}>
       <Card>
         <CardHeader icon={<Truck />} title="مقدم خدمة التوصيل" subtitle={methodsOnly ? "اللي الكاشير بيختار منه في طلب التوصيل: شركات التوصيل المفعّلة، و«توصيل المطعم» لو عندك موظفين توصيل (اختياري)." : "لكل مقدم خدمة: مين بيوصل، إزاي الرسوم بتتحسب وبتتحصل، الرسوم لصالح مين ونسبة التحصيل. الباقي بيروح لحساب الإيرادات."} />
         {methods.some((m) => m.active) ? (
