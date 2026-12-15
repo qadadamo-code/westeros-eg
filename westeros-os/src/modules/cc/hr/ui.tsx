@@ -1,9 +1,9 @@
 /** Shared pieces of the HR screens: pickers, the generic record form (with the extra fields management adds), list editor. */
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Plus, Search, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, ArrowUp, ArrowDown, ChevronDown, MoreVertical } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { HrDoc } from "@/data/hrDocTypes";
-import { Badge, Button, Card, CardHeader, Dialog, Field, IconButton, Input, Select, Switch, Textarea, useToast, type SelectProps, type Tone } from "@/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Field, IconButton, Input, MenuItem, Popover, Select, Switch, SwitchTrack, Textarea, useToast, type SelectProps, type Tone } from "@/ui";
 import { cn } from "@/lib/cn";
 import { useArea } from "../useAccess";
 import { fmt, fromText, toText, Confirm } from "../finance/ui";
@@ -200,35 +200,73 @@ export function ListEditor<T extends { id: string; name?: string; active?: boole
     setBusy(true);
     try { await onSave(list); setRows(null); toast({ tone: "success", title: "تم الحفظ" }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
+  const hasActive = list.some((r) => "active" in r || r.active !== undefined);
+  const width = (c: ColSpec<T>) => c.width ?? (c.type === "number" ? "w-24" : c.type === "switch" ? "sm:w-16" : c.type === "select" ? "w-40" : "min-w-24 flex-1");
+  const shownCount = list.filter((r) => r.active !== false).length;
   return (
     <Card>
-      <CardHeader title={title} subtitle={subtitle} action={dirty ? <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setRows(null)}>تراجع</Button><Button size="sm" loading={busy} onClick={save}>حفظ</Button></div> : null} />
-      <div className="grid gap-2 px-5 pb-5">
-        {list.map((r, i) => (
-          <div key={r.id} className={cn("grid gap-2 rounded-xl border border-line p-2.5", r.active === false && "opacity-60")}>
-            <div className="flex flex-wrap items-end gap-2">
-              {cols.map((c) => {
-                const val = r[c.key] as unknown;
-                if (c.type === "switch") return <label key={c.key} className="flex h-11 items-center gap-1.5 text-[13px]"><input type="checkbox" disabled={readOnly} checked={!!val} onChange={(e) => setRow(i, { ...r, [c.key]: e.target.checked })} />{c.label}</label>;
-                if (c.type === "select") return <Sel key={c.key} label={c.label} className={c.width ?? "w-40"} disabled={readOnly} value={String(val ?? "")} onChange={(x) => setRow(i, { ...r, [c.key]: x })} options={c.options ?? []} />;
-                return <Input key={c.key} label={c.label} wrapClassName={c.width ?? (c.type === "number" ? "w-24" : "min-w-40 flex-1")} disabled={readOnly} dir={c.type === "number" ? "ltr" : undefined} inputMode={c.type === "number" ? "decimal" : undefined}
-                  value={String(val ?? "")} onChange={(e) => setRow(i, { ...r, [c.key]: c.type === "number" ? (e.target.value === "" ? 0 : Number(e.target.value) || 0) : e.target.value })} />;
-              })}
-              <span className="ms-auto flex items-center">
-                {"active" in r || r.active !== undefined ? <label className="flex h-11 items-center gap-1.5 px-1 text-[13px]"><input type="checkbox" disabled={readOnly} checked={r.active !== false} onChange={(e) => setRow(i, { ...r, active: e.target.checked })} />شغال</label> : null}
-                {render ? <Button size="sm" variant="ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "إخفاء التفاصيل" : "التفاصيل"}</Button> : null}
-                <IconButton label="لفوق" size="sm" disabled={readOnly || i === 0} onClick={() => move(i, -1)}><ArrowUp /></IconButton>
-                <IconButton label="لتحت" size="sm" disabled={readOnly || i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown /></IconButton>
-                <IconButton label="حذف" size="sm" disabled={readOnly} onClick={() => setRows(list.filter((_, j) => j !== i))}><Trash2 /></IconButton>
-              </span>
-            </div>
-            {render && open === r.id ? <div className="rounded-lg bg-surface-2 p-2.5">{render(r, (x) => setRow(i, x))}</div> : null}
+      <CardHeader title={title} subtitle={subtitle}
+        action={dirty
+          ? <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setRows(null)}>تراجع</Button><Button size="sm" loading={busy} onClick={save}>حفظ</Button></div>
+          : list.length ? <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-muted">{shownCount}{shownCount !== list.length ? ` من ${list.length}` : ""}</span> : null} />
+      <div className="grid px-5 pb-5">
+        {list.length ? (
+          <div className="hidden items-center gap-2 border-b border-line px-2 pb-2 text-[12px] font-semibold text-muted sm:flex">
+            <span className="w-6 shrink-0 text-center">#</span>
+            {cols.map((c) => <span key={c.key} className={cn(c.type === "text" ? "" : "shrink-0", width(c), c.type === "switch" && "text-center")}>{c.label}</span>)}
+            {hasActive ? <span className="w-16 shrink-0 text-center">شغال</span> : null}
+            <span className={cn("shrink-0", render ? "w-[72px]" : "w-8")} />
           </div>
-        ))}
-        {list.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13.5px] text-muted">القائمة فاضية.</p>}
-        {readOnly ? null : <div><Button size="sm" variant="outline" icon={<Plus />} onClick={() => setRows([...list, { ...blank(), id: newId() }])}>إضافة</Button></div>}
+        ) : null}
+        <ul className="grid">
+          {list.map((r, i) => (
+            <li key={r.id} className={cn("group grid border-b border-line/70 last:border-b-0", r.active === false && "opacity-55")}>
+              <div className="flex flex-wrap items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-surface-2/70 sm:flex-nowrap">
+                <span className="hidden w-6 shrink-0 text-center text-[12px] font-semibold tabular-nums text-faint sm:block">{i + 1}</span>
+                {cols.map((c) => {
+                  const val = r[c.key] as unknown;
+                  if (c.type === "switch") return <MiniSwitch key={c.key} className={width(c)} label={c.label} disabled={readOnly} checked={!!val} onChange={(v) => setRow(i, { ...r, [c.key]: v })} />;
+                  if (c.type === "select") return <Sel key={c.key} aria-label={c.label} className={cn("shrink-0", width(c))} disabled={readOnly} value={String(val ?? "")} onChange={(x) => setRow(i, { ...r, [c.key]: x })} options={c.options ?? []} />;
+                  return <Input key={c.key} aria-label={c.label} placeholder={c.label} wrapClassName={cn(c.type === "text" ? "min-w-0" : "shrink-0", width(c))} disabled={readOnly} dir={c.type === "number" ? "ltr" : undefined} inputMode={c.type === "number" ? "decimal" : undefined}
+                    value={String(val ?? "")} onChange={(e) => setRow(i, { ...r, [c.key]: c.type === "number" ? (e.target.value === "" ? 0 : Number(e.target.value) || 0) : e.target.value })} />;
+                })}
+                {hasActive ? <MiniSwitch className="sm:w-16" label="شغال" disabled={readOnly} checked={r.active !== false} onChange={(v) => setRow(i, { ...r, active: v })} /> : null}
+                <span className="ms-auto flex shrink-0 items-center gap-0.5">
+                  {render ? <IconButton label={open === r.id ? "اقفل التفاصيل" : "التفاصيل"} size="sm" onClick={() => setOpen(open === r.id ? null : r.id)}><ChevronDown className={cn("transition-transform", open === r.id && "rotate-180")} /></IconButton> : null}
+                  {readOnly ? null : (
+                    <Popover align="end" width="w-44" trigger={({ props }) => <IconButton {...props} label="خيارات السطر" size="sm"><MoreVertical /></IconButton>}>
+                      {(close) => (
+                        <div className="grid gap-0.5 p-1">
+                          <MenuItem icon={<ArrowUp />} disabled={i === 0} onClick={() => { move(i, -1); close(); }}>لفوق</MenuItem>
+                          <MenuItem icon={<ArrowDown />} disabled={i === list.length - 1} onClick={() => { move(i, 1); close(); }}>لتحت</MenuItem>
+                          <MenuItem icon={<Trash2 />} danger onClick={() => { setRows(list.filter((_, j) => j !== i)); close(); }}>امسح</MenuItem>
+                        </div>
+                      )}
+                    </Popover>
+                  )}
+                </span>
+              </div>
+              {render && open === r.id ? <div className="mx-2 mb-2 rounded-xl border border-line bg-surface-2 p-3">{render(r, (x) => setRow(i, x))}</div> : null}
+            </li>
+          ))}
+        </ul>
+        {list.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-[13.5px] text-muted">القائمة فاضية.</p>}
+        {readOnly ? null : <div className="pt-3"><Button size="sm" variant="outline" icon={<Plus />} onClick={() => setRows([...list, { ...blank(), id: newId() }])}>إضافة</Button></div>}
       </div>
     </Card>
+  );
+}
+
+/** a small on/off inside a list row; its column title is the label (shown beside it on phones) */
+export function MiniSwitch({ checked, onChange, label, disabled, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; className?: string }) {
+  return (
+    <label className={cn("flex shrink-0 cursor-pointer items-center gap-2 sm:justify-center", disabled && "cursor-not-allowed opacity-60", className)}>
+      <span className="relative inline-flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
+        <input type="checkbox" role="switch" aria-label={label} className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+        <SwitchTrack on={checked} small />
+      </span>
+      <span className="text-[13px] sm:sr-only">{label}</span>
+    </label>
   );
 }
 

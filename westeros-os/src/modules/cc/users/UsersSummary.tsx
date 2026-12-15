@@ -5,7 +5,7 @@ import { useLive } from "@/data/hooks";
 import { StatTile } from "@/ui";
 import { userTypeOf, userTypesOf } from "../lib";
 import { useCc } from "../useCc";
-import { DonutCard, ListCard } from "../summary/kit";
+import { DonutCard, ListCard, Masonry, ReportHero } from "../summary/kit";
 
 export default function UsersSummary() {
   const cc = useCc();
@@ -50,18 +50,21 @@ export default function UsersSummary() {
   }, [all, cc]);
   return (
     <div className="grid gap-5">
+      <ReportHero icon={<Users />} label="الموظفين النشطين" value={<span className="num">{s.active.length}</span>}
+        chips={[{ label: "الأدوار", value: s.roles }, { label: "متوقفين", value: s.inactive }, { label: "بدون PIN", value: s.noPin }]}
+        gauge={{ value: s.active.length ? ((s.seen[0].value + s.seen[1].value) / s.active.length) * 100 : 0, label: "دخلوا خلال آخر 7 أيام", sub: `${s.seen[0].value + s.seen[1].value} من ${s.active.length} موظف` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile index={0} icon={<UserCheck />} label="موظفين نشطين" value={<span className="num">{s.active.length}</span>} />
         <StatTile index={1} tone={s.inactive ? "warn" : "ok"} icon={<UserX />} label="موظفين متوقفين" value={<span className="num">{s.inactive}</span>} />
         <StatTile index={2} tone="info" icon={<ShieldCheck />} label="الأدوار" value={<span className="num">{s.roles}</span>} />
         <StatTile index={3} tone={s.noPin ? "danger" : "ok"} icon={<KeyRound />} label="بدون رمز دخول" value={<span className="num">{s.noPin}</span>} sub="موظفين نشطين لسه مالهمش PIN" />
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <Masonry>
         <DonutCard icon={<Users />} title="الموظفين حسب الدور" rows={s.byRole} empty="لا يوجد موظفين بعد." />
         <DonutCard icon={<Building2 />} title="الموظفين حسب مكان العمل" rows={s.byBranch} empty="لا يوجد موظفين بعد." />
         <DonutCard icon={<Clock />} title="آخر دخول للسيستم" subtitle="الموظفين النشطين" rows={s.seen} empty="لا يوجد موظفين بعد." />
         <ListCard icon={<ShieldCheck />} title="الأكواد المستخدمة في كل دور" subtitle="عدد الموظفين من مدى أكواد الدور" rows={s.fill} format={(v) => <span className="num">{v} موظف</span>} empty="لا توجد أدوار بعد." />
-      </div>
+      </Masonry>
     </div>
   );
 }

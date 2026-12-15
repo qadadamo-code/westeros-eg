@@ -161,22 +161,35 @@ function DriverRulesCard({ setup, save, readOnly }: Props) {
     <Input key={k} label={`${label} (${unit})`} inputMode="numeric" dir="ltr" defaultValue={String(r[k])} disabled={readOnly} hint={hint} onBlur={(e) => set(k, e.target.value)} />
   );
   return (
-    <Card className="grid gap-2 p-4">
+    <Card className="grid gap-3 p-4">
       <Head icon={<Bike />} title="شاشة المندوب ومشرف المندوبين" help="المسافات بالمتر: الاستلام من لوكيشن الفرع، والتسليم من لوكيشن الزبون (0 = من غير شرط). الأوقات بالدقيقة: الطلب من غير مندوب من وقت فتحه، تأخير الاستلام من وقت ما يجهز، تأخير التسليم من وقت الاستلام، وبيتلون بيها المتأخر في شاشة المشرف. أقصى كاش: لو المندوب معاه أكتر منه، يورّد للكاشير قبل ما ياخد طلب جديد. إثبات التسليم: الزبون بيشوف الكود في لينك المتابعة ويقوله للمندوب، أو المندوب يصوّر الطلب عند الباب." />
-      <div className="grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3 [&_input]:h-9 [&_input]:text-[14px] [&_label]:text-[12px]">
-        {field("pickupM", "الاستلام في حدود", "متر")}
-        {field("dropM", "التسليم في حدود", "متر")}
-        {field("unassignedMin", "من غير مندوب بعد", "دقيقة")}
-        {field("latePickupMin", "تأخير الاستلام بعد", "دقيقة")}
-        {field("lateRoadMin", "تأخير التسليم بعد", "دقيقة")}
-        {field("staleGpsMin", "الموقع مقطوع بعد", "دقيقة")}
-        {field("maxCash", "أقصى كاش مع المندوب", "جنيه", "0 = من غير حد")}
-      </div>
-      <div className="max-w-xs">
-        <Select label="إثبات التسليم" value={r.proof ?? "none"} disabled={readOnly} onChange={(e) => void save({ driverRules: { ...r, proof: e.target.value as NonNullable<DriverRules["proof"]> } })}
-          options={[{ value: "none", label: "من غير إثبات" }, { value: "code", label: "كود الزبون (4 أرقام)" }, { value: "photo", label: "صورة عند الباب" }, { value: "either", label: "كود أو صورة" }]} />
+      <div className="grid gap-3 lg:grid-cols-[1fr_1.7fr_1fr] [&_input]:h-10 [&_input]:text-[14px] [&_label]:text-[12.5px]">
+        <RuleGroup title="المسافة المسموحة">
+          {field("pickupM", "الاستلام في حدود", "متر")}
+          {field("dropM", "التسليم في حدود", "متر")}
+        </RuleGroup>
+        <RuleGroup title="أوقات التنبيه بالتأخير">
+          {field("unassignedMin", "من غير مندوب بعد", "دقيقة")}
+          {field("latePickupMin", "تأخير الاستلام بعد", "دقيقة")}
+          {field("lateRoadMin", "تأخير التسليم بعد", "دقيقة")}
+          {field("staleGpsMin", "الموقع مقطوع بعد", "دقيقة")}
+        </RuleGroup>
+        <RuleGroup title="الكاش وإثبات التسليم">
+          {field("maxCash", "أقصى كاش مع المندوب", "جنيه", "0 = من غير حد")}
+          <Select label="إثبات التسليم" value={r.proof ?? "none"} disabled={readOnly} onChange={(e) => void save({ driverRules: { ...r, proof: e.target.value as NonNullable<DriverRules["proof"]> } })}
+            options={[{ value: "none", label: "من غير إثبات" }, { value: "code", label: "كود الزبون (4 أرقام)" }, { value: "photo", label: "صورة عند الباب" }, { value: "either", label: "كود أو صورة" }]} />
+        </RuleGroup>
       </div>
     </Card>
+  );
+}
+
+function RuleGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid content-start gap-2.5 rounded-2xl border border-line bg-surface-2/40 p-3.5">
+      <h4 className="flex items-center gap-2 text-[13px] font-bold text-ink before:h-3.5 before:w-1 before:rounded-full before:bg-brass">{title}</h4>
+      <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,10.5rem),1fr))]">{children}</div>
+    </section>
   );
 }
 
@@ -278,7 +291,7 @@ function Kitchen({ setup, save, saveBranch, readOnly, branchId }: Props & { save
       {setup.kitchenPrint ? <CatPrepEdit setup={setup} save={save} readOnly={readOnly} cats={cats} /> : null}
       {!setup.kitchenPrint ? <ReviewEdit setup={setup} save={save} readOnly={readOnly} /> : null}
       {setup.kitchenPrint ? <>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="sf-masonry">
         <Card className="grid gap-3 p-4">
           <Head title="شكل طلبية المطبخ" />
           <Input label="العنوان فوق الطلبية" defaultValue={k.header} disabled={readOnly} onBlur={(e) => e.target.value !== k.header && setK({ header: e.target.value })} />

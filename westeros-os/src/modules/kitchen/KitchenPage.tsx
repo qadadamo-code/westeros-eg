@@ -246,7 +246,7 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
       <style>{KDS_CSS}</style>
       <KitchenPrintAlerts {...printIssues} />
       {kSetup.kitchenPrint ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">نظام الطابعات: الشاشة للعرض بس، وشاشة التسليم هي اللي بتحدد إن الأوردر جاهز.</p> : deviceView ? <p className="rounded-2xl bg-info-soft px-4 py-2.5 text-[13.5px] font-semibold text-info">{thisDev.data?.deviceKind === "kitchen" && thisDev.data.interactive ? "الشاشة للعرض بس: التعامل مع المطبخ محتاج صلاحية «التعامل مع شاشة المطبخ» في دورك." : "الشاشة دي للعرض بس: التعامل مع الطلبات من جهاز المطبخ التفاعلي."}</p> : null}
-      {/* toolbar */}
+      {/* toolbar: views + actions on one row, stations + numbers on the next */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         {kiosk ? (
           <h1 className="flex items-center gap-2 text-[22px]">
@@ -257,57 +257,63 @@ export function KitchenScreen({ kiosk = false }: { kiosk?: boolean }) {
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <PrintStatusChip />
           <DailyLabelsButton lists={kLists} />
-          <Stat label={k("k.openTickets")} value={tickets.length} />
-          <Stat label={k("k.itemsLeft")} value={itemsLeft} />
-          <Stat label={k("k.avgTicket")} value={data.avgTicket === null ? "—" : k("k.min", { n: data.avgTicket })} />
-          <Stat label={k("k.late")} value={late} tone={late ? "danger" : undefined} />
-          <span className="hidden px-1 font-mono text-[20px] font-semibold tabular-nums xl:inline" dir="ltr">
-            {clock(new Date(now).toISOString(), lang)}
-          </span>
           <Button variant="secondary" icon={<Undo2 className="size-4.5" />} onClick={() => void recall()} title="R">
             <span className="max-sm:sr-only">{k("k.recall")}</span>
             <Kbd className="max-md:hidden">R</Kbd>
           </Button>
-          <IconButton variant="secondary" label={k("k.sound")} onClick={toggleSound} aria-pressed={sound}>
-            {sound ? <Volume2 /> : <VolumeX />}
-          </IconButton>
-          <IconButton
-            variant={autoScroll ? "soft" : "secondary"}
-            label={k("k.autoScroll")}
-            aria-pressed={autoScroll}
-            onClick={() => (saveRaw(SCROLL_KEY, autoScroll ? "0" : "1"), setAutoScroll(!autoScroll))}
-          >
-            <ArrowDownToLine />
-          </IconButton>
-          {kiosk ? (
-            <>
-              <IconButton variant="secondary" label={lang === "ar" ? "English" : "عربي"} onClick={toggleLang}>
-                <Languages />
-              </IconButton>
-              <IconButton variant="secondary" label={t("shell.theme")} onClick={theme.toggle}>
-                {theme.dark ? <Sun /> : <Moon />}
-              </IconButton>
-              <IconButton variant="secondary" label={k("k.exitKiosk")} onClick={exitKiosk}>
-                <Minimize2 />
-              </IconButton>
-            </>
-          ) : (
-            <IconButton variant="secondary" label={k("k.fullscreen")} onClick={enterKiosk}>
-              <Expand />
+          <div className="flex items-center gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sf-sm">
+            <IconButton label={k("k.sound")} onClick={toggleSound} aria-pressed={sound} className="size-9">
+              {sound ? <Volume2 /> : <VolumeX />}
             </IconButton>
-          )}
+            <IconButton
+              variant={autoScroll ? "soft" : "ghost"}
+              label={k("k.autoScroll")}
+              aria-pressed={autoScroll}
+              className="size-9"
+              onClick={() => (saveRaw(SCROLL_KEY, autoScroll ? "0" : "1"), setAutoScroll(!autoScroll))}
+            >
+              <ArrowDownToLine />
+            </IconButton>
+            {kiosk ? (
+              <>
+                <IconButton label={lang === "ar" ? "English" : "عربي"} onClick={toggleLang} className="size-9">
+                  <Languages />
+                </IconButton>
+                <IconButton label={t("shell.theme")} onClick={theme.toggle} className="size-9">
+                  {theme.dark ? <Sun /> : <Moon />}
+                </IconButton>
+                <IconButton label={k("k.exitKiosk")} onClick={exitKiosk} className="size-9">
+                  <Minimize2 />
+                </IconButton>
+              </>
+            ) : (
+              <IconButton label={k("k.fullscreen")} onClick={enterKiosk} className="size-9">
+                <Expand />
+              </IconButton>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* stations */}
-      {view === "line" || view === "allday" ? (
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar" role="radiogroup" aria-label={k("k.allStations")}>
-          <StationChip on={!stationValid} onClick={() => setStation(null)} label={k("k.allStations")} count={allCount} />
-          {data.stations.map((s) => (
-            <StationChip key={s.id} on={stationValid === s.id} onClick={() => setStation(s.id)} label={loc(s.name)} color={s.color} count={perStation.get(s.id) ?? 0} />
-          ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+        {view === "line" || view === "allday" ? (
+          <div className="-mx-1 flex min-w-[min(100%,30rem)] flex-1 gap-2 overflow-x-auto px-1 py-0.5 pe-8 no-scrollbar [mask-image:linear-gradient(to_right,transparent,black_2.5rem)] rtl:[mask-image:linear-gradient(to_right,transparent,black_2.5rem)] ltr:[mask-image:linear-gradient(to_left,transparent,black_2.5rem)]" role="radiogroup" aria-label={k("k.allStations")}>
+            <StationChip on={!stationValid} onClick={() => setStation(null)} label={k("k.allStations")} count={allCount} />
+            {data.stations.map((s) => (
+              <StationChip key={s.id} on={stationValid === s.id} onClick={() => setStation(s.id)} label={loc(s.name)} color={s.color} count={perStation.get(s.id) ?? 0} />
+            ))}
+          </div>
+        ) : null}
+        <div className="ms-auto hidden items-stretch overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm lg:flex">
+          <Stat label={k("k.openTickets")} value={tickets.length} />
+          <Stat label={k("k.itemsLeft")} value={itemsLeft} />
+          <Stat label={k("k.avgTicket")} value={data.avgTicket === null ? "—" : k("k.min", { n: data.avgTicket })} />
+          <Stat label={k("k.late")} value={late} tone={late ? "danger" : undefined} />
+          <span className="hidden items-center border-s border-line px-4 font-mono text-[20px] font-semibold tabular-nums xl:flex" dir="ltr">
+            {clock(new Date(now).toISOString(), lang)}
+          </span>
         </div>
-      ) : null}
+      </div>
 
       {view === "line" ? (
         tickets.length ? (
@@ -370,7 +376,7 @@ function useOutCount() {
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "danger" }) {
   return (
-    <span className={cn("hidden h-11 flex-col justify-center rounded-xl border border-line bg-surface px-3 leading-tight lg:flex", tone === "danger" && "border-danger/40 bg-danger-soft text-danger")}>
+    <span className={cn("flex min-w-20 flex-col justify-center border-s border-line px-3.5 py-1.5 leading-tight first:border-s-0", tone === "danger" && "bg-danger-soft text-danger")}>
       <span className="text-[11px] font-semibold text-muted">{label}</span>
       <span className="font-mono text-[16px] font-bold">{value}</span>
     </span>

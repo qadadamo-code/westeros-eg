@@ -234,21 +234,21 @@ function Rules({ readOnly }: { readOnly: boolean }) {
   const f = (k: Exclude<keyof PointsRules, "violation" | "probationCash" | "reward">, label: string) => <Input key={k} label={label} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(r[k])} onChange={(e) => setR({ ...r, [k]: num(e.target.value) })} />;
   return (
     <div className="grid gap-4">
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="sf-masonry">
         <Card>
           <CardHeader title="بتزيد" />
-          <div className="grid gap-3 sm:grid-cols-2">{f("start", "بداية الشهر")}{f("cleanMonth", "شهر من غير تأخير ولا غياب")}{f("task", "كل مهمة خلصت")}{f("cover", "تغطية شيفت زميل")}{f("targetDay", "يوم حقق التارجت")}{f("kudos", "إشادة")}{f("evalPer10", "التقييم: كل 10%")}</div>
+          <div className="px-5 pb-5 grid gap-3 sm:grid-cols-2">{f("start", "بداية الشهر")}{f("cleanMonth", "شهر من غير تأخير ولا غياب")}{f("task", "كل مهمة خلصت")}{f("cover", "تغطية شيفت زميل")}{f("targetDay", "يوم حقق التارجت")}{f("kudos", "إشادة")}{f("evalPer10", "التقييم: كل 10%")}</div>
         </Card>
         <Card>
           <CardHeader title="بتقل (اكتبها بالسالب)" />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="px-5 pb-5 grid gap-3 sm:grid-cols-2">
             {f("late", "كل تأخير")}{f("absent", "غياب من غير إذن")}{f("missedTask", "مهمة اتسابت")}{f("complaint", "شكوى عميل")}{f("custody", "عهدة اتحسبت عليه")}
             {(Object.keys(r.violation) as Penalty["action"][]).map((a) => <Input key={a} label={`مخالفة: ${ACTION_LABEL[a]}`} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(r.violation[a])} onChange={(e) => setR({ ...r, violation: { ...r.violation, [a]: num(e.target.value) } })} />)}
           </div>
         </Card>
         <Card>
           <CardHeader title="المستويات والمكافآت" />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="px-5 pb-5 grid gap-3 sm:grid-cols-2">
             {f("gold", "ذهبي من")}{f("silver", "فضي من")}{f("normal", "عادي من")}{f("pointValue", "جنيه لكل نقطة")}{r.reward === "gift" ? f("redeemMin", "أقل رصيد يتحوّل لكارت هدية") : null}{f("eotmBonus", "مكافأة موظف الشهر (ج)")}{f("objectionHours", "الاعتراض خلال (ساعة)")}
             <div className="sm:col-span-2"><Select label="المكافأة بتتصرف إزاي" value={r.reward} disabled={readOnly} onChange={(e) => setR({ ...r, reward: e.target.value as PointsRules["reward"] })} options={[{ value: "gift", label: "الموظف يحوّل نقاطه لكارت هدية من الكاشير" }, { value: "salary", label: "على المرتب آخر الشهر" }]} /></div>
             <div className="sm:col-span-2"><Switch checked={r.probationCash} disabled={readOnly} onChange={(v) => setR({ ...r, probationCash: v })} label="اللي تحت الاختبار ياخد فلوس النقاط" /></div>

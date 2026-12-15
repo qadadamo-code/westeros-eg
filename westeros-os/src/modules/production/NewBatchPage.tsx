@@ -296,11 +296,15 @@ function ProductChips({ products, cats, value, onPick, multi }: { products: MfgP
   const groups = [...cats.map((c) => ({ c: c.id, name: c.name, list: products.filter((p) => p.category === c.id) })), { c: "", name: { ar: "بدون فئة", en: "No category" }, list: products.filter((p) => !known.has(p.category)) }].filter((g) => g.list.length);
   if (!products.length) return <p className="text-[14px] text-muted">{L("لا توجد منتجات بهذه الطريقة. أضفها من صفحة المنتجات.", "No products use this method yet. Add them in Products.")}</p>;
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-5">
       {groups.map((g) => (
-        <div key={g.c} className="grid gap-1.5">
-          {groups.length > 1 ? <span className="text-[12px] font-semibold text-muted">{loc(g.name)}</span> : null}
-          <div className="flex flex-wrap gap-1.5">
+        <section key={g.c} className="grid gap-2.5">
+          {groups.length > 1 ? (
+            <h4 className="flex items-center gap-2 text-[13px] font-bold text-ink-2 after:h-px after:flex-1 after:bg-line">
+              {loc(g.name)}<span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-muted">{g.list.length}</span>
+            </h4>
+          ) : null}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
             {g.list.map((p) => (
               <button
                 key={p.id}
@@ -308,17 +312,16 @@ function ProductChips({ products, cats, value, onPick, multi }: { products: MfgP
                 aria-pressed={on(p.id)}
                 onClick={() => onPick(p.id)}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-[14.5px] font-semibold transition-[background-color,border-color,color] duration-150",
-                  on(p.id) ? "border-primary bg-primary text-primary-ink shadow-sf-sm" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-surface-2",
+                  "flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-start text-[14px] font-semibold transition-[background-color,border-color,color,box-shadow] duration-150",
+                  on(p.id) ? "border-primary bg-primary text-primary-ink shadow-sf-sm" : "border-line bg-surface text-ink-2 hover:border-brass/60 hover:bg-surface-2 hover:shadow-sf-sm",
                 )}
               >
-                {multi && on(p.id) ? <Check className="size-4" aria-hidden /> : null}
-                {loc(p.name)}
-                {p.portionGrams ? <span className="num text-[12px] opacity-70">{p.portionGrams}{L("جم", "g")}</span> : null}
+                <span className="flex min-w-0 items-center gap-1.5">{multi && on(p.id) ? <Check className="size-4 shrink-0" aria-hidden /> : null}<span className="line-clamp-2">{loc(p.name)}</span></span>
+                {p.portionGrams ? <span className="num shrink-0 rounded-md bg-surface-3/70 px-1.5 py-0.5 text-[11.5px] opacity-80">{p.portionGrams}{L("جم", "g")}</span> : null}
               </button>
             ))}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   );

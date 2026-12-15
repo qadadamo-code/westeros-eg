@@ -1,11 +1,11 @@
 /** المخازن والفروع ← الملخص: stock value, movements, requests and what runs low. */
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeftRight, Boxes, Building2, PieChart, ShoppingCart, Truck, Wallet, Warehouse } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CalendarClock, Boxes, Building2, PieChart, ShoppingCart, Truck, Wallet, Warehouse } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import { BarChart, Card, CardHeader, Segmented, StatTile } from "@/ui";
 import { num, REQUEST_STATUS, requestOpen, toLine } from "../lib";
 import { useCc } from "../useCc";
-import { DonutCard, ListCard, money, periods, SPAN_OPTIONS, useStockFigures, type Span } from "../summary/kit";
+import { DonutCard, HeatCard, ListCard, Masonry, money, periods, ReportHero, SPAN_OPTIONS, useStockFigures, weekHeat, type Span } from "../summary/kit";
 import { KIND_LABEL } from "./Moves";
 
 export default function StoresSummary() {
@@ -37,9 +37,15 @@ export default function StoresSummary() {
     for (const r of requests) if (r.kind === k && (requestOpen(r) || r.at >= monthAgo)) m.set(r.status, (m.get(r.status) ?? 0) + 1);
     return [...m.entries()].map(([s, v]) => ({ key: s, label: REQUEST_STATUS[s as keyof typeof REQUEST_STATUS]?.ar ?? s, value: v }));
   };
+  const heat = useMemo(() => weekHeat(moves, (m) => m.at), [moves]);
+  const daily = useMemo(() => periods("day").map((p) => moves.filter((m) => m.at.slice(0, 10) === p.from).length), [moves]);
+  const healthy = cc.all.length ? Math.round(((cc.all.length - f.low.length) / cc.all.length) * 100) : 0;
   const late = requests.filter((r) => requestOpen(r) && r.dueDate && r.dueDate < new Date().toISOString().slice(0, 10)).length;
   return (
     <div className="grid gap-5">
+      <ReportHero icon={<Wallet />} label="قيمة المخزون دلوقتي" value={<span className="num">{money(f.total)}</span>} spark={daily}
+        chips={[{ label: "خامات", value: money(f.rawValue) }, { label: "مصنعات", value: money(f.madeValue) }, { label: "خامات رصيدها صفر", value: f.empty }]}
+        gauge={{ value: healthy, label: "أصناف فوق الحد الأدنى", sub: `${f.low.length} صنف تحت الحد` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile index={0} tone="brass" icon={<Wallet />} label="قيمة المخزون" value={<span className="num">{money(f.total)}</span>} sub={`خامات ${money(f.rawValue)} · مصنعات ${money(f.madeValue)}`} />
         <StatTile index={1} icon={<Warehouse />} label="المخازن" value={<span className="num">{cc.viewWarehouses.length}</span>} sub={<span><Building2 className="inline size-3.5" /> الفروع: {cc.branches.filter((b) => cc.inView(b.id)).length}</span>} />
@@ -49,19 +55,20 @@ export default function StoresSummary() {
       <Card>
         <CardHeader icon={<ArrowLeftRight />} title="الحركات المخزنية" subtitle="عدد الحركات، وقيمة الدخول والخروج عند الوقوف على العمود"
           action={<Segmented<Span> label="الفترة" size="sm" value={span} onChange={setSpan} options={SPAN_OPTIONS} />} />
-        <div className="px-5 pb-5"><BarChart data={flow} ariaLabel="الحركات المخزنية" highlight={flow[flow.length - 1]?.key} /></div>
+        <div className="px-5 pb-5"><BarChart data={flow} ariaLabel="الحركات المخزنية" highlight={flow[flow.length - 1]?.key} empty="مفيش حركات في الفترة دي." /></div>
       </Card>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <Masonry>
+        <HeatCard icon={<CalendarClock />} title="أوقات الحركة في المخازن" subtitle="عدد الحركات حسب اليوم والوقت، آخر 4 أسابيع" values={heat} format={(v) => `${v} حركة`} empty="مفيش حركات في آخر 4 أسابيع." />
         <DonutCard icon={<PieChart />} title="قيمة المخزون حسب المخزن" rows={f.byLoc} format={money} empty="لا يوجد رصيد في المخازن بعد." />
         <DonutCard icon={<Building2 />} title="قيمة المخزون حسب الفرع" rows={f.byBranch} format={money} empty="لا يوجد رصيد في المخازن بعد." />
         <ListCard icon={<Boxes />} title="أعلى الأصناف قيمة في المخزن" rows={f.topItems} format={(v) => money(v)} empty="لا يوجد رصيد في المخازن بعد." />
         <DonutCard icon={<ArrowLeftRight />} title="أنواع الحركات" subtitle="آخر 30 يوم" rows={kinds} empty="لا توجد حركات في آخر 30 يوم." />
         <DonutCard icon={<Truck />} title="حالات طلبات التوريد" subtitle="المفتوحة، واللي اتعملت في آخر 30 يوم" rows={status("supply")} empty="لا توجد طلبات توريد." />
         <DonutCard icon={<ShoppingCart />} title="حالات طلبات الشراء" subtitle="المفتوحة، واللي اتعملت في آخر 30 يوم" rows={status("purchase")} empty="لا توجد طلبات شراء." />
-        <ListCard className="lg:col-span-2" icon={<AlertTriangle />} title="أصناف تحت الحد الأدنى" subtitle="الرصيد الحالي في كل المخازن مقارنة بحد إعادة الطلب"
+        <ListCard icon={<AlertTriangle />} title="أصناف تحت الحد الأدنى" subtitle="الرصيد الحالي في كل المخازن مقارنة بحد إعادة الطلب"
           rows={f.low.slice(0, 15).map((i) => ({ key: i.id, label: i.name.ar, value: toLine(f.qtyByItem.get(i.id) ?? 0, i), tone: "var(--sf-danger)" }))}
           format={(v) => <span className="num">{num(v)}</span>} empty="مفيش أصناف تحت الحد الأدنى." />
-      </div>
+      </Masonry>
     </div>
   );
 }

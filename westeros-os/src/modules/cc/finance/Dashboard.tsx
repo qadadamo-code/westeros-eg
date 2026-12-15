@@ -2,10 +2,11 @@
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Banknote, BellRing, ChevronLeft, CircleDollarSign, HandCoins, ListTree, Package, Percent, Scale, TrendingUp, Truck, Users, Utensils } from "lucide-react";
+import { Banknote, BellRing, PieChart, ChevronLeft, CircleDollarSign, HandCoins, ListTree, Package, Percent, Scale, TrendingUp, Truck, Users, Utensils } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
-import { BarChart, Button, Card, EmptyState, StatTile, type Tone } from "@/ui";
+import { BarChart, Button, Card, CardHeader, EmptyState, Ring, StatTile, type Tone } from "@/ui";
+import { change, ReportHero } from "../summary/kit";
 import { listsOf } from "../lib";
 import { finAlerts } from "./alerts";
 import { cairoDay } from "./journal";
@@ -95,6 +96,14 @@ export default function Dashboard() {
         <PeriodPicker value={period} onChange={setPeriod} startMonth={fin.settings.yearStartMonth} />
         <BranchSelect fin={fin} value={branch} onChange={setBranch} />
       </Toolbar>
+      <ReportHero icon={<TrendingUp />} label={`المبيعات · ${periodLabel(period)}`} value={<span className="num" dir="ltr">{fmt(now.sales)}</span>}
+        delta={compare ? change(now.sales, was.sales) : undefined} spark={months.map((m) => m.sales)}
+        chips={[
+          ...(profit ? [{ label: "صافي الربح", value: <span dir="ltr">{fmt(now.net)}</span> }] : []),
+          { label: "تكلفة الطعام", value: pc(now.foodCostBp) },
+          { label: "النقدية والبنوك", value: <span dir="ltr">{fmt(now.cash)}</span> },
+        ]}
+        gauge={profit && now.grossBp != null ? { value: now.grossBp / 100, label: "هامش مجمل الربح", sub: <span dir="ltr">{fmt(now.gross)}</span> } : now.foodCostBp != null ? { value: now.foodCostBp / 100, label: "تكلفة الطعام من المبيعات" } : undefined} />
       {([["p", "المبيعات والربح", "lg:grid-cols-4"], ["c", "أهم المصروفات", "lg:grid-cols-4"], ["b", "الأرصدة في نهاية الفترة", "lg:grid-cols-3"]] as const).map(([g, title, cols]) => {
         const list = tiles.filter((t) => t.show && t.g === g);
         return list.length ? (
@@ -129,17 +138,9 @@ export default function Dashboard() {
         </Card>
       </div>
       {channels.rows.length ? (
-        <Card className="grid gap-3 p-4">
-          <h2 className="text-[16px] font-bold">المبيعات حسب القناة</h2>
-          <div className="grid gap-2.5">
-            {channels.rows.map((r) => (
-              <div key={r.label} className="grid grid-cols-[110px_1fr_auto] items-center gap-3 text-[14px]">
-                <span>{r.label}</span>
-                <div className="h-2.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${channels.top ? Math.max(2, (r.value / channels.top) * 100) : 0}%` }} /></div>
-                <span className="num text-end" dir="ltr"><b>{fmt(r.value)}</b> <span className="text-[12.5px] text-muted">{channels.total ? `${((r.value / channels.total) * 100).toFixed(0)}%` : ""}</span></span>
-              </div>
-            ))}
-          </div>
+        <Card>
+          <CardHeader icon={<PieChart />} title="المبيعات حسب القناة" subtitle={periodLabel(period)} />
+          <div className="px-5 pb-5"><Ring rows={channels.rows.map((r) => ({ key: r.label, label: r.label, value: r.value }))} format={(v) => <span dir="ltr">{fmt(v)}</span>} total={<span dir="ltr">{fmt(channels.total)}</span>} /></div>
         </Card>
       ) : null}
       {byBranch.length ? (

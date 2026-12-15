@@ -6,7 +6,7 @@ import type { LoyaltyProgram } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major, sumUnits } from "@/lib/money";
 import { pointsFor, type Reward, type StampCard, type Tier } from "@/lib/promo";
-import { Badge, Button, IconButton, Select, Switch, useToast } from "@/ui";
+import { Badge, Button, IconButton, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
@@ -77,11 +77,12 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
             <div className="grid gap-2">
               <span className="text-[13px] font-semibold text-ink-2">{L("أقسام مابتكسبش نقاط", "Categories that don't earn")}</span>
               <div className="flex flex-wrap gap-1.5">
-                {cats.map((c) => {
-                  const on = p.excludedCategoryIds.includes(c.id);
+                {/* the same section exists once per branch menu: one chip per name, toggling all its copies */}
+                {[...new Map(cats.map((c) => [loc(c.name).trim(), cats.filter((x) => loc(x.name).trim() === loc(c.name).trim()).map((x) => x.id)])).entries()].map(([name, ids]) => {
+                  const on = ids.some((id) => p.excludedCategoryIds.includes(id));
                   return (
-                    <button key={c.id} type="button" aria-pressed={on} onClick={() => set({ excludedCategoryIds: on ? p.excludedCategoryIds.filter((x) => x !== c.id) : [...p.excludedCategoryIds, c.id] })} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${on ? "border-danger/40 bg-danger-soft text-danger" : "border-line hover:bg-surface-2"}`}>
-                      {loc(c.name)}
+                    <button key={name} type="button" aria-pressed={on} onClick={() => set({ excludedCategoryIds: on ? p.excludedCategoryIds.filter((x) => !ids.includes(x)) : [...new Set([...p.excludedCategoryIds, ...ids])] })} className={`h-9 rounded-full border px-3 text-[13px] font-semibold transition-colors ${on ? "border-danger/40 bg-danger-soft text-danger" : "border-line hover:bg-surface-2"}`}>
+                      {name}
                     </button>
                   );
                 })}
@@ -184,11 +185,15 @@ function StampEditor({ s, menu, onChange, onRemove }: { s: StampCard; menu: { va
 function RewardEditor({ r, menu, onChange, onRemove }: { r: Reward; menu: { value: string; label: string }[]; onChange: (r: Reward) => void; onRemove: () => void }) {
   const { L } = useT();
   return (
-    <li className="grid gap-3 rounded-2xl border border-line p-3">
-      <div className="flex items-start gap-2">
+    <li className={`grid gap-3 rounded-2xl border border-line bg-surface-2/40 p-4 ${r.active ? "" : "opacity-60"}`}>
+      <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
           <LocalizedInput label={L("الاسم", "Name")} value={r.name} onChange={(v) => onChange({ ...r, name: v })} />
         </div>
+        <label className="flex h-11 shrink-0 cursor-pointer items-center gap-2 text-[13px] font-semibold">
+          <input type="checkbox" role="switch" className="sr-only" checked={r.active} onChange={(e) => onChange({ ...r, active: e.target.checked })} />
+          <SwitchTrack on={r.active} small />{L("متاحة", "Available")}
+        </label>
         <IconButton label={L("امسح", "Remove")} onClick={onRemove}>
           <Trash2 />
         </IconButton>
@@ -204,7 +209,6 @@ function RewardEditor({ r, menu, onChange, onRemove }: { r: Reward; menu: { valu
           <MoneyInput label={L("المبلغ", "Amount")} value={r.value} onChange={(u) => onChange({ ...r, value: u })} />
         )}
       </div>
-      <Switch checked={r.active} onChange={(v) => onChange({ ...r, active: v })} label={L("متاحة", "Available")} />
     </li>
   );
 }

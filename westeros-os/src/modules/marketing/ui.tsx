@@ -7,7 +7,7 @@ import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { major, MONEY_MASK, moneyHidden, UNITS_PER_MAJOR, type Units } from "@/lib/money";
 import { RFM_LABEL, type RfmSegment, type Tier } from "@/lib/promo";
-import { Badge, Card, CardHeader, Input } from "@/ui";
+import { Badge, Card, CardHeader, Input, RankList } from "@/ui";
 
 /** Route tabs (sub-pages of a module), RTL-aware, scrolls on phones. */
 export function RouteTabs({ items, label }: { items: { to: string; label: ReactNode; icon?: ReactNode; end?: boolean; count?: number | null }[]; label: string }) {
@@ -147,20 +147,7 @@ export function LocalizedInput({ value, onChange, label, multiline }: { value: L
 
 /** Horizontal bar list (label · bar · value). */
 export function BarList({ rows, format }: { rows: { key: string; label: ReactNode; value: number; tone?: string }[]; format?: (v: number) => ReactNode }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <ul className="grid gap-2.5">
-      {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-[13.5px]">
-          <span className="truncate font-semibold text-ink-2">{r.label}</span>
-          <span className="h-2.5 overflow-hidden rounded-full bg-surface-3">
-            <span className="block h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: r.tone ?? "var(--sf-primary)" }} />
-          </span>
-          <span className="num text-end font-semibold">{format ? format(r.value) : r.value}</span>
-        </li>
-      ))}
-    </ul>
-  );
+  return <RankList rows={rows} format={format} limit={10} />;
 }
 
 export const pct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`;

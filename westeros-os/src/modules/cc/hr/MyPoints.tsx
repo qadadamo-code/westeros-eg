@@ -44,7 +44,7 @@ export function MyPoints({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   return (
     <Card>
       <CardHeader icon={<Award />} title="نقاطي" subtitle={rules.reward === "gift" ? `البداية ${rules.start} نقطة في الشهر. كل نقطة فوقها بتدخل رصيدك (${rules.pointValue} ج.م للنقطة) وتحوّلها لكارت هدية.` : `البداية ${rules.start} نقطة في الشهر. كل نقطة فوقها = ${rules.pointValue} ج.م.`} />
-      <div className="grid gap-3">
+      <div className="px-5 pb-5 grid gap-3">
         {rules.reward === "gift" ? (
           <div className="grid gap-2 rounded-2xl border border-brass/50 bg-brass-soft/20 p-3">
             <div className="flex flex-wrap items-center gap-3">

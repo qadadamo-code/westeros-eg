@@ -9,14 +9,13 @@ import { AlarmClock, AlertTriangle, BarChart3, ChefHat, ChevronLeft, Factory, La
 import { useLive } from "@/data/hooks";
 import { PageHeader } from "@/shell/PageHeader";
 import { ViewBranchPicker } from "@/shell/ViewBranchPicker";
-import { BarList } from "@/modules/marketing/ui";
 import { categoryName } from "@/modules/production/useProduction";
-import { BarChart, Card, CardHeader, Segmented, StatTile } from "@/ui";
+import { BarChart, Card, CardHeader, RankList, Segmented, StatTile } from "@/ui";
 import { num, requestOpen, toLine } from "../lib";
 import { useCc } from "../useCc";
 import { FINANCE_ON } from "../finance/flag";
 import { screenAllowed } from "@/modules/screens";
-import { batchSeries, dayOf, Donut, DonutCard, money, SPAN_OPTIONS, useStockFigures, type Span } from "./kit";
+import { batchSeries, change, dayOf, Donut, DonutCard, Masonry, money, ReportHero, SPAN_OPTIONS, useStockFigures, type Span } from "./kit";
 
 export default function SummaryPage() {
   return <AreaGate id="summary"><SummaryPageBody /></AreaGate>;
@@ -65,10 +64,27 @@ function SummaryPageBody() {
     () => prod.products.filter((p) => p.active).map((p) => ({ p, item: cc.itemById.get(p.stockItemId), qty: cc.viewOnHand(p.stockItemId) })).filter((x) => x.item).sort((a, b) => b.qty - a.qty),
     [prod.products, cc],
   );
+  const daily = useMemo(() => batchSeries(s.done, "day", s.now).map((d) => d.value), [s.done, s.now]);
+  const prevMonthCost = useMemo(() => {
+    const n = s.now;
+    const last = new Date(n.getFullYear(), n.getMonth() - 1, 1);
+    const key = dayOf(last).slice(0, 7);
+    const cut = dayOf(new Date(last.getFullYear(), last.getMonth(), Math.min(n.getDate(), new Date(last.getFullYear(), last.getMonth() + 1, 0).getDate())));
+    return s.done.filter((b) => b.day.slice(0, 7) === key && b.day <= cut).reduce((a, b) => a + b.totalCost, 0);
+  }, [s.done, s.now]);
+  const healthy = cc.all.length ? Math.round(((cc.all.length - f.low.length) / cc.all.length) * 100) : 0;
   const open = (k: "purchase" | "supply") => requests.filter((r) => r.kind === k && requestOpen(r)).length;
   return (
     <div className="grid gap-5">
       <PageHeader icon={<BarChart3 />} title="الملخص" actions={<ViewBranchPicker />} />
+      <ReportHero icon={<Warehouse />} label="قيمة المخزون دلوقتي" value={<span className="num">{money(f.total)}</span>} spark={daily}
+        chips={[
+          { label: "تكلفة انتاج الشهر", value: money(s.monthCost) },
+          { label: "تشغيلات اليوم", value: s.todays.length },
+          { label: "طلبات مفتوحة", value: open("purchase") + open("supply") },
+        ]}
+        delta={change(s.monthCost, prevMonthCost)} deltaLabel="تكلفة الانتاج عن نفس الأيام من الشهر اللي فات"
+        gauge={{ value: healthy, label: "أصناف فوق الحد الأدنى", sub: `${f.low.length} صنف تحت الحد` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile index={0} icon={<Factory />} label="تشغيلات اليوم" value={<span className="num">{s.todays.length}</span>} sub={money(s.todays.reduce((a, b) => a + b.totalCost, 0))} />
         <StatTile index={1} tone="brass" icon={<Wallet />} label="تكلفة انتاج الشهر" value={<span className="num">{money(s.monthCost)}</span>} />
@@ -82,27 +98,27 @@ function SummaryPageBody() {
       <Card>
         <CardHeader icon={<Factory />} title="انجاز الانتاج" subtitle="عدد التشغيلات، وتكلفتها عند الوقوف على العمود"
           action={<Segmented<Span> label="الفترة" size="sm" value={span} onChange={setSpan} options={SPAN_OPTIONS} />} />
-        <div className="px-5 pb-5"><BarChart data={data} ariaLabel="انجاز الانتاج" highlight={data[data.length - 1]?.key} /></div>
+        <div className="px-5 pb-5"><BarChart data={data} ariaLabel="انجاز الانتاج" highlight={data[data.length - 1]?.key} empty="مفيش تشغيلات في الفترة دي." /></div>
       </Card>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <Masonry>
         <Card>
           <CardHeader icon={<ChefHat />} title="انجاز شيف الانتاج اليومي" subtitle="تشغيلات كل شيف اليوم" />
           <div className="px-5 pb-5">
-            {s.byChef.length ? <BarList rows={s.byChef.map(([id, c]) => ({ key: id, label: c.name, value: c.n }))} format={(v) => <span className="num">{v} تشغيلة</span>} /> : <p className="text-[14px] text-muted">لا توجد تشغيلات اليوم.</p>}
+            <RankList rows={s.byChef.map(([id, c]) => ({ key: id, label: c.name, value: c.n }))} format={(v) => <span className="num">{v} تشغيلة</span>} empty="مفيش تشغيلات النهارده." />
           </div>
         </Card>
         <Card>
           <CardHeader icon={<Package />} title="كميات مخزن المنتجات" subtitle="الرصيد الحالي لكل منتج مصنع" />
           <div className="px-5 pb-5">
-            {stock.length ? <BarList rows={stock.map(({ p, item, qty }) => ({ key: p.id, label: p.name.ar, value: toLine(qty, item!) }))} format={(v) => <span className="num">{num(v)}</span>} /> : <p className="text-[14px] text-muted">لا توجد منتجات مصنعة بعد.</p>}
+            <RankList rows={stock.map(({ p, item, qty }) => ({ key: p.id, label: p.name.ar, value: toLine(qty, item!) }))} format={(v) => <span className="num">{num(v)}</span>} empty="مخزن المنتجات فاضي دلوقتي." />
           </div>
         </Card>
         <DonutCard icon={<PieChart />} title="تكلفة الانتاج حسب الفئة" subtitle="الشهر الحالي" rows={byCat} format={money} empty="لا توجد تشغيلات هذا الشهر." />
         <Card>
           <CardHeader icon={<Warehouse />} title="قيمة المخزون حسب المخزن" />
-          <div className="px-5 pb-5"><Donut rows={f.byLoc} format={money} empty="لا يوجد رصيد في المخازن بعد." /></div>
+          <div className="px-5 pb-5"><Donut rows={f.byLoc} format={money} empty="لا يوجد رصيد في المخازن بعد." center={money(f.total)} /></div>
         </Card>
-      </div>
+      </Masonry>
       {doors.length ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {doors.map((d) => (

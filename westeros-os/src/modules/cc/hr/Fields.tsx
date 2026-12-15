@@ -21,7 +21,7 @@ export default function Fields() {
     <div className="grid gap-5">
       <ReadOnlyNote show={readOnly} what="تعديل الحقول الإضافية" />
       <p className="text-[14px] text-muted">أضف أي خانة محتاجها على أي نموذج في الموارد البشرية. الخانة بتظهر في النموذج، ولو مطلوبة ما يتحفظش من غيرها.</p>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="sf-masonry">
         {FORM_KINDS.map((k) => (
           <ListEditor<CustomField & { name?: string }> key={k.id} title={k.label} readOnly={readOnly}
             items={(hrx.settings.customFields[k.id] ?? []).map((f) => ({ ...f, name: f.label }))}

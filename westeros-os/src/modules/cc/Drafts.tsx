@@ -9,7 +9,6 @@ import { useNavigate } from "react-router-dom";
 import { Save, Undo2 } from "lucide-react";
 import { DraftContext, useDbNow, type DraftApi } from "@/data/hooks";
 import type { CollectionName } from "@/data/types";
-import { cn } from "@/lib/cn";
 import { Button, Dialog, useToast } from "@/ui";
 
 type Entry = { c: CollectionName; id: string; patch: Record<string, unknown> };
@@ -134,13 +133,15 @@ export function DraftScope({ tables = ["mfgSettings", "finSettings"] as Collecti
     <GuardCtx.Provider value={g}>
       <DraftContext.Provider value={api}>
         {children}
-        <div data-draft-ok className={cn("sticky bottom-3 z-30 mt-2 flex flex-wrap items-center gap-2 rounded-2xl border p-3 shadow-sf-md backdrop-blur", dirty ? "border-warn/60 bg-surface/95" : "border-line bg-surface/80")}>
-          <span className="me-auto text-[14px] font-semibold">
-            {dirty ? <>عندك <b className="num">{labels.length}</b> تعديل مش محفوظ: التعديلات مش هتتنفذ غير بعد «حفظ التعديلات»</> : <span className="text-muted">كل التعديلات محفوظة</span>}
-          </span>
-          {dirty ? <Button variant="ghost" icon={<Undo2 />} disabled={busy} onClick={discard}>إلغاء التعديلات</Button> : null}
-          <Button icon={<Save />} loading={busy} disabled={!dirty} onClick={() => void save()}>حفظ التعديلات</Button>
-        </div>
+        {/* only while something is waiting to be saved: a bar that never covers the page when all is saved (Mohammed 2026-12-15) */}
+        {dirty ? (
+          <div data-draft-ok className="sticky bottom-3 z-30 mt-2 flex flex-wrap items-center gap-3 rounded-2xl border border-ink bg-ink px-4 py-2.5 text-surface shadow-sf-md">
+            <span className="size-2 rounded-full bg-brass" />
+            <span className="me-auto text-[14px] font-semibold">عندك <b className="num">{labels.length}</b> تعديل مش محفوظ، ومش هيتنفذ غير بعد «حفظ التعديلات»</span>
+            <Button variant="ghost" className="text-surface hover:bg-white/10" icon={<Undo2 />} disabled={busy} onClick={discard}>إلغاء</Button>
+            <Button icon={<Save />} loading={busy} onClick={() => void save()}>حفظ التعديلات</Button>
+          </div>
+        ) : null}
         <Dialog open={!!ask} onClose={() => setAsk(null)} size="sm" title="عندك تعديلات مش محفوظة"
           footer={
             <div className="flex flex-wrap justify-end gap-2" data-draft-ok>

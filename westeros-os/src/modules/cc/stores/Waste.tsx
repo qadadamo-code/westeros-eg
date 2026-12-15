@@ -65,7 +65,7 @@ export default function Waste() {
         <StatTile index={2} tone="brass" icon={<PackageX />} label="أكتر صنف" value={<span className="truncate">{byItem[0]?.label ?? "—"}</span>} sub={byItem[0] ? money(byItem[0].value) : ""} />
         <StatTile index={3} tone="info" icon={<User />} label="أكتر حد سجّل" value={<span className="truncate">{byWho[0]?.label ?? "—"}</span>} sub={byWho[0] ? money(byWho[0].value) : ""} />
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="sf-masonry">
         <DonutCard icon={<AlertOctagon />} title="الهالك حسب السبب" rows={byReason} format={money} empty="مفيش هالك الشهر ده." />
         <ListCard icon={<PackageX />} title="الهالك حسب الصنف" rows={byItem.slice(0, 10).map((r) => ({ ...r, tone: "var(--sf-danger)" }))} format={money} empty="مفيش هالك الشهر ده." />
         <ListCard icon={<User />} title="الهالك حسب الموظف" subtitle="اللي سجّل الهالك (الشيف أو أمين المخزن)" rows={byWho.slice(0, 10)} format={money} empty="مفيش هالك الشهر ده." />

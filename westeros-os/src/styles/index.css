@@ -271,3 +271,56 @@
 /* كشف الحساب في بابل من جوه نافذة (Saqr 2026-12-14): البطاقة فوق النافذة لحد ما تتقفل أو تتصغر */
 html[data-bubble-front] [data-bubble-cards] { z-index: 90 !important; }
 html[data-bubble-front] .sf-ambient { isolation: auto; }
+
+/* ── Report look (2026-12-15, after the 21st.dev "Corbel" dashboard): hatched bars, a gold lens, ink tooltips, heat levels ── */
+:root {
+  --sf-heat-0: #ecebe7; --sf-heat-1: #fbe7b0; --sf-heat-2: #f8cf62; --sf-heat-3: #e0a20a; --sf-heat-4: #0d0d0d;
+}
+:root[data-theme="dark"] {
+  --sf-heat-0: #1d1d1d; --sf-heat-1: #3a3010; --sf-heat-2: #6b5312; --sf-heat-3: #b98b0f; --sf-heat-4: #f8bb18;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --sf-heat-0: #1d1d1d; --sf-heat-1: #3a3010; --sf-heat-2: #6b5312; --sf-heat-3: #b98b0f; --sf-heat-4: #f8bb18; }
+}
+.sf-hatch {
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sf-ink) 22%, transparent) 0 2px, transparent 2px 7px),
+    color-mix(in srgb, var(--sf-ink) 5%, transparent);
+}
+.sf-lens {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sf-brass) 55%, #fff), var(--sf-brass) 42%, color-mix(in srgb, var(--sf-brass) 62%, #000));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 6px 18px -8px color-mix(in srgb, var(--sf-brass) 80%, transparent);
+}
+.sf-tip { background: var(--sf-ink); color: var(--sf-bg); box-shadow: var(--sf-shadow-lg); }
+/* report tiles lift a touch under the pointer */
+.sf-tile { transition: translate .45s cubic-bezier(.22,1,.36,1), box-shadow .3s, border-color .3s; }
+@media (hover: hover) { .sf-tile:hover { translate: 0 -3px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), var(--sf-shadow); border-color: var(--sf-line-strong); } }
+
+/* ── Fold any card (2026-12-15): a folded card keeps only its header ── */
+.sf-foldable[data-folded="true"] > :not(.sf-card-head) { display: none !important; }
+.sf-card[data-folded="true"] > .sf-card-head { padding-bottom: 1rem; }
+.sf-fold-btn svg { transition: transform .25s cubic-bezier(.22,1,.36,1); }
+.sf-fold-btn[aria-expanded="false"] svg { transform: rotate(90deg); }
+/* the dark gold summary pane: re-points the tokens so everything inside reads light on black, in both themes */
+.sf-hero {
+  --sf-ink: #f4f1ea; --sf-ink-2: #dcd8cf; --sf-muted: #a9a59c; --sf-faint: #7d7a73; --sf-line: rgb(255 255 255 / 0.1);
+  --sf-surface: #151515; --sf-surface-3: rgb(255 255 255 / 0.09); --sf-primary: #f8bb18;
+  --sf-brass-soft: #5a4510; --sf-brass-text: #fcd568; --sf-ok-soft: rgb(76 198 131 / 0.16); --sf-ok: #6fe0a3; --sf-danger-soft: rgb(229 102 79 / 0.18); --sf-danger: #ff9a86;
+  color: var(--sf-ink);
+  background:
+    radial-gradient(110% 130% at 0% 0%, color-mix(in srgb, #f8bb18 26%, transparent), transparent 55%),
+    radial-gradient(80% 90% at 100% 110%, color-mix(in srgb, #f8bb18 12%, transparent), transparent 60%),
+    linear-gradient(140deg, #1c1c1c, #070707);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.12), var(--sf-shadow);
+}
+/* landing on a card from a notification: a gold ring that breathes twice and fades */
+@keyframes sf-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sf-brass) 0%, transparent); } 15%, 55% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--sf-brass) 85%, transparent), 0 0 28px 4px color-mix(in srgb, var(--sf-brass) 45%, transparent); } 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sf-brass) 60%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.sf-flash { animation: sf-flash 3s cubic-bezier(.22,1,.36,1) both; border-radius: 14px; background-color: color-mix(in srgb, var(--sf-brass) 10%, transparent); transition: background-color 1.5s; }
+tr.sf-flash > td { background-color: color-mix(in srgb, var(--sf-brass) 14%, transparent); }
+
+/* Two-column card layout without holes (Mohammed 2026-12-15: cards of different heights left big empty gaps in a grid).
+   Cards flow down each column; a full-width card goes outside the block. */
+.sf-masonry { column-gap: 1.25rem; }
+@media (min-width: 1024px) { .sf-masonry { columns: 2; } }
+.sf-masonry > * { break-inside: avoid; margin-bottom: 1.25rem; width: 100%; }
+.sf-masonry > *:last-child { margin-bottom: 0; }

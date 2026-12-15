@@ -55,7 +55,7 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
       </Card>
 
       <fieldset disabled={readOnly} className="contents">
-        <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="sf-masonry">
           <Section icon={<Building2 />} title="البيانات الأساسية" subtitle="الاسم ده بيطلع على الفواتير والتقارير وعقود الموظفين">
             <div className="grid gap-3 sm:grid-cols-2">
               <Text label="اسم الشركة بالعربي" value={c.nameAr} onSave={(nameAr) => set({ nameAr })} />
@@ -80,26 +80,6 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
             </div>
           </Section>
 
-          <Section icon={<ScrollText />} title="السجلات والتراخيص" subtitle="قبل انتهاء أي واحد بـ 30 يوم بيطلع تنبيه هنا وفي مركز التنبيهات" wide
-            action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => void set({ legal: [...(c.legal ?? []), { id: uuid(), kind: LEGAL_KINDS.find((k) => !(c.legal ?? []).some((l) => l.kind === k)) ?? LEGAL_KINDS[0], number: "" }] })}>إضافة</Button>}>
-            {(c.legal ?? []).length ? (
-              <div className="grid gap-2">
-                {(c.legal ?? []).map((l) => {
-                  const up = (p: Partial<typeof l>) => set({ legal: (c.legal ?? []).map((x) => (x.id === l.id ? { ...x, ...p } : x)) });
-                  const e = soon.find((x) => x.id === `legal:${l.id}`);
-                  return (
-                    <div key={l.id} className="grid items-start gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1.3fr_1.2fr_1fr_1fr_auto]">
-                      <Select label="النوع" value={l.kind} onChange={(ev) => void up({ kind: ev.target.value })} options={[...new Set([...LEGAL_KINDS, l.kind])].map((k) => ({ value: k, label: k }))} />
-                      <Text label="الرقم" value={l.number} onSave={(number) => up({ number })} dir="ltr" />
-                      <Text label="تاريخ الإصدار" type="date" value={l.issued} onSave={(issued) => up({ issued })} />
-                      <Text label="تاريخ الانتهاء" type="date" value={l.expires} onSave={(expires) => up({ expires })} hint={e ? daysText(e.days) : undefined} />
-                      <div className="sm:pt-7"><IconButton size="sm" label="حذف" onClick={() => void set({ legal: (c.legal ?? []).filter((x) => x.id !== l.id) })}><Trash2 /></IconButton></div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : <Empty>لسه مفيش سجلات. ابدأ بالسجل التجاري والبطاقة الضريبية.</Empty>}
-          </Section>
 
           <Section icon={<Palette />} title="الهوية البصرية" subtitle="اللوجو بيطلع على كل التقارير والكشوفات المطبوعة. لوجو الطباعة (أبيض وأسود) بيتفضّل في الطباعة لو موجود">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -162,6 +142,26 @@ export default function CompanyProfile({ settings, lists }: { settings: MfgSetti
             </div>
           </Section>
         </div>
+          <Section icon={<ScrollText />} title="السجلات والتراخيص" subtitle="قبل انتهاء أي واحد بـ 30 يوم بيطلع تنبيه هنا وفي مركز التنبيهات"
+            action={<Button size="sm" variant="outline" icon={<Plus />} onClick={() => void set({ legal: [...(c.legal ?? []), { id: uuid(), kind: LEGAL_KINDS.find((k) => !(c.legal ?? []).some((l) => l.kind === k)) ?? LEGAL_KINDS[0], number: "" }] })}>إضافة</Button>}>
+            {(c.legal ?? []).length ? (
+              <div className="grid gap-2">
+                {(c.legal ?? []).map((l) => {
+                  const up = (p: Partial<typeof l>) => set({ legal: (c.legal ?? []).map((x) => (x.id === l.id ? { ...x, ...p } : x)) });
+                  const e = soon.find((x) => x.id === `legal:${l.id}`);
+                  return (
+                    <div key={l.id} className="grid items-start gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1.3fr_1.2fr_1fr_1fr_auto]">
+                      <Select label="النوع" value={l.kind} onChange={(ev) => void up({ kind: ev.target.value })} options={[...new Set([...LEGAL_KINDS, l.kind])].map((k) => ({ value: k, label: k }))} />
+                      <Text label="الرقم" value={l.number} onSave={(number) => up({ number })} dir="ltr" />
+                      <Text label="تاريخ الإصدار" type="date" value={l.issued} onSave={(issued) => up({ issued })} />
+                      <Text label="تاريخ الانتهاء" type="date" value={l.expires} onSave={(expires) => up({ expires })} hint={e ? daysText(e.days) : undefined} />
+                      <div className="sm:pt-7"><IconButton size="sm" label="حذف" onClick={() => void set({ legal: (c.legal ?? []).filter((x) => x.id !== l.id) })}><Trash2 /></IconButton></div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <Empty>لسه مفيش سجلات. ابدأ بالسجل التجاري والبطاقة الضريبية.</Empty>}
+          </Section>
       </fieldset>
 
       <Docs c={c} set={set} />

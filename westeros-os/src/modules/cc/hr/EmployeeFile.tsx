@@ -117,8 +117,8 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   return (
     <Card>
       <CardHeader icon={<UserRound />} title="بيانات الموظف" subtitle="كل اللي يخص الموظف في مكان واحد، اضغط حفظ بعد أي تعديل." action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ</Button> : null} />
-      <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
-        <p className="text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">الوظيفة والتعيين</p>
+      <div className="grid gap-x-4 gap-y-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+        <p className="mt-1 flex items-center gap-2 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">الوظيفة والتعيين</p>
         <Sel label="القسم" disabled={!edit} value={f.departmentId ?? ""} onChange={(x) => set({ departmentId: x || null })} options={[{ value: "", label: "—" }, ...hrx.departments.map((d) => ({ value: d.id, label: d.name }))]} />
         <Sel label="الوظيفة" disabled={!edit || !canJob} hint={!canJob ? "تغيير الوظيفة محتاج صلاحية" : job && hrx.settings.jobSetsRole && hrx.jobData(job).roleId ? `الصلاحيات: ${hrx.roleName(hrx.jobData(job).roleId)}` : undefined} value={f.jobId ?? ""} onChange={(x) => { const j = hrx.jobs.find((y) => y.id === x); set({ jobId: x || null, ...(j && !f.departmentId ? { departmentId: hrx.jobData(j).departmentId } : {}), ...(j && hrx.jobData(j).gradeId ? { gradeId: hrx.jobData(j).gradeId } : {}) }); }} options={[{ value: "", label: "—" }, ...hrx.jobs.map((j) => ({ value: j.id, label: j.name }))]} />
         <Sel label="المدير المباشر" disabled={!edit} value={f.managerId ?? ""} onChange={(x) => set({ managerId: x || null })} options={[{ value: "", label: "—" }, ...hrx.members.filter((x) => x.active && x.id !== memberId).map((x) => ({ value: x.id, label: x.name }))]} />
@@ -127,14 +127,14 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         {c("hireDate", "تاريخ التعيين", "date")}
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
         {c("deviceUserId", "رقم البصمة على الجهاز")}
-        <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
+        <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
         <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         {c("address", "العنوان")}
         <Sel label="الجنس" disabled={!edit} value={f.gender ?? ""} onChange={(x) => set({ gender: x as FileData["gender"] })} options={[{ value: "", label: "—" }, { value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }]} />
         {kind === "national" ? <Input label="الرقم القومي" disabled={!edit} dir="ltr" inputMode="numeric" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={card.nationalId.trim() && !nid ? "رقم قومي مش صحيح (14 رقم)" : undefined} /> : t("passportNo", "رقم جواز السفر", true)}
         {kind === "national" && nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
         {kind === "national" && nid ? <Input label="محافظة الميلاد (من الرقم القومي)" disabled value={nid.governorate} /> : null}
-        <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور</p>
+        <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور</p>
         <div className="sm:col-span-2 lg:col-span-3">
           <IdCardField kind={kind} front={f.idFront ?? null} back={f.idBack ?? null} edit={edit}
             onKind={(k) => set({ idKind: k })}
@@ -149,9 +149,9 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
             }} />
         </div>
         {rename ? <div className="sm:col-span-2 lg:col-span-3"><Badge tone="info">اسم الموظف هيتغير لـ «{rename}» لما تحفظ</Badge> <button className="text-[13px] underline" onClick={() => setRename("")}>لأ، سيبه</button></div> : null}
-        {hrx.settings.customFields.file?.length ? <p className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">بيانات إضافية</p> : null}
+        {hrx.settings.customFields.file?.length ? <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">بيانات إضافية</p> : null}
         <CustomInputs fields={hrx.settings.customFields.file} values={f.custom ?? {}} onChange={(x) => set({ custom: x })} />
-        {edit ? <p key="ph" className="mt-2 border-t border-line pt-4 text-[12.5px] font-bold tracking-wide text-brass-text sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
+        {edit ? <p key="ph" className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
         {edit ? <div className="sm:col-span-2 lg:col-span-3"><ImageField value={card.photoUrl} onChange={(x) => setCard({ ...card, photoUrl: x })} /></div> : null}
       </div>
     </Card>

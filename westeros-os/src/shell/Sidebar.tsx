@@ -9,7 +9,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, ChevronRight, CornerDownLeft, Languages, Lock, Moon, Search, Sparkles, Sun, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, CornerDownLeft, Languages, Lock, Moon, Search, Sparkles, Sun, X } from "lucide-react";
 import type { ModuleDef } from "@/modules/types";
 import { useT, type TKey } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -18,6 +18,7 @@ import { useTheme } from "@/theme/theme";
 import { useSession } from "@/auth/session";
 import { Mark } from "./Logo";
 import { NavBadge } from "./NavBadge";
+import { useAlertCount } from "@/modules/cc/alerts/AlertBell";
 import { useNav } from "./nav";
 import { RestaurantSwitcher } from "./Switchers";
 import { SyncIndicator } from "./SyncIndicator";
@@ -44,8 +45,24 @@ interface Row { href: string; label: string; Icon: Icon; module?: ModuleDef; pat
 const sameRows = (a: Row[] | undefined, b: Row[]) => !!a && a.length === b.length && a.every((x, i) => x.href === b[i].href && x.label === b[i].label && x.paths.join() === b[i].paths.join() && x.module === b[i].module);
 const isUnder = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
-function NotifCount({ module }: { module?: ModuleDef }) {
-  return module ? <NavBadge module={module} className="!h-[18px] !min-w-[18px] rounded-full !bg-rose-500 px-1.5 text-[0.625rem] font-extrabold !text-white shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]" /> : null;
+function NotifCount({ module, paths }: { module?: ModuleDef; paths?: string[] }) {
+  return (
+    <>
+      {module ? <NavBadge module={module} className="!h-[18px] !min-w-[18px] rounded-full !bg-rose-500 px-1.5 text-[0.625rem] font-extrabold !text-white shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]" /> : null}
+      {paths?.length ? <AlertPill paths={paths} /> : null}
+    </>
+  );
+}
+
+/** مركز التنبيهات على القائمة (Mohammed 2026-12-15, like Planet CRM): how many unread alerts live under this row */
+function AlertPill({ paths, small }: { paths: string[]; small?: boolean }) {
+  const n = useAlertCount(paths);
+  if (!n) return null;
+  return (
+    <span title={`${n} إشعار`} className={cn("num grid place-items-center rounded-full bg-[#e0245e] font-extrabold text-white shadow-[0_2px_8px_-2px_rgba(224,36,94,.7)]", small ? "absolute start-0.5 top-0.5 h-4 min-w-4 px-1 text-[0.5625rem] ring-2 ring-[var(--nav-surface)]" : "h-[18px] min-w-[18px] px-1.5 text-[0.625rem]")}>
+      <span className="inline-flex items-center gap-0.5"><Bell className="size-2.5" />{n > 99 ? "99+" : n}</span>
+    </span>
+  );
 }
 
 /** 🛰️ Planet's icon well: the icon sits in a small square that lights with the state */
@@ -75,7 +92,7 @@ const Tree = memo(function Tree({ rows, className }: { rows: Row[]; className?: 
     label: r.label,
     badge: (
       <>
-        <NotifCount module={r.module} />
+        <NotifCount module={r.module} paths={r.paths} />
         <SidebarBubbleToggle href={r.href} label={r.label} />
       </>
     ),
@@ -103,6 +120,7 @@ function RailItem({ row }: { row: Row }) {
     <Link to={row.href} title={row.label} className="group relative flex justify-center rounded-xl p-1.5 transition-colors duration-200 hover:bg-slate-50">
       <IconWell Icon={row.Icon} tone={active ? "active" : "idle"} />
       {row.module ? <NavBadge module={row.module} className="absolute end-0.5 top-0.5 !h-4 !min-w-4 rounded-full !bg-rose-500 px-1 text-[0.5625rem] font-extrabold !text-white ring-2 ring-[var(--nav-surface)]" /> : null}
+      <AlertPill paths={row.paths} small />
     </Link>
   );
 }
@@ -125,6 +143,7 @@ function Group({ m, expanded, open, onToggle, onRows }: { m: ModuleDef; expanded
       <Link to={m.nav!.path} title={label} className="group relative flex justify-center rounded-xl p-1.5 transition-colors duration-200 hover:bg-slate-50">
         <IconWell Icon={m.icon as Icon} tone={live ? "active" : "idle"} />
         <NavBadge module={m} className="absolute end-0.5 top-0.5 !h-4 !min-w-4 rounded-full !bg-rose-500 px-1 text-[0.5625rem] font-extrabold !text-white ring-2 ring-[var(--nav-surface)]" />
+        <AlertPill paths={rows.flatMap((r) => r.paths)} small />
       </Link>
     );
   }
@@ -141,7 +160,7 @@ function Group({ m, expanded, open, onToggle, onRows }: { m: ModuleDef; expanded
       >
         <IconWell Icon={m.icon as Icon} tone={open || live ? "open" : "idle"} />
         <span className="nav-label flex-1 whitespace-nowrap text-start">{label}</span>
-        {!open ? <NotifCount module={m} /> : null}
+        {!open ? <NotifCount module={m} paths={rows.flatMap((r) => r.paths)} /> : null}
         <ChevronDown className={cn("size-3.5 shrink-0 text-slate-400 transition-transform duration-200", open ? "rotate-0 text-slate-500" : "rtl:-rotate-90 ltr:rotate-90")} />
       </button>
       {open ? <Tree rows={rows} className="ms-3 mt-0.5" /> : null}

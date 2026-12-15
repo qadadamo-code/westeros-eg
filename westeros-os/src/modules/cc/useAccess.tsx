@@ -1,4 +1,5 @@
 /** The detailed permissions on screen: which tabs show, and which buttons a tab shows (see access.ts). */
+import { useAlertCenter } from "./alerts/AlertBell";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { Lock } from "lucide-react";
@@ -44,6 +45,14 @@ export function AreaGate({ id, fallback, children }: { id: string; fallback?: st
 /** the tabs of a screen the employee may see, and the first of them (where a closed tab sends them) */
 export function useTabs<T extends { to: string; area: string }>(items: T[]): { tabs: T[]; first: string | null } {
   const may = useMay();
-  const tabs = items.filter((t) => may(t.area, "view"));
+  const center = useAlertCenter();
+  // unread alerts on a tab's page show as its count, when the tab has no count of its own (Mohammed 2026-12-15)
+  const tabs = items.filter((t) => may(t.area, "view")).map((t) => {
+    const own = (t as { count?: number }).count;
+    if (own || !center) return t;
+    const end = (t as { end?: boolean }).end;
+    const n = end ? center.fresh.filter((a) => a.path === t.to).length : center.countFor([t.to]);
+    return n ? { ...t, count: n } : t;
+  });
   return { tabs, first: tabs[0]?.to ?? null };
 }
