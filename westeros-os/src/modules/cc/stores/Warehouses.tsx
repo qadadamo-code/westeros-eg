@@ -4,7 +4,7 @@
  */
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Pencil, Plus, Store, Trash2, Warehouse } from "lucide-react";
+import { ArrowLeftRight, ExternalLink, Pencil, Plus, Store, Trash2, Warehouse } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -22,6 +22,7 @@ export default function Warehouses() {
   const [edit, setEdit] = useState<StorageLocation | "new" | null>(null);
   const [show, setShow] = useState<StorageLocation | null>(null);
   const [del, setDel] = useState<StorageLocation | null>(null);
+  const [move, setMove] = useState<StorageLocation | null>(null);
   const manage = can("inventory.manage");
   const area = useArea();
   const nextCode = Math.max(0, ...cc.locations.map((l) => l.code ?? 0)) + 1;
@@ -44,6 +45,7 @@ export default function Warehouses() {
       ? [{ key: "act", header: "", align: "end" as const, cell: (r: TreeRow) => (r.loc ? (
           <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
             {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEdit(r.loc!)}>تعديل</Button> : null}
+            {area.edit && cc.branches.length > 1 ? <Button size="sm" variant="outline" icon={<ArrowLeftRight className="size-4" />} onClick={() => setMove(r.loc!)}>نقل لفرع</Button> : null}
             {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDel(r.loc!)}>حذف</Button> : null}
           </span>
         ) : null) }]
@@ -65,6 +67,7 @@ export default function Warehouses() {
       {edit ? <WarehouseDialog key={edit === "new" ? "new" : edit.id} row={edit === "new" ? null : edit} code={edit === "new" ? nextCode : (edit.code ?? nextCode)} cc={cc} onClose={() => setEdit(null)} /> : null}
       {show ? <WarehouseView key={show.id} row={cc.locations.find((l) => l.id === show.id) ?? show} cc={cc} onClose={() => setShow(null)} /> : null}
       {del ? <DeleteDialog row={del} cc={cc} onClose={() => setDel(null)} /> : null}
+      {move ? <MoveDialog row={move} cc={cc} onClose={() => setMove(null)} /> : null}
     </div>
   );
 }
@@ -72,9 +75,10 @@ export default function Warehouses() {
 interface TreeRow { key: string; depth: number; group?: BranchGroup; branch?: Branch; loc?: StorageLocation; count?: number }
 /** التسميات ← الفرع ← مخازنه، بنفس ترتيب شجرة الفروع (التسميات اللي ما تحتها فرع في المعروض بتختفي) */
 function treeRows(cc: Cc): TreeRow[] {
-  const list = cc.viewWarehouses;
+  // كل الفروع ومخازنها، مش الفرع المعروض بس (Saqr 2026-12-15 17:12: الفروع مش ظاهرة في شجرة المخازن)
+  const list = cc.warehouses;
   const base = branchRows(cc);
-  const shown = new Set(base.filter((r) => r.branch && cc.inView(r.branch.id)).flatMap((r) => [...r.path, r.key]));
+  const shown = new Set(base.filter((r) => r.branch).flatMap((r) => [...r.path, r.key]));
   const out: TreeRow[] = [];
   for (const r of base) {
     if (!shown.has(r.key)) continue;
@@ -218,6 +222,40 @@ function DeleteDialog({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onCl
       description={stock ? `المخزن فيه ${stock} صنف له رصيد. انقل الرصيد لمخزن تاني أو سجله اتلاف أولاً، وبعدها احذف المخزن.` : used ? "المخزن عليه حركات: هيتشال من قائمة المخازن وتفضل حركاته في السجل. تقدر ترجع عن الحذف من السجل والاسترجاع." : "المخزن هيتحذف. تقدر ترجع عن الحذف من السجل والاسترجاع."}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={onClose}>{stock ? "تمام" : "إلغاء"}</Button>{stock ? null : <Button variant="danger" loading={busy} disabled={used === null} icon={<Trash2 />} onClick={remove}>حذف المخزن</Button>}</div>}>
       {null}
+    </Dialog>
+  );
+}
+
+/** نقل المخزن لفرع تاني (Saqr 2026-12-15 17:12): المخزن بكل رصيده بيروح للفرع الجديد، والحركات القديمة زي ما هي */
+function MoveDialog({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onClose: () => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const others = cc.branches.filter((b) => b.id !== row.branchId);
+  const [to, setTo] = useState(others[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const held = cc.levels.filter((x) => x.locationId === row.id && x.qty !== 0).length;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await db.update("storageLocations", row.id, { branchId: to });
+      const levels = (await db.list("stockLevels")).filter((x) => x.locationId === row.id);
+      for (const l of levels) await db.update("stockLevels", l.id, { branchId: to });
+      toast({ tone: "success", title: `اتنقل «${row.name.ar}» لفرع ${cc.branchName(to)}` });
+      onClose();
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر النقل", description: String((e as Error).message ?? e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} title={`نقل «${row.name.ar}» لفرع تاني`}
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!to} icon={<ArrowLeftRight className="size-4" />} onClick={save}>نقل</Button></div>}>
+      <div className="grid gap-3">
+        <ReadOnly label="الفرع الحالي">{cc.branchName(row.branchId)}</ReadOnly>
+        <Select label="ينتقل لفرع" value={to} onChange={(e) => setTo(e.target.value)} options={others.map((b) => ({ value: b.id, label: b.name.ar }))} />
+        <p className="text-[13px] text-muted">{held ? `الرصيد اللي جواه (${held} صنف) بينتقل معاه.` : "المخزن فاضي."} الحركات القديمة بتفضل مسجلة على الفرع اللي حصلت فيه.</p>
+      </div>
     </Dialog>
   );
 }
