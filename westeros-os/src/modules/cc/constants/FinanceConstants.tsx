@@ -51,6 +51,10 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
             options={CURRENCY_LIST.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))}
             onChange={(e) => e.target.value !== base && save({ currency: e.target.value, currencies: list.filter((c) => c.code !== e.target.value) }, `العملة الأساسية: ${currencyName(e.target.value)}`)}
             hint={booked ? "فيه قيود متسجلة بالفعل، فالعملة الأساسية ثابتة عشان الأرقام ما تتلخبطش" : "تقدر تغيرها لحد أول قيد يتسجل"} />
+          <Select label="الخانات العشرية بعد الفاصلة" value={String(s.moneyPlaces ?? 2)} disabled={readOnly}
+            options={[0, 1, 2, 3].map((n) => ({ value: String(n), label: `${n} ${n === 0 ? "(أرقام صحيحة)" : n === 1 ? "خانة" : "خانات"} · مثال ${(1250.5).toLocaleString("en-US", { minimumFractionDigits: n, maximumFractionDigits: n })}` }))}
+            onChange={(e) => save({ moneyPlaces: Number(e.target.value) }, `المبالغ هتظهر بـ ${e.target.value} خانات عشرية`)}
+            hint="تنسيق الأرقام في كل حاجة تخص العملة الأساسية: الشاشات والتقارير والفواتير المطبوعة" />
           <p className="text-[13px] text-muted">سعر كل عملة تانية بيتكتب بالعملة الأساسية، والسند بيبدأ من آخر سعر اتكتب. أي حساب جديد بياخد العملة الأساسية، وتقدر تغير عملة حساب معين من شجرة الحسابات لما تعدله.</p>
         </div>
       </Card>

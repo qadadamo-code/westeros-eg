@@ -1,6 +1,6 @@
 /** Pure rules of the journal: what makes an entry valid, its number, an account's statement and the trial balance. */
 import type { FinAccount, FinEntry, FinEntryKind, FinLine, FinPeriodStatus, FinSettingsData } from "@/data/financeTypes";
-import type { Units } from "@/lib/money";
+import { moneyPlaces, type Units } from "@/lib/money";
 import { balanceOf, indexChart, isDebit, movement, rollup, type BalanceFilter, type Totals } from "./tree";
 
 export class JournalError extends Error {}
@@ -144,7 +144,7 @@ export function cashProblem(lines: Pick<FinLine, "account" | "debit" | "credit">
     let bal = 0;
     for (const e of entries) if (e.status === "posted") for (const l of e.lines) if (l.account === id) bal += l.debit - l.credit;
     if (bal + move < 0) {
-      const f = (u: number) => (u / 100000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const f = (u: number) => (u / 100000).toLocaleString("en-US", { minimumFractionDigits: moneyPlaces(), maximumFractionDigits: moneyPlaces() });
       return `رصيد «${byId.get(id)?.name.ar ?? "الخزينة"}» مش كفاية: المتاح ${f(Math.max(0, bal))} والمطلوب ${f(-move)}. النقدية ما ينفعش تبقى بالسالب (عكس طبيعة الحساب).`;
     }
   }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Ellipsis, ListFilter, PictureInPicture2, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/data/hooks";
-import { major, MONEY_MASK, moneyHidden, UNITS_PER_MAJOR, type Units } from "@/lib/money";
+import { major, MONEY_MASK, moneyHidden, moneyPlaces, setMoneyPlaces, UNITS_PER_MAJOR, type Units } from "@/lib/money";
 import { Button, Dialog, Input, Select } from "@/ui";
 import type { Fin } from "./useFinance";
 import { useFinPerms } from "./perms";
@@ -28,7 +28,7 @@ export function useBalanceHint(fin: Fin, accountId: string | null | undefined): 
 }
 
 /** 1,250.00 (no currency: tables carry it in the header) */
-export const fmt = (u: Units, zero = "0.00") => (moneyHidden() ? MONEY_MASK : u === 0 ? zero : new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(u / UNITS_PER_MAJOR));
+export const fmt = (u: Units, zero = "0.00") => (moneyHidden() ? MONEY_MASK : u === 0 ? (zero === "0.00" ? (moneyPlaces() ? `0.${"0".repeat(moneyPlaces())}` : "0") : zero) : new Intl.NumberFormat("en-US", { minimumFractionDigits: moneyPlaces(), maximumFractionDigits: moneyPlaces() }).format(u / UNITS_PER_MAJOR));
 /** what a number box shows for an amount */
 export const toText = (u: Units | null | undefined) => (u == null || u === 0 ? "" : String(Math.round((u / UNITS_PER_MAJOR) * 100) / 100));
 export const fromText = (s: string): Units => { const n = Number(String(s).replace(/,/g, "").trim()); return Number.isFinite(n) && s.trim() !== "" ? major(n) : 0; };
@@ -327,3 +327,10 @@ export function SplitPays({ rows, onChange, total, mainLabel, accounts }: { rows
 }
 export const splitsOf = (rows: SplitRow[]) => rows.filter((r) => r.moneyId || r.amount.trim()).map((r) => ({ moneyId: r.moneyId, amount: fromText(r.amount) }));
 
+
+/** خانات الكسور من ثوابت النظام > الحسابات على كل مبالغ السيستم (Saqr 2026-12-15 16:17); mounted in the shell */
+export function MoneyPlacesSync() {
+  const n = (useLive("finSettings").data[0]?.data as { moneyPlaces?: number } | undefined)?.moneyPlaces ?? 2;
+  setMoneyPlaces(n);
+  return null;
+}

@@ -61,6 +61,11 @@ let defaultCurrency: Currency = "EGP";
 export const setDefaultCurrency = (c: Currency) => void (defaultCurrency = c);
 export const getDefaultCurrency = () => defaultCurrency;
 
+let places = 2;
+/** خانات الكسور في عرض المبالغ (Saqr 2026-12-15 16:17): 0 لـ 3، من ثوابت النظام > الحسابات */
+export const setMoneyPlaces = (n: number) => void (places = Math.max(0, Math.min(3, Math.round(Number.isFinite(n) ? n : 2))));
+export const moneyPlaces = () => places;
+
 let hidden = false;
 /** Prices are masked for a signed-in user whose type has no "see prices" permission (set by the shell). */
 export const setMoneyHidden = (h: boolean) => void (hidden = h);
@@ -70,13 +75,14 @@ export const MONEY_MASK = "•••";
 /** Parts so components can style digits (mono) and currency (text) separately. */
 export function moneyParts(u: Units, f: MoneyFormat): { sign: string; digits: string; currency: string } {
   if (hidden) return { sign: "", digits: MONEY_MASK, currency: "" };
-  const r = f.whole ? Math.round(u / UNITS_PER_MAJOR) * UNITS_PER_MAJOR : roundMinor(u);
+  const step = 10 ** (5 - places);
+  const r = f.whole ? Math.round(u / UNITS_PER_MAJOR) * UNITS_PER_MAJOR : places === 2 ? roundMinor(u) : Math.round(u / step) * step;
   const neg = r < 0;
   const abs = Math.abs(r);
   const whole = Math.floor(abs / UNITS_PER_MAJOR);
-  const frac = Math.round((abs % UNITS_PER_MAJOR) / UNITS_PER_MINOR);
+  const frac = Math.round((abs % UNITS_PER_MAJOR) / step);
   const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const digits = (f.compact || f.whole) && frac === 0 ? grouped : `${grouped}.${String(frac).padStart(2, "0")}`;
+  const digits = (f.compact || f.whole || !places) && frac === 0 ? grouped : `${grouped}.${String(frac).padStart(places, "0")}`;
   const sign = neg ? "-" : f.signed && r > 0 ? "+" : "";
   return { sign, digits, currency: f.bare ? "" : CUR[f.currency ?? defaultCurrency][f.lang] };
 }

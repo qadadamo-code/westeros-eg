@@ -2,7 +2,7 @@ import { StockSync } from "@/modules/cc/finance/SourceEntry";
 import { PostingAlert } from "@/modules/cc/finance/PostingAlert";
 import { AlertCenterProvider, CenterPopup } from "@/modules/cc/alerts/AlertBell";
 import { FocusOnArrive } from "./FocusOnArrive";
-import { PrintBrandSync } from "@/modules/cc/finance/ui";
+import { MoneyPlacesSync, PrintBrandSync } from "@/modules/cc/finance/ui";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
 import { savedDeviceCode, useWorkDaysSync } from "@/modules/pos/workDays";
@@ -166,6 +166,7 @@ function MainShell() {
       {/* مركز التنبيهات: الصلاحية والحد الأدنى كرسالة عند الفتح (Saqr 2026-12-14) */}
       {COST_CONTROL_ONLY ? <CenterPopup /> : null}
       <PrintBrandSync />
+      <MoneyPlacesSync />
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
       <ReviewAlerts />
       {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}
