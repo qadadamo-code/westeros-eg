@@ -65,14 +65,21 @@ export async function callPickupGuest(repo: Repo, restaurantId: string, orderId:
   }
   // the locked phone: every subscription of the order, each call sends again
   try {
-    const { data: rows } = await c.from("pickup_push").select("id, sub").eq("order_id", orderId);
+    const { data: rows } = await c.from("pickup_push").select("id, sub").eq("order_id", orderId).eq("restaurant_id", restaurantId).is("notified_at", null);
     if (!rows?.length) return;
     const [keys, session] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession()]);
     if (!keys || !session.data.session) return;
     for (const r of rows as { id: string; sub: unknown }[]) {
       try {
+        // Atomically claim this destination so ready-worker/manual actions cannot overlap.
+        const now = new Date().toISOString();
+        const { data: claim, error: claimError } = await c.from("pickup_push").update({ ready_lease_until: new Date(Date.now() + 90_000).toISOString() })
+          .eq("id", r.id).eq("restaurant_id", restaurantId).is("notified_at", null)
+          .or(`ready_lease_until.is.null,ready_lease_until.lt.${now}`).select("id").maybeSingle();
+        // An explicit missing-column response is the only compatibility case before migration.
+        if ((claimError && claimError.code !== "42703" && claimError.code !== "PGRST204") || (!claimError && !claim)) continue;
         const msg = await buildPush(r.sub as Parameters<typeof buildPush>[0], { title: `طلبك رقم ${number} جاهز 🔔`, body: pager ? `اتفضل استلمه (بيجر ${pager})` : "اتفضل استلمه من الاستلام", url: pickupUrl(orderId), tag: `pickup-${orderId}` }, keys, location.origin);
-        const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session.access_token}` }, body: JSON.stringify(msg) });
+        const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session.access_token}` }, body: JSON.stringify(msg), signal: AbortSignal.timeout(10_000) });
         const out = (await res.json().catch(() => null)) as { status?: number; detail?: string } | null;
         if (!res.ok || !out || (out.status ?? 0) >= 300) throw new Error(`push ${res.status}/${out?.status ?? "?"} ${out?.detail ?? ""}`.trim());
         await c.from("pickup_push").update({ notified_at: new Date().toISOString(), error: null }).eq("id", r.id);

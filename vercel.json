@@ -74,5 +74,11 @@
       "destination": "/app/",
       "permanent": false
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/pickup-ready-push",
+      "schedule": "* * * * *"
+    }
   ]
 }
