@@ -2,7 +2,7 @@
  * أقسام الحسابات: the accounting departments, each with its own summary and pages.
  * The same list feeds the drop-down under الحسابات in the main menu and the section bar inside the page.
  */
-import { Bike, CreditCard, CalendarCheck, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
+import { Bike, ClipboardCheck, CreditCard, CalendarCheck, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
@@ -50,9 +50,12 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
     ], "العامة"),
     sec("buying", "المشتريات والمصاريف", ShoppingCart, [
       { to: "/finance/buying", label: "ملخص", icon: <LayoutDashboard />, area: "finance.purchases" },
-      { to: "/finance/purchases", label: "المشتريات والموردون والمرتجعات", icon: <Truck />, area: "finance.purchases", simple: true },
+      // Saqr 2026-12-16: الموردين لوحدهم (ومعاهم أعمار الديون والأسعار)، والمراجعات خانة فرعية بإشعارات
+      { to: "/finance/purchases", label: "المشتريات والمصاريف", icon: <ShoppingCart />, area: "finance.purchases", simple: true },
+      { to: "/finance/suppliers", label: "الموردين", icon: <Truck />, area: "finance.purchases", simple: true },
       { to: "/finance/expenses", label: "المصروفات", icon: <Wallet />, area: "finance.treasury", simple: true },
-      { to: "/finance/prices", label: "أسعار الموردين", icon: <TrendingUp />, area: "finance.purchases", simple: true },
+      { to: "/finance/reviews", label: "مراجعات", icon: <ClipboardCheck />, area: "finance.purchases", simple: true },
+      { to: "/finance/prices", label: "أسعار الموردين", icon: <TrendingUp />, area: "finance.purchases", hidden: true },
     ], "المشتريات"),
     sec("selling", "المبيعات", ReceiptText, [
       { to: "/finance/selling", label: "ملخص", icon: <LayoutDashboard />, area: "finance.sales" },

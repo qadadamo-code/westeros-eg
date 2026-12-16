@@ -15,6 +15,7 @@ import { useTemps } from "../stores/Temps";
 import { tempState } from "../stores/temps";
 import { useShiftSyncState } from "../finance/useStockSync";
 import { FINANCE_ON } from "../finance/flag";
+import { useReviews } from "../finance/reviews";
 import { USER_DEVICE, userDeviceOf } from "../devices/staffDevice";
 import { companyOf, expiries } from "../company/model";
 
@@ -63,6 +64,7 @@ export function useCenterAlerts(): CenterAlert[] {
   const devices = useLive("staffRequests", { where: { kind: USER_DEVICE, status: ["pending", "active"] } }, { enabled: hrBoss }).data;
   const payrolls = useLive("finDocs", { where: { kind: "payroll", status: "review" } }, { enabled: hrBoss }).data;
   const pendingEntries = useLive("finEntries", { where: { status: "pending" } }, { enabled: writer }).data;
+  const reviews = useReviews();
 
   return useMemo(() => {
     const out: CenterAlert[] = [];
@@ -140,6 +142,12 @@ export function useCenterAlerts(): CenterAlert[] {
       if (pendingEntries.length) out.push({ id: "entries:pending", sig: pendingEntries.map((e) => e.id).join(), level: "warn", group: "الحسابات", title: `${pendingEntries.length} قيد أو مصروف مستني الاعتماد`, detail: names(pendingEntries.map((e) => e.memo)), path: "/finance/journal", focus: pendingEntries[0]?.memo });
     }
 
+    // مراجعات المشتريات (Saqr 2026-12-16): مستلم بدون فاتورة + مدفوعات بدون فاتورة/سند
+    if (reviews.count) {
+      const parts = [reviews.received.length ? `${reviews.received.length} استلام مستني فاتورة شراء` : "", reviews.moves.length ? `${reviews.moves.length} صرف/إيداع درج مستني فاتورة أو سند` : ""].filter(Boolean);
+      out.push({ id: "buy:reviews", sig: [...reviews.received.map((r) => r.id), ...reviews.moves.map((m) => m.entry.id)].join(), level: "warn", group: "الحسابات", title: `${reviews.count} في مراجعات المشتريات`, detail: parts.join("، "), path: "/finance/reviews" });
+    }
+
     // ٦ شؤون الموظفين: أجهزة مستنية موافقة، وكشف رواتب مستني الاعتماد
     if (hrBoss) {
       const bound = new Set(devices.filter((r) => r.status === "active").map((r) => r.memberId));
@@ -148,5 +156,5 @@ export function useCenterAlerts(): CenterAlert[] {
       if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips", focus: payrolls[0]?.name });
     }
     return sortAlerts(out);
-  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries]);
+  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews]);
 }

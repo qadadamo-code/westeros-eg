@@ -1,7 +1,7 @@
-/** المشتريات والموردون: الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
+/** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, FileText, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
+import { Banknote, BellRing, FileText, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
@@ -28,16 +28,19 @@ import { useSession } from "@/auth/session";
 import { useCc } from "../useCc";
 import { useMay } from "../useAccess";
 import { RawDialog } from "../catalog/RawMaterials";
+import SupplierPrices from "./SupplierPrices";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
-type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing";
+type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices";
+/** Saqr 2026-12-16: المشتريات والمصاريف (فواتير + مرتجعات) / الموردين (الموردون + أعمار الديون + الأسعار) / مراجعات */
+export type PurchasesView = "buy" | "suppliers" | "reviews";
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
 
 function useSuppliers(fin: Fin, docs: FinDoc[]) {
   return useMemo(() => supplierBook(docs, fin.entries, today()), [docs, fin.entries]);
 }
 
-export default function Purchases() {
+export default function Purchases({ view: part = "buy" }: { view?: PurchasesView }) {
   const fin = useFinance();
   const perms = useFinPerms();
   const can = perms.has("vouchers");
@@ -63,14 +66,21 @@ export default function Purchases() {
   const invoices = useMemo(() => docs.filter((d) => d.kind === PURCHASE).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs]);
   const returns = useMemo(() => docs.filter((d) => d.kind === PURCHASE_RETURN).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs]);
   const owed = suppliers.reduce((s, x) => s + x.open.balance, 0), overdue = suppliers.reduce((s, x) => s + x.overdue, 0), soon = suppliers.reduce((s, x) => s + x.soon, 0);
-  const tab: Tab = tabPicked ?? (received.length ? "received" : "suppliers");
+  const TABS: Record<PurchasesView, { value: Tab; label: string }[]> = {
+    buy: [{ value: "invoices", label: "فواتير الشراء" }, { value: "returns", label: "المرتجعات" }],
+    suppliers: [{ value: "suppliers", label: "الموردون" }, { value: "ageing", label: "أعمار الديون" }, { value: "prices", label: "أسعار الموردين" }],
+    reviews: [{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }],
+  };
+  const tabs = TABS[part];
+  const tab: Tab = tabPicked && tabs.some((t) => t.value === tabPicked) ? tabPicked : part === "reviews" && !received.length && openMoves ? "drawer" : tabs[0].value;
   const openEntry = (id: string | null | undefined) => { const e = fin.entries.find((x) => x.id === id); if (e) setView(e); };
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={[{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }, { value: "suppliers", label: "الموردون" }, { value: "invoices", label: "فواتير الشراء" }, { value: "returns", label: "المرتجعات" }, { value: "ageing", label: "أعمار الديون" }]} />} actions={<>{can ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button><Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button></> : null}</>} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
+      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={tabs} />} actions={can ? <>{part === "buy" ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button></> : null}{part === "suppliers" ? <Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button> : null}</> : null} />
+      {part === "reviews" ? <ReviewsNote received={received.length} moves={openMoves} /> : null}
+      {part === "suppliers" ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
-      </div>
+      </div> : null}
 
       {tab === "received" ? <Received rows={received} can={can} onInvoice={(r) => setInvoice({ request: r })} /> : null}
 
@@ -114,6 +124,7 @@ export default function Purchases() {
       ) : null}
 
       {tab === "ageing" ? <Ageing suppliers={suppliers} /> : null}
+      {tab === "prices" ? <SupplierPrices /> : null}
 
       {supplier ? <SupplierDialog row={supplier === "new" ? null : supplier} onClose={() => setSupplier(null)} /> : null}
       {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} drawer={invoice.drawer && pendingId ? { ...invoice.drawer, pendingId } : undefined} edit={invoice.edit} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
@@ -162,6 +173,17 @@ function Ageing({ suppliers }: { suppliers: Sup[] }) {
           </div>); })}
       </Card>
     </>
+  );
+}
+
+/* ───────── مراجعات (Saqr 2026-12-16) ───────── */
+function ReviewsNote({ received, moves }: { received: number; moves: number }) {
+  const n = received + moves;
+  return (
+    <div className={cn("flex items-start gap-3 rounded-xl border px-3 py-2.5 text-[13.5px]", n ? "border-amber-500/40 bg-amber-500/10" : "border-line bg-surface-2")}>
+      <BellRing className={cn("mt-0.5 size-5 shrink-0", n ? "text-amber-500" : "text-muted")} />
+      <div>{n ? <><b>{n} محتاجين مراجعة: </b>{[received ? `${received} استلام مستني فاتورة شراء` : "", moves ? `${moves} صرف أو إيداع درج مستني فاتورة أو سند` : ""].filter(Boolean).join("، ")}. سجّل الفاتورة أو السند عشان يختفوا من هنا.</> : "كل حاجة متراجعة: مفيش استلام ولا صرف مستني فاتورة أو سند."}</div>
+    </div>
   );
 }
 

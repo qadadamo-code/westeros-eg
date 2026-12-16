@@ -31,8 +31,8 @@ export function finAlerts(a: { accounts: FinAccount[]; entries: FinEntry[]; sett
   if (a.docs?.length) {
     const book = supplierBook(a.docs, a.entries, a.today);
     const late = book.filter((b) => b.overdue > 0), overdue = late.reduce((s, b) => s + b.overdue, 0), soon = book.reduce((s, b) => s + b.soon, 0);
-    if (overdue) out.push({ id: "ap-late", tone: "danger", text: `${fmt(overdue)} ج.م مستحقة للموردين فات ميعادها (${late.length === 1 ? late[0].doc.name : `${late.length} موردين`})`, to: "/finance/purchases" });
-    if (soon) out.push({ id: "ap-soon", tone: "warning", text: `${fmt(soon)} ج.م للموردين تستحق خلال 7 أيام`, to: "/finance/purchases" });
+    if (overdue) out.push({ id: "ap-late", tone: "danger", text: `${fmt(overdue)} ج.م مستحقة للموردين فات ميعادها (${late.length === 1 ? late[0].doc.name : `${late.length} موردين`})`, to: "/finance/suppliers" });
+    if (soon) out.push({ id: "ap-soon", tone: "warning", text: `${fmt(soon)} ج.م للموردين تستحق خلال 7 أيام`, to: "/finance/suppliers" });
     const unpaid = a.docs.filter((d) => d.kind === PAYROLL && d.status === "posted");
     if (unpaid.length) out.push({ id: "payroll", tone: "warning", text: `رواتب مستحقة لم تصرف: ${fmt(unpaid.reduce((s, d) => s + payrollOf(d).net, 0))} ج.م`, to: "/finance/payroll" });
     // أسعار الموردين: a rise of 5% or more on an invoice of the last 30 days (Saqr 2026-11-25)

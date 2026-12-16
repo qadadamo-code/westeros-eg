@@ -14,6 +14,7 @@ import Journal from "./Journal";
 import Opening from "./Opening";
 import Payroll from "./Payroll";
 import Purchases from "./Purchases";
+import { useReviews } from "./reviews";
 import { useFinPerms } from "./perms";
 import { AreaGate } from "../useAccess";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
@@ -46,6 +47,12 @@ import { useDb } from "@/data/hooks";
  * التنقل داخل الحسابات: five sections that always fit on one row, and under them the pages of the open section.
  * Nothing scrolls sideways and nothing hides, on a phone or a wide screen.
  */
+/** مراجعات المشتريات (Saqr 2026-12-16): رقم أحمر واضح على الخانة وعلى «المشتريات والمصاريف» */
+function ReviewsCount() {
+  const n = useReviews().count;
+  return n ? <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-extrabold text-white shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]">{n > 99 ? "99+" : n}</span> : null;
+}
+
 function FinNav({ groups, current }: { groups: Group[]; current: Group }) {
   return (
     <div className="grid gap-3">
@@ -56,7 +63,7 @@ function FinNav({ groups, current }: { groups: Group[]; current: Group }) {
             <Link key={g.id} to={g.pages.find((p) => !p.hidden)!.to} aria-current={on ? "true" : undefined}
               className={cn("flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[12px] font-semibold transition-colors sm:flex-row sm:gap-2 sm:py-2.5 sm:text-[14.5px] [&_svg]:size-[18px] [&_svg]:shrink-0",
                 on ? "bg-surface text-ink shadow-sf-sm ring-1 ring-line [&_svg]:text-brass-text" : "text-muted hover:text-ink")}>
-              {g.icon}<span className={cn("max-w-full truncate", g.short && "max-sm:hidden")}>{g.label}</span>{g.short ? <span className="max-w-full truncate sm:hidden">{g.short}</span> : null}
+              {g.icon}<span className={cn("max-w-full truncate", g.short && "max-sm:hidden")}>{g.label}</span>{g.short ? <span className="max-w-full truncate sm:hidden">{g.short}</span> : null}{g.id === "buying" ? <ReviewsCount /> : null}
             </Link>
           );
         })}
@@ -67,7 +74,7 @@ function FinNav({ groups, current }: { groups: Group[]; current: Group }) {
             <NavLink key={p.to} to={p.to} end={p.end}
               className={({ isActive }) => cn("inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors max-sm:[&_svg]:hidden sm:h-10 sm:px-4 sm:text-[14px] [&_svg]:size-4",
                 isActive ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink")}>
-              {p.icon}{p.label}
+              {p.icon}{p.label}{p.to === "/finance/reviews" ? <ReviewsCount /> : null}
             </NavLink>
           ))}
         </nav>
@@ -77,7 +84,7 @@ function FinNav({ groups, current }: { groups: Group[]; current: Group }) {
 }
 
 /** صفحات الحسابات العامة والمشتريات والمصاريف (حتى لو مش ظاهرة في الوضع المبسّط) */
-const FREE_PATHS = ["/finance/general", "/finance/chart", "/finance/journal", "/finance/treasury", "/finance/vouchers", "/finance/centres", "/finance/opening", "/finance/assets", "/finance/reports", "/finance/tax", "/finance/budget", "/finance/close", "/finance/pay-methods", "/finance/settings", "/finance/buying", "/finance/purchases", "/finance/expenses", "/finance/prices"];
+const FREE_PATHS = ["/finance/general", "/finance/chart", "/finance/journal", "/finance/treasury", "/finance/vouchers", "/finance/centres", "/finance/opening", "/finance/assets", "/finance/reports", "/finance/tax", "/finance/budget", "/finance/close", "/finance/pay-methods", "/finance/settings", "/finance/buying", "/finance/purchases", "/finance/suppliers", "/finance/reviews", "/finance/expenses", "/finance/prices"];
 
 export default function FinancePage() {
   const perms = useFinPerms();
@@ -126,7 +133,9 @@ export default function FinancePage() {
         <Route path="prices" element={gate("finance.purchases", <SupplierPrices />)} />
         <Route path="sales-invoice" element={gate("finance.sales", <SalesInvoice />)} />
         <Route path="channels" element={gate("finance.sales", <SalesChannels can={perms.has("vouchers") || perms.has("settings")} />)} />
-        <Route path="purchases" element={gate("finance.purchases", <Purchases />)} />
+        <Route path="purchases" element={gate("finance.purchases", <Purchases key="buy" view="buy" />)} />
+        <Route path="suppliers" element={gate("finance.purchases", <Purchases key="sup" view="suppliers" />)} />
+        <Route path="reviews" element={gate("finance.purchases", <Purchases key="rev" view="reviews" />)} />
         <Route path="customers" element={gate("finance.sales", <Customers />)} />
         <Route path="pos-audit" element={gate("finance.sales", <PosAudit />)} />
         <Route path="safe-moves" element={gate("finance.sales", <SafeMoves />)} />
