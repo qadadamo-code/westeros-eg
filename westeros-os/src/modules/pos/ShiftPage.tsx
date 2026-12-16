@@ -1,6 +1,6 @@
 /** Shift & drawer: open with a float, paid in/out, no-sale, X report, blind close → Z report with over/short. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { AlertTriangle, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Inbox, Lock, PackageOpen, Printer, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
@@ -232,12 +232,41 @@ export default function ShiftPage() {
   };
   const moveBy = useRef<string | null>(null);
   const [advOpen, setAdvOpen] = useState(false);
+  // ترحيل الخزينة زرار واحد، وبعده يختار إيداع ولا صرف (Saqr 2026-12-16)
+  const [safePick, setSafePick] = useState(false);
   const askMove = async (kind: CashMoveKind) => {
     const who = await owner.guard(kind === "in" ? "إيداع في الدرج" : kind === "out" ? "صرف من الدرج" : "فتح الصندوق");
-    if (!who) return;
+    if (!who) return false;
     moveBy.current = owner.mine ? null : who.id;
     setDlg(kind);
+    return true;
   };
+  // عمليات الصندوق من زرار الصندوق في شاشة الكاشير (Saqr 2026-12-16): ?op=in|out|adv|no_sale|safe، وبعد ما تخلص بترجع للكاشير
+  const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
+  const fromPos = useRef(false);
+  const opRun = useRef(false);
+  useEffect(() => {
+    const op = params.get("op");
+    if (!op || opRun.current || !shift) return;
+    opRun.current = true;
+    fromPos.current = true;
+    setParams({}, { replace: true });
+    if (op === "in" || op === "out" || op === "no_sale") void askMove(op).then((ok) => ok || nav("/pos"));
+    else if (op === "adv") void owner.guard("سلفة موظف").then((w) => (w ? setAdvOpen(true) : nav("/pos")));
+    else if (op === "safe" && deviceRow) setSafePick(true);
+    else fromPos.current = false;
+  }, [params, shift, deviceRow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const busyOp = !!dlg || !!safeDlg || advOpen || safePick;
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (busyOp) wasBusy.current = true;
+    else if (wasBusy.current && fromPos.current) {
+      fromPos.current = false;
+      wasBusy.current = false;
+      nav("/pos");
+    }
+  }, [busyOp]); // eslint-disable-line react-hooks/exhaustive-deps
   const doMove = async (kind: CashMoveKind, amount: Units, reason: string) => {
     if (!shift) return;
     let approver: string | null = moveBy.current;
@@ -365,14 +394,9 @@ export default function ShiftPage() {
                       {L("بدون بيع", "No sale")}
                     </Button>
                     {deviceRow ? (
-                      <>
-                        <Button size="sm" variant="secondary" icon={<Vault className="size-4" />} onClick={() => setSafeDlg("toSafe")}>
-                          {L("ترحيل للخزينة", "To safe")}
-                        </Button>
-                        <Button size="sm" variant="secondary" icon={<Vault className="size-4" />} onClick={() => setSafeDlg("fromSafe")}>
-                          {L("استلام من الخزينة", "From safe")}
-                        </Button>
-                      </>
+                      <Button size="sm" variant="secondary" icon={<Vault className="size-4" />} onClick={() => setSafePick(true)}>
+                        {L("ترحيل الخزينة", "Safe transfer")}
+                      </Button>
                     ) : null}
                   </div>
                 }
@@ -462,6 +486,12 @@ export default function ShiftPage() {
         </div>
       </Dialog>
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} methods={payExpects} onDone={(u, c) => void close(u, c)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
+      <Dialog open={safePick} onClose={() => setSafePick(false)} size="sm" title={L("ترحيل الخزينة", "Safe transfer")} description={L("اختار نوع الحركة", "Pick the direction")}>
+        <div className="grid gap-2">
+          <Button size="lg" variant="secondary" icon={<ArrowUpFromLine className="size-5" />} onClick={() => { setSafeDlg("toSafe"); setSafePick(false); }}>{L("إيداع في الخزينة (من الصندوق)", "Deposit to the safe")}</Button>
+          <Button size="lg" variant="secondary" icon={<ArrowDownToLine className="size-5" />} onClick={() => { setSafeDlg("fromSafe"); setSafePick(false); }}>{L("صرف من الخزينة (للصندوق)", "Withdraw from the safe")}</Button>
+        </div>
+      </Dialog>
       <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
       {advOpen && shift ? <AdvanceDialog shift={shift} members={[...names.values()]} onClose={() => setAdvOpen(false)} onPaid={() => { setAdvOpen(false); void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined); }} /> : null}
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />

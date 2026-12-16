@@ -7,9 +7,9 @@ import { channelFor, channelsOf, modeOf, onInBranch, soldOn, taxFor, type SalesC
 import { DayCloseLock } from "./components/DayCloseParts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowLeftRight, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Wallet } from "lucide-react";
+import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
 import { saveRaw } from "@/lib/storage";
 import type { ReceiptModel } from "@/lib/receipt";
-import { AnimatedMoney, Badge, Button, Dialog, Input, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
+import { AnimatedMoney, Badge, Button, Dialog, Input, MenuItem as UiMenuItem, MenuLabel, Popover, useCommands, useHotkeys, useIsMobile, useToast } from "@/ui";
 import { MenuPanel } from "./components/MenuPanel";
 import { ModifierSheet, type ModifierChoice } from "./components/ModifierSheet";
 import { incompleteLines, missingGroups } from "./requiredOptions";
@@ -251,6 +251,7 @@ export default function Register() {
 
   // deep link from the floor / orders: /pos?table=<tableId>&check=<checkId>
   const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
   const pTable = params.get("table");
   const pCheck = params.get("check");
   useEffect(() => {
@@ -1307,6 +1308,25 @@ export default function Register() {
         <ShiftBranch iconOnly />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}
         {entryOnly ? null : <DayCloseLock branchId={session.branchId} />}
+        {/* عمليات الصندوق (Saqr 2026-12-16): زرار صندوق جنب الوردية بقايمة منسدلة */}
+        {shift && !entryOnly ? (
+          <Popover align="end" width="w-60" trigger={({ props }) => (
+            <button type="button" {...props} title={L("عمليات الصندوق", "Drawer actions")} aria-label={L("عمليات الصندوق", "Drawer actions")} className="grid size-9 place-items-center rounded-full border border-line bg-surface text-ink-2 hover:bg-surface-2">
+              <Archive className="size-4" />
+            </button>
+          )}>
+            {(close) => (
+              <div className="grid gap-0.5 p-1">
+                <MenuLabel>{L("عمليات الصندوق", "Drawer actions")}</MenuLabel>
+                <UiMenuItem icon={<ArrowDownToLine />} onClick={() => (close(), nav("/pos/shift?op=in"))}>{L("إيداع", "Paid in")}</UiMenuItem>
+                <UiMenuItem icon={<ArrowUpFromLine />} onClick={() => (close(), nav("/pos/shift?op=out"))}>{L("صرف", "Paid out")}</UiMenuItem>
+                <UiMenuItem icon={<Wallet />} onClick={() => (close(), nav("/pos/shift?op=adv"))}>{L("سلفة موظف", "Staff advance")}</UiMenuItem>
+                <UiMenuItem icon={<PackageOpen />} onClick={() => (close(), nav("/pos/shift?op=no_sale"))}>{L("فتح بدون بيع", "No sale")}</UiMenuItem>
+                <UiMenuItem icon={<Vault />} onClick={() => (close(), nav("/pos/shift?op=safe"))}>{L("ترحيل الخزينة", "Safe transfer")}</UiMenuItem>
+              </div>
+            )}
+          </Popover>
+        ) : null}
         {shift ? (
           <Link to="/pos/shift" className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 sm:flex">
             <span className="size-2 rounded-full bg-ok" /> {L("وردية", "Shift")} · <span className="num">{device}</span>
