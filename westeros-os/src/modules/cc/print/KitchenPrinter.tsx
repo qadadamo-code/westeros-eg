@@ -56,6 +56,8 @@ function Run({ printerId }: { printerId: string }) {
   const members = useLive("memberships").data;
   const chName = useChannelName();
   const queue = useRef(Promise.resolve());
+  /** a void slip waiting to print, per order: lines voided meanwhile join it (Saqr 2026-12-16) */
+  const pendVoid = useRef(new Map<string, OrderItem[]>());
   const db = useDb();
   const voided = useLive("orderItems", { where: { status: "void" }, gte: { updatedAt: since } }).data;
 
@@ -126,10 +128,27 @@ function Run({ printerId }: { printerId: string }) {
     for (const i of fresh) byOrder.set(i.orderId, [...(byOrder.get(i.orderId) ?? []), i]);
     for (const [orderId, lines] of byOrder) {
       const o = orders.find((x) => x.id === orderId);
+      const waiting = pendVoid.current.get(orderId);
+      if (waiting) {
+        waiting.push(...lines);
+        continue;
+      }
+      pendVoid.current.set(orderId, lines);
       queue.current = queue.current
         .then(async () => {
-          await new Promise((r) => setTimeout(r, 2000)); // the rest of a cancelled order arrives line by line
+          await new Promise((r) => setTimeout(r, 3000)); // the rest of a cancelled order arrives line by line
+          pendVoid.current.delete(orderId);
           const all = await db.list("orderItems", { where: { orderId } }).catch(() => []);
+          // Saqr 2026-12-16 (مرتجع الكل): الأصناف اللي اتلغت بعدها بتنضم لنفس الورقة
+          const d2 = loadDone();
+          const more = all
+            .filter((i) => i.status === "void" && needsVoidSlip(i) && !lines.some((l) => l.id === i.id) && !d2[`v:${i.id}`])
+            .flatMap((i) => kitchenRoutes(setup, catOf, i).filter((r) => r.pid === printerId).map((r) => r.line));
+          if (more.length) {
+            for (const i of more) d2[`v:${i.id}`] = Date.now();
+            try { localStorage.setItem(DONE_KEY, JSON.stringify(d2)); } catch { /* private mode */ }
+            lines.push(...more);
+          }
           const by = lines.find((l) => l.voidedBy)?.voidedBy;
           const data: KitchenTicketData = {
             number: o?.number ?? "—",

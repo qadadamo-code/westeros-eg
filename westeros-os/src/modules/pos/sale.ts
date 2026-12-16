@@ -321,11 +321,11 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
   const ids = picks.filter((p) => p.qty > 0).map((p) => p.lineId);
   if (ids.length) {
     const its = await db.list("orderItems", { where: { id: ids } }).catch(() => []);
-    for (const it of its) {
+    // كلهم مع بعض علشان المطبخ يطلع ورقة واحدة للطلب (Saqr 2026-12-16)
+    await Promise.all(its.filter((it) => {
       const p = picks.find((x) => x.lineId === it.id);
-      if (!p || p.qty < it.qty || !(it.status === "sent" || it.status === "preparing" || it.status === "ready")) continue;
-      await db.update("orderItems", it.id, { status: "void", voidReason: `مرتجع ${receipt.receiptNo}${opts.reason ? ` · ${opts.reason}` : ""}`, voidedBy: opts.approvedBy ?? db.actorId ?? null }).catch(() => undefined);
-    }
+      return !!p && p.qty >= it.qty && (it.status === "sent" || it.status === "preparing" || it.status === "ready");
+    }).map((it) => db.update("orderItems", it.id, { status: "void", voidReason: `مرتجع ${receipt.receiptNo}${opts.reason ? ` · ${opts.reason}` : ""}`, voidedBy: opts.approvedBy ?? db.actorId ?? null }).catch(() => undefined)));
   }
   return { receipt, etaError, ledgerError, zatca };
 }

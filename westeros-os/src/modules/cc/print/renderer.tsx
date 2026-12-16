@@ -15,7 +15,7 @@ import { clientOf, drawJob, drawsHere, printLocal, probeDraw } from "./station";
 import { lineOf, needsVoidSlip, sendAlert, stamp, voidAlert } from "./alerts";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
-const SETTLE_MS = 1000;
+const SETTLE_MS = 3000;
 /** tickets claimed once per send from here on (older sends were claimed under the old keys) */
 const CLAIM_V2 = "2026-12-03T15:55:00.000Z";
 
@@ -168,13 +168,19 @@ export function usePrintRenderer() {
     const now = Date.now();
     let wait = 0;
     const plan = new Map<string, OrderItem[]>();
+    // Saqr 2026-12-16 (مرتجع الكل): الطلب كله بيستنى لحد ما آخر صنف اتلغى فيه يهدى، فتطلع ورقة واحدة للطلب مش ورقة لكل صنف
+    const young = new Map<string, number>();
+    for (const i of voided) {
+      const age = now - Date.parse(i.updatedAt);
+      if (age < SETTLE_MS) young.set(i.orderId, Math.max(young.get(i.orderId) ?? 0, SETTLE_MS - age));
+    }
     for (const i of voided) {
       if (!needsVoidSlip(i) || stamp(i.firedAt!) < CLAIM_V2) continue;
       const o = orders.find((x) => x.id === i.orderId);
       if (!o || o.branchId !== branchId) continue;
-      const age = now - Date.parse(i.updatedAt);
-      if (age < SETTLE_MS) {
-        wait = Math.max(wait, SETTLE_MS - age);
+      const hold = young.get(i.orderId);
+      if (hold) {
+        wait = Math.max(wait, hold);
         continue;
       }
       for (const { pid, line } of kitchenRoutes(setup, catOf, i)) {
