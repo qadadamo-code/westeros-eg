@@ -161,12 +161,12 @@ export default function DriverScreen() {
       </div>
 
       {/* محفظة المندوب: الكاش اللي معاه دلوقتي، ولو عدّى الحد يورّد قبل ما ياخد طلب جديد */}
-      {wallet && wallet.cash > 0 ? (
+      {wallet && (wallet.cash > 0 || wallet.prepaid.length > 0) ? (
         <div className={cn("flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3", level === "over" ? "border-danger bg-danger-soft" : level === "near" ? "border-warn bg-warn-soft" : "border-line bg-surface")}>
           <span className="text-[15px] font-bold">💵 معاك</span>
           <span className="text-end">
             <span className="num block text-[24px] font-black leading-none">{money(wallet.cash)}</span>
-            {wallet.keep ? <span className="text-[12px] text-muted">ورّد <span className="num">{money(wallet.net)}</span> (نصيبك <span className="num">{money(wallet.keep)}</span>)</span> : null}
+            {wallet.keep ? <span className="text-[12px] text-muted">{wallet.balance < 0 ? <>ليك من الكاشير <span className="num">{money(-wallet.balance)}</span></> : <>ورّد <span className="num">{money(wallet.net)}</span></>} (خدمة التوصيل ليك <span className="num">{money(wallet.keep)}</span>)</span> : null}
           </span>
         </div>
       ) : null}

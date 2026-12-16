@@ -348,6 +348,8 @@ export interface DeliveryInfo {
   fee?: Units | null;
   /** رسوم مندوب شركة التوصيل اتدفعت له من الدرج لأن الطلب اتدفع من غير كاش (Saqr 2026-12-12): بتتخصم من الوردية ومش بتتحسب في التسوية مع الشركة */
   feeAtTill?: Units | null;
+  /** اتحاسب عليه في توريد المندوب (Saqr 2026-12-16): خدمة طلب مدفوع بغير الكاش اتحسبت للمندوب */
+  handedAt?: string | null;
 }
 
 export interface Order extends TenantRow {
