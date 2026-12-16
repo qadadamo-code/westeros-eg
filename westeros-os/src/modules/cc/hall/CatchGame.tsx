@@ -4,7 +4,7 @@
  * وبتخلص لما القلوب الـ3 تخلص. Canvas, no assets.
  */
 import { useRef, useState } from "react";
-import { EMOJI_FONT, GOLD, roundRect, toVirtual, useLoop, type Draw } from "./games/canvas";
+import { EMOJI_FONT, GOLD, drawLogo, roundRect, toVirtual, useLogo, useLoop, type Draw } from "./games/canvas";
 
 const W = 360, H = 520;
 type Drop = { x: number; y: number; v: number; e: string; pts: number; fire?: boolean; spin: number };
@@ -15,6 +15,7 @@ export function CatchGame({ onEnd }: { onEnd: (score: number) => void }) {
   const [hud, setHud] = useState({ score: 0, lives: 3, level: 1 });
   const s = useRef({ x: W / 2, drops: [] as Drop[], score: 0, lives: 3, spawn: 0, burnt: 0, stack: [] as string[], pops: [] as { x: number; y: number; t: string; a: number; bad: boolean }[], over: false, overAt: 0, shake: 0 });
   const frame = useRef<Draw>(() => undefined);
+  const logo = useLogo();
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     const level = 1 + Math.floor(t / 12);
@@ -26,6 +27,7 @@ export function CatchGame({ onEnd }: { onEnd: (score: number) => void }) {
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "rgba(212,180,106,0.06)";
     for (let i = 0; i < 9; i++) ctx.fillRect(i * 44 - ((t * 8) % 44), 0, 2, H);
+    drawLogo(ctx, logo.current, W / 2, H * 0.4, 230, 0.07 + Math.sin(t * 0.8) * 0.015);
 
     if (!g.over) {
       g.spawn -= dt;

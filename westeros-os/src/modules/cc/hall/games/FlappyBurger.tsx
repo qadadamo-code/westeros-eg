@@ -3,7 +3,7 @@
  * (الصوابع بتقفل وتفتح). النقاط بتزيد مع الوقت وكل ما يعدّي إيدين، والسرعة بتزيد والفتحة بتضيق. لو إيد مسكته خسر.
  */
 import { useRef, useState } from "react";
-import { GOLD, roundRect, useLoop, type Draw } from "./canvas";
+import { GOLD, drawLogo, roundRect, useLogo, useLoop, type Draw } from "./canvas";
 import { Hud } from "../CatchGame";
 
 const W = 360, H = 560;
@@ -15,6 +15,7 @@ export function FlappyBurger({ onEnd }: { onEnd: (score: number) => void }) {
   const [hud, setHud] = useState({ score: 0, level: 1 });
   const s = useRef({ y: H / 2, v: 0, started: false, pairs: [] as Pair[], next: 0, score: 0, time: 0, over: false, overAt: 0, flapT: 0, stars: Array.from({ length: 28 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.7, r: Math.random() * 1.6 + 0.4 })) });
   const frame = useRef<Draw>(() => undefined);
+  const logo = useLogo();
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     const speed = 150 + Math.min(170, g.time * 4.5);
@@ -56,6 +57,8 @@ export function FlappyBurger({ onEnd }: { onEnd: (score: number) => void }) {
       ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    // القمر = لوجو المطعم، باهت وبيتحرك ببطء
+    drawLogo(ctx, logo.current, W - 70, 90 + Math.sin(t * 0.3) * 4, 110, 0.16);
     // city silhouette scrolling
     ctx.fillStyle = "#0b0f1d";
     const off = (g.time * 30) % 60;

@@ -4,7 +4,7 @@
  * الحركة بالسحب على الشاشة أو بالأسهم.
  */
 import { useRef, useState } from "react";
-import { EMOJI_FONT, GOLD, useLoop, type Draw } from "./canvas";
+import { EMOJI_FONT, GOLD, drawLogo, useLogo, useLoop, type Draw } from "./canvas";
 import { Hud } from "../CatchGame";
 
 const MAP = [
@@ -65,6 +65,7 @@ export function MazeGame({ onEnd }: { onEnd: (score: number) => void }) {
   const [hud, setHud] = useState({ score: 0, round: 1, size: 0 });
   const s = useRef({ me: mover(find("P")), coach: mover(find("C")), want: { dc: 0, dr: -1 } as Dir, food: freshFood(), score: 0, size: 0, round: 1, over: false, overAt: 0, chomp: 0, coachWait: 2.2, back: [] as { c: number; r: number; at: number }[] });
   const frame = useRef<Draw>(() => undefined);
+  const logo = useLogo();
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     // ── الحركة
@@ -107,6 +108,7 @@ export function MazeGame({ onEnd }: { onEnd: (score: number) => void }) {
     // ── الرسم
     ctx.fillStyle = "#0e0a04";
     ctx.fillRect(0, 0, W, H);
+    drawLogo(ctx, logo.current, W / 2, H / 2, W * 0.85, 0.1);
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         if (MAP[r][c] === "#") {
