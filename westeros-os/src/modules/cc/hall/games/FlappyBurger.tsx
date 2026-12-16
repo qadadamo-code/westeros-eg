@@ -11,11 +11,11 @@ type Pair = { x: number; gap: number; size: number; passed: boolean; skin: strin
 const SKINS = ["#e0a77a", "#c68642", "#f1c27d", "#8d5524"];
 const SLEEVES = ["#3b6fd8", "#d8463b", "#2e9e6a", "#8a4fd8", "#e0a030"];
 
-export function FlappyBurger({ onEnd }: { onEnd: (score: number) => void }) {
+export function FlappyBurger({ onEnd, logo: logoSrc }: { onEnd: (score: number) => void; logo?: string | null }) {
   const [hud, setHud] = useState({ score: 0, level: 1 });
   const s = useRef({ y: H / 2, v: 0, started: false, pairs: [] as Pair[], next: 0, score: 0, time: 0, over: false, overAt: 0, flapT: 0, stars: Array.from({ length: 28 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.7, r: Math.random() * 1.6 + 0.4 })) });
   const frame = useRef<Draw>(() => undefined);
-  const logo = useLogo();
+  const logo = useLogo(logoSrc);
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     const speed = 150 + Math.min(170, g.time * 4.5);
@@ -58,7 +58,17 @@ export function FlappyBurger({ onEnd }: { onEnd: (score: number) => void }) {
     }
     ctx.globalAlpha = 1;
     // القمر = لوجو المطعم، باهت وبيتحرك ببطء
-    drawLogo(ctx, logo.current, W - 70, 90 + Math.sin(t * 0.3) * 4, 110, 0.16);
+    {
+      const my = 125 + Math.sin(t * 0.3) * 4;
+      const glow = ctx.createRadialGradient(W - 78, my, 20, W - 78, my, 62);
+      glow.addColorStop(0, "rgba(255,236,190,0.13)");
+      glow.addColorStop(1, "rgba(255,236,190,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(W - 78, my, 62, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,236,190,0.07)";
+      ctx.beginPath(); ctx.arc(W - 78, my, 46, 0, Math.PI * 2); ctx.fill();
+      drawLogo(ctx, logo.current, W - 78, my, 70, 70, 0.32);
+    }
     // city silhouette scrolling
     ctx.fillStyle = "#0b0f1d";
     const off = (g.time * 30) % 60;

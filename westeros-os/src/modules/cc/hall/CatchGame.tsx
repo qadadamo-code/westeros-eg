@@ -11,11 +11,11 @@ type Drop = { x: number; y: number; v: number; e: string; pts: number; fire?: bo
 const GOOD = ["🍅", "🥬", "🧀", "🥩", "🧅", "🥒"];
 const LAYER: Record<string, string> = { "🍅": "#e74c3c", "🥬": "#5cb85c", "🧀": "#f4d03f", "🥩": "#6b3a1e", "🧅": "#d9b8e8", "🥒": "#7fb069", "🍔": "#6b3a1e" };
 
-export function CatchGame({ onEnd }: { onEnd: (score: number) => void }) {
+export function CatchGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => void; logo?: string | null }) {
   const [hud, setHud] = useState({ score: 0, lives: 3, level: 1 });
   const s = useRef({ x: W / 2, drops: [] as Drop[], score: 0, lives: 3, spawn: 0, burnt: 0, stack: [] as string[], pops: [] as { x: number; y: number; t: string; a: number; bad: boolean }[], over: false, overAt: 0, shake: 0 });
   const frame = useRef<Draw>(() => undefined);
-  const logo = useLogo();
+  const logo = useLogo(logoSrc);
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     const level = 1 + Math.floor(t / 12);
@@ -27,7 +27,12 @@ export function CatchGame({ onEnd }: { onEnd: (score: number) => void }) {
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "rgba(212,180,106,0.06)";
     for (let i = 0; i < 9; i++) ctx.fillRect(i * 44 - ((t * 8) % 44), 0, 2, H);
-    drawLogo(ctx, logo.current, W / 2, H * 0.4, 230, 0.07 + Math.sin(t * 0.8) * 0.015);
+    // لوحة على حيطة المطبخ فيها لوجو النشاط (أي لوجو بيتظبط جواها من غير قص)
+    roundRect(ctx, W / 2 - 115, H * 0.4 - 95, 230, 190, 22);
+    ctx.strokeStyle = "rgba(212,180,106,0.08)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    drawLogo(ctx, logo.current, W / 2, H * 0.4, 190, 160, 0.09 + Math.sin(t * 0.8) * 0.02);
 
     if (!g.over) {
       g.spawn -= dt;

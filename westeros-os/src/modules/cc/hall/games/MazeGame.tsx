@@ -61,11 +61,11 @@ const pos = (m: Mover) => ({ x: (m.from.c + (m.to.c - m.from.c) * m.f + 0.5) * T
 
 const FRIES_BACK = 7; // ثواني لحد ما البطاطس ترجع
 
-export function MazeGame({ onEnd }: { onEnd: (score: number) => void }) {
+export function MazeGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => void; logo?: string | null }) {
   const [hud, setHud] = useState({ score: 0, round: 1, size: 0 });
   const s = useRef({ me: mover(find("P")), coach: mover(find("C")), want: { dc: 0, dr: -1 } as Dir, food: freshFood(), score: 0, size: 0, round: 1, over: false, overAt: 0, chomp: 0, coachWait: 2.2, back: [] as { c: number; r: number; at: number }[] });
   const frame = useRef<Draw>(() => undefined);
-  const logo = useLogo();
+  const logo = useLogo(logoSrc);
   frame.current = (ctx, dt, t) => {
     const g = s.current;
     // ── الحركة
@@ -108,7 +108,7 @@ export function MazeGame({ onEnd }: { onEnd: (score: number) => void }) {
     // ── الرسم
     ctx.fillStyle = "#0e0a04";
     ctx.fillRect(0, 0, W, H);
-    drawLogo(ctx, logo.current, W / 2, H / 2, W * 0.85, 0.1);
+    drawLogo(ctx, logo.current, W / 2, H / 2, W * 0.8, H * 0.6, 0.12);
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         if (MAP[r][c] === "#") {

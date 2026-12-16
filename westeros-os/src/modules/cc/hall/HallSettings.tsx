@@ -3,13 +3,13 @@
  * شاشة الاستدعاء (كيو)، الاستدعاء من غير بيجر (QR على الفاتورة: شاشة الزبون والاستطلاع والمكافأة)، وشكل الصالة (اتنقل من الحسابات).
  */
 import { Head, HelpLabel } from "../Help";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BellRing, ExternalLink, LayoutGrid, MonitorPlay, Plus, QrCode, Sparkles, Trash2, Upload, Utensils } from "lucide-react";
 import { useSession } from "@/auth/session";
 import type { HallSetup, HallSystem, PrintSetup } from "@/data/types";
 import { Button, Card, IconButton, Input, Segmented, Select, Skeleton, Switch, Textarea, buttonClass, useToast } from "@/ui";
-import { useRepo } from "@/data/hooks";
+import { useLive, useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { isVideo, MAX_MB, removeHallMedia, uploadHallMedia } from "./media";
 import { DEFAULT_HALL, HALL_LABEL } from "./setup";
@@ -291,6 +291,12 @@ function GameSettings({ q, put, readOnly }: { q: HallSetup["qr"]; put: (p: Parti
   const setG = (p: Partial<typeof g>) => put({ game: { ...g, ...p } });
   const c = g.coupon ?? q.reward;
   const setC = (p: Partial<typeof c>) => setG({ coupon: { ...c, ...p } });
+  // لوجو النشاط جوا اللعبة = لوجو العلامة التجارية من ملف الشركة؛ بيتنسخ هنا عشان صفحة الزبون (من غير دخول) تقدر تقراه
+  const co = (useLive("mfgSettings").data[0]?.lists as { company?: import("@/data/types").CompanyProfile } | undefined)?.company;
+  const brandLogo = co?.brand?.logo || co?.brand?.logoPrint || null;
+  useEffect(() => {
+    if (!readOnly && g.on && brandLogo && q.logo !== brandLogo) put({ logo: brandLogo });
+  }, [readOnly, g.on, brandLogo, q.logo]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="grid gap-2 rounded-xl border border-line p-3">
       <Switch label={<HelpLabel label="لعبة وقت الانتظار" help="الزبون بيلعب اللعبة اللي تختارها وهو مستني، وبتصعب مع الوقت. أحسن 3 في الشهر بيظهروا، والزبون المسجل بيظهرله اسمه وآخر سكور ليه" />} checked={g.on} disabled={readOnly} onChange={(on) => setG({ on })} />
@@ -298,6 +304,10 @@ function GameSettings({ q, put, readOnly }: { q: HallSetup["qr"]; put: (p: Parti
         <>
           <Select label="اللعبة" value={gameOf(g.kind).id} disabled={readOnly} onChange={(e) => setG({ kind: e.target.value as GameKind })} options={GAMES.map((x) => ({ value: x.id, label: `${x.icon} ${x.name}: ${x.about}` }))} />
           <a href={`${import.meta.env.BASE_URL}play`} target="_blank" rel="noreferrer" className="text-[13px] font-semibold text-primary">جرّب الألعاب ←</a>
+          <p className="flex items-center gap-2 text-[12.5px] text-muted">
+            {brandLogo ? <img src={brandLogo} alt="" className="size-7 rounded-md bg-white/5 object-contain" /> : null}
+            {brandLogo ? "لوجو النشاط مخفي جوا اللعبة (من ملف الشركة > العلامة التجارية)" : "ارفع لوجو النشاط من ملف الشركة > العلامة التجارية عشان يظهر جوا اللعبة"}
+          </p>
           <Switch label="كوبون خصم لما يوصل للنقاط المطلوبة" checked={g.couponOn} disabled={readOnly} onChange={(couponOn) => setG({ couponOn })} />
           {g.couponOn ? (
             <div className="grid gap-3 sm:grid-cols-5">

@@ -343,7 +343,7 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
 
         <div className="mt-3">
           {playing ? (
-            <GameView kind={gameOf(game.kind).id} onEnd={(s) => void end(s)} />
+            <GameView kind={gameOf(game.kind).id} logo={qr.logo} onEnd={(s) => void end(s)} />
           ) : (
             <div className="grid gap-3">
               {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#d4b46a]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}

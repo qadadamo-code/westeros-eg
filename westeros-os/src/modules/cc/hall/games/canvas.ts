@@ -1,6 +1,6 @@
 /** ألعاب شاشة الزبون: canvas بمقاس افتراضي ثابت بيتكبّر على عرض الموبايل (حاد على الشاشات عالية الدقة) */
 import { useEffect, useRef } from "react";
-import { LOGO_GOLD, LOGO_PATHS } from "@/shell/logoPaths";
+import { LOGO_GOLD, LOGO_PATHS, LOGO_VIEWBOX } from "@/shell/logoPaths";
 
 export type Draw = (ctx: CanvasRenderingContext2D, dt: number, t: number) => boolean | void;
 
@@ -53,7 +53,7 @@ export const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoj
 /** لوجو النشاط مخفي جوا اللعبة (Saqr 2026-12-16): ذهبي باهت في خلفية المشهد */
 const GAME_LOGO =
   "data:image/svg+xml," +
-  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="660" height="530" viewBox="660 830 660 530"><g fill="${LOGO_GOLD}">${LOGO_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`);
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="880" height="880" viewBox="${LOGO_VIEWBOX}"><g fill="${LOGO_GOLD}">${LOGO_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`);
 
 export function useLogo(src?: string | null) {
   const ref = useRef<HTMLImageElement | null>(null);
@@ -65,10 +65,11 @@ export function useLogo(src?: string | null) {
   return ref;
 }
 
-/** draws the logo centred at (cx,cy), `w` wide, at `alpha` */
-export function drawLogo(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, cx: number, cy: number, w: number, alpha: number) {
-  if (!img || !img.width) return;
-  const h = (w * img.height) / img.width;
+/** draws any logo centred at (cx,cy), fitted inside a bw×bh box without cropping, at `alpha` */
+export function drawLogo(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, cx: number, cy: number, bw: number, bh: number, alpha: number) {
+  if (!img || !img.width || !img.height) return;
+  const k = Math.min(bw / img.width, bh / img.height);
+  const w = img.width * k, h = img.height * k;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);

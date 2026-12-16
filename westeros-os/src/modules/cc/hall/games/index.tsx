@@ -11,6 +11,7 @@ export const GAMES: { id: GameKind; name: string; icon: string; about: string }[
 ];
 export const gameOf = (k: string | undefined) => GAMES.find((g) => g.id === k) ?? GAMES[0];
 
-export function GameView({ kind, onEnd }: { kind: GameKind; onEnd: (score: number) => void }) {
-  return kind === "maze" ? <MazeGame onEnd={onEnd} /> : kind === "flappy" ? <FlappyBurger onEnd={onEnd} /> : <CatchGame onEnd={onEnd} />;
+/** logo = لوجو النشاط من ملف الشركة (بيتحفظ في اعدادات الاستدعاء)، وإلا لوجو البيت */
+export function GameView({ kind, onEnd, logo }: { kind: GameKind; onEnd: (score: number) => void; logo?: string | null }) {
+  return kind === "maze" ? <MazeGame onEnd={onEnd} logo={logo} /> : kind === "flappy" ? <FlappyBurger onEnd={onEnd} logo={logo} /> : <CatchGame onEnd={onEnd} logo={logo} />;
 }
