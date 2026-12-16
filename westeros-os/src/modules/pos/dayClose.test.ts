@@ -25,3 +25,14 @@ describe("day close", () => {
     expect(openDayStart(closesForDevice(all, "pos1"), Date.parse("2026-12-10T23:00:00Z")).day).toBe("2026-12-11");
   });
 });
+
+describe("الإقفال اليدوي بيمنع التلقائي لنفس يوم الشغل (Saqr 2026-12-16)", () => {
+  it("اتقفل يدوي الضهر: الساعة 3 الفجر اللي بعدها مش بتقفل تاني", () => {
+    const toAt = "2026-12-16T10:00:00.000Z"; // 12 الضهر القاهرة
+    const open = { day: "2026-12-17", fromAt: toAt };
+    const last = { day: "2026-12-16", fromAt: "2026-12-15T03:00:00.000Z", toAt, auto: false } as never;
+    expect(autoCloseDue(3, open, Date.parse("2026-12-17T02:00:00.000Z"), last)).toBe(false);
+    expect(autoCloseDue(3, open, Date.parse("2026-12-17T02:00:00.000Z"))).toBe(true);
+    expect(autoCloseDue(3, open, Date.parse("2026-12-18T01:30:00.000Z"), last)).toBe(true);
+  });
+});

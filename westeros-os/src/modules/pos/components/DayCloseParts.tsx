@@ -1,6 +1,6 @@
 /** إقفال اليوم (Saqr 2026-12-05): الزرار في شاشة الوردية، رسالة التأكيد، التقرير النهائي وطباعته، وآخر الأيام المقفولة. */
 import { useState } from "react";
-import { CalendarCheck, Lock, Printer } from "lucide-react";
+import { CalendarCheck, Lock, Printer, Undo2 } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -81,7 +81,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   const lists = listsOf(mfgSettings);
   const setup = printOf(lists, branchId);
-  const can = memberCan(staff, lists, "pos.dayClose");
   const seeCash = memberCan(staff, lists, "pos.expected");
   const finSettings = useLive("finSettings").data[0];
   // كل جهاز كاشير بيقفل يومه ووردياته لوحده (Saqr 2026-12-11)
@@ -92,6 +91,28 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[]; companies?: { name: string; count: number; total: number; debt: number; max: number; level: "ok" | "near" | "over" }[] }>(null);
   const [busy, setBusy] = useState(false);
   const kitchen = useKitchenReview(!!branchId);
+  // إلغاء آخر إقفال (Saqr 2026-12-16: يوم اتقفل بالغلط يرجع مفتوح زي ما كان)
+  const [undo, setUndo] = useState<StaffRequest | null>(null);
+  const askUndo = async (r: StaffRequest) => {
+    if (r.id !== closes[0]?.id) return;
+    if (!(await approve({ kind: "day.close" }, `إلغاء إقفال يوم ${dayLabel(dayCloseOf(r).day)}`))) return;
+    setUndo(r);
+  };
+  const doUndo = async () => {
+    if (!undo) return;
+    setBusy(true);
+    try {
+      const d = dayCloseOf(undo);
+      await db.remove("staffRequests", undo.id);
+      void db.audit("day.reopen", "staffRequests", undo.id, { day: d.day, fromAt: d.fromAt, toAt: d.toAt, device: d.device ?? null, auto: d.auto }).catch(() => undefined);
+      toast({ tone: "success", title: `يوم ${dayLabel(d.day)} رجع مفتوح`, description: `مفتوح من ${formatStamp(d.fromAt)} وبيكمّل لحد الإقفال الجاي` });
+      setUndo(null);
+    } catch (e) {
+      toast({ tone: "error", title: "ما قدرناش نلغي الإقفال", description: e instanceof Error ? e.message : "" });
+    } finally {
+      setBusy(false);
+    }
+  };
   const [kr, setKr] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
   // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
@@ -122,7 +143,8 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   // الزرار ظاهر للكل، ومن غير صلاحية «إقفال اليوم» بيفتح بالرقم السري للمدير (Saqr 2026-12-06)
   const start = async () => {
     if (!branchId) return;
-    if (!can && !(await approve({ kind: "shift.other" }, "إقفال اليوم"))) return;
+    // Saqr 2026-12-16: بصلاحية «إقفال اليوم» في الأدوار، وغير كده الرقم السري لمدير عنده الصلاحية دي (مش أي مدير)
+    if (!(await approve({ kind: "day.close" }, "إقفال اليوم"))) return;
     if (openShifts.length) return toast({ tone: "error", title: "اقفل وردية الجهاز ده الأول", description: `${openShifts.length} وردية مفتوحة على ${device}` });
     // Saqr 2026-12-16: تقرير طلبات المطبخ المحتاجة مراجعة بيظهر للمدير هنا، بعد الرقم السري والصلاحية
     if (kitchen?.groups.length) return setKr(true);
@@ -185,6 +207,11 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
 
   const dialogs = (
     <>
+      <Dialog open={!!undo} onClose={() => (busy ? undefined : setUndo(null))} size="sm" title={undo ? `إلغاء إقفال يوم ${dayLabel(dayCloseOf(undo).day)}؟` : ""}
+        description="اليوم يرجع مفتوح من نفس وقت بدايته، وفواتيره وورديّاته بتتحسب عليه لحد ما يتقفل تاني. تقرير الإقفال ده بيتشال (ومتسجّل في السجل)."
+        footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setUndo(null)}>رجوع</Button><Button variant="danger" loading={busy} onClick={() => void doUndo()}>ألغِ الإقفال</Button></div>}>
+        <p className="text-[13px] text-muted">لو اترحّل كاش للخزينة مع الإقفال ده، الترحيل بيفضل زي ما هو.</p>
+      </Dialog>
       {kr ? <KitchenReviewDialog report={kitchen} onClose={() => setKr(false)} onContinue={() => { setKr(false); void proceed(); }} /> : null}
       <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(closeAs)} للجهاز ${device}؟`}
         description={`فواتير الجهاز ${device} من ${formatStamp(closeFrom)} لحد دلوقتي بتتحسب على يوم ${dayLabel(closeAs)}، ويومه الجديد بيبدأ من لحظة الإقفال. الأجهزة التانية ليها إقفالها.`}
@@ -243,7 +270,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
       </Dialog>
     </>
   );
-  return { start, dialogs, closes, openDay, names, setView, device };
+  return { start, dialogs, closes, openDay, names, setView, device, askUndo };
 }
 
 /** زرار إقفال اليوم على شكل قفل في شاشة الكاشير جنب الوردية (Saqr 2026-12-06) */
@@ -261,7 +288,7 @@ export function DayCloseLock({ branchId, categoryName = (id) => id }: { branchId
 }
 
 export function DayClosePanel({ branchId, categoryName }: { branchId: string | null; categoryName: (id: string) => string }) {
-  const { start, dialogs, closes, openDay, names, setView, device } = useDayCloseFlow(branchId, categoryName);
+  const { start, dialogs, closes, openDay, names, setView, device, askUndo } = useDayCloseFlow(branchId, categoryName);
   if (!branchId) return null;
   return (
     <>
@@ -273,10 +300,10 @@ export function DayClosePanel({ branchId, categoryName }: { branchId: string | n
         />
         {closes.length ? (
           <ul className="divide-y divide-line">
-            {closes.slice(0, 7).map((r: StaffRequest) => {
+            {closes.slice(0, 7).map((r: StaffRequest, i: number) => {
               const d = dayCloseOf(r);
               return (
-                <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <span className="grid size-10 place-items-center rounded-xl bg-surface-3"><CalendarCheck className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{dayLabel(d.day)}{d.device ? <span className="ms-1 text-muted">· {d.device}</span> : null}{d.auto ? <Badge size="sm" className="ms-2">تلقائي</Badge> : null}</span>
@@ -284,6 +311,7 @@ export function DayClosePanel({ branchId, categoryName }: { branchId: string | n
                   </span>
                   <span className="num font-semibold">{formatMoney(d.report.sales.total, { lang: "ar" })}</span>
                   <Button size="sm" variant="ghost" icon={<Printer className="size-4" />} onClick={() => setView(d)}>اعرض</Button>
+                  {i === 0 ? <Button size="sm" variant="ghost" className="text-danger" icon={<Undo2 className="size-4" />} onClick={() => void askUndo(r)}>إلغاء الإقفال</Button> : null}
                 </li>
               );
             })}

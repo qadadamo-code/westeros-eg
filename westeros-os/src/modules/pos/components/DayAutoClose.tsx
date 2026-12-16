@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useDb, useLive } from "@/data/hooks";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
-import { autoCloseDue, closesForDevice, openDayStart, useDayCloses } from "../workDays";
+import { autoCloseDue, closesForDevice, lastCloseOf, openDayStart, useDayCloses } from "../workDays";
 import { deviceCode } from "../sale";
 
 /**
@@ -23,13 +23,13 @@ export function DayAutoClose({ branchId }: { branchId: string | null }) {
     if (!branchId || hour == null) return;
     const tick = async () => {
       const { closes: c, hour: h } = ref.current;
-      if (running.current || !autoCloseDue(h, openDayStart(c))) return;
+      if (running.current || !autoCloseDue(h, openDayStart(c), Date.now(), lastCloseOf(c))) return;
       running.current = true;
       try {
         // a moment of jitter so two devices rarely race; the loser fails on the unique index
         await new Promise((r) => setTimeout(r, Math.random() * 20_000));
         const fresh = closesForDevice(await db.list("staffRequests", { where: { kind: "dayclose", branchId } }), device);
-        if (!autoCloseDue(h, openDayStart(fresh))) return;
+        if (!autoCloseDue(h, openDayStart(fresh), Date.now(), lastCloseOf(fresh))) return;
         const { closeDay } = await import("../dayClose");
         await closeDay(db, { branchId, closes: fresh, auto: true, device });
       } catch {

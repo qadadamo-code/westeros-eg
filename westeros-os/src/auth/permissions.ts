@@ -143,7 +143,9 @@ export type Action =
   /** آجل على حساب زبون (Saqr 2026-12-09): بموافقة مدير عنده «البيع الآجل للزبائن» */
   | { kind: "customer.credit" }
   /** شراء على حساب موظف ما ردش (Saqr 2026-12-14): مدير بصلاحية «الموافقة على طلبات الموظفين» */
-  | { kind: "staff.buy" };
+  | { kind: "staff.buy" }
+  /** إقفال اليوم وإلغاء الإقفال (Saqr 2026-12-16): بصلاحية «إقفال اليوم» في الأدوار، وغير كده الرقم السري لمدير عنده الصلاحية دي */
+  | { kind: "day.close" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -198,6 +200,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
     case "safe.receive":
     case "customer.credit":
     case "staff.buy":
+    case "day.close":
       // the users-list permission decides (src/auth/approval.tsx); the owner always may
       return role === "owner" ? { ok: true } : need();
   }

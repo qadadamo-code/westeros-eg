@@ -77,16 +77,21 @@ export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: s
 }
 
 /** the moment today's auto close is due (Cairo hour), or null; the hour belongs to the day that is open */
-export function autoCloseDue(hour: number | null | undefined, openDay: { day: string; fromAt: string }, now = Date.now()): boolean {
+export function autoCloseDue(hour: number | null | undefined, openDay: { day: string; fromAt: string }, now = Date.now(), last?: DayCloseData | null): boolean {
   if (hour == null || !Number.isFinite(hour)) return false;
   // the due moment: the first time the Cairo clock shows that hour at least 12 hours after the day opened (a close at 1:30 AM opens a day that ends the next night)
   const start = Date.parse(openDay.fromAt) + 12 * 3_600_000;
   for (let d = -1; d <= 3; d++) {
     const at = cairoHourAt(addDay(openDay.day, d), hour);
-    if (at >= start) return now >= at;
+    if (at < start) continue;
+    // Saqr 2026-12-16: اليوم اللي اتقفل يدوي ما بيتقفلش تلقائي تاني (نفس يوم الشغل بتاع الساعة دي)
+    if (last && !last.auto && fixedDayOf(Date.parse(last.toAt)) === fixedDayOf(at - 60_000)) continue;
+    return now >= at;
   }
   return false;
 }
+/** the newest close of a list */
+export const lastCloseOf = (closes: StaffRequest[]): DayCloseData | null => closes.map(dayCloseOf).sort((a, b) => (a.toAt < b.toAt ? 1 : -1))[0] ?? null;
 function cairoHourAt(day: string, hour: number): number {
   // fixedRange gives 05:00 Cairo of that date; move from 5 to the hour
   return Date.parse(fixedRange(day).from) + (hour - 5) * 3_600_000;
