@@ -240,3 +240,29 @@ export const unitPrice = (item: Pick<MenuItem, "price" | "discount">, mods: { m:
 
 /** the delivery fee of an area for a subtotal (free above its threshold) */
 export const zoneFeeFor = (z: Pick<ShopZone, "fee" | "freeOver"> | null | undefined, sub: number) => (!z ? 0 : z.freeOver && z.freeOver > 0 && sub >= z.freeOver ? 0 : z.fee);
+
+
+/** Registers only this tracking link, using the same order-access contract as onlineStatus. */
+export async function followOnlineReady(repo: Repo, slug: string, id: string): Promise<boolean> {
+  if (repo.kind === "local" || Notification.permission !== "granted") return false;
+  const args = { p_slug: slug, p_id: id };
+  const key = await rpc<string | null>(repo, "guest_online_push_key", args);
+  if (!key) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 8000); }),
+  ]).finally(() => { if (timer !== undefined) clearTimeout(timer); });
+  if (!reg?.pushManager) return false;
+  const { unb64u } = await import("@/lib/webpush");
+  const want = unb64u(key);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    // Never unsubscribe the shared PWA subscription from this per-order screen.
+    const cur = sub.options.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
+    if (!cur || cur.length !== want.length || cur.some((b, i) => b !== want[i])) return false;
+  } else {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want as BufferSource });
+  }
+  return (await rpc<boolean>(repo, "guest_online_follow_ready", { ...args, p_sub: sub.toJSON() })) === true;
+}
