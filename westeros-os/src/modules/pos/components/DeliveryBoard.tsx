@@ -55,8 +55,12 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
   const since = workDayStart();
   const br = branchId ? { branchId } : {};
   const today = useLive("orders", { where: { mode: "delivery", ...br }, gte: { openedAt: since } }, { enabled: open }).data;
-  // still open from before today (the driver settles before the day closes)
-  const older = useLive("orders", { where: { mode: "delivery", status: "open", ...br } }, { enabled: open }).data;
+  // still open from before today (the driver settles before the day closes). Saqr 2026-12-16: by the INVOICE being open,
+  // like the counter on the button: an order already delivered/served on an unpaid invoice from before the day close
+  // was counted on the button and missing here.
+  const openChecksQ = useLive("checks", { where: { status: ["open", "bill_requested"] }, orderBy: [{ field: "openedAt" }] }, { enabled: open }).data;
+  const onOpen = useLive("orders", { where: { checkId: openChecksQ.map((c) => c.id) } }, { enabled: open && openChecksQ.length > 0 }).data;
+  const older = useMemo(() => onOpen.filter((o) => o.mode === "delivery" && (!branchId || o.branchId === branchId)), [onOpen, branchId]);
   const orders = useMemo(() => {
     const m = new Map<string, Order>();
     for (const o of [...today, ...older]) if (o.status !== "void" && o.checkId) m.set(o.id, o);
