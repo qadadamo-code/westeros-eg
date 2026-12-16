@@ -100,6 +100,8 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const [amount, setAmount] = useState<Units>(0);
   const [tip, setTip] = useState<Units>(0);
   const [ref, setRef] = useState("");
+  // Saqr 2026-12-16: وتوزيع الدفع مفتوح، زرار الدفع الأول بيتعطل والدفع من زرار التوزيع بس
+  const [splitOn, setSplitOn] = useState(false);
 
   useEffect(() => {
     if (open) setSel(tenderOpts.find((o) => o.isDefault)?.key ?? tenderOpts[0]?.key ?? "cash");
@@ -130,7 +132,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   const apply = Math.min(toPiastre(gross), due);
   const change = isCash ? changeDue(apply, gross) : 0;
   const quick = useMemo(() => quickTenders(keep ? netDue : shareDue), [shareDue, keep, netDue]);
-  const canTake = !busy && due > 0 && amount > 0 && (isCash || amount <= due) && method !== "online" && (method !== "gift_card" || (gcUsable > 0 && amount <= gcUsable));
+  const canTake = !busy && !(splitOn && !shares) && due > 0 && amount > 0 && (isCash || amount <= due) && method !== "online" && (method !== "gift_card" || (gcUsable > 0 && amount <= gcUsable));
 
   const take = async () => {
     if (!canTake) return;
@@ -178,7 +180,7 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
 
           {delivery ? <DeliveryShare d={delivery} cash={isCash} due={due} /> : null}
 
-          {due > 0 && !shares ? <SplitTender due={due} busy={busy} onTender={onTender} channelId={channelId} providerId={providerId} account={staff ? { label: `على حساب ${staff.name}`, onAsk: staff.onAsk } : credit ? { label: `آجل على ${credit.name}`, onAsk: credit.onAsk } : null} /> : null}
+          {due > 0 && !shares ? <SplitTender open={splitOn} setOpen={setSplitOn} due={due} busy={busy} onTender={onTender} channelId={channelId} providerId={providerId} account={staff ? { label: `على حساب ${staff.name}`, onAsk: staff.onAsk } : credit ? { label: `آجل على ${credit.name}`, onAsk: credit.onAsk } : null} /> : null}
 
           {shares ? (
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -312,13 +314,13 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
               {/* جزء على الحساب والباقي بطريقة تانية (Saqr 2026-12-09) */}
               <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">المبلغ ده بيتسجل آجل على حساب {credit.name} في الحسابات بعد موافقة المدير، والباقي (لو فيه) تدفعه بطريقة تانية.</p>
               <MoneyKeypad value={amount} onChange={setAmount} />
-              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || apply <= 0 || amount > due} onClick={() => credit.onAsk(apply as Units)}>آجل {formatMoney(apply, { lang })} · اطلب موافقة المدير</Button>
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || (splitOn && !shares) || apply <= 0 || amount > due} onClick={() => credit.onAsk(apply as Units)}>آجل {formatMoney(apply, { lang })} · اطلب موافقة المدير</Button>
             </div>
           ) : method === "employee" && staff ? (
             <div className="grid gap-3">
               <p className="rounded-xl bg-primary-soft px-3 py-2 text-[13.5px] font-semibold text-primary">المبلغ ده بيروح على حساب {staff.name} ويتخصم من مرتبه بعد موافقته، والباقي (لو فيه) تدفعه بطريقة تانية.</p>
               <MoneyKeypad value={amount} onChange={setAmount} />
-              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || apply <= 0 || amount > due} onClick={() => staff.onAsk(apply as Units)}>على حسابه {formatMoney(apply, { lang })} · اطلب موافقة {staff.name}</Button>
+              <Button size="xl" variant="brass" block icon={<UserRound />} disabled={!due || busy || (splitOn && !shares) || apply <= 0 || amount > due} onClick={() => staff.onAsk(apply as Units)}>على حسابه {formatMoney(apply, { lang })} · اطلب موافقة {staff.name}</Button>
             </div>
           ) : (
           <>
@@ -357,10 +359,9 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
  * Each part is taken as its own payment, so the receipt lists every method and its amount.
  */
 const SPLIT_METHODS: PaymentMethod[] = ["cash", "card", "wallet", "instapay"];
-function SplitTender({ due, busy, onTender, channelId, providerId = null, account = null }: { due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null; providerId?: string | null; /** على حساب الموظف / آجل الزبون: takes what the other methods leave (Saqr 2026-12-09) */ account?: { label: string; onAsk: (amount: Units) => void } | null }) {
+function SplitTender({ open, setOpen, due, busy, onTender, channelId, providerId = null, account = null }: { open: boolean; setOpen: (v: boolean) => void; due: Units; busy: boolean; onTender: (t: TenderInput) => Promise<void>; channelId: string | null; providerId?: string | null; /** على حساب الموظف / آجل الزبون: takes what the other methods leave (Saqr 2026-12-09) */ account?: { label: string; onAsk: (amount: Units) => void } | null }) {
   const { L, lang } = useT();
   const opts = useTenderOpts(SPLIT_METHODS, channelId, providerId);
-  const [open, setOpen] = useState(false);
   const [v, setV] = useState<Record<string, string>>({});
   const amt = (x: Record<string, string>, k: string) => toPiastre(major(Number(x[k] || 0)));
   const parts = opts.map((o) => ({ o, amount: amt(v, o.key) })).filter((p) => p.amount > 0);
