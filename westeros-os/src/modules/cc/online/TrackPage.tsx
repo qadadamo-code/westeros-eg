@@ -1,17 +1,22 @@
 /** متابعة الطلب أونلاين /r/:slug/o/:id: مستني المطعم يقبل → اتقبل (رقم الطلب) → بيتحضر → جاهز → مع المندوب → وصل. */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bike, Check, ChefHat, Clock, Gift, Phone, ShoppingBag, Store, X } from "lucide-react";
+import { Bell, Bike, Check, ChefHat, Clock, Gift, Phone, ShoppingBag, Store, X } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { EmptyState, Spinner } from "@/ui";
-import { onlineStatus, type OnlineStage, type OnlineStatus } from "./setup";
+import { followOnlineReady, onlineStatus, type OnlineStage, type OnlineStatus } from "./setup";
 
 const nm = (n: unknown) => (typeof n === "string" ? n : (n as { ar?: string } | null)?.ar || (n as { en?: string } | null)?.en || "");
 
 export default function TrackPage() {
   const { restaurantSlug: slug = "", orderId = "" } = useParams();
+  return <TrackedOrder key={JSON.stringify([slug, orderId])} slug={slug} orderId={orderId} />;
+}
+
+function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
   const repo = useRepo();
+  const [notify, setNotify] = useState<"" | "busy" | "on" | "denied" | "failed">("");
   const [s, setS] = useState<OnlineStatus | null | undefined>(undefined);
   useEffect(() => {
     let on = true;
@@ -24,6 +29,19 @@ export default function TrackPage() {
   if (s === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!s) return <div className="grid min-h-dvh place-items-center bg-bg p-6" dir="rtl"><EmptyState icon={<ShoppingBag />} title="الطلب مش موجود" body="اتأكد من اللينك" /></div>;
 
+  const canFollow = repo.kind !== "local" && s.id === orderId && ["new", "accepted", "preparing"].includes(s.stage);
+  const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const available = typeof Notification !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
+  async function follow() {
+    setNotify("busy");
+    try {
+      // iOS requires the permission request directly in the tap handler.
+      const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      if (permission !== "granted") { setNotify("denied"); return; }
+      setNotify(await followOnlineReady(repo, slug, orderId) ? "on" : "failed");
+    } catch { setNotify("failed"); }
+  }
   const delivery = s.mode === "delivery";
   const steps: { stage: OnlineStage[]; label: string; icon: typeof Check }[] = [
     { stage: ["new"], label: "مستني المطعم يأكد", icon: Clock },
@@ -68,6 +86,22 @@ export default function TrackPage() {
             })}
           </ol>
         )}
+
+        {canFollow ? (
+          <section className="grid gap-2 rounded-2xl border border-line bg-surface p-4 text-sm">
+            <h2 className="flex items-center gap-2 font-bold"><Bell className="size-4" aria-hidden="true" /> تنبيه جاهزية الطلب</h2>
+            {appleMobile && !installed ? <p>على الآيفون: أضف التطبيق للشاشة الرئيسية وافتح لينك الطلب من التطبيق لتفعيل التنبيه.</p>
+              : !available ? <p>التنبيهات مش متاحة هنا. تابع حالة الطلب من الصفحة دي.</p>
+              : notify === "on" ? <p role="status">اتفعّل التنبيه للطلب ده على الجهاز ده.</p>
+              : <>
+                <button type="button" onClick={() => void follow()} disabled={notify === "busy"} className="rounded-xl border border-line px-4 py-2 font-bold">
+                  {notify === "busy" ? "جاري التفعيل…" : "نبّهني لما الطلب يجهز"}
+                </button>
+                {notify === "denied" && <p role="status">فعّل الإشعارات للتطبيق من إعدادات جهازك، أو تابع الطلب هنا.</p>}
+                {notify === "failed" && <p role="status">ما قدرناش نفعّل التنبيه دلوقتي. جرّب تاني أو تابع الطلب هنا.</p>}
+              </>}
+          </section>
+        ) : null}
 
         {s.branch?.phone ? (
           <a href={`tel:${s.branch.phone}`} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-surface font-bold"><Phone className="size-5" />كلّم الفرع {s.branch.phone}</a>
