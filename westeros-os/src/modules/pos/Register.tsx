@@ -1276,7 +1276,7 @@ export default function Register() {
         </Link>
       ) : null}
       {/* toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
         <Button size="sm" variant="brass" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>
           {L("طلب جديد", "New")}
         </Button>

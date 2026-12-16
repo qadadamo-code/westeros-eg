@@ -4,6 +4,7 @@
  * وكمان جهاز الكاشير الرئيسي بيربط المحطة اللي شغالة عليه لوحده أول ما يلاقيها (من غير خطوة الربط).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, Circle, Printer, WifiOff, XCircle } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useSync } from "@/data/hooks";
@@ -152,9 +153,25 @@ export function PrintStatusChip({ className, iconOnly }: { className?: string; /
   const h = usePrintHealth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // Saqr 2026-12-16: اللوحة بتطلع فوق كل حاجة في الشاشة (كانت خانة البحث بتغطيها)
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
     if (!open) return;
-    const off = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const place = () => {
+      const r = ref.current?.getBoundingClientRect();
+      if (!r) return;
+      const w = Math.min(320, window.innerWidth * 0.85);
+      setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && !pop.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", off);
     return () => document.removeEventListener("pointerdown", off);
   }, [open]);
@@ -168,8 +185,8 @@ export function PrintStatusChip({ className, iconOnly }: { className?: string; /
         <span className={cn("size-2 rounded-full", h.level === "bad" ? "bg-danger" : h.level === "warn" ? "bg-warn" : "bg-ok")} />
         {iconOnly ? null : <span className="hidden sm:inline">{h.level === "bad" ? "مشكلة طباعة" : !h.on ? "المحطة مقفولة" : h.level === "warn" ? "الطباعة" : "الطباعة تمام"}</span>}
       </button>
-      {open ? (
-        <div dir="rtl" className="absolute top-full z-50 mt-2 grid w-80 max-w-[85vw] gap-2 rounded-2xl border border-line bg-surface p-3 text-[13px] text-ink shadow-sf-lg [inset-inline-end:0]">
+      {open && at ? createPortal(
+        <div ref={pop} dir="rtl" style={{ top: at.top, left: at.left }} className="fixed z-[90] grid w-80 max-w-[85vw] gap-2 rounded-2xl border border-line bg-surface p-3 text-[13px] text-ink shadow-sf-lg">
           <b className="text-[14px]">حالة الشبكة والطباعة</b>
           {h.rows.map((r) => (
             <div key={r.label} className="flex items-start gap-2">
@@ -177,7 +194,8 @@ export function PrintStatusChip({ className, iconOnly }: { className?: string; /
               <div className="min-w-0"><div className="font-semibold">{r.label}</div><div className="text-muted">{r.note}</div></div>
             </div>
           ))}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );
