@@ -7,20 +7,25 @@ import { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useRepo } from "@/data/hooks";
-import { loadRaw } from "@/lib/storage";
+import { loadRaw, saveRaw } from "@/lib/storage";
 import { audioReady, unlockAudio } from "@/lib/service-calls/sound";
 import { pushSupported, staffSubscribed, subscribeStaff } from "@/modules/cc/hall/staffPush";
 import { Button, useToast } from "@/ui";
 import { alertsMuteKey } from "./AccountDialogs";
 
 const EVERY = 3 * 60_000;
+/** Saqr 2026-12-16 «دعست فعّل وبضلها تظهر»: after a tap on فعّل that could not turn the notifications on (blocked by the
+ *  browser, or the device can't subscribe), stop asking on this device for a day. The sound alone never asks: it opens
+ *  by itself on the first tap anywhere on every page load. */
+const TRIED_FOR = 24 * 60 * 60_000;
+const triedKey = (id: string | undefined) => `westeros.alertsTried.${id ?? "-"}`;
 
 export function EnableAlerts() {
   const s = useSession();
   const repo = useRepo();
   const { toast } = useToast();
   const [push, setPush] = useState<"on" | "off" | "blocked" | "no">("no");
-  const [sound, setSound] = useState(audioReady());
+  const [, setSound] = useState(audioReady());
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const muted = loadRaw(alertsMuteKey(s.staff?.id)) === "1";
@@ -42,7 +47,10 @@ export function EnableAlerts() {
     void check();
     return () => { off = true; };
   }, [repo, s.staff?.id]);
-  const needed = !muted && !!s.staff && (!sound || push === "off" || push === "blocked");
+  const [tried, setTried] = useState(() => Number(loadRaw(triedKey(s.staff?.id)) ?? 0));
+  const resting = Date.now() - tried < TRIED_FOR;
+  const needed = !muted && !resting && !!s.staff && (push === "off" || push === "blocked");
+  const rest = () => { const now = Date.now(); saveRaw(triedKey(s.staff?.id), String(now)); setTried(now); };
   useEffect(() => {
     if (!needed) return setShow(false);
     const first = window.setTimeout(() => setShow(true), 8_000);
@@ -53,12 +61,19 @@ export function EnableAlerts() {
   const turnOn = async () => {
     unlockAudio();
     window.setTimeout(() => setSound(audioReady()), 300);
-    if (push === "off" && s.restaurant && s.staff) {
+    if (push === "blocked") {
+      toast({ tone: "warn", title: "الإشعارات مقفولة من المتصفح", description: "افتحها من القفل جنب عنوان الموقع ← الإشعارات ← سماح. مش هنسألك تاني النهارده." });
+      rest();
+    } else if (push === "off" && s.restaurant && s.staff) {
       setBusy(true);
       try {
-        const ok = await subscribeStaff(repo, s.restaurant.id, s.branchId, s.staff.id, "radio");
+        const ok = await subscribeStaff(repo, s.restaurant.id, s.branchId, s.staff.id, "radio").catch(() => false);
         setPush(ok ? "on" : Notification.permission === "denied" ? "blocked" : "off");
         if (ok) toast({ tone: "success", title: "الصوت والإشعارات اشتغلوا" });
+        else {
+          toast({ tone: "warn", title: "الصوت اشتغل، بس الإشعارات ما اتفعلتش على الجهاز ده", description: Notification.permission === "denied" ? "اسمح بالإشعارات من إعدادات المتصفح. مش هنسألك تاني النهارده." : "على الآيفون لازم التطبيق يكون متثبت على الشاشة الرئيسية. مش هنسألك تاني النهارده." });
+          rest();
+        }
       } finally { setBusy(false); }
     } else toast({ tone: "success", title: "الصوت اشتغل" });
     setShow(false);
