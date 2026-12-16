@@ -29,7 +29,6 @@ import { TopBar, useShellTitle } from "./TopBar";
 import { OpsShellExtras } from "@/modules/ops/shell";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { SupplyAlerts } from "@/modules/cc/stores/SupplyAlerts";
-import { ReviewAlerts } from "@/modules/kitchen/ReviewAlerts";
 import { EmbeddedLayout, isEmbedded, PlanetPageArea } from "./PlanetLayout";
 
 const COLLAPSE_KEY = "sufra-os.sidebar";
@@ -170,7 +169,6 @@ function MainShell() {
       <MoneyPlacesSync />
       <EnableAlerts />
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
-      <ReviewAlerts />
       {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}
       <StationInstallPrompt />
     </div>

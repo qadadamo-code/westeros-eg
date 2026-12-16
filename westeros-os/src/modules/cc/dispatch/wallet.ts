@@ -10,19 +10,17 @@ import { straightKm } from "@/modules/cc/finance/delivery";
 
 export interface WalletRow { o: Pick<Order, "id" | "number" | "driverId" | "deliveryFee" | "delivery"> & { dispatch?: { deliveredAt?: string | null } | null; openedAt?: string }; stage: string; due: number; open: boolean }
 
-/** Saqr 2026-12-16: الطلبات المدفوعة بغير الكاش بتتحسب في التوريد من الطلبات اللي اتفتحت من بعد كده (اللي قبلها اتدفع للمندوب من الدرج وقتها) */
-export const PREPAID_FROM = "2026-12-16T09:00:00.000Z";
-
 /**
  * الكاش اللي مع المندوب دلوقتي: فواتير طلباته اللي سلّمها ولسه مفتوحة (حصّلها ولسه ما ورّدهاش).
  * `share` = نصيبه من رسوم التوصيل حسب نظام تحاسب طريقة التوصيل؛ بياخده من الفلوس قبل ما يورّد.
- * Saqr 2026-12-16: الصافي لكل فاتورة بعد خصم التوصيل، والطلب اللي اتدفع بغير الكاش (فيزا/محفظة/أونلاين) خدمته
- * لصالح المندوب كمان (بتتخصم من اللي هيورّده، ولو أكتر منه الكاشير بيدفعله الفرق). `prepaid` = الطلبات دي لسه ما اتحاسبش عليها.
+ * Saqr 2026-12-16: الصافي لكل فاتورة بعد خصم التوصيل. والطلب المدفوع بغير الكاش: الكاشير يقدر يدفع للمندوب خدمته قبل ما
+ * يخرج ويقفل الفاتورة، ولو الفاتورة فضلت مفتوحة (مدفوعة كلها) خدمتها بتتحسب لصالح المندوب اللي خدها وبتتقفل وقت التوريد.
+ * `prepaid` = الفواتير دي.
  */
-export function walletOf<R extends WalletRow>(rows: R[], driverId: string, share: (o: R["o"]) => number = () => 0, since: string = PREPAID_FROM) {
-  const mine = rows.filter((r) => r.o.driverId === driverId && r.stage === "delivered");
-  const held = mine.filter((r) => r.open && r.due > 0);
-  const prepaid = mine.filter((r) => !(r.open && r.due > 0) && !r.o.delivery?.handedAt && !r.o.delivery?.feeAtTill && (r.o.openedAt ?? r.o.dispatch?.deliveredAt ?? "") >= since && share(r.o) > 0);
+export function walletOf<R extends WalletRow>(rows: R[], driverId: string, share: (o: R["o"]) => number = () => 0) {
+  const mine = rows.filter((r) => r.o.driverId === driverId && r.stage === "delivered" && r.open);
+  const held = mine.filter((r) => r.due > 0);
+  const prepaid = mine.filter((r) => r.due <= 0);
   const cash = held.reduce((a, r) => a + r.due, 0);
   const keep = [...held, ...prepaid].reduce((a, r) => a + Math.max(0, share(r.o)), 0);
   /** موجب = المندوب يورّد، سالب = الكاشير يدفعله */

@@ -14,6 +14,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { closeDay, DayCloseError, openChecksOf } from "../dayClose";
+import { KitchenReviewDialog, useKitchenReview } from "@/modules/kitchen/ReviewAlerts";
 import { addDay, fixedRange } from "@/lib/workDay";
 import { dayCloseOf, isDeviceOf, openDayStart, useDayCloses, type DayCloseData } from "../workDays";
 import { deviceCode } from "../sale";
@@ -90,6 +91,8 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const openShifts = useLive("shifts", { where: { status: "open", device, ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
   const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[]; companies?: { name: string; count: number; total: number; debt: number; max: number; level: "ok" | "near" | "over" }[] }>(null);
   const [busy, setBusy] = useState(false);
+  const kitchen = useKitchenReview(!!branchId);
+  const [kr, setKr] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
   // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
   const prevDay = addDay(openDay.day, -1);
@@ -121,6 +124,12 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     if (!branchId) return;
     if (!can && !(await approve({ kind: "shift.other" }, "إقفال اليوم"))) return;
     if (openShifts.length) return toast({ tone: "error", title: "اقفل وردية الجهاز ده الأول", description: `${openShifts.length} وردية مفتوحة على ${device}` });
+    // Saqr 2026-12-16: تقرير طلبات المطبخ المحتاجة مراجعة بيظهر للمدير هنا، بعد الرقم السري والصلاحية
+    if (kitchen?.groups.length) return setKr(true);
+    await proceed();
+  };
+  const proceed = async () => {
+    if (!branchId) return;
     // Saqr 2026-12-16: الفواتير المفتوحة في الفرع كله (اللي ظاهرة في «فواتير مفتوحة»)، والإقفال ممنوع وفيه فاتورة مفتوحة
     // إلا لو اتقفل المنع من اعدادات الأجهزة
     const open = await openChecksOf(db, branchId, null);
@@ -176,6 +185,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
 
   const dialogs = (
     <>
+      {kr ? <KitchenReviewDialog report={kitchen} onClose={() => setKr(false)} onContinue={() => { setKr(false); void proceed(); }} /> : null}
       <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(closeAs)} للجهاز ${device}؟`}
         description={`فواتير الجهاز ${device} من ${formatStamp(closeFrom)} لحد دلوقتي بتتحسب على يوم ${dayLabel(closeAs)}، ويومه الجديد بيبدأ من لحظة الإقفال. الأجهزة التانية ليها إقفالها.`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>رجوع</Button><Button variant="danger" loading={busy} icon={<CalendarCheck className="size-4" />} onClick={() => void confirm()}>اقفل اليوم</Button></div>}>

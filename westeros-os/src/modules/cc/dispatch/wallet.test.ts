@@ -13,6 +13,13 @@ describe("محفظة المندوب", () => {
     expect(w.net).toBe(major(90));
     expect(w.orders.map((r) => r.o.id)).toEqual(["1"]);
   });
+  it("الفاتورة المدفوعة بغير الكاش ولسه مفتوحة: خدمتها لصالح المندوب", () => {
+    const rows = [row("1", "d", "delivered", major(100), true, major(20)), row("2", "d", "delivered", 0, true, major(20)), row("3", "d", "delivered", 0, false, major(20))];
+    const w = walletOf(rows, "d", (o) => (o.deliveryFee ? major(10) : 0));
+    expect(w.prepaid.map((r) => r.o.id)).toEqual(["2"]);
+    expect(w.keep).toBe(major(20));
+    expect(w.balance).toBe(major(80));
+  });
   it("حد الكاش", () => {
     expect(cashLevel(major(500), 0)).toBe("ok");
     expect(cashLevel(major(850), 1000)).toBe("near");

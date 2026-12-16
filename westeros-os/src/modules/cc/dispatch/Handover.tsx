@@ -106,10 +106,14 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
         if (r.o.delivery) void db.update("orders", r.o.id, { delivery: { ...r.o.delivery, handedAt: at } }).catch(() => undefined);
         done.push({ number: r.o.number, amount: due, fee: Math.max(0, share(r.o)) });
       }
-      // الطلبات المدفوعة بغير الكاش: خدمته بتتحسب له وتتعلّم إنها اتحاسبت (Saqr 2026-12-16)
+      // الفواتير المدفوعة بغير الكاش اللي فضلت مفتوحة: خدمته بتتحسب له والفاتورة بتتقفل دلوقتي (Saqr 2026-12-16)
       for (const r of w.prepaid) {
-        if (!r.o.delivery) continue;
-        await db.update("orders", r.o.id, { delivery: { ...r.o.delivery, handedAt: at } });
+        if (!r.c) continue;
+        const fresh = (await db.get("checks", r.c.id)) ?? r.c;
+        if (fresh.status !== "open" && fresh.status !== "bill_requested") continue;
+        if (fresh.total - (fresh.paid ?? 0) > 0) continue;
+        await closeCheck(db, fresh.id, { shift, device, background: true });
+        if (r.o.delivery) void db.update("orders", r.o.id, { delivery: { ...r.o.delivery, handedAt: at } }).catch(() => undefined);
         done.push({ number: r.o.number, amount: 0, fee: Math.max(0, share(r.o)), prepaid: true });
       }
       const cash = done.reduce((a, x) => a + x.amount, 0);

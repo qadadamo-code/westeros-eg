@@ -16,6 +16,7 @@ import { tempState } from "../stores/temps";
 import { useShiftSyncState } from "../finance/useStockSync";
 import { FINANCE_ON } from "../finance/flag";
 import { useReviews } from "../finance/reviews";
+import { useKitchenReview } from "@/modules/kitchen/ReviewAlerts";
 import { USER_DEVICE, userDeviceOf } from "../devices/staffDevice";
 import { companyOf, expiries } from "../company/model";
 
@@ -65,6 +66,7 @@ export function useCenterAlerts(): CenterAlert[] {
   const payrolls = useLive("finDocs", { where: { kind: "payroll", status: "review" } }, { enabled: hrBoss }).data;
   const pendingEntries = useLive("finEntries", { where: { status: "pending" } }, { enabled: writer }).data;
   const reviews = useReviews();
+  const kitchen = useKitchenReview(!!staff && memberCan(staff, cc.lists, "kitchen.review"));
 
   return useMemo(() => {
     const out: CenterAlert[] = [];
@@ -148,6 +150,12 @@ export function useCenterAlerts(): CenterAlert[] {
       out.push({ id: "buy:reviews", sig: [...reviews.received.map((r) => r.id), ...reviews.moves.map((m) => m.entry.id)].join(), level: "warn", group: "الحسابات", title: `${reviews.count} في مراجعات المشتريات`, detail: parts.join("، "), path: "/finance/reviews" });
     }
 
+    // تقرير طلبات المطبخ المحتاجة مراجعة (Saqr 2026-12-16): لما اليوم يخلص أو يتقفل تلقائي، إشعار واضح للمدير
+    if (kitchen?.due) {
+      const n = kitchen.groups.length;
+      out.push({ id: "kitchen:review", sig: kitchen.key, level: "high", group: "المطبخ", title: `${n} طلب في المطبخ محتاج مراجعة`, detail: `اتقفل اليوم وفيه طلبات ما اتعملتش جاهز: ${kitchen.groups.slice(0, 4).map((g) => `#${g.order.number}`).join("، ")}. حدد جاهز أو هدر أو خرج.`, path: "/kitchen?view=review", popup: true });
+    }
+
     // ٦ شؤون الموظفين: أجهزة مستنية موافقة، وكشف رواتب مستني الاعتماد
     if (hrBoss) {
       const bound = new Set(devices.filter((r) => r.status === "active").map((r) => r.memberId));
@@ -156,5 +164,5 @@ export function useCenterAlerts(): CenterAlert[] {
       if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips", focus: payrolls[0]?.name });
     }
     return sortAlerts(out);
-  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews]);
+  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews, kitchen]);
 }

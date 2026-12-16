@@ -1032,9 +1032,8 @@ export default function Register() {
     if (t.method === "cash" && payDelivery?.mode === "monthly" && payDelivery.partner && payDelivery.party > 0 && payDelivery.delivery && t.amount >= check.total - (check.paid ?? 0) && !payments.some((p) => p.status === "captured"))
       void db.update("orders", payDelivery.orderId, { delivery: { ...payDelivery.delivery, feeAtTill: payDelivery.party } }).catch(() => undefined);
     if (paid >= check.total) await finish();
-    // مندوب المطعم (Saqr 2026-12-16): خدمته على الطلب المدفوع بغير الكاش بتتحسب له في «توريد المندوب»، مش من الدرج دلوقتي
-    if (fee && fee.to === "driver" && fee.mode === "daily") toast({ title: L("خدمة التوصيل هتتحسب للمندوب في التوريد", "The driver's fee will be settled at the hand-over"), duration: 3500 });
-    else if (fee) {
+    // الفاتورة اتقفلت هنا: الكاشير بيدفع للمندوب خدمته دلوقتي (لو فضلت مفتوحة بتتحسب له في «توريد المندوب»، Saqr 2026-12-16)
+    if (fee) {
       setDriverPay({ amount: fee.party, who: fee.who, number: order?.number ?? null });
       void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
       void db.audit("drawer.driver_fee", "checks", check.id, { amount: fee.party, method: t.method }).catch(() => undefined);
