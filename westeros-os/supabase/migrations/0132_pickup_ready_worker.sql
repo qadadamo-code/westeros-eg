@@ -43,6 +43,10 @@ returns table(job_id uuid, attempt smallint, order_id uuid, order_number integer
 language plpgsql security definer set search_path = public as $$
 begin
   if public.pickup_push_worker_valid(p_key) is distinct from true then raise insufficient_privilege; end if;
+  -- Hosted cron also bounds retention where pg_cron is unavailable (migration 0133).
+  if to_regclass('public.online_ready_pending') is not null then
+    execute 'delete from public.online_ready_pending p using (select q.online_order_id, q.endpoint from public.online_ready_pending q where q.created_at < now() - interval ''48 hours'' order by q.created_at limit 100) expired where p.online_order_id=expired.online_order_id and p.endpoint=expired.endpoint';
+  end if;
   return query with chosen as (
     select p.id
     from pickup_push p
