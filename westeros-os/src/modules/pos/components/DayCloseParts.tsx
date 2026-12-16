@@ -121,8 +121,10 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     if (!branchId) return;
     if (!can && !(await approve({ kind: "shift.other" }, "إقفال اليوم"))) return;
     if (openShifts.length) return toast({ tone: "error", title: "اقفل وردية الجهاز ده الأول", description: `${openShifts.length} وردية مفتوحة على ${device}` });
-    const open = await openChecksOf(db, branchId, device);
-    if (setup.dayBlockOpen && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "لازم تتقفل الأول (اعدادات التشغيل > الكاشير)." });
+    // Saqr 2026-12-16: الفواتير المفتوحة في الفرع كله (اللي ظاهرة في «فواتير مفتوحة»)، والإقفال ممنوع وفيه فاتورة مفتوحة
+    // إلا لو اتقفل المنع من اعدادات الأجهزة
+    const open = await openChecksOf(db, branchId, null);
+    if (setup.dayBlockOpen !== false && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "اقفل (أو الغي) كل الفواتير المفتوحة الأول، وبعدين اقفل اليوم." });
     setPick(null);
     await loadPlans().catch(() => setPlans([]));
     // عجز ورديات اليوم على حساب صاحب كل وردية (Saqr 2026-12-11)
@@ -143,7 +145,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     if (!branchId) return;
     setBusy(true);
     try {
-      const row = await closeDay(db, { branchId, closes, blockOpen: !!setup.dayBlockOpen, day: closeAs, device });
+      const row = await closeDay(db, { branchId, closes, blockOpen: setup.dayBlockOpen !== false, day: closeAs, device });
       setAsk(null);
       // الترحيل للخزينة بعد الإقفال: صندوق الجهاز ده بس
       const moves = plans.map((p) => ({ p, kept: Math.min(p.counted, major(Number(p.kept) || 0)) })).map((x) => ({ ...x, amount: (x.p.counted - x.kept) as Units })).filter((x) => x.amount > 0);

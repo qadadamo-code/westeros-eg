@@ -90,7 +90,9 @@ export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRe
     if (openShifts.length) throw new DayCloseError(`لازم تتقفل كل الورديات الأول (${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")})`);
   }
   const open = await openChecksOf(db, branchId, device);
-  if (!opts.auto && opts.blockOpen && open.length) throw new DayCloseError(`فيه ${open.length} فاتورة مفتوحة: لازم تتقفل الأول (اعدادات التشغيل > الكاشير)`);
+  // Saqr 2026-12-16: المنع على كل الفواتير المفتوحة في الفرع (مش بس اللي اتفتحت على الجهاز ده: الكابتن والكول سنتر والأونلاين)
+  const blocking = opts.blockOpen ? await openChecksOf(db, branchId, null) : open;
+  if (!opts.auto && opts.blockOpen && blocking.length) throw new DayCloseError(`فيه ${blocking.length} فاتورة مفتوحة: لازم تتقفل الأول`);
   const report = await buildDayReport(db, branchId, fromAt, toAt, device);
   if (open.length) report.carried = { count: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) as Units, numbers: [] };
   const data: DayCloseData = { day, fromAt, toAt, auto: !!opts.auto, ...(device ? { device } : {}), report };

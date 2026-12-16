@@ -211,7 +211,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   // إقفال اليوم (لكل الفرع)
   const bset = savedPrintOf(lists, branch);
   const [dayHour, setDayHour] = useState<string>(bset.dayAutoHour == null ? "" : String(bset.dayAutoHour));
-  const [dayBlock, setDayBlock] = useState(!!bset.dayBlockOpen);
+  const [dayBlock, setDayBlock] = useState(bset.dayBlockOpen !== false);
   // محطة الطباعة على الجهاز ده + تنبيه وقوفها (Saqr 2026-12-09)
   const [host, setHost] = useState(!!row && bset.stationHostId === row.id);
   const [hostAsk, setHostAsk] = useState(false);
