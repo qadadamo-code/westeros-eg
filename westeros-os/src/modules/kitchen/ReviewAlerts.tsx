@@ -21,11 +21,16 @@ export function ReviewAlerts() {
   const { staff, branchId, resting } = useSession();
   const lists = listsOf(useLive("mfgSettings").data[0]);
   const can = !!staff && memberCan(staff, lists, "kitchen.review");
-  const lines = useLive("orderItems", { where: { status: ["sent", "preparing"] } }, { enabled: can }).data.filter(inReview);
+  const linesQ = useLive("orderItems", { where: { status: ["sent", "preparing"] } }, { enabled: can });
+  const lines = linesQ.data.filter(inReview);
   const orderIds = useMemo(() => [...new Set(lines.map((i) => i.orderId))], [lines]);
-  const orders = useLive("orders", { where: { id: orderIds } }, { enabled: can && orderIds.length > 0 }).data.filter((o) => !branchId || o.branchId === branchId);
+  const ordersQ = useLive("orders", { where: { id: orderIds } }, { enabled: can && orderIds.length > 0 });
+  const orders = ordersQ.data.filter((o) => !branchId || o.branchId === branchId);
   const since = useMemo(() => new Date(Date.now() - 2 * 86_400_000).toISOString(), []);
-  const shifts = useLive("shifts", { where: branchId ? { branchId } : {}, gte: { openedAt: since } }, { enabled: can && orders.length > 0 }).data;
+  const shiftsQ = useLive("shifts", { where: branchId ? { branchId } : {}, gte: { openedAt: since } }, { enabled: can && orders.length > 0 });
+  const shifts = shiftsQ.data;
+  // Saqr 2026-12-16 «بيظهر ثانية وبيختفي مع التحديث»: ما يفتحش غير لما كل الداتا تحمّل وتفضل ثابتة 4 ثواني
+  const settled = !linesQ.loading && !ordersQ.loading && !shiftsQ.loading && !!branchId;
   const members = useLive("memberships", undefined, { enabled: can && orders.length > 0 }).data;
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
@@ -44,15 +49,17 @@ export function ReviewAlerts() {
   }, [lines, orders, shifts]);
 
   useEffect(() => {
-    if (!report || !staff || resting) return;
+    if (!report || !staff || resting || !settled) return setOpen(false);
     let seen = "";
     try {
       seen = sessionStorage.getItem(`${SEEN_KEY}.${staff.id}`) ?? "";
     } catch {
       /* private mode */
     }
-    if (seen !== report.key) setOpen(true);
-  }, [report?.key, staff?.id, resting]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (seen === report.key) return;
+    const t = window.setTimeout(() => setOpen(true), 4_000);
+    return () => window.clearTimeout(t);
+  }, [report?.key, staff?.id, resting, settled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open || !report || !staff) return null;
   const close = () => {
