@@ -94,6 +94,12 @@ export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "dif
 }
 
 export interface PosSyncResult { posted: number; problems: string[] }
+/** the readable text of any thrown thing (a database error is a plain object with message/details) */
+export const errText = (e: unknown): string => {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === "object") { const o = e as { message?: string; details?: string; hint?: string }; return [o.message, o.details].filter(Boolean).join(" · ") || JSON.stringify(e); }
+  return String(e);
+};
 let running: Promise<PosSyncResult> | null = null;
 
 /** Posts every closed shift that has no summary yet. One run at a time per app. */
@@ -235,7 +241,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       credit.add(r.id);
       out.posted++;
     } catch (e) {
-      out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof Error ? e.message : String(e)}`);
+      out.problems.push(`فاتورة ${r.receiptNo}: ${errText(e)}`);
     }
   }
 
@@ -243,7 +249,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   try {
     out.posted += await postDrawerMoves(db, from, tillOf);
   } catch (e) {
-    out.problems.push(`إيداع وصرف الدرج: ${e instanceof Error ? e.message : String(e)}`);
+    out.problems.push(`إيداع وصرف الدرج: ${errText(e)}`);
   }
   j = await journalContext(db);
 
@@ -264,7 +270,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       gifts.add(t.id);
       out.posted++;
     } catch (e) {
-      out.problems.push(`كارت هدية: ${e instanceof Error ? e.message : String(e)}`);
+      out.problems.push(`كارت هدية: ${errText(e)}`);
     }
   }
   j = await journalContext(db);
@@ -280,20 +286,22 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
         await postShiftDiff(db, s, tillOf(s), owner, undefined, tol);
         out.posted++;
       } catch (e) {
-        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: ${errText(e)}`);
       }
     }
     // عدّ طرق الدفع التانية (Saqr 2026-12-12): عجز أي طريقة على الموظف، والفائض على «فائض الورديات»
     for (const m of ((s.zReport as { methodCounts?: { key: string; label: string; payMethodId: string | null; difference: number }[] } | null)?.methodCounts ?? [])) {
       const src = `${s.id}:${m.key}`;
       if (!m.difference || diffs.has(src)) continue;
-      const acc = m.payMethodId ? pmAccount.get(m.payMethodId) : null;
+      // وردية قديمة اتعدّت فيها «card» من غير طريقة معرفة (قبل 2026-12-17): على أول طريقة معرفة من نفس النوع
+      const pmId = m.payMethodId ?? payMethodsOf(finData as never, "sales").find((x) => x.active && (x.base ?? "cash") === m.key)?.id ?? null;
+      const acc = pmId ? pmAccount.get(pmId) : null;
       if (!acc) { out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""}: طريقة ${m.label} من غير حساب`); continue; }
       try {
         await postShiftDiff(db, { ...s, difference: m.difference as Units }, acc, owner, { src, label: m.label }, tol);
         out.posted++;
       } catch (e) {
-        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""} ${m.label}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+        out.problems.push(`وردية ${s.device} Z${s.zNumber ?? ""} ${m.label}: ${errText(e)}`);
       }
     }
   }
@@ -324,7 +332,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
           if (s.id) shiftIds.add(s.id);
           if (r.kind === "RC") returns++; else sales++;
         } catch (e) {
-          out.problems.push(`فاتورة ${r.receiptNo}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+          out.problems.push(`فاتورة ${r.receiptNo}: ${errText(e)}`);
         }
       }
       if (!ids.length) continue;
@@ -335,14 +343,14 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
         out.posted++;
         j = await journalContext(db);
       } catch (e) {
-        out.problems.push(`مبيعات يوم ${c.day}: ${e instanceof JournalError || e instanceof Error ? e.message : String(e)}`);
+        out.problems.push(`مبيعات يوم ${c.day}: ${errText(e)}`);
       }
     }
   }
   try {
     out.posted += await postSafeMoves(db, j);
   } catch (e) {
-    out.problems.push(`ترحيلات الصناديق: ${e instanceof Error ? e.message : String(e)}`);
+    out.problems.push(`ترحيلات الصناديق: ${errText(e)}`);
   }
   return out;
 }
