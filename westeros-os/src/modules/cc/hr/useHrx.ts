@@ -34,6 +34,8 @@ export function useHrx(opts: { enabled?: boolean } = {}) {
     const profileBy = new Map<string, StaffProfile>(profiles.map((p) => [p.membershipId, p]));
     // الصورة الشخصية اللي الموظف رفعها بنفسه من صفحتي (Saqr 2026-12-15 16:14): الأحدث تغلب صورة الملف
     for (const d of [...by(K.ack)].sort((x, y) => x.createdAt.localeCompare(y.createdAt))) {
+      // من 2026-12-17 الصورة بتستنى اعتماد الإدارة (Saqr): المعلقة والمرفوضة ما بتظهرش
+      if (d.status === "pending" || d.status === "rejected") continue;
       const url = (d.data as { selfPhoto?: string }).selfPhoto;
       const p = d.memberId ? profileBy.get(d.memberId) : undefined;
       if (url && p && d.createdAt > p.updatedAt) profileBy.set(p.membershipId, { ...p, photoUrl: url });

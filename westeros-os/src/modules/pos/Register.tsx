@@ -5,9 +5,11 @@
 import { useBoxCashWarn } from "./safeMoves";
 import { channelFor, channelsOf, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { DayCloseLock } from "./components/DayCloseParts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+// عمليات الصندوق بتفتح فوق الكاشير على طول (Saqr 2026-12-17)
+const ShiftOps = lazy(() => import("./ShiftPage"));
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
@@ -251,7 +253,6 @@ export default function Register() {
 
   // deep link from the floor / orders: /pos?table=<tableId>&check=<checkId>
   const [params, setParams] = useSearchParams();
-  const nav = useNavigate();
   const pTable = params.get("table");
   const pCheck = params.get("check");
   useEffect(() => {
@@ -842,6 +843,7 @@ export default function Register() {
   // الفاتورة المقفولة (Saqr 2026-12-04): تعديل طريقة الدفع والإرجاع، بصلاحية الدور أو بموافقة مدير
   const [closed, setClosed] = useState<{ check: Check; sale: Receipt; orders: Order[]; payments: Payment[]; returns: Receipt[] } | null>(null);
   const [closedAct, setClosedAct] = useState<"pay" | "refund" | null>(null);
+  const [drawerOp, setDrawerOp] = useState<{ op: string; key: number } | null>(null);
   const [closedBy, setClosedBy] = useState<string | null>(null);
   const openClosedAct = async (a: "pay" | "refund") => {
     const perm = a === "pay" ? "pos.closedPay" : "pos.closedRefund";
@@ -1318,11 +1320,11 @@ export default function Register() {
             {(close) => (
               <div className="grid gap-0.5 p-1">
                 <MenuLabel>{L("عمليات الصندوق", "Drawer actions")}</MenuLabel>
-                <UiMenuItem icon={<ArrowDownToLine />} onClick={() => (close(), nav("/pos/shift?op=in"))}>{L("إيداع", "Paid in")}</UiMenuItem>
-                <UiMenuItem icon={<ArrowUpFromLine />} onClick={() => (close(), nav("/pos/shift?op=out"))}>{L("صرف", "Paid out")}</UiMenuItem>
-                <UiMenuItem icon={<Wallet />} onClick={() => (close(), nav("/pos/shift?op=adv"))}>{L("سلفة موظف", "Staff advance")}</UiMenuItem>
-                <UiMenuItem icon={<PackageOpen />} onClick={() => (close(), nav("/pos/shift?op=no_sale"))}>{L("فتح بدون بيع", "No sale")}</UiMenuItem>
-                <UiMenuItem icon={<Vault />} onClick={() => (close(), nav("/pos/shift?op=safe"))}>{L("ترحيل الخزينة", "Safe transfer")}</UiMenuItem>
+                <UiMenuItem icon={<ArrowDownToLine />} onClick={() => (close(), setDrawerOp({ op: "in", key: Date.now() }))}>{L("إيداع", "Paid in")}</UiMenuItem>
+                <UiMenuItem icon={<ArrowUpFromLine />} onClick={() => (close(), setDrawerOp({ op: "out", key: Date.now() }))}>{L("صرف", "Paid out")}</UiMenuItem>
+                <UiMenuItem icon={<Wallet />} onClick={() => (close(), setDrawerOp({ op: "adv", key: Date.now() }))}>{L("سلفة موظف", "Staff advance")}</UiMenuItem>
+                <UiMenuItem icon={<PackageOpen />} onClick={() => (close(), setDrawerOp({ op: "no_sale", key: Date.now() }))}>{L("فتح بدون بيع", "No sale")}</UiMenuItem>
+                <UiMenuItem icon={<Vault />} onClick={() => (close(), setDrawerOp({ op: "safe", key: Date.now() }))}>{L("ترحيل الخزينة", "Safe transfer")}</UiMenuItem>
               </div>
             )}
           </Popover>
@@ -1669,6 +1671,7 @@ export default function Register() {
           <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r, f) => void doClosedRefund(p, o, r, f)} />
         </>
       ) : null}
+      {drawerOp ? <Suspense fallback={null}><ShiftOps key={drawerOp.key} embed={{ ...drawerOp, onDone: () => setDrawerOp(null) }} /></Suspense> : null}
       <OpenChecksDialog open={dlg === "checks"} onClose={() => (setDlg(null), setChFilter(null))} rows={rows} channels={openByChannel.map(({ c, n }) => ({ id: c.id, name: c.name, n }))} channelOf={(r) => (r.order ? channelFor(settings, r.order)?.id ?? null : null)} initialChannel={chFilter} title={L("فواتير مفتوحة", "Open bills")} activeId={activeId} onPick={(c) => (setDlg(null), setChFilter(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
       <Dialog open={!!leaveAsk} onClose={() => setLeaveAsk(null)} size="sm" title={L("الطلب لسه ما دخلش المطبخ", "This order hasn't gone to the kitchen")}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => { const a = leaveAsk; setLeaveAsk(null); a?.next(); }}>{L("متابعة", "Continue")}</Button><Button icon={<ChefHat className="size-4" />} onClick={() => void sendThenLeave()}>{L("دخّله المطبخ", "Send to kitchen")}</Button></div>}>

@@ -11,6 +11,8 @@ import { Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input,
 import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
+import { fingerNo, NATIONS } from "./nations";
+import { PhotoApprovals } from "./PhotoApprovals";
 import { IdCardField, type CardApply } from "./IdCard";
 import { applyCardRead, CARD_NOTE } from "./cardApply";
 import { employeeOf, saveEmployee } from "../finance/payroll";
@@ -45,7 +47,6 @@ export default function EmployeeFile() {
   const miss = missingDocs(hrx, m.id);
   const service = p?.hireDate ? serviceText(p.hireDate, hrx.today) : "";
   const dept = hrx.deptOf(m.id)?.name;
-  const salary = hrx.salaryOf(m.id);
   const pending = hrx.by(K.request).filter((d) => d.memberId === m.id && d.status === "pending").length;
   const custody = openCustody(hrx, m.id).rows.length;
   const annual = activeOpts(hrx.settings.leaveTypes).find((l) => l.id === "annual" && l.days > 0);
@@ -64,10 +65,10 @@ export default function EmployeeFile() {
         </>}
         tiles={<>
           <HeroTile icon={<CalendarDays />} label="مدة الخدمة" value={service || "—"} sub={p?.hireDate ? `من ${dmy(p.hireDate)}` : "مفيش تاريخ تعيين"} />
-          <HeroTile icon={<Wallet />} label="الراتب" value={salary ? money(hrx, salary) : "—"} sub="شهري" />
           {annualLeft != null ? <HeroTile icon={<Inbox />} label="رصيد الإجازة" value={annualLeft} sub={`من ${annual!.days} يوم`} /> : null}
           <HeroTile icon={<FileText />} label="مستندات ناقصة" value={hrx.isEmployee(m.id) ? miss.length : "—"} sub={!hrx.isEmployee(m.id) ? "مش موظف" : miss.length ? miss.slice(0, 2).join("، ") : "كاملة"} />
         </>} />
+      {areaEdit ? <PhotoApprovals hrx={hrx} memberId={m.id} /> : null}
       {areaEdit ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[13px] text-muted shadow-sf-sm"><span className="flex-1">{hrx.isEmployee(m.id) ? "معتمد كموظف: المهام والشيفتات والحضور والرواتب بتتحسب عليه." : "مستخدم بس، لسه مش معتمد كموظف."}</span><EmployeeSwitch hrx={hrx} memberId={m.id} /></div> : null}
       <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب والمسحوبات", icon: <Wallet /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
       {tab === "info" ? <Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "") + (m.name ?? "")} hrx={hrx} memberId={m.id} /> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /><FileAdvances hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <><CardImages key={`c${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} memberId={m.id} /><Docs hrx={hrx} memberId={m.id} /></> : <Record hrx={hrx} memberId={m.id} />}
@@ -83,7 +84,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const canJob = hrx.may("hr.jobs") || hrx.staff?.role === "owner";
   const p = hrx.profileBy.get(memberId);
   const [f, setF] = useState<FileData>(() => { const x = hrx.fileOfMember(memberId); return { ...x, phone: x.phone || hrx.memberById.get(memberId)?.phone || "" }; });
-  const [card, setCard] = useState({ nationalId: p?.nationalId ?? "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: p?.deviceUserId ?? "", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
+  const [card, setCard] = useState({ nationalId: p?.nationalId || hrx.fileOfMember(memberId).passportNo || "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: fingerNo(p?.deviceUserId), nationality: p?.nationality ?? "EG", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
   const [busy, setBusy] = useState(false);
   const [rename, setRename] = useState(hrx.memberById.get(memberId)?.name ?? "");
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
@@ -98,7 +99,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       // the cashier knows the employee by his phones: keep the purchase profile in step
       const mem = hrx.memberById.get(memberId);
       if (mem && f.buy?.on) await saveProfile(db, memberId, { name: mem.name, phones: [mem.phone ?? "", f.phone].filter((x) => x.trim()), finEmployeeId: f.finEmployeeId, branchId: mem.branchIds[0] ?? null }, rulesOf(f.buy));
-      const c = { nationalId: card.nationalId.trim() || null, birthDate: card.birthDate || null, address: card.address.trim() || null, deviceUserId: card.deviceUserId.trim() || null, photoUrl: card.photoUrl, emergencyContact: card.emName.trim() || card.emPhone.trim() ? { name: card.emName.trim(), phone: card.emPhone.trim(), relation: card.emRelation.trim() } : null, ...(job ? { position: { ar: job.name, en: p?.position.en ?? "" } } : {}) };
+      const c = { nationalId: card.nationalId.trim() || null, birthDate: card.birthDate || null, address: card.address.trim() || null, deviceUserId: fingerNo(card.deviceUserId) || null, nationality: card.nationality || "EG", photoUrl: card.photoUrl, emergencyContact: card.emName.trim() || card.emPhone.trim() ? { name: card.emName.trim(), phone: card.emPhone.trim(), relation: card.emRelation.trim() } : null, ...(job ? { position: { ar: job.name, en: p?.position.en ?? "" } } : {}) };
       // صورة البطاقة بتتسجل في مستندات الموظف (Saqr 2026-12-14 20:19)
       const docs = o.doc ? [...(p?.documents ?? []).filter((d) => !(d.kind === o.doc!.kind && (d.number === o.doc!.number || d.note === CARD_NOTE))), o.doc] : null;
       if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}), ...(docs ? { documents: docs } : {}) });
@@ -107,13 +108,11 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       toast({ tone: "success", title: "تم الحفظ", description: r.roleChanged ? `الموظف خد صلاحيات دور "${hrx.roleName(job ? hrx.jobData(job).roleId : null)}"` : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
-  const t = (k: keyof FileData, label: string, ltr?: boolean) => <Input label={label} disabled={!edit} dir={ltr ? "ltr" : undefined} value={String(f[k] ?? "")} onChange={(e) => set({ [k]: e.target.value } as Partial<FileData>)} />;
   const c = (k: keyof typeof card, label: string, type?: string) => <Input label={label} disabled={!edit} type={type} dir={type === "date" || k.endsWith("Phone") || k === "nationalId" || k === "deviceUserId" ? "ltr" : undefined} value={String(card[k] ?? "")} onChange={(e) => setCard({ ...card, [k]: e.target.value })} />;
   const code = hrx.fileOfMember(memberId).employeeNo;
   const nid = decodeEgId(card.nationalId);
   // the national id decides birth date, governorate and gender (Mohammed 2026-12-12)
-  const setNid = (v: string) => { const d = decodeEgId(v); setCard({ ...card, nationalId: v, ...(d ? { birthDate: d.birthDate } : {}) }); if (d) set({ gender: d.gender, birthGov: d.governorate }); };
-  const kind = f.idKind ?? "national";
+  const setNid = (v: string) => { const d = decodeEgId(v); setCard({ ...card, nationalId: v, ...(d ? { birthDate: d.birthDate } : {}) }); set(d ? { gender: d.gender, birthGov: d.governorate, idKind: "national" } : /[A-Za-z]/.test(v) ? { idKind: "passport", passportNo: v.trim() } : {}); };
   return (
     <Card>
       <CardHeader icon={<UserRound />} title="بيانات الموظف" subtitle="كل اللي يخص الموظف في مكان واحد، اضغط حفظ بعد أي تعديل." action={edit ? <Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ</Button> : null} />
@@ -126,17 +125,18 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         <Result label="رقم الموظف">{code || <span className="text-[13px] font-normal text-muted">من كود المستخدم: اديله دور من المستخدمين</span>}</Result>
         {c("hireDate", "تاريخ التعيين", "date")}
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
-        {c("deviceUserId", "رقم البصمة على الجهاز")}
+        <Input label="رقم البصمة على الجهاز" disabled={!edit} dir="ltr" inputMode="numeric" value={card.deviceUserId} onChange={(e) => setCard({ ...card, deviceUserId: fingerNo(e.target.value) })} />
         <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
         <Input label="اسم الموظف" disabled={!edit} value={rename} onChange={(e) => setRename(e.target.value)} hint={edit && f.cardName && f.cardName !== rename ? `الاسم في البطاقة: ${f.cardName}` : undefined} />
         <Sel label="مكان العمل (الفرع)" disabled={!edit} value={hrx.memberById.get(memberId)?.branchIds[0] ?? ""} onChange={(x) => void db.update("memberships", memberId, { branchIds: x ? [x] : [] }).then(() => toast({ tone: "success", title: "اتغير مكان العمل" }), (e) => toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }))} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />
         <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         {c("address", "العنوان")}
         <Sel label="الجنس" disabled={!edit} value={f.gender ?? ""} onChange={(x) => set({ gender: x as FileData["gender"] })} options={[{ value: "", label: "—" }, { value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }]} />
-        {kind === "national" ? <Input label="الرقم القومي" disabled={!edit} dir="ltr" inputMode="numeric" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={card.nationalId.trim() && !nid ? "رقم قومي مش صحيح (14 رقم)" : undefined} /> : t("passportNo", "رقم جواز السفر", true)}
-        {kind === "national" && nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
-        {kind === "national" && nid ? <Input label="محافظة الميلاد (من الرقم القومي)" disabled value={nid.governorate} /> : null}
-        {kind !== "national" ? null : <p className="text-[12.5px] text-muted sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور وقراءتها في تبويب «المستندات».</p>}
+        <Sel label="الجنسية" disabled={!edit} value={card.nationality} onChange={(x) => setCard({ ...card, nationality: x })} options={[...NATIONS.map((n) => ({ value: n.code, label: n.name })), ...(NATIONS.some((n) => n.code === card.nationality) ? [] : [{ value: card.nationality, label: card.nationality }])]} />
+        {/* الرقم القومي = رقم البطاقة أو رقم جواز السفر (Saqr 2026-12-17) */}
+        <Input label="الرقم القومي (البطاقة أو جواز السفر)" disabled={!edit} dir="ltr" value={card.nationalId} onChange={(e) => setNid(e.target.value)} hint={nid ? `بطاقة مصرية · ${nid.governorate}` : card.nationalId.trim() ? (/^\d{10,}$/.test(card.nationalId.trim()) ? "رقم بطاقة مش مكتمل (14 رقم)" : "رقم جواز سفر") : undefined} />
+        {nid ? <Input label="تاريخ الميلاد (من الرقم القومي)" disabled dir="ltr" value={`${dmy(nid.birthDate)} · ${nid.age} سنة`} /> : c("birthDate", "تاريخ الميلاد", "date")}
+        <p className="text-[12.5px] text-muted sm:col-span-2 lg:col-span-3">صورة البطاقة أو الباسبور وقراءتها في تبويب «المستندات».</p>
         {hrx.settings.customFields.file?.length ? <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">بيانات إضافية</p> : null}
         <CustomInputs fields={hrx.settings.customFields.file} values={f.custom ?? {}} onChange={(x) => set({ custom: x })} />
         {edit ? <p key="ph" className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
@@ -179,7 +179,10 @@ function Pay({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const db = useDb();
   const { toast } = useToast();
   const edit = useArea().edit;
-  const seeSalary = hrx.may("hr.salary") || hrx.staff?.role === "owner";
+  const may = hrx.may("hr.salary") || hrx.staff?.role === "owner";
+  // المرتب مش ظاهر لحد ما تدوس «اعرض المرتب» (Saqr 2026-12-17)
+  const [show, setShow] = useState(false);
+  const seeSalary = may && show;
   const f = hrx.fileOfMember(memberId);
   const fin = f.finEmployeeId ? hrx.finById.get(f.finEmployeeId) : null;
   const [pick, setPick] = useState("");
@@ -195,12 +198,12 @@ function Pay({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   return (
     <div className="grid gap-4">
       <Card>
-        <CardHeader icon={<Wallet />} title="الراتب" subtitle="الراتب والسلف والعهد والخصومات بتتسجل في الحسابات ← الموظفين. الموظف هنا بيتربط بموظف الرواتب عشان الجزاءات ومستحقات نهاية الخدمة تنزل على راتبه." />
+        <CardHeader icon={<Wallet />} title="الراتب" action={may ? <Button size="sm" variant="outline" onClick={() => setShow(!show)}>{show ? "اخفي المرتب" : "اعرض المرتب"}</Button> : null} subtitle="الراتب والسلف والعهد والخصومات بتتسجل في الحسابات ← الموظفين. الموظف هنا بيتربط بموظف الرواتب عشان الجزاءات ومستحقات نهاية الخدمة تنزل على راتبه." />
         <div className="grid gap-3 px-5 pb-5">
           {fin ? (
             <div className="grid gap-1 rounded-xl border border-line p-3">
               <p className="font-semibold">مربوط بموظف الرواتب: {fin.name} <Badge size="sm" tone={fin.status === "active" ? "ok" : "neutral"}>{fin.status === "active" ? "في الكشوف" : "موقوف"}</Badge></p>
-              {seeSalary && edit ? <SalaryEdit key={fin.updatedAt} fin={fin} /> : seeSalary ? <p className="text-[14px]">الأساسي {money(hrx, employeeOf(fin).salary)} · البدلات {money(hrx, employeeOf(fin).allowances)} · التأمينات {money(hrx, employeeOf(fin).insEmployee)} · الضريبة {money(hrx, employeeOf(fin).tax)}</p> : <p className="text-[13px] text-muted">الأرقام مخفية: محتاج صلاحية رؤية الرواتب.</p>}
+              {seeSalary && edit ? <SalaryEdit key={fin.updatedAt} fin={fin} /> : seeSalary ? <p className="text-[14px]">الأساسي {money(hrx, employeeOf(fin).salary)} · البدلات {money(hrx, employeeOf(fin).allowances)} · التأمينات {money(hrx, employeeOf(fin).insEmployee)} · الضريبة {money(hrx, employeeOf(fin).tax)}</p> : <p className="text-[13px] text-muted">{may ? "الأرقام مخفية: دوس «اعرض المرتب»." : "الأرقام مخفية: محتاج صلاحية رؤية الرواتب."}</p>}
               <div className="flex flex-wrap gap-2 pt-1"><Link to="/finance/payroll" className="text-[13.5px] underline">كشوف الرواتب في الحسابات</Link>{edit ? <button className="text-[13.5px] text-muted underline" onClick={() => link("")}>فك الربط</button> : null}</div>
             </div>
           ) : edit ? (

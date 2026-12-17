@@ -4,6 +4,7 @@
  * موظف في الرواتب براتبه، عقد لكل فترة شغل، والسجل القديم (مسحوبات، بصمات، أيام، قسائم). اللي سابوا بيتسجلوا موقوفين.
  * المستخدمين الموجودين قبل كده: بنكمّل الخانات الفاضية بس، ومش بنغير دورهم ولا اسمهم.
  */
+import { nationCode } from "./nations";
 import type { Db } from "@/data/hooks";
 import type { Membership, MfgUserType } from "@/data/types";
 import type { StaffProfile } from "@/data/hrTypes";
@@ -70,8 +71,7 @@ export function guessRole(job: string, types: MfgUserType[]): string {
     ?? types.find((t) => t.role === "kitchen")?.id ?? types[0]?.id ?? "";
 }
 
-const NATION: Record<string, string> = { مصري: "EG", فلسطيني: "PS", نيجيري: "NG", سوداني: "SD", صومالي: "SO", اثيوبي: "ET", إثيوبي: "ET", سوري: "SY", اردني: "JO", أردني: "JO", يمني: "YE", ليبي: "LY" };
-const nationOf = (s: string) => NATION[s.trim()] ?? "EG";
+const nationOf = (s: string) => nationCode(s) ?? "EG";
 const day = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
 
 export interface ApplyCtx {

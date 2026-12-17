@@ -14,7 +14,9 @@ import { unifyAll, type UnifyResult } from "./merge";
 import { cardDocKind, IdCardField, type CardApply } from "./IdCard";
 import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
-import { DriveImport } from "./DriveImport";
+import { EmployeesTable } from "./EmployeesTable";
+import { PhotoApprovals } from "./PhotoApprovals";
+import { HrDataFix } from "./HrDataFix";
 import { dupGroups, lookAlikes } from "./dups";
 import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
@@ -35,7 +37,9 @@ export default function Employees() {
   const db = useDb();
   const { toast } = useToast();
   const rights = useArea();
-  const [cards, setCards] = useState(false);
+  // جدول بالأعمدة والتعديل المباشر، أو بطاقات (Saqr 2026-12-17)
+  const [view, setView] = useState<"table" | "cards">(() => { try { return localStorage.getItem("westeros.empView") === "cards" ? "cards" : "table"; } catch { return "table"; } });
+  const pickView = (v: "table" | "cards") => { setView(v); try { localStorage.setItem("westeros.empView", v); } catch { /* private mode */ } };
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
   const [job, setJob] = useState("");
@@ -73,7 +77,6 @@ export default function Employees() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 basis-64"><SearchBox value={q} onChange={setQ} placeholder="اسم، تليفون، رقم الموظف، الرقم القومي" /></div>
           <ExportButton file="الموظفين" head={["رقم الموظف", "الاسم", "القسم", "الوظيفة", "المدير المباشر", "مكان العمل", "التليفون", "الرقم القومي", "تاريخ التعيين", "الحالة"]} rows={exportRows} />
-          {rights.edit && !hrx.settings.driveImportDone ? <Button variant="secondary" icon={<IdCard />} onClick={() => setCards(true)}>مستندات الدرايف (مرة واحدة)</Button> : null}
           {rights.add ? <Button icon={<Plus />} onClick={() => setAdding(true)}>موظف جديد</Button> : null}
         </div>
         <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -96,13 +99,19 @@ export default function Employees() {
       </div>
       {reorder ? <ReorderDialog hrx={hrx} people={rows.map((m) => ({ id: m.id, name: m.name, line: hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {rights.edit ? <Unify hrx={hrx} /> : null}
+      {rights.edit ? <PhotoApprovals hrx={hrx} /> : null}
+      {rights.edit ? <HrDataFix hrx={hrx} /> : null}
       {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <h3 className="flex-1 text-[15px] font-bold">{status === "users" ? "مستخدمين لسه مش موظفين" : "الموظفين"} <span className="text-[13px] font-normal text-muted">({rows.length})</span></h3>
-          <span className="hidden text-[12.5px] text-muted sm:inline">اضغط على أي موظف تفتح ملفه</span>
+          {status !== "users" ? (
+            <div role="tablist" aria-label="طريقة العرض" className="flex rounded-xl border border-line p-0.5">
+              {(["table", "cards"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)} className={cn("h-8 rounded-lg px-3 text-[12.5px] font-semibold", view === v ? "bg-brass-soft text-brass-text" : "text-muted hover:text-ink")}>{v === "table" ? "جدول" : "بطاقات"}</button>)}
+            </div>
+          ) : null}
         </div>
-        {rows.map((m) => {
+        {status !== "users" && view === "table" && rows.length ? <EmployeesTable hrx={hrx} rows={rows} canEdit={!!rights.edit} /> : rows.map((m) => {
           const f = hrx.fileOfMember(m.id);
           const st = EMP_STATUS[m.active ? f.empStatus : "ended"];
           const miss = missingDocs(hrx, m.id);
@@ -131,7 +140,6 @@ export default function Employees() {
       </section>
       <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا. سجلهم القديم من الشيت جوه ملف كل موظف ← السجل، أو كله في <Link to="/hr/archive" className="underline">سجل الشيت القديم</Link>.</p>
       {adding ? <NewEmployee hrx={hrx} onClose={() => setAdding(false)} onDone={(id) => nav(`/hr/e/${id}`)} /> : null}
-      {cards ? <DriveImport hrx={hrx} onClose={() => setCards(false)} /> : null}
     </div>
   );
 }

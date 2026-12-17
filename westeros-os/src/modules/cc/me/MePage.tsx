@@ -332,28 +332,27 @@ function MyPay({ hrx, rows, meId, meName }: { hrx: Hrx; rows: HrDoc[]; meId: str
   );
 }
 
-/** كل موظف بيرفع صورته الشخصية بنفسه (Saqr 2026-12-15 16:14) */
+/** كل موظف بيرفع صورته الشخصية بنفسه (Saqr 2026-12-15 16:14)، وبتتعتمد من الإدارة قبل ما تظهر (Saqr 2026-12-17) */
 function MyPhoto({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const db = useDb();
   const { toast } = useToast();
   const p = hrx.profileBy.get(memberId);
+  const mine = hrx.by(K.ack).filter((d) => d.memberId === memberId && (d.data as { selfPhoto?: string }).selfPhoto).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const waiting = mine?.status === "pending" ? (mine.data as { selfPhoto: string }).selfPhoto : null;
   const set = async (url: string | null) => {
     if (!url) return;
     try {
-      if (p) {
-        // the employee may file their own row (ack); a manager's device may also update the profile itself
-        await db.insert("hrDocs", { kind: K.ack, name: "صورة شخصية", memberId, branchId: null, status: "active", date: hrx.today, code: "", data: { selfPhoto: url } as never });
-        await db.update("staffProfiles", p.id, { photoUrl: url }).catch(() => undefined);
-      } else {
-        await db.insert("staffProfiles", { membershipId: memberId, photoUrl: url, nationalId: null, birthDate: null, address: null, emergencyContact: null, deviceUserId: null, hireDate: hrx.today, contractType: "permanent", position: { ar: hrx.jobOf(memberId)?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
-      }
-      toast({ tone: "success", title: "اتحفظت صورتك" });
+      await db.insert("hrDocs", { kind: K.ack, name: "صورة شخصية", memberId, branchId: null, status: "pending", date: hrx.today, code: "", data: { selfPhoto: url } as never });
+      toast({ tone: "success", title: "اتبعتت صورتك للإدارة", description: "بتظهر في ملفك أول ما تتعتمد." });
     } catch (e) { toast({ tone: "error", title: "تعذر حفظ الصورة", description: err(e) }); }
   };
   return (
     <Card>
-      <CardHeader icon={<Camera />} title="صورتي" subtitle="صورتك الشخصية اللي بتظهر في ملفك وللإدارة." />
-      <div className="px-5 pb-5"><ImageField value={p?.photoUrl ?? null} onChange={(u) => void set(u)} /></div>
+      <CardHeader icon={<Camera />} title="صورتي" subtitle="صورتك الشخصية في ملفك. أي صورة جديدة بتتعتمد من الإدارة الأول." />
+      <div className="grid gap-3 px-5 pb-5">
+        <ImageField value={waiting ?? p?.photoUrl ?? null} onChange={(u) => void set(u)} />
+        {waiting ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] font-semibold text-warn">الصورة الجديدة مستنية اعتماد الإدارة.</p> : mine?.status === "rejected" ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">آخر صورة بعتها الإدارة رفضتها، ابعت صورة تانية.</p> : null}
+      </div>
     </Card>
   );
 }
