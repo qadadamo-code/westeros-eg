@@ -40,7 +40,7 @@ export function RecipeCardEditor({ card, onChange }: { card: RecipeCard; onChang
   const move = (i: number, d: -1 | 1) => { const st = [...card.steps]; const [x] = st.splice(i, 1); st.splice(i + d, 0, x); onChange({ ...card, steps: st }); };
   return (
     <section className="grid gap-3 rounded-2xl border border-line p-3.5">
-      <h4 className="flex items-center gap-2 text-[14.5px] font-bold"><ListOrdered className="size-4 text-brass-text" />كارت الوصفة للشيف <span className="text-[12.5px] font-normal text-muted">(الخطوات بالصور، بتظهر له «خطوة بخطوة» وقت التصنيع)</span></h4>
+      <h4 className="flex items-center gap-2 text-[14.5px] font-bold"><ListOrdered className="size-4 text-brass-text" />طريقة التصنيع <span className="text-[12.5px] font-normal text-muted">(خطوات التجهيز بالصور، بتظهر للشيف في «تصنيع صنف» ويعلّم على كل خطوة)</span></h4>
       <ol className="grid gap-2">
         {card.steps.map((s, i) => (
           <li key={s.id} className="grid gap-2 rounded-xl border border-line bg-surface p-2.5 sm:grid-cols-[auto_1fr_auto]">

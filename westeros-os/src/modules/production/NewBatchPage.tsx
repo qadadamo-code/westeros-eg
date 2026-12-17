@@ -8,7 +8,7 @@ import { useArea } from "@/modules/cc/useAccess";
 import { searchHit } from "@/lib/search";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Beef, Check, Layers, RefreshCw, Scale, Search, ShieldCheck, Shapes, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Beef, Check, ChefHat, Layers, RefreshCw, Scale, Search, ShieldCheck, Shapes, TriangleAlert } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { MfgBatch, MfgCategoryDef, MfgMethod, MfgProduct, MfgRecipeLine } from "@/data/types";
@@ -30,6 +30,49 @@ import { StepsButton } from "@/modules/cc/mfg/RecipeCard";
 import { productStoreType, storeTemp, storeType, storeTypeName } from "@/modules/cc/lib";
 
 type Tab = MfgMethod;
+/**
+ * the «تصنيع صنف» flow (Saqr 2026-12-17) shows a form in two parts: «qty» = how much + the scaled recipe, then after the
+ * steps screen «out» = what came out + storing and saving. «all» is the one-page form.
+ */
+export type Phase = "all" | "qty" | "out";
+interface FlowProps { phase?: Phase; onNext?: () => void; /** the products this run makes (for the steps screen) */ onMade?: (ids: string[]) => void }
+
+/** one product's form, by its method (used by the full-screen flow) */
+export function MakeForm({ prod, product, onDone, ...flow }: { prod: Prod; product: MfgProduct; onDone: () => void } & FlowProps) {
+  const p = product;
+  if (p.method === "weight" || p.method === "portion") return <SimpleForm method={p.method} prod={prod} onDone={onDone} initial={p} chosen {...flow} />;
+  if (p.method === "chicken") return <ChickenForm prod={prod} onDone={onDone} initial={p} chosen {...flow} />;
+  return <BurgerForm kind={setupOf(p, prod.settings, prod.categories).burger} categoryId={p.category} leadId={p.id} prod={prod} onDone={onDone} {...flow} />;
+}
+
+/** the big «متابعة» at the foot of the quantity screen */
+function NextBar({ onNext, ready, why }: { onNext: () => void; ready: boolean; why?: string }) {
+  return (
+    <div className="sticky bottom-0 z-10 grid gap-1.5 bg-gradient-to-t from-bg via-bg/95 to-transparent pb-3 pt-6">
+      {!ready && why ? <p className="text-center text-[14px] text-muted">{why}</p> : null}
+      <button type="button" disabled={!ready} onClick={onNext} className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-brass text-[19px] font-extrabold text-black transition active:scale-[0.99] disabled:opacity-40">
+        متابعة<ArrowLeft className="size-6" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** a product as a big card (image, name, a line under it); tapping toggles it when onToggle is given */
+function ProductCard({ p, on, sub, onToggle, children }: { p: MfgProduct; on: boolean; sub?: ReactNode; onToggle?: () => void; children?: ReactNode }) {
+  const head = (
+    <span className="flex items-center gap-3">
+      {p.imageUrl ? <img src={p.imageUrl} alt="" className="size-14 shrink-0 rounded-xl object-cover" /> : <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-brass/15 text-brass"><ChefHat className="size-7" /></span>}
+      <span className="min-w-0 flex-1"><span className="block text-[18px] font-extrabold leading-tight">{p.name.ar}</span>{sub ? <span className="block text-[13px] text-muted">{sub}</span> : null}</span>
+      {onToggle ? <span className={cn("grid size-8 shrink-0 place-items-center rounded-full border-2", on ? "border-[var(--sf-ok)] bg-[var(--sf-ok)] text-white" : "border-line")}>{on ? <Check className="size-5" /> : null}</span> : null}
+    </span>
+  );
+  return (
+    <li className={cn("grid gap-3 rounded-[22px] border-2 bg-surface p-4 transition-colors", on ? "border-brass" : "border-line")}>
+      {onToggle ? <button type="button" aria-pressed={on} onClick={onToggle} className="text-start">{head}</button> : head}
+      {on && children ? <div className="grid gap-3 border-t border-line pt-3">{children}</div> : null}
+    </li>
+  );
+}
 const clean = (l: MfgRecipeLine[]) => l.filter((x) => x.qty > 0).map((x) => ({ itemId: x.itemId, qty: Math.round(x.qty * 10_000) / 10_000 }));
 
 export default function NewBatchPage() {
@@ -265,6 +308,7 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
 }
 
 function Layout({ children, side }: { children: ReactNode; side: ReactNode }) {
+  if (!side) return <div className="grid gap-4">{children}</div>;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_370px]">
       <div className="grid gap-4">{children}</div>
@@ -392,7 +436,7 @@ function MealButtons({ options, value, onChange }: { options: number[]; value: n
   );
 }
 
-function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract<MfgMethod, "weight" | "portion">; prod: Prod; onDone: () => void; initial?: MfgProduct; /** the product was chosen before the form: no product step */ chosen?: boolean }) {
+function SimpleForm({ method, prod, onDone, initial, chosen, phase = "all", onNext, onMade }: { method: Extract<MfgMethod, "weight" | "portion">; prod: Prod; onDone: () => void; initial?: MfgProduct; /** the product was chosen before the form: no product step */ chosen?: boolean } & FlowProps) {
   const { L } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -404,6 +448,7 @@ function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract
   const [editedPackaging, setPackaging] = useState<MfgRecipeLine[]>(initial?.packaging ?? []);
   const [keepEdited, setKeep] = useState(!!initial && !initial.lines.length);
   const p = prod.productById.get(productId);
+  useEffect(() => { onMade?.(p ? [p.id] : []); }, [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cost Control: ingredients and packaging are numbers only, always straight from the recipe (edited in الوصفات)
   const fixed = COST_CONTROL_ONLY;
   const lines = fixed ? p?.lines ?? [] : editedLines;
@@ -430,7 +475,7 @@ function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract
   const ready = !built.errors.length && (fixed || lines.some((l) => l.qty > 0));
   return (
     <Layout
-      side={<ResultPanel built={built} footer={<SaveBar prod={prod} draft={draft} ready={ready} onDone={onDone} afterSave={keep && p ? () => db.update("mfgProducts", p.id, { lines: clean(lines), packaging: clean(packaging) }) : undefined} />} />}
+      side={phase === "qty" ? null : <ResultPanel built={built} footer={<SaveBar prod={prod} draft={draft} ready={ready} onDone={onDone} afterSave={keep && p ? () => db.update("mfgProducts", p.id, { lines: clean(lines), packaging: clean(packaging) }) : undefined} />} />}
     >
       {chosen ? null : (
         <Block step={1} title={L("المنتج", "Product")} hint={method === "weight" ? L("صوصات وخلطات وتتبيلات تخزن بالوزن", "Sauces, mixes and marinades stored by weight") : L("منتجات تخزن بحصة محددة (بورشن)", "Products stored in fixed portions")}>
@@ -439,27 +484,40 @@ function SimpleForm({ method, prod, onDone, initial, chosen }: { method: Extract
       )}
       {p ? (
         <>
-          <Block step={chosen ? 1 : 2} title={L("الكمية", "Quantity")}>
+          {phase === "out" ? null : (
+          <Block step={chosen ? 1 : 2} title={phase === "qty" ? "كم وجبة هتعمل؟" : L("الكمية", "Quantity")}>
             <div className="grid gap-3 sm:grid-cols-3">
               <MealButtons options={mealOptionsOf(prod)} value={meals} onChange={setMeals} />
-              {method === "weight" ? (
+              {phase === "qty" ? null : method === "weight" ? (
                 <Num big label={L("الوزن الصافي بعد التجهيز", "Net weight after cooking")} suffix={L("جم", "g")} value={r3(net * 1000)} onChange={(g) => setNet(g / 1000)} />
               ) : (
                 <Num big label={L("العدد الصافي الناتج", "Net count produced")} suffix={L("قطعة", "pcs")} value={net} onChange={setNet} hint={p.portionGrams ? L(`وزن الحصة ${p.portionGrams} جم`, `Portion ${p.portionGrams} g`) : L("حدد وزن الحصة من صفحة المنتجات", "Set the portion weight in Products")} />
               )}
             </div>
           </Block>
-          <Block step={chosen ? 2 : 3} title={L("المكونات", "Ingredients")} hint={fixed ? "الكميات المطلوبة لهذه التشغيلة" : L("الكميات الفعلية التي دخلت هذه التشغيلة", "What actually went into this batch")}>
+          )}
+          {phase === "out" ? (
+            <Block title={method === "weight" ? "الوزن الناتج" : "العدد الناتج"} hint={`${p.name.ar} · × ${r3(meals)} من الوصفة`}>
+              {method === "weight" ? (
+                <Num big autoFocus className="max-w-72" label={L("الوزن الصافي بعد التجهيز", "Net weight after cooking")} suffix={L("جم", "g")} value={r3(net * 1000)} onChange={(g) => setNet(g / 1000)} />
+              ) : (
+                <Num big autoFocus className="max-w-72" label={L("العدد الصافي الناتج", "Net count produced")} suffix={L("قطعة", "pcs")} value={net} onChange={setNet} hint={p.portionGrams ? `وزن الحصة ${p.portionGrams} جم` : "حدد وزن الحصة من صفحة المنتجات"} />
+              )}
+            </Block>
+          ) : (
+          <Block step={chosen ? 2 : 3} title={phase === "qty" ? "الوصفة" : L("المكونات", "Ingredients")} hint={fixed ? "الكميات المطلوبة لهذه التشغيلة" : L("الكميات الفعلية التي دخلت هذه التشغيلة", "What actually went into this batch")}>
             <div className="grid gap-5">
               <LinesEditor readOnly={fixed} title={L("الوصفة", "Recipe")} lines={lines} onChange={setLines} by={meals} items={recipeItems(prod, p.recipeType, p.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost}
                 onScale={fixed ? setMeals : undefined}
                 hint={fixed && lines.some((l) => l.qty > 0) ? <>غيّر كمية أي مكوّن والباقي يتظبط بنفس نسب الوصفة{meals !== 1 ? <b className="num ms-1 text-brass-text">· × {r3(meals)} من الوصفة</b> : null}</> : undefined} />
               {fixed ? <MfgNotes text={p.mfgNotes} /> : null}
-              <StepsButton product={p} />
-              <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} whole={wholePack} hint={fixed ? (method === "weight" ? "على الوزن الصافي بعد التجهيز، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط" : "على العدد الصافي الناتج. يدخل في التكلفة فقط") : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
+              {phase === "all" ? <StepsButton product={p} /> : null}
+              {phase === "qty" ? null : <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} whole={wholePack} hint={fixed ? (method === "weight" ? "على الوزن الصافي بعد التجهيز، بالتقريب لأعلى لأقرب عدد صحيح. يدخل في التكلفة فقط" : "على العدد الصافي الناتج. يدخل في التكلفة فقط") : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />}
               {fixed ? (p.lines.length ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <p className="text-[13px] font-semibold text-warn">الوصفة بدون مكونات، فالتكلفة هتطلع من غير مكونات. تقدر تضيفها من تبويب الوصفات.</p>) : <RecipeSwitch value={keep} onChange={setKeep} empty={!p.lines.length} />}
             </div>
           </Block>
+          )}
+          {phase === "qty" && onNext ? <NextBar onNext={onNext} ready={meals > 0} /> : null}
         </>
       ) : null}
     </Layout>
@@ -476,7 +534,7 @@ interface ChickenRow {
   packaging: MfgRecipeLine[];
 }
 
-function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: () => void; initial?: MfgProduct; chosen?: boolean }) {
+function ChickenForm({ prod, onDone, initial, chosen, phase = "all", onNext, onMade }: { prod: Prod; onDone: () => void; initial?: MfgProduct; chosen?: boolean } & FlowProps) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -508,6 +566,8 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
       return [...r, { productId: id, weightKg: 0, count: 0, lines: p?.lines ?? [], packaging: p?.packaging ?? [] }];
     });
   const set = (id: string, patch: Partial<ChickenRow>) => setRows((r) => r.map((x) => (x.productId === id ? { ...x, ...patch } : x)));
+  const madeIds = rows.map((r) => r.productId).join(",");
+  useEffect(() => { onMade?.(madeIds ? madeIds.split(",") : []); }, [madeIds]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cost Control: storage packaging of a counted product (متبل قبل/بعد العد) = recipe quantity × pieces made; of a product
   // made by weight = recipe quantity × output kilos. Every packaging quantity is rounded up to a whole number.
   const modeOf = (r: ChickenRow) => prod.productById.get(r.productId)?.chickenMode ?? "weight";
@@ -518,23 +578,64 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
   const MODE = { weight: L("بالوزن", "By weight"), pre_count: L("متبل قبل العد", "Marinated before counting"), post_count: L("متبل بعد العد", "Marinated after counting") };
   return (
     <Layout
-      side={
+      side={phase === "qty" ? null : (
         <ResultPanel
           built={built}
           footer={<SaveBar prod={prod} draft={draft} ready={!built.errors.length} onDone={onDone} afterSave={keep ? () => Promise.all(rows.map((r) => db.update("mfgProducts", r.productId, { lines: clean(r.lines), packaging: clean(r.packaging) }))) : undefined} />}
         />
-      }
+      )}
     >
-      <Block step={1} title={L("المادة الخام ووزنها", "Raw material & weight")} hint={chicken ? `${fixed ? `${loc(chicken.name)} · ` : ""}${formatMoney(prod.unitCost(chicken.id) * 1000, { lang })} / ${L("كجم", "kg")}` : fixed ? (rows.length ? "حدد المادة الخام في بيانات المنتج (التصنيع › المنتجات)" : "اختار المنتج الأول") : L("اختر المادة الخام التي ستُقطّع", "Pick the raw material being cut")}>
+      {phase === "out" ? null : <Block step={1} title={L("المادة الخام ووزنها", "Raw material & weight")} hint={chicken ? `${fixed ? `${loc(chicken.name)} · ` : ""}${formatMoney(prod.unitCost(chicken.id) * 1000, { lang })} / ${L("كجم", "kg")}` : fixed ? (rows.length ? "حدد المادة الخام في بيانات المنتج (التصنيع › المنتجات)" : "اختار المنتج الأول") : L("اختر المادة الخام التي ستُقطّع", "Pick the raw material being cut")}>
         <div className="grid gap-3 sm:grid-cols-2">
           {fixed ? null : <Select label={L("المادة الخام", "Raw material")} value={rawId} onChange={(e) => setRawId(e.target.value)} options={[{ value: "", label: L("اختر", "Choose") }, ...raws.map((i) => ({ value: i.id, label: loc(i.name) }))]} />}
           <Num big label={L("الوزن قبل التجهيز", "Weight before prep")} suffix={L("كجم", "kg")} value={chickenKg} onChange={setChickenKg} />
         </div>
-      </Block>
+      </Block>}
+      {phase === "qty" ? (
+        <Block step={2} title="الأصناف من نفس المادة الخام" hint="اضغط على كرت كل صنف هتعمله، واكتب الوزن المتوقع له. الوصفة بتتحسب لوحدها، ولو غيرت كمية أي مكوّن الباقي بيتظبط بنفس النسب">
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {list.map((p) => {
+              const r = rows.find((x) => x.productId === p.id);
+              return (
+                <ProductCard key={p.id} p={p} on={!!r} onToggle={() => toggle(p.id)} sub={`${MODE[p.chickenMode ?? "weight"]}${p.portionGrams ? ` · حصة ${p.portionGrams} جم` : ""}`}>
+                  {r ? (
+                    <>
+                      <Num big className="max-w-60" label="الوزن الناتج المتوقع" suffix={L("كجم", "kg")} value={r.weightKg} onChange={(v) => set(p.id, { weightKg: v })} />
+                      <LinesEditor readOnly title={r.weightKg > 0 ? "الوصفة" : "الوصفة لكل 1 كجم"} lines={linesOf(r)} onChange={() => undefined} by={r.weightKg} onScale={(by) => set(p.id, { weightKg: by })} items={recipeItems(prod, p.recipeType, p.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost} />
+                      <MfgNotes text={p.mfgNotes} />
+                    </>
+                  ) : null}
+                </ProductCard>
+              );
+            })}
+          </ul>
+        </Block>
+      ) : phase === "out" ? null : (
       <Block step={2} title={chosen ? "أصناف تانية من نفس الكمية (اختياري)" : L("المنتجات الناتجة", "Products made")} hint={chosen ? "لو نفس المادة الخام طلع منها أكتر من صنف، اختارهم هنا" : L("اختر كل منتج خرج من نفس الكمية", "Pick every product made from this quantity")}>
         <ProductChips products={list} cats={prod.categories} value={rows.map((r) => r.productId)} onPick={toggle} multi />
       </Block>
-      {rows.map((r, i) => {
+      )}
+      {phase === "out" ? (
+        <Block title="الناتج" hint={`${chicken ? `${loc(chicken.name)} · ` : ""}${r3(chickenKg)} كجم قبل التجهيز. اكتب اللي طلع فعلاً من كل صنف`}>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {rows.map((r) => {
+              const p = prod.productById.get(r.productId);
+              if (!p) return null;
+              const mode = p.chickenMode ?? "weight";
+              return (
+                <ProductCard key={r.productId} p={p} on sub={MODE[mode]}>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Num big label={L("الوزن الناتج", "Output weight")} suffix={L("كجم", "kg")} value={r.weightKg} onChange={(v) => set(r.productId, { weightKg: v })} />
+                    {mode !== "weight" ? <Num big label={L("العدد الناتج", "Count")} suffix={L("قطعة", "pcs")} value={r.count} onChange={(v) => set(r.productId, { count: v })} /> : null}
+                  </div>
+                </ProductCard>
+              );
+            })}
+          </ul>
+        </Block>
+      ) : null}
+      {phase === "qty" && onNext ? <NextBar onNext={onNext} ready={chickenKg > 0 && rows.length > 0} why="اكتب وزن المادة الخام، واختار صنف واحد على الأقل" /> : null}
+      {phase !== "all" ? null : rows.map((r, i) => {
         const p = prod.productById.get(r.productId);
         if (!p) return null;
         const mode = p.chickenMode ?? "weight";
@@ -553,7 +654,7 @@ function ChickenForm({ prod, onDone, initial, chosen }: { prod: Prod; onDone: ()
           </Block>
         );
       })}
-      {!rows.length ? null : fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={rows.every((r) => !prod.productById.get(r.productId)?.lines.length)} />}
+      {!rows.length || phase !== "all" ? null : fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={rows.every((r) => !prod.productById.get(r.productId)?.lines.length)} />}
     </Layout>
   );
 }
@@ -586,7 +687,7 @@ function BurgerTab({ prod, onDone, initial }: { prod: Prod; onDone: () => void; 
   );
 }
 
-function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" | "chicken"; categoryId: string; leadId: string; prod: Prod; onDone: () => void }) {
+function BurgerForm({ kind, categoryId, leadId, prod, onDone, phase = "all", onNext, onMade }: { kind: "beef" | "chicken"; categoryId: string; leadId: string; prod: Prod; onDone: () => void } & FlowProps) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -607,6 +708,8 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" |
   // وزن القطعة: typed here for a product that has none yet, and kept on the product when the batch is saved
   const [portions, setPortions] = useState<Record<string, number>>({});
   const missing = list.filter((p) => !p.portionGrams);
+  const listIds = list.map((p) => p.id).join(",");
+  useEffect(() => { onMade?.(listIds ? listIds.split(",") : []); }, [listIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const burgerCtx = useMemo<BuildCtx>(() => {
     if (!Object.values(portions).some((g) => g > 0)) return ctx;
     const products = new Map(ctx.products);
@@ -643,14 +746,14 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" |
   if (!list.length) return <EmptyState title={L("لا توجد منتجات في هذه الفئة بطريقة البرجر. أضفها من صفحة المنتجات.", "No burger products in this category yet. Add them in Products.")} />;
   return (
     <Layout
-      side={
+      side={phase === "qty" ? null : (
         <ResultPanel
           built={built}
           footer={<SaveBar prod={prod} draft={draft} ready={!built.errors.length} onDone={onDone} beforeSave={savePortions} afterSave={keep ? () => Promise.all(list.map((p) => db.update("mfgProducts", p.id, { lines: clean(lines), packaging: clean(packaging) }))) : undefined} />}
         />
-      }
+      )}
     >
-      {beef ? (
+      {phase === "out" ? null : beef ? (
         <Block step={1} title={L("اللحم", "Meat")} hint={L("نوع اللحم يحدد وزن الدهن المقترح", "The cut sets the suggested fat weight")}>
           <div className="grid gap-4">
             <div className="flex flex-wrap gap-1.5">
@@ -686,14 +789,35 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" |
           <Num big className="max-w-56" label={L("وزن دجاج الفرم", "Minced chicken weight")} suffix={L("كجم", "kg")} value={netKg} onChange={setNetKg} />
         </Block>
       )}
-      <Block step={2} title={L("الخلطة", "Mix")} hint={fixed ? (beef ? `الكميات المطلوبة لإجمالي ${r3(mixKg)} كجم (الصافي + الدهن)` : `الكميات المطلوبة لإجمالي ${r3(mixKg)} كجم`) : L("كميات هذه التشغيلة", "Quantities of this batch")}>
+      {phase === "out" ? null : <Block step={2} title={L("الخلطة", "Mix")} hint={fixed ? (beef ? `الكميات المطلوبة لإجمالي ${r3(mixKg)} كجم (الصافي + الدهن)` : `الكميات المطلوبة لإجمالي ${r3(mixKg)} كجم`) : L("كميات هذه التشغيلة", "Quantities of this batch")}>
         <div className="grid gap-5">
           <LinesEditor readOnly={fixed} title={L("مكونات الوصفة", "Recipe")} lines={lines} onChange={setLines} by={mixKg} items={recipeItems(prod, first?.recipeType ?? "main", first?.stockItemId)} itemById={prod.itemById} unitCost={prod.unitCost} />
           {fixed ? burgerNotes.map((n) => <MfgNotes key={n.id} text={n.text} title={burgerNotes.length > 1 ? n.name : undefined} />) : null}
-          <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} hint={fixed ? "على إجمالي العدد الناتج. يدخل في التكلفة فقط" : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />
-          {fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={!first?.lines.length} />}
+          {phase === "qty" ? null : <LinesEditor readOnly={fixed} title={L("باكيج التخزين", "Storage packaging")} hint={fixed ? "على إجمالي العدد الناتج. يدخل في التكلفة فقط" : L("يدخل في التكلفة فقط", "Costed only")} lines={packaging} onChange={setPackaging} by={packBy} items={packagingItems(prod)} itemById={prod.itemById} unitCost={prod.unitCost} />}
+          {phase !== "all" ? null : fixed ? <p className="text-[12.5px] text-muted">تغيير الكمية هنا للتشغيلة دي بس. تعديل الوصفة نفسها والباكيج يكون من الوصفات.</p> : <RecipeSwitch value={keep} onChange={setKeep} empty={!first?.lines.length} />}
         </div>
-      </Block>
+      </Block>}
+      {phase === "qty" ? (
+        <>
+          <Block step={3} title="الأصناف اللي بتطلع من الخلطة" hint="بعد التجهيز هتكتب عدد كل صنف">
+            <ul className="grid gap-3 lg:grid-cols-2">{list.map((p) => <ProductCard key={p.id} p={p} on={false} sub={p.portionGrams ? `وزن القطعة ${p.portionGrams} جم` : "وزن القطعة بيتكتب مع العدد"} />)}</ul>
+          </Block>
+          {onNext ? <NextBar onNext={onNext} ready={netKg > 0 && (!beef || !!meatTypeId)} why={beef ? "اختار نوع اللحم واكتب الوزن الصافي" : "اكتب وزن دجاج الفرم"} /> : null}
+        </>
+      ) : phase === "out" ? (
+        <Block title="العدد الناتج من كل صنف" hint={`الخلطة ${r3(mixKg)} كجم. سيب اللي ما اتعملش صفر`}>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {list.map((p) => (
+              <ProductCard key={p.id} p={p} on sub={p.portionGrams ? `وزن القطعة ${p.portionGrams} جم` : undefined}>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Num big label="العدد" suffix={L("قطعة", "pcs")} value={counts[p.id] ?? 0} onChange={(v) => setCounts((c) => ({ ...c, [p.id]: v }))} />
+                  {p.portionGrams ? null : <Num big label={L("وزن القطعة", "Piece weight")} suffix={L("جم", "g")} value={portions[p.id] ?? 0} onChange={(v) => setPortions((c) => ({ ...c, [p.id]: v }))} hint="يتسجل على الصنف مع أول تشغيلة" />}
+                </div>
+              </ProductCard>
+            ))}
+          </ul>
+        </Block>
+      ) : (
       <Block step={3} title={L("العدد الناتج", "Patties made")} hint={L("نفس الكمية بتطلع كل الأصناف دي. اكتب عدد كل صنف، وسيب اللي ما اتصنعش صفر", "The same quantity makes all of these. Type each count; leave zero for what was not made")}>
         <div className="grid gap-3 sm:grid-cols-3">
           {list.map((p) => (
@@ -704,6 +828,7 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone }: { kind: "beef" |
           ))}
         </div>
       </Block>
+      )}
     </Layout>
   );
 }

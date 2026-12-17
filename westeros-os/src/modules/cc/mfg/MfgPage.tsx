@@ -15,7 +15,6 @@ import Plan from "./Plan";
 import Yield from "./Yield";
 import ChefTablet from "./ChefTablet";
 
-const NewBatchPage = lazy(() => import("@/modules/production/NewBatchPage"));
 const BatchesPage = lazy(() => import("@/modules/production/BatchesPage"));
 
 export default function MfgPage() {
@@ -29,11 +28,11 @@ export default function MfgPage() {
       />
       <Suspense fallback={<Skeleton className="h-96" rounded="rounded-[20px]" />}>
         <Routes>
-          <Route index element={<AreaGate id="mfg.make" fallback={first}><NewBatchPage /></AreaGate>} />
+          <Route index element={<AreaGate id="mfg.make" fallback={first}><ChefTablet /></AreaGate>} />
           <Route path="plan" element={<AreaGate id="mfg.make" fallback={first}><Plan /></AreaGate>} />
           <Route path="recipes" element={<AreaGate id="mfg.recipes" fallback={first}><Recipes /></AreaGate>} />
           <Route path="log" element={<AreaGate id="mfg.log" fallback={first}><BatchesPage /></AreaGate>} />
-          <Route path="tablet" element={<AreaGate id="mfg.make" fallback={first}><ChefTablet /></AreaGate>} />
+          <Route path="tablet" element={<Navigate to="/manufacturing" replace />} />
           <Route path="yield" element={<AreaGate id="mfg.log" fallback={first}><Yield /></AreaGate>} />
           <Route path="products" element={<AreaGate id="catalog.products" fallback={first}><Products /></AreaGate>} />
           <Route path="sale" element={<AreaGate id="catalog.sale" fallback={first}><SaleItems /></AreaGate>} />
