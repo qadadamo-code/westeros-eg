@@ -65,7 +65,7 @@ import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/Cl
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
 import { SellGiftDialog } from "@/modules/cc/marketing/GiftCards";
 import { OnlineInbox } from "@/modules/cc/online/Inbox";
-import { redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
+import { receiptLoyalty, redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
 import { useThisDevice } from "@/modules/cc/devices/model";
 import { useMenu, useReceiptSourceBuilder, useSettings, useShift, useStaffNames } from "./usePos";
 import { useBranchStock } from "./stockInfo";
@@ -995,7 +995,12 @@ export default function Register() {
     // بعد الدفع الفاتورة بتتطبع على طول من غير معاينة (Saqr 2026-11-25); the preview stays for an ETA error
     if (fresh) {
       await receiptSrc.need(fresh.check.customerId ?? fresh.orders[0]?.customerId);
-      const model = withPickup(receiptSrc.fromReceipt(res.receipt, fresh.check, fresh.orders, pays, null, res.zatca), fresh.orders);
+      const base = withPickup(receiptSrc.fromReceipt(res.receipt, fresh.check, fresh.orders, pays, null, res.zatca), fresh.orders);
+      // نقاط الزبون على الإيصال (Saqr 2026-12-17): never holds the print more than ~1.2s
+      const loyalty = fresh.check.customerId
+        ? await Promise.race([receiptLoyalty(db, check.id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1200))])
+        : null;
+      const model = loyalty ? { ...base, loyalty } : base;
       if (res.etaError) setReceipt({ model, etaError: res.etaError, title: L(`إيصال ${res.receipt.receiptNo}`, `Receipt ${res.receipt.receiptNo}`) });
       else {
         printReceipt(model);

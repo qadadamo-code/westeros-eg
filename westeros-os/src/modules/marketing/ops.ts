@@ -19,10 +19,11 @@ import type {
 import { uuid } from "@/lib/id";
 import { roundMinor, type Units } from "@/lib/money";
 import { nowIso } from "@/lib/time";
+import type { Localized } from "@/data/types";
 import { normalizePhone } from "@/modules/guest/api/service";
 import {
   applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
-  boostAt, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
+  boostAt, nextTier, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
   type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef,
 } from "@/lib/promo";
 import { clickToChatUrl } from "@/lib/notify/core";
@@ -234,6 +235,58 @@ export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInp
  *  - finalizes "applied" redemptions → "redeemed" (promotion uses, unique codes, campaign attribution, points spent)
  *  - known customer: visit + spend + points (tier multiplier), stamp cards, tier refresh, referral reward
  */
+/** the points a paid check earns (no writes): shared by onCheckPaid and the receipt preview */
+async function earnOf(db: Db, orders: { id: string; channelId?: string | null; mode?: string | null }[], customer: Customer, rules: ReturnType<typeof rulesOf>, channel: PromoChannel, now: string) {
+  const items = orders.length ? (await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } })).filter((i) => i.status !== "void") : [];
+  const menu = await db.list("menuItems");
+  const catOf = (itemId: string) => menu.find((m) => m.id === itemId)?.categoryId ?? null;
+  const spend = eligibleSpend(items.map((i) => ({ net: lineUnitPrice(i) * i.qty - i.discount, categoryId: catOf(i.itemId) })), rules);
+  const tier = (customer.tierId ? rules.tiers.find((t) => t.id === customer.tierId) : null) ?? tierFor(customer.lifetimePoints ?? 0, rules.tiers);
+  // قنوات البيع اللي بتكسب نقاط (Saqr 2026-12-17): الطلب من قناة مش في القايمة بيتسجل زيارة من غير نقاط
+  const order = orders[0];
+  const saleChannel = order?.channelId ?? order?.mode ?? null;
+  const earns = !rules.earnSalesChannels?.length || (!!saleChannel && rules.earnSalesChannels.includes(saleChannel));
+  const boost = boostAt(rules, new Date(now));
+  const points = earns ? pointsFor(spend, rules, tier, channel, boost.multiplier) : 0;
+  return { items, catOf, earns, boost, points };
+}
+
+export interface ReceiptLoyalty {
+  earned: number;
+  balance: number;
+  tier: Localized | null;
+  next: { name: Localized; missing: number; unit: "points" | "spend" | "visits" } | null;
+}
+/** نقاط الزبون على الإيصال (Saqr 2026-12-17, اقتراح 4): كسب كام في الطلب ده، رصيده، وفاضله كام للمستوى الجاي. No writes. */
+export async function receiptLoyalty(db: Db, checkId: string): Promise<ReceiptLoyalty | null> {
+  const check = await db.get("checks", checkId);
+  if (!check?.customerId) return null;
+  const [customer, program] = await Promise.all([db.get("customers", check.customerId), loadProgram(db)]);
+  if (!customer || !program?.enabled) return null;
+  const rules = rulesOf(program);
+  const now = nowIso();
+  const entries = await db.list("loyaltyLedger", { where: { customerId: customer.id } });
+  const done = entries.find((e) => e.checkId === checkId && e.kind === "earn");
+  let earned = done?.points ?? 0;
+  const extra: typeof entries = [];
+  if (!done) {
+    const orders = await db.list("orders", { where: { checkId } });
+    const channel: PromoChannel = orders[0]?.source === "qr" ? "qr" : orders[0]?.source === "online" ? "online" : "pos";
+    earned = (await earnOf(db, orders, customer, rules, channel, now)).points;
+    const applied = await db.list("promoRedemptions", { where: { checkId } });
+    const spent = applied.reduce((a, r) => a + (r.points || 0), 0);
+    const base = { customerId: customer.id, branchId: check.branchId, spend: 0, channel, rewardId: null, stamps: {}, expiresAt: null, note: "", actorId: null, at: now };
+    if (spent > 0 && !entries.some((e) => e.checkId === checkId && e.kind === "redeem")) extra.push({ ...base, id: "p-r", kind: "redeem", points: -spent, checkId } as never);
+    extra.push({ ...base, id: "p-e", kind: "earn", points: earned, spend: check.total, checkId, expiresAt: expiryFor(now, rules) } as never);
+  }
+  const all = [...entries, ...extra];
+  const b = computeBalance(all.map(asPoints), new Date(now));
+  const measure = tierMeasure(rules, b.lifetime, all, new Date(now));
+  const tier = tierFor(measure, rules.tiers);
+  const nx = nextTier(measure, rules.tiers);
+  return { earned, balance: b.balance, tier: tier?.name ?? null, next: nx ? { name: nx.tier.name, missing: nx.missing, unit: rules.tierBasis ?? "points" } : null };
+}
+
 export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: PromoChannel; total?: Units } = {}) {
   const check = await db.get("checks", checkId);
   if (!check) return null;
@@ -277,16 +330,7 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
     });
 
   // 2) earn
-  const items = orders.length ? (await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } })).filter((i) => i.status !== "void") : [];
-  const menu = await db.list("menuItems");
-  const catOf = (itemId: string) => menu.find((m) => m.id === itemId)?.categoryId ?? null;
-  const spend = eligibleSpend(items.map((i) => ({ net: lineUnitPrice(i) * i.qty - i.discount, categoryId: catOf(i.itemId) })), rules);
-  const tier = (customer.tierId ? rules.tiers.find((t) => t.id === customer.tierId) : null) ?? tierFor(customer.lifetimePoints ?? 0, rules.tiers);
-  // قنوات البيع اللي بتكسب نقاط (Saqr 2026-12-17): الطلب من قناة مش في القايمة بيتسجل زيارة من غير نقاط
-  const saleChannel = order?.channelId ?? order?.mode ?? null;
-  const earns = !rules.earnSalesChannels?.length || (!!saleChannel && rules.earnSalesChannels.includes(saleChannel));
-  const boost = boostAt(rules, new Date(now));
-  const points = earns ? pointsFor(spend, rules, tier, channel, boost.multiplier) : 0;
+  const { items, catOf, earns, boost, points } = await earnOf(db, orders, customer, rules, channel, now);
   const stamps: Record<string, number> = { ...(customer.stamps ?? {}) };
   const stampAdds: Record<string, number> = {};
   for (const card of rules.stampCards) {

@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { lineUnitPrice } from "@/data/pricing";
 import { AnimatedMoney, Badge, Button, Dialog, IconButton, Kbd, spring, useReduced, type Tone } from "@/ui";
 import { courseStates, sendableItems } from "../math";
+import { CustomerPoints } from "@/modules/marketing/pos/CustomerPoints";
 
 const STATUS_TONE: Record<OrderItemStatus, Tone> = { new: "neutral", sent: "info", preparing: "warn", ready: "ok", served: "primary", void: "danger" };
 export const STATUS_LABEL: Record<OrderItemStatus, { ar: string; en: string }> = {
@@ -201,6 +202,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
       </div>
 
       <div className="border-t border-line bg-surface-2/60 px-4 pt-3 pb-3">
+        {check?.customerId ? <CustomerPoints customerId={check.customerId} onUse={live.length ? a.onPromo : undefined} /> : null}
         {check ? (
           <dl className="grid gap-0.5 text-[14px]">
             <Row label={L("الإجمالي قبل الخصم", "Subtotal")} value={check.subtotal} lang={lang} />

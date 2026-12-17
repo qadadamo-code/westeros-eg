@@ -202,7 +202,25 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
       {model.promo.qr ? <Qr text={model.promo.qr} mm={a4 ? 22 : 24} /> : null}
     </div>
   ) : null;
-  const promo: ReactNode = pickup || promo0 ? <>{pickup}{promo0}</> : null;
+  const ly = model.loyalty;
+  const loyalty: ReactNode = ly ? (
+    <div data-loyalty style={{ border: "1px solid currentColor", borderRadius: "2mm", padding: "1.5mm 2mm", margin: "2mm 0", textAlign: "center" }}>
+      <div style={{ fontWeight: 800 }}>
+        {ly.earned > 0 ? <>كسبت <span className="n">{ly.earned.toLocaleString("en")}</span> نقطة</> : "نقاطك"}
+        {ly.tier ? <> · <Bi v={ly.tier} lang={lang} inline /></> : null}
+      </div>
+      <div>
+        رصيدك <span className="n" style={{ fontWeight: 700 }}>{ly.balance.toLocaleString("en")}</span> نقطة
+      </div>
+      {ly.next ? (
+        <div style={{ fontSize: ".9em" }}>
+          فاضلك {ly.next.unit === "spend" ? M(ly.next.missing) : <span className="n">{ly.next.missing.toLocaleString("en")}</span>}
+          {ly.next.unit === "points" ? " نقطة" : ly.next.unit === "visits" ? " زيارة" : ""} وتوصل <Bi v={ly.next.name} lang={lang} inline />
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+  const promo: ReactNode = pickup || promo0 || loyalty ? <>{loyalty}{pickup}{promo0}</> : null;
 
   // الخصومات والعروض and the data rows the design moved under the totals
   const below: ReactNode = (
