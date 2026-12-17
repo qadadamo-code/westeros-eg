@@ -1,16 +1,12 @@
-import { lazy, StrictMode, Suspense } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app/App";
 import "@/styles/index.css";
-import { splashWanted } from "@/fx/splashGate";
 import { initLatinDigits } from "@/lib/latinInput";
 import { initPwa } from "@/lib/pwa";
 import { applyLite } from "@/lib/device";
 import { reloadIfStale } from "@/shell/ErrorBoundary";
 import { AutoUpdate } from "@/lib/autoUpdate";
-
-// the opening animation is heavy (canvas + glass): its code loads only when it actually plays
-const Splash = lazy(() => import("@/fx/Splash").then((m) => ({ default: m.Splash })));
 
 initPwa();
 applyLite();
@@ -24,10 +20,5 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
     <AutoUpdate />
-    {splashWanted() && (
-      <Suspense fallback={<div className="fixed inset-0 z-[200] bg-[#0d0d0d]" />}>
-        <Splash />
-      </Suspense>
-    )}
   </StrictMode>,
 );
