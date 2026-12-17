@@ -17,6 +17,7 @@ import { useReduced, spring } from "@/ui";
 import { useTheme } from "@/theme/theme";
 import { useSession } from "@/auth/session";
 import { Mark } from "./Logo";
+import { useBrand } from "@/lib/brand";
 import { NavBadge } from "./NavBadge";
 import { useAlertCount } from "@/modules/cc/alerts/AlertBell";
 import { useNav } from "./nav";
@@ -436,6 +437,7 @@ function Footer({ expanded }: { expanded: boolean }) {
 
 function Panel({ expanded, pinned, onPin, onPick, close }: { expanded: boolean; pinned?: boolean; onPin?: () => void; onPick?: () => void; close?: () => void }) {
   const theme = useTheme();
+  const brand = useBrand();
   const vars = (theme.dark ? NAV_DARK : NAV_LIGHT) as CSSProperties;
   return (
     <div style={vars} className="planet-ui glass-nav relative flex h-full w-full flex-col overflow-hidden border-e border-[var(--nav-border)] bg-[var(--nav-surface)]">
@@ -455,8 +457,8 @@ function Panel({ expanded, pinned, onPin, onPick, close }: { expanded: boolean; 
           </span>
           {expanded ? (
             <span className="min-w-0">
-              <span className="block truncate text-[0.84375rem] font-extrabold text-slate-800 transition-colors group-hover:text-[var(--nav-from)]">وستروس</span>
-              <span className="block truncate text-[0.625rem] font-bold text-slate-400">Burger & more</span>
+              <span className="block truncate text-[0.84375rem] font-extrabold text-slate-800 transition-colors group-hover:text-[var(--nav-from)]">{brand.nameAr || "وستروس"}</span>
+              {brand.about || !brand.nameAr ? <span className="block truncate text-[0.625rem] font-bold text-slate-400">{brand.about || "Burger & more"}</span> : null}
             </span>
           ) : null}
         </Link>

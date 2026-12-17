@@ -1,0 +1,22 @@
+/** ملف الشركة → اسم النشاط واللوجو اللي بيظهروا في كل الشاشات (Saqr 2026-12-17) */
+import { useEffect } from "react";
+import { useSession } from "@/auth/session";
+import { useLive } from "@/data/hooks";
+import type { CompanyProfile } from "@/data/types";
+import { setBrand } from "@/lib/brand";
+
+export function BrandSync() {
+  const { restaurant, staff } = useSession();
+  const mfg = useLive("mfgSettings", undefined, { enabled: !!staff }).data[0];
+  const co = (mfg?.lists as { company?: CompanyProfile } | undefined)?.company;
+  const r = restaurant?.name as { ar?: string; en?: string } | undefined;
+  useEffect(() => {
+    if (!mfg) return;
+    const nameAr = (co?.trade?.nameAr || co?.trade?.nameEn || r?.ar || "").trim();
+    const nameEn = (co?.trade?.nameEn || co?.trade?.nameAr || r?.en || "").trim();
+    setBrand({ nameAr, nameEn, about: (co?.trade?.about ?? "").trim(), logo: co?.brand?.logo || co?.brand?.icon || null });
+    // اسم التاب في المتصفح
+    if (nameAr && /وستروس OS|^وستروس$/.test(document.title)) document.title = nameAr;
+  }, [mfg, co?.trade?.nameAr, co?.trade?.nameEn, co?.trade?.about, co?.brand?.logo, co?.brand?.icon, r?.ar, r?.en]);
+  return null;
+}

@@ -4,6 +4,7 @@ import { AlertCenterProvider, CenterPopup } from "@/modules/cc/alerts/AlertBell"
 import { FocusOnArrive } from "./FocusOnArrive";
 import { MoneyPlacesSync, PrintBrandSync } from "@/modules/cc/finance/ui";
 import { ActivityNameSync } from "@/modules/cc/company/ActivityNameSync";
+import { BrandSync } from "@/modules/cc/company/BrandSync";
 import { EnableAlerts } from "./EnableAlerts";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
@@ -169,6 +170,7 @@ function MainShell() {
       <PrintBrandSync />
       <MoneyPlacesSync />
       <ActivityNameSync />
+      <BrandSync />
       <EnableAlerts />
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
       {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}
