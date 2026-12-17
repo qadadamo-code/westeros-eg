@@ -77,6 +77,8 @@ export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: s
 }
 
 /** the moment today's auto close is due (Cairo hour), or null; the hour belongs to the day that is open */
+const MANUAL_GUARD_MS = 8 * 3_600_000;
+const LATE_MS = 3 * 3_600_000;
 export function autoCloseDue(hour: number | null | undefined, openDay: { day: string; fromAt: string }, now = Date.now(), last?: DayCloseData | null): boolean {
   if (hour == null || !Number.isFinite(hour)) return false;
   // the due moment: the first time the Cairo clock shows that hour at least 12 hours after the day opened (a close at 1:30 AM opens a day that ends the next night)
@@ -84,8 +86,11 @@ export function autoCloseDue(hour: number | null | undefined, openDay: { day: st
   for (let d = -1; d <= 3; d++) {
     const at = cairoHourAt(addDay(openDay.day, d), hour);
     if (at < start) continue;
-    // Saqr 2026-12-16: اليوم اللي اتقفل يدوي ما بيتقفلش تلقائي تاني (نفس يوم الشغل بتاع الساعة دي)
-    if (last && !last.auto && fixedDayOf(Date.parse(last.toAt)) === fixedDayOf(at - 60_000)) continue;
+    // Saqr 2026-12-16: اليوم اللي اتقفل يدوي ما بيتقفلش تلقائي تاني، بس لو الإقفال اليدوي كان قريب من الميعاد (آخر الليل).
+    // Saqr 2026-12-17: إقفال غلط الضهر كان بيمنع إقفال الليل كله، فبقت ٨ ساعات قبل الميعاد
+    if (last && !last.auto && Date.parse(last.toAt) <= at && at - Date.parse(last.toAt) < MANUAL_GUARD_MS) continue;
+    // ميعاد فات من بدري (مفيش جهاز كان فاتح بالليل): ما يقفلش اليوم في نص الشغل، يستنى ميعاد الليلة
+    if (now - at > LATE_MS) continue;
     return now >= at;
   }
   return false;

@@ -31,8 +31,15 @@ describe("الإقفال اليدوي بيمنع التلقائي لنفس يو�
     const toAt = "2026-12-16T10:00:00.000Z"; // 12 الضهر القاهرة
     const open = { day: "2026-12-17", fromAt: toAt };
     const last = { day: "2026-12-16", fromAt: "2026-12-15T03:00:00.000Z", toAt, auto: false } as never;
-    expect(autoCloseDue(3, open, Date.parse("2026-12-17T02:00:00.000Z"), last)).toBe(false);
-    expect(autoCloseDue(3, open, Date.parse("2026-12-17T02:00:00.000Z"))).toBe(true);
+    // Saqr 2026-12-17: إقفال الضهر (غلط) ما بيمنعش إقفال الليل؛ بيمنعه بس إقفال يدوي آخر الليل (٨ ساعات قبل الميعاد)
+    expect(autoCloseDue(3, open, Date.parse("2026-12-17T02:00:00.000Z"), last)).toBe(true);
+    const lateManual = { ...(last as object), toAt: "2026-12-16T23:00:00.000Z" } as never; // 1 الفجر
+    expect(autoCloseDue(3, { day: "2026-12-17", fromAt: "2026-12-16T23:00:00.000Z" }, Date.parse("2026-12-17T02:00:00.000Z"), lateManual)).toBe(false);
     expect(autoCloseDue(3, open, Date.parse("2026-12-18T01:30:00.000Z"), last)).toBe(true);
+  });
+  it("ميعاد فات من بدري: ما يقفلش في نص الشغل، يستنى الليلة", () => {
+    const open = { day: "2026-12-17", fromAt: "2026-12-16T10:00:00.000Z" };
+    expect(autoCloseDue(3, open, Date.parse("2026-12-17T17:30:00.000Z"))).toBe(false); // 7:30 مساء
+    expect(autoCloseDue(3, open, Date.parse("2026-12-18T01:05:00.000Z"))).toBe(true); // 3:05 الفجر
   });
 });
