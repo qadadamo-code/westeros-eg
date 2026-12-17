@@ -21,7 +21,7 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
-import { egPhone, fetchShop, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineStatus, type Shop } from "./setup";
+import { egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, addrOk, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
@@ -73,6 +73,41 @@ function useInstall() {
   return ev ? async () => { await ev.prompt().catch(() => undefined); setEv(null); } : null;
 }
 
+/** the registered customer behind a phone (points, tier), looked up as soon as the number is complete */
+function useHello(slug: string, phone: string) {
+  const repo = useRepo();
+  const [h, setH] = useState<OnlineHello | null>(null);
+  const p = egPhone(phone);
+  useEffect(() => {
+    if (!p) { setH(null); return; }
+    let on = true;
+    onlineHello(repo, slug, p).then((x) => on && setH(x)).catch(() => on && setH(null));
+    return () => { on = false; };
+  }, [repo, slug, p]);
+  return h;
+}
+
+function HelloCard({ h, t, lang, money, slug, compact }: { h: OnlineHello | null; t: T; lang: Lang; money: (u: number) => string; slug: string; compact?: boolean }) {
+  if (!h?.known) return null;
+  const tier = h.tier ? nmL(h.tier.name, lang) : "";
+  const pts = Math.max(0, h.points ?? 0);
+  const value = pts * (h.pointValue ?? 0);
+  if (compact) return (
+    <a href={`${import.meta.env.BASE_URL ?? "/"}r/${slug}/me`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brass/15 px-2.5 py-1 text-[12.5px] font-bold">
+      <Star className="size-3.5 text-brass" />{t("أهلاً", "Hi")} {h.firstName}{tier ? ` · ${tier}` : ""} · <span className="num">{pts}</span> {t("نقطة", "pts")}
+    </a>
+  );
+  return (
+    <div className="grid gap-1.5 rounded-2xl border border-brass/40 bg-brass/10 p-3">
+      <p className="flex items-center gap-2 font-black"><Star className="size-4 text-brass" />{t("أهلاً", "Welcome back")} {h.firstName}{tier ? <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold" style={{ background: h.tier?.color ? `${h.tier.color}33` : undefined }}>{tier}</span> : null}</p>
+      <p className="text-[13.5px]">{t("عندك", "You have")} <b className="num">{pts}</b> {t("نقطة", "points")}{value > 0 ? <> {t("بقيمة", "worth")} <b className="num">{money(value)}</b></> : null}</p>
+      {h.next ? <p className="text-[12.5px] text-muted">{t("فاضلك", "Only")} <span className="num">{h.next.missing}</span> {t("نقطة وتوصل", "points to reach")} {nmL(h.next.tier.name, lang)}</p> : null}
+      {h.tier?.perks?.length ? <p className="text-[12.5px] text-muted">{t("مزايا مستواك:", "Your perks:")} {h.tier.perks.map((x) => nmL(x, lang)).filter(Boolean).join("، ")}</p> : null}
+      <p className="text-[12.5px] text-muted">{t("طلبك ده بيضيفلك نقاط، ومزايا مستواك بتتطبق لما المطعم يقبله. عشان تستخدم نقاطك حوّلها لكود من «نقاطي» واكتبه في خانة الكوبون.", "This order earns you points and your perks apply when it's accepted. To spend points, turn them into a code in «My points» and enter it as a coupon.")}</p>
+    </div>
+  );
+}
+
 function locate(onDone: (p: LatLng | null) => void) {
   if (typeof navigator === "undefined" || !navigator.geolocation) return onDone(null);
   navigator.geolocation.getCurrentPosition(
@@ -100,6 +135,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
   const [addrs, setAddrsS] = useState<Addr[]>(() => migrateOldAddr(slug).filter((a) => zoneIds.has(a.zoneId)));
   const setAddrs = (list: Addr[]) => { setAddrsS(list); saveAddrs(slug, list); };
   const [me, setMe] = useState(() => loadMe());
+  const hello = useHello(slug, me.phone);
   const [mode, setMode] = useState<Mode>(o.delivery ? "delivery" : "takeaway");
   const [addrId, setAddrId] = useState(addrs[0]?.id ?? "");
   const addr = addrs.find((a) => a.id === addrId) ?? null;
@@ -197,7 +233,8 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
         <div className="relative mx-auto flex max-w-3xl items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[24px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
-            {o.welcome && lang === "ar" ? <p className="mt-0.5 text-[13.5px] text-muted">{o.welcome}</p> : null}
+            {hello?.known ? <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} compact />
+              : o.welcome && lang === "ar" ? <p className="mt-0.5 text-[13.5px] text-muted">{o.welcome}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {install ? <IconBtn label={t("ثبّت التطبيق", "Install app")} onClick={install}><Download className="size-[18px]" /></IconBtn> : null}
@@ -245,7 +282,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
       ) : tab === "orders" ? (
         <OrdersView slug={slug} t={t} lang={lang} money={money} onReorder={reorder} />
       ) : (
-        <MeView shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install} />
+        <MeView hello={hello} slug={slug} money={money} shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install} />
       )}
 
       {count ? (
@@ -702,6 +739,8 @@ function Checkout(p: {
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const phoneOk = !!egPhone(phone);
+  const hello = useHello(p.slug, phone);
+  useEffect(() => { if (hello?.known && hello.firstName && !name.trim()) setName(hello.firstName); }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps
   const whereOk = mode === "delivery" ? !!addr && addrOk(addr) && !!zone : !!branch && !gone.length;
   const copyNo = async () => { try { await navigator.clipboard.writeText(pay.walletNo ?? ""); } catch { /* the number is on screen */ } };
 
@@ -826,6 +865,7 @@ function Checkout(p: {
               <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? t("مطلوب", "Required") : undefined} />
               <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={tried && !phoneOk ? t("رقم مش صحيح", "Invalid number") : undefined} />
             </div>
+            <HelloCard h={hello} t={t} lang={lang} money={money} slug={p.slug} />
 
             {o.later !== false ? (
               <div className="grid gap-2">
@@ -926,8 +966,8 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
   );
 }
 
-function MeView({ shop, t, lang, setLang, me, setMe, addrs, setAddrs, install }: {
-  shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
+function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install }: {
+  hello: OnlineHello | null; slug: string; money: (u: number) => string; shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
 }) {
   const [name, setName] = useState(me.name);
   const [phone, setPhone] = useState(me.phone);
@@ -936,6 +976,7 @@ function MeView({ shop, t, lang, setLang, me, setMe, addrs, setAddrs, install }:
   const forget = () => { saveJSON("westeros.online.me", {}); setMe(loadMe()); setName(""); setPhone(""); setAddrs([]); };
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 pt-4">
+      <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />
       <section className="grid gap-3 rounded-2xl border border-line bg-surface p-3">
         <h2 className="text-[16px] font-black">{t("بياناتي", "My details")}</h2>
         <div className="grid gap-3 sm:grid-cols-2">

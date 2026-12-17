@@ -266,3 +266,32 @@ export async function followOnlineReady(repo: Repo, slug: string, id: string): P
   }
   return (await rpc<boolean>(repo, "guest_online_follow_ready", { ...args, p_sub: sub.toJSON() })) === true;
 }
+
+/** رقم الزبون المسجل بيتعرف عليه على طول في موقع الطلب (Saqr 2026-12-17): أول اسم، المستوى، النقاط وقيمتها */
+export interface OnlineHello {
+  known: boolean;
+  firstName?: string;
+  points?: number;
+  lifetime?: number;
+  pointValue?: number;
+  tier?: { name: { ar: string; en: string }; color?: string; perks?: { ar: string; en: string }[] } | null;
+  next?: { tier: { name: { ar: string; en: string } }; missing: number } | null;
+}
+export async function onlineHello(repo: Repo, slug: string, phone: string): Promise<OnlineHello | null> {
+  const p = egPhone(phone);
+  if (!p) return null;
+  if (repo.kind !== "local") return rpc<OnlineHello | null>(repo, "guest_online_hello", { p_slug: slug, p_phone: p }).catch(() => null);
+  const [r] = await repo.list("restaurants", { where: { slug } });
+  if (!r) return null;
+  const tail = p.slice(-10);
+  const c = (await repo.list("customers", { where: { restaurantId: r.id } })).find((x) => (x.phone ?? "").replace(/\D/g, "").endsWith(tail));
+  if (!c) return { known: false };
+  const [lp] = await repo.list("loyaltyPrograms", { where: { restaurantId: r.id } });
+  const ledger = await repo.list("loyaltyLedger", { where: { customerId: c.id } });
+  const lifetime = ledger.filter((e) => e.points > 0 && e.kind !== "adjust").reduce((a, e) => a + e.points, 0);
+  const points = ledger.reduce((a, e) => a + e.points, 0);
+  const tiers = ([...((lp as unknown as { tiers?: { name: { ar: string; en: string }; minPoints: number; color?: string; perks?: { ar: string; en: string }[] }[] })?.tiers ?? [])]).sort((a, b) => a.minPoints - b.minPoints);
+  const tier = [...tiers].reverse().find((t) => t.minPoints <= lifetime) ?? null;
+  const nx = tiers.find((t) => t.minPoints > lifetime);
+  return { known: true, firstName: (c.name ?? "").trim().split(/\s+/)[0], points, lifetime, pointValue: (lp as unknown as { pointValue?: number })?.pointValue ?? 25000, tier, next: nx ? { tier: nx, missing: nx.minPoints - lifetime } : null };
+}
