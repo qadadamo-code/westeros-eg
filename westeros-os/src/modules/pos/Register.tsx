@@ -821,9 +821,11 @@ export default function Register() {
   };
 
   /** الاستدعاء من غير بيجر: QR على فاتورة طلب الاستلام يفتح شاشة الزبون (Saqr 2026-11-29, كل الاستلام 2026-12-14) */
-  const withPickup = (model: ReceiptModel, os: { id: string; mode: string }[]): ReceiptModel => {
-    // كل طلبات الاستلام (Saqr 2026-12-14): صالة وتيك أواي واستلام، مش التوصيل
-    const o = os.find((x) => (x.mode === "dine_in" && hall.system === "self") || x.mode === "takeaway");
+  const withPickup = (model: ReceiptModel, os: { id: string; mode: string; source?: string; channelId?: string | null }[]): ReceiptModel => {
+    // المحلي والاستلام بس (Saqr 2026-12-17): مش التوصيل ولا تطبيقات التوصيل (طلبات بتتاخد takeaway بمندوب التطبيق)
+    const chans = channelsOf(settings);
+    const app = (x: { source?: string; channelId?: string | null }) => x.source === "aggregator" || chans.find((c) => c.id === x.channelId)?.kind === "aggregator";
+    const o = os.find((x) => (x.mode === "dine_in" || x.mode === "takeaway") && !app(x));
     return hall.qr.on && o ? { ...model, pickup: { title: hall.qr.title || "تابع طلبك", body: hall.qr.welcome, qr: pickupUrl(o.id) } } : model;
   };
   /** a closed order's receipt, to see and print again (Saqr 2026-11-26) */

@@ -5,12 +5,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Bell, BellRing, Check, ChefHat, Copy, Download, Gamepad2, Gift, PartyPopper, Star, Trophy } from "lucide-react";
+import { Bell, BellRing, Check, ChefHat, Copy, Download, Gamepad2, Gift, PartyPopper, Play, Star, Trophy, X } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { cn } from "@/lib/cn";
 import { askNotify, buzz, keepAwake, notify, notifyState, ring, unlockAudio } from "./alert";
-import { fetchGameBoard, fetchPickup, qrOf, readMe, sendGameScore, subscribePickup, submitPickupSurvey, type GameBoard, type PickupInfo, type PickupReward } from "./pickup";
+import { fetchGameBoard, fetchPickup, qrOf, sendGameScore, subscribePickup, submitPickupSurvey, type GameBoard, type PickupInfo, type PickupReward } from "./pickup";
 import { gameOf, GameView } from "./games";
 import { isStandalone } from "@/lib/pwa";
 import { listenPickupCall } from "./PushRelay";
@@ -33,14 +33,17 @@ function TimeRing({ info, rank, mins }: { info: PickupInfo; rank: number; mins: 
   const due = info.dueAt ? Date.parse(info.dueAt) : NaN;
   const frac = rank >= 2 ? 1 : Number.isFinite(due) && due > start ? Math.min(1, Math.max(0.04, (Date.now() - start) / (due - start))) : 0.15;
   return (
-    <span className="relative grid size-[104px] shrink-0 place-items-center">
+    <span className="grid shrink-0 justify-items-center gap-1">
+    <span className="relative grid size-[104px] place-items-center">
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90" aria-hidden>
         <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="8" />
         <circle cx="50" cy="50" r={R} fill="none" stroke="#f5c518" strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: "stroke-dashoffset 1s ease" }} />
       </svg>
       <span className="grid text-center leading-tight">
-        {rank >= 2 ? <BellRing className="size-8 text-[#f5c518]" /> : <><span className="num text-[24px] font-black text-white">{mins ? `~${mins}` : "…"}</span><span className="text-[11px] text-white/55">{mins ? "دقايق" : "بنحسب"}</span></>}
+        {rank >= 2 ? <BellRing className="size-8 text-[#f5c518]" /> : <><span className="num text-[24px] font-black text-white">{mins ? `~${mins}` : "…"}</span><span className="text-[11px] text-white/55">{mins ? "دقيقة" : "بنحسب"}</span></>}
       </span>
+    </span>
+    {rank < 2 ? <span className="text-[11.5px] font-semibold text-white/55">وقت تقديري للطلب</span> : null}
     </span>
   );
 }
@@ -329,8 +332,6 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
   const [playing, setPlaying] = useState(false);
   const [result, setResult] = useState<number | null>(null);
   const [won, setWon] = useState<PickupReward | null>(null);
-  const me = readMe();
-  const [name, setName] = useState(me.name ?? "");
   useEffect(() => {
     void fetchGameBoard(repo, info.orderId).then(setBoard);
   }, [repo, info.orderId]);
@@ -343,11 +344,16 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
   const end = async (score: number) => {
     setPlaying(false);
     setResult(score);
-    const r = await sendGameScore(repo, info.orderId, score, known ? "" : name.trim());
+    const r = await sendGameScore(repo, info.orderId, score, "");
     setBoard(r.board);
     if (r.reward) (setWon(r.reward), onDone());
   };
   const showInstall = !!qr.appUrl && !known && !isStandalone();
+  const g = gameOf(game.kind);
+  const start = () => {
+    unlockAudio();
+    setPlaying(true);
+  };
 
   return (
     <div className="mx-4 mt-6 grid gap-4">
@@ -360,7 +366,7 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
 
       <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 shrink-0 text-[#f5c518]" /> <span className="truncate">{gameOf(game.kind).name}</span></h2>
+          <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 shrink-0 text-[#f5c518]" /> <span className="truncate">لعبة «{g.name}»</span></h2>
           {board?.top[0] ? <span className="shrink-0 text-[12px] text-white/50">أعلى سكور الشهر <span className="num font-bold text-white/80">{board.top[0].score}</span></span> : null}
         </div>
         {game.couponOn && !hasReward ? (
@@ -373,17 +379,28 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
           </div>
         ) : null}
 
-        <div className="mt-3">
-          {playing ? (
-            <GameView kind={gameOf(game.kind).id} logo={qr.logo} onEnd={(s) => void end(s)} />
-          ) : (
-            <div className="grid gap-3">
-              {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#f5c518]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}
-              {!known ? <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="اسمك (يظهر في الترتيب، اختياري)" className="h-11 rounded-xl border border-white/10 bg-black/30 px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#f5c518]" /> : null}
-              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#f5c518] text-[16px] font-bold text-black">{result != null ? "العب تاني" : `ابدأ «${gameOf(game.kind).name}»`}</button>
+        {/* اللعبة بتظهر واقفة، وأول ما الزبون يضغط عليها بتكبر لملء الشاشة وتشتغل (Saqr 2026-12-17) */}
+        <button type="button" onClick={start} className="group relative mt-3 grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_50%_35%,#2a2410,#0b0b0c_70%)]" aria-label={`ابدأ لعبة ${g.name}`}>
+          <span className="pointer-events-none absolute inset-0 grid place-items-center text-[120px] opacity-25 blur-[2px] transition-transform duration-500 group-active:scale-110" aria-hidden>{g.icon}</span>
+          <span className="relative grid justify-items-center gap-2 px-4 text-center">
+            <span className="grid size-16 place-items-center rounded-full bg-[#f5c518] text-black shadow-[0_0_40px_#f5c51866]"><Play className="ms-1 size-8 fill-black" /></span>
+            <span className="text-[16px] font-black text-white">{result != null ? "العب تاني" : "اضغط والعب"}</span>
+            <span className="text-[12.5px] text-white/60">{g.about}</span>
+            {result != null ? <span className="text-[14px] text-white">جبت <span className="num text-[20px] font-black text-[#f5c518]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</span> : null}
+          </span>
+        </button>
+        {playing ? (
+          <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] p-3 animate-[pgzoom_.25s_ease-out]">
+            <style>{"@keyframes pgzoom{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}"}</style>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="truncate text-[15px] font-bold text-white">لعبة «{g.name}»</span>
+              <button type="button" onClick={() => setPlaying(false)} className="grid size-10 place-items-center rounded-full bg-white/10 text-white" aria-label="اقفل اللعبة"><X className="size-5" /></button>
             </div>
-          )}
-        </div>
+            <div className="mx-auto grid w-full max-w-md flex-1 content-center">
+              <GameView kind={g.id} logo={qr.logo} onEnd={(sc) => void end(sc)} />
+            </div>
+          </div>
+        ) : null}
         {won && RANK[info.stage] < 2 ? <div className="mt-3"><RewardCard reward={won} /></div> : null}
         {won && RANK[info.stage] >= 2 ? <p className="mt-3 text-center text-[14px] font-bold text-[#f5c518]">🎉 كسبت الكوبون، تحت</p> : null}
       </section>
@@ -406,8 +423,8 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
         <a href={qr.appUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[24px] bg-[#f5c518] p-4 text-black">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-black/10"><Download className="size-5" /></span>
           <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="text-[15px] font-black">نزّل تطبيق {info.restaurant}</span>
-            <span className="text-[12.5px] font-semibold text-black/70">{qr.appOffer || "اطلب أونلاين واتسجل مرة واحدة وهنعرفك في كل طلب"}</span>
+            <span className="text-[15px] font-black">نزّل تطبيق {info.restaurant} أو اطلب من موقعنا</span>
+            <span className="text-[12.5px] font-semibold text-black/70">{qr.appOffer || "اتسجل مرة واحدة، واسمك هيظهر في ترتيب أحسن 3 وهنعرفك في كل طلب"}</span>
           </span>
           <span className="shrink-0 rounded-full bg-black px-4 py-2 text-[14px] font-bold text-[#f5c518]">نزّله</span>
         </a>

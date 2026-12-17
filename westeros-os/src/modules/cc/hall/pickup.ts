@@ -162,7 +162,7 @@ export async function fetchGameBoard(repo: Repo, orderId: string): Promise<GameB
 
 /** saves a round; returns the reward when this round reached the coupon */
 export async function sendGameScore(repo: Repo, orderId: string, score: number, name: string): Promise<{ reward: PickupReward | null; board: GameBoard }> {
-  const s = Math.max(0, Math.min(2000, Math.round(score)));
+  const s = Math.max(0, Math.min(1_000_000, Math.round(score)));
   const me = readMe();
   saveMe({ best: Math.max(me.best ?? 0, s), last: s, ...(name ? { name } : {}) });
   if (repo.kind !== "local") {
