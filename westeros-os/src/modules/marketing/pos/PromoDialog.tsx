@@ -13,7 +13,7 @@ import { formatMoney } from "@/lib/money";
 import { maxRedeemable, normalizeCode, REJECT_LABEL, tierFor, type PromoResult } from "@/lib/promo";
 import { Badge, Button, Dialog, Input, Money, useToast } from "@/ui";
 import { normalizePhone } from "@/modules/guest/api/service";
-import { applyToCheck, clearCheckPromos, evaluateCheck, inputFromApplied, rulesOf, type CheckPromoInput } from "../ops";
+import { applyToCheck, clearCheckPromos, evaluateCheck, inputFromApplied, isPointsCode, pointsCodeInfo, rulesOf, type CheckPromoInput } from "../ops";
 import { SellGiftCardDialog } from "../GiftCardsPage";
 import { captureLead } from "@/modules/customers/crm";
 
@@ -75,6 +75,11 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
         if (e) setErr(e);
         return;
       }
+    }
+    // كود نقاط من غير زبون على الفاتورة: صاحب الكود بيتسجل عليها (عشان زيارته ونقاطه)
+    if (isPointsCode(c) && check && !check.customerId) {
+      const info = await pointsCodeInfo(db, c, check.id).catch(() => null);
+      if (info?.row?.customerId) await onAttachCustomer(info.row.customerId);
     }
     setInput((x) => ({ ...x, codes: [...new Set([...x.codes, c])] }));
   };

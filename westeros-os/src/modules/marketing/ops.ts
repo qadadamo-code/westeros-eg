@@ -144,9 +144,23 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   const segments = await db.list("segments");
   const ctxCustomer = await promoCustomer(db, customer, segments);
   const codes = input.codes.map(normalizeCode).filter(Boolean);
-  const uniqueCodes = codes.length ? (await db.list("couponCodes", { where: { code: codes } })).map((c) => ({ code: c.code, promotionId: c.promotionId, customerId: c.customerId, usedAt: c.usedAt })) : [];
+  const nowAt = nowIso();
+  const allCodes = codes.length ? await db.list("couponCodes", { where: { code: codes } }) : [];
+  // كود منتهي (أكواد النقاط ٩٠ يوم): بيترفض كـ«انتهى»
+  const expiredCodes = allCodes.filter((c) => !c.usedAt && c.expiresAt && c.expiresAt < nowAt);
+  const uniqueCodes = allCodes.filter((c) => !expiredCodes.includes(c)).map((c) => ({ code: c.code, promotionId: c.promotionId, customerId: c.customerId, usedAt: c.usedAt }));
 
   const extra: Promo[] = [];
+  const ptRejected: PromoResult["rejected"] = [];
+  const ptCodes = new Set<string>();
+  for (const c of codes.filter(isPointsCode)) {
+    const info = await pointsCodeInfo(db, c, checkId);
+    if (!info.row) continue; // not a points code after all: a normal coupon that starts with PTS
+    ptCodes.add(c);
+    if (info.state === "ok")
+      extra.push({ id: `ptcode:${c}`, name: { ar: `كود نقاط ${c}`, en: `Points code ${c}` }, kind: "coupon", code: c, channels: [], stackable: true, priority: 1000, active: true, uses: 0, type: "amount", value: info.row.spend });
+    else ptRejected.push({ promotionId: null, code: c, reason: info.state === "used" ? "code_used" : info.state === "expired" ? "expired" : "unknown_code" });
+  }
   let pendingPoints = 0;
   for (const rid of input.rewards) {
     const r = rules.rewards.find((x) => x.id === rid && x.active);
@@ -163,9 +177,12 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   const cart = cartOf(items, menu, applied, orders[0] ?? null, channel, at);
   const result = evaluatePromotions(cart, [...promotions, ...extra], {
     customer: ctxCustomer,
-    codes: [...codes, ...extra.map((e) => e.code!)],
+    codes: [...codes.filter((c) => !ptCodes.has(c)), ...extra.map((e) => e.code!)],
     uniqueCodes,
   });
+  if (ptRejected.length) result.rejected = [...result.rejected, ...ptRejected];
+  if (expiredCodes.length)
+    result.rejected = result.rejected.map((r) => (r.reason === "unknown_code" && expiredCodes.some((c) => normalizeCode(c.code) === r.code) ? { ...r, reason: "expired" as const } : r));
   return { result, applied, promotions, program, pointsValue: input.points > 0 ? roundMinor(input.points * rules.pointValue) : 0, pendingPoints };
 }
 
@@ -176,6 +193,7 @@ export function inputFromApplied(applied: PromoRedemption[]): CheckPromoInput {
   let points = 0;
   for (const r of applied) {
     if (r.rewardId === "points") points += r.points;
+    else if (r.rewardId === "points-code" && r.code) codes.push(r.code);
     else if (r.rewardId) rewards.push(r.rewardId);
     else if (r.code) codes.push(r.code);
   }
@@ -214,11 +232,12 @@ export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInp
   for (const a of result.applied) {
     const isReward = a.promotionId.startsWith("reward:");
     const isPoints = a.promotionId === "points";
-    const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : null;
+    const ptCode = a.promotionId.startsWith("ptcode:") ? a.promotionId.slice(7) : null;
+    const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : ptCode ? "points-code" : null;
     const promo = state.promotions.find((p) => p.id === a.promotionId);
     const uc = ucs.find((u) => u.promotionId === a.promotionId);
     await db.insert("promoRedemptions", {
-      promotionId: isReward || isPoints ? null : a.promotionId, rewardId, code: isReward || isPoints ? null : (uc?.code ?? a.code), customerId: check.customerId, checkId, orderId: orders[0]?.id ?? null, channel,
+      promotionId: isReward || isPoints || ptCode ? null : a.promotionId, rewardId, code: isReward || isPoints ? null : ptCode ?? uc?.code ?? a.code, customerId: check.customerId, checkId, orderId: orders[0]?.id ?? null, channel,
       status: "applied", discount: a.discount, deliveryDiscount: a.deliveryDiscount, lineDiscounts: a.lineDiscounts, revenue: 0,
       campaignId: uc?.campaignId ?? promo?.campaignId ?? null, points: isPoints ? input.points : isReward ? (rules.rewards.find((r) => r.id === rewardId)?.cost ?? 0) : 0, at: nowIso(),
     });
@@ -382,6 +401,44 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
   const msgs = await db.list("campaignMessages", { where: { customerId: customer.id } });
   for (const m of msgs.filter((x) => !x.redeemedAt && x.code && applied.some((r) => r.code === x.code))) await db.update("campaignMessages", m.id, { redeemedAt: now, revenue: total });
   return { points };
+}
+
+/** تحويل النقاط لكود خصم (Saqr 2026-12-17): النقاط بتتخصم دلوقتي، والكود (PTS…) صالح ٩٠ يوم، أونلاين أو QR عند الكاشير، من غير صلاحية.
+ *  The code lives on its loyaltyLedger "redeem" row (rewardId "points-code", note "code:PTS…", spend = its value, expiresAt = code expiry),
+ *  so a cashier can issue it (no promotions/coupon rows); it is used once a promo redemption carries that code. */
+export const POINTS_CODE_PREFIX = "PTS";
+export const POINTS_CODE_DAYS = 90;
+export const isPointsCode = (c: string) => normalizeCode(c).startsWith(POINTS_CODE_PREFIX);
+export async function pointsToCode(db: Db, customerId: string, points: number): Promise<{ code: string; value: Units; expiresAt: string }> {
+  const customer = await db.get("customers", customerId);
+  if (!customer) throw new Error("no_customer");
+  const program = await loadProgram(db);
+  if (!program?.enabled) throw new Error("loyalty_off");
+  const rules = rulesOf(program);
+  const pts = Math.floor(points);
+  const fresh = await refreshLoyalty(db, customer, program);
+  const value = checkRedeem(pts, fresh.balance, rules);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + POINTS_CODE_DAYS * 86_400_000).toISOString();
+  const code = POINTS_CODE_PREFIX + uuid().replace(/-/g, "").slice(0, 7).toUpperCase().replace(/O/g, "0").replace(/I/g, "1");
+  await db.insert("loyaltyLedger", {
+    customerId: customer.id, branchId: db.branchId, kind: "redeem", points: -pts, spend: value, checkId: null, channel: "pos", rewardId: "points-code", stamps: {},
+    expiresAt, note: `code:${code}`, actorId: db.actorId, at: now.toISOString(),
+  });
+  await refreshLoyalty(db, customer, program);
+  await db.audit("loyalty.points_code", "customers", customer.id, { code, points: pts, value });
+  return { code, value, expiresAt };
+}
+
+export type PointsCodeState = "ok" | "unknown" | "used" | "expired";
+/** a PT- code: its ledger row and whether it can still be used on `checkId` */
+export async function pointsCodeInfo(db: Pick<Db, "list">, rawCode: string, checkId?: string | null) {
+  const code = normalizeCode(rawCode);
+  const [row] = await db.list("loyaltyLedger", { where: { note: `code:${code}` }, limit: 1 });
+  if (!row) return { code, row: null, state: "unknown" as PointsCodeState };
+  const uses = (await db.list("promoRedemptions", { where: { code } })).filter((r) => r.status !== "voided" && r.checkId !== (checkId ?? "-"));
+  const state: PointsCodeState = uses.length ? "used" : row.expiresAt && row.expiresAt < nowIso() ? "expired" : "ok";
+  return { code, row, state, uses };
 }
 
 async function issueStampReward(db: Db, customer: Customer, cardId: string, itemId: string | null) {

@@ -1,13 +1,16 @@
 /** نقاط الزبون عند الكاشير (Saqr 2026-12-17, اقتراح 1): أول ما الزبون يتختار بيظهر تصنيفه ورصيده وقيمته، وزرار «استخدمها». */
+import { useState } from "react";
 import { Coins } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import { useT } from "@/i18n/i18n";
 import { formatMoney } from "@/lib/money";
 import { tierFor } from "@/lib/promo";
 import { TierBadge } from "../ui";
+import { PointsCodeDialog } from "./PointsCodeDialog";
 
 export function CustomerPoints({ customerId, onUse }: { customerId: string | null | undefined; onUse?: () => void }) {
   const { lang } = useT();
+  const [toCode, setToCode] = useState(false);
   const c = useLive("customers", { where: { id: customerId ?? "-" } }, { enabled: !!customerId }).data[0];
   const program = useLive("loyaltyPrograms", undefined, { enabled: !!customerId }).data[0];
   if (!customerId || !c || !program?.enabled) return null;
@@ -22,9 +25,13 @@ export function CustomerPoints({ customerId, onUse }: { customerId: string | nul
         <b className="num">{pts.toLocaleString("en")}</b> نقطة
         <span className="text-muted">= {formatMoney(pts * program.pointValue, { lang })}</span>
       </span>
-      {can && onUse ? (
-        <button type="button" onClick={onUse} className="h-7 rounded-full bg-brass px-3 text-[12px] font-bold text-white">استخدمها</button>
+      {can ? (
+        <span className="flex gap-1.5">
+          {onUse ? <button type="button" onClick={onUse} className="h-7 rounded-full bg-brass px-3 text-[12px] font-bold text-white">استخدمها</button> : null}
+          <button type="button" onClick={() => setToCode(true)} className="h-7 rounded-full border border-brass/50 bg-surface px-3 text-[12px] font-bold text-brass-text">حوّلها لكود</button>
+        </span>
       ) : pts ? <span className="text-[12px] text-muted">أقل استخدام {program.minRedeem}</span> : null}
+      {toCode ? <PointsCodeDialog open onClose={() => setToCode(false)} customer={c} program={program} /> : null}
     </div>
   );
 }
