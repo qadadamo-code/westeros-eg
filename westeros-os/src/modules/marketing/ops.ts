@@ -129,6 +129,34 @@ export interface CheckPromoState {
   pendingPoints: number;
 }
 
+/** within 3 days of the birthday (any year; Feb 29 → Feb 28) */
+export function isBirthdayWeek(birthday: string, now: Date): boolean {
+  const md = birthday.slice(5, 10) === "02-29" ? "02-28" : birthday.slice(5, 10);
+  for (const y of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+    const b = Date.parse(`${y}-${md}T12:00:00`);
+    if (Number.isFinite(b) && Math.abs(now.getTime() - b) <= 3.5 * 86_400_000) return true;
+  }
+  return false;
+}
+
+/** the customer's tier perks as auto promos: "tier-delivery" (free delivery), "tier-monthly" (one free item a calendar month) */
+export async function tierPerkPromos(db: Pick<Db, "list">, customer: Customer, rules: LoyaltyRules, checkId?: string | null): Promise<Promo[]> {
+  const tier = customer.tierId ? rules.tiers.find((t) => t.id === customer.tierId) : tierFor(customer.lifetimePoints ?? 0, rules.tiers);
+  if (!tier) return [];
+  const base = { kind: "auto" as const, code: null, channels: [], stackable: true, priority: 900, active: true, uses: 0 };
+  const out: Promo[] = [];
+  if (tier.freeDelivery) out.push({ ...base, id: "tier-delivery", name: { ar: `توصيل مجاني (${tier.name.ar})`, en: `Free delivery (${tier.name.en})` }, type: "free_delivery", value: 0 });
+  if (tier.monthlyItemId) {
+    const m0 = new Date();
+    m0.setDate(1);
+    m0.setHours(0, 0, 0, 0);
+    const used = (await db.list("promoRedemptions", { where: { customerId: customer.id, rewardId: "tier-monthly" } })).some((r) => r.status !== "voided" && r.checkId !== (checkId ?? "-") && Date.parse(r.at) >= m0.getTime());
+    if (!used)
+      out.push({ ...base, id: "tier-monthly", name: { ar: `هدية الشهر (${tier.name.ar})`, en: `Monthly gift (${tier.name.en})` }, type: "free_item", value: 1, target: { itemIds: [tier.monthlyItemId], categoryIds: [] } });
+  }
+  return out;
+}
+
 /** Evaluates promotions, coupons and loyalty redemptions for an open check (no writes). */
 export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel = "pos", at = new Date()): Promise<CheckPromoState> {
   const check = await db.get("checks", checkId);
@@ -151,6 +179,8 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   const uniqueCodes = allCodes.filter((c) => !expiredCodes.includes(c)).map((c) => ({ code: c.code, promotionId: c.promotionId, customerId: c.customerId, usedAt: c.usedAt }));
 
   const extra: Promo[] = [];
+  // مزايا المستوى (Saqr 2026-12-17): توصيل مجاني، وصنف هدية مرة في الشهر
+  if (customer && rules.enabled) extra.push(...(await tierPerkPromos(db, customer, rules, checkId)));
   const ptRejected: PromoResult["rejected"] = [];
   const ptCodes = new Set<string>();
   for (const c of codes.filter(isPointsCode)) {
@@ -194,6 +224,7 @@ export function inputFromApplied(applied: PromoRedemption[]): CheckPromoInput {
   for (const r of applied) {
     if (r.rewardId === "points") points += r.points;
     else if (r.rewardId === "points-code" && r.code) codes.push(r.code);
+    else if (r.rewardId?.startsWith("tier-")) continue; // tier perks come back by themselves (auto)
     else if (r.rewardId) rewards.push(r.rewardId);
     else if (r.code) codes.push(r.code);
   }
@@ -233,11 +264,12 @@ export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInp
     const isReward = a.promotionId.startsWith("reward:");
     const isPoints = a.promotionId === "points";
     const ptCode = a.promotionId.startsWith("ptcode:") ? a.promotionId.slice(7) : null;
-    const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : ptCode ? "points-code" : null;
+    const perk = a.promotionId.startsWith("tier-") ? a.promotionId : null;
+    const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : ptCode ? "points-code" : perk;
     const promo = state.promotions.find((p) => p.id === a.promotionId);
     const uc = ucs.find((u) => u.promotionId === a.promotionId);
     await db.insert("promoRedemptions", {
-      promotionId: isReward || isPoints || ptCode ? null : a.promotionId, rewardId, code: isReward || isPoints ? null : ptCode ?? uc?.code ?? a.code, customerId: check.customerId, checkId, orderId: orders[0]?.id ?? null, channel,
+      promotionId: isReward || isPoints || ptCode || perk ? null : a.promotionId, rewardId, code: isReward || isPoints || perk ? null : ptCode ?? uc?.code ?? a.code, customerId: check.customerId, checkId, orderId: orders[0]?.id ?? null, channel,
       status: "applied", discount: a.discount, deliveryDiscount: a.deliveryDiscount, lineDiscounts: a.lineDiscounts, revenue: 0,
       campaignId: uc?.campaignId ?? promo?.campaignId ?? null, points: isPoints ? input.points : isReward ? (rules.rewards.find((r) => r.id === rewardId)?.cost ?? 0) : 0, at: nowIso(),
     });
@@ -377,6 +409,15 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
     const visits = mine.filter((e) => e.kind === "earn" && e.checkId).length;
     if (visits >= ch.visits && !mine.some((e) => e.kind === "bonus" && e.note === "challenge"))
       await db.insert("loyaltyLedger", { customerId: customer.id, branchId: check.branchId, kind: "bonus", points: ch.points, spend: 0, checkId: null, channel: null, rewardId: null, stamps: {}, expiresAt: expiryFor(now, rules), note: "challenge", actorId: null, at: now });
+  }
+  // هدية الترحيب (أول زيارة) وهدية عيد الميلاد (أسبوع عيد ميلاده، مرة في السنة) من الكاشير كمان (Saqr 2026-12-17)
+  if (rules.enabled && (rules.welcomeBonus > 0 || rules.birthdayBonus > 0)) {
+    const mine = await db.list("loyaltyLedger", { where: { customerId: customer.id, kind: "bonus" } });
+    const bonus = (pts: number, note: string) =>
+      db.insert("loyaltyLedger", { customerId: customer.id, branchId: check.branchId, kind: "bonus", points: pts, spend: 0, checkId: null, channel, rewardId: null, stamps: {}, expiresAt: expiryFor(now, rules), note, actorId: null, at: now });
+    if (rules.welcomeBonus > 0 && customer.visits === 0 && !mine.some((e) => e.note === "welcome")) await bonus(rules.welcomeBonus, "welcome");
+    if (rules.birthdayBonus > 0 && customer.birthday && isBirthdayWeek(customer.birthday, new Date(now)) && !mine.some((e) => e.note === "birthday" && Date.parse(now) - Date.parse(e.at) < 300 * 86_400_000))
+      await bonus(rules.birthdayBonus, "birthday");
   }
   await db.update("customers", customer.id, { visits: customer.visits + 1, lastVisitAt: now, totalSpent: customer.totalSpent + total, stamps });
   const fresh = (await db.get("customers", customer.id))!;

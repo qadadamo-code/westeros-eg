@@ -16,6 +16,7 @@ export function CustomerPoints({ customerId, onUse }: { customerId: string | nul
   if (!customerId || !c || !program?.enabled) return null;
   const tier = (c.tierId ? program.tiers.find((t) => t.id === c.tierId) : null) ?? tierFor(c.lifetimePoints ?? 0, program.tiers);
   const pts = c.loyaltyPoints ?? 0;
+  const perks = [tier?.freeDelivery ? "توصيل مجاني" : null, tier?.monthlyItemId ? "هدية الشهر" : null].filter(Boolean);
   const can = pts >= program.minRedeem;
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-brass/30 bg-brass-soft/50 px-3 py-2 text-[13px]">
@@ -24,6 +25,7 @@ export function CustomerPoints({ customerId, onUse }: { customerId: string | nul
         <Coins className="size-4 shrink-0 text-brass-text" />
         <b className="num">{pts.toLocaleString("en")}</b> نقطة
         <span className="text-muted">= {formatMoney(pts * program.pointValue, { lang })}</span>
+        {perks.length ? <span className="truncate text-[11.5px] font-semibold text-ok">· {perks.join(" · ")} (من «عروض وكوبونات»)</span> : null}
       </span>
       {can ? (
         <span className="flex gap-1.5">
