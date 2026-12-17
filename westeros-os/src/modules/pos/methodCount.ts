@@ -4,6 +4,7 @@
  */
 import type { PaymentMethod, Receipt } from "@/data/types";
 import type { Units } from "@/lib/money";
+import { METHOD_LABEL } from "@/lib/receipt/model";
 
 /** طرق ما بتتعدّش: الكاش (الدرج)، الآجل، كارت الهدية، الأونلاين */
 const SKIP: PaymentMethod[] = ["cash", "employee", "customer", "gift_card", "online"];
@@ -20,7 +21,7 @@ export function methodExpects(receipts: Pick<Receipt, "kind" | "checkId" | "paym
     for (const p of r.payments) {
       if (SKIP.includes(p.method) || !p.amount) continue;
       const key = p.payMethodId || p.method;
-      const m = out.get(key) ?? { key, label: (p.label ?? "").trim() || p.method, method: p.method, payMethodId: p.payMethodId ?? null, expected: 0 as Units };
+      const m = out.get(key) ?? { key, label: (p.label ?? "").trim() || METHOD_LABEL[p.method]?.ar || p.method, method: p.method, payMethodId: p.payMethodId ?? null, expected: 0 as Units };
       m.expected = (m.expected + sign * Math.abs(p.amount)) as Units;
       out.set(key, m);
     }
@@ -30,7 +31,16 @@ export function methodExpects(receipts: Pick<Receipt, "kind" | "checkId" | "paym
 
 /** كل طرق الدفع المعرفة في الإعدادات بتظهر للعدّ حتى لو مفيش عليها فلوس، ومنها حسابات شركات التوصيل والتطبيقات (Saqr 2026-12-12 00:02) */
 export function withDefined(list: MethodExpect[], defs: { id: string; name: string; method: PaymentMethod }[]): MethodExpect[] {
-  const out = [...list];
+  // دفعة متسجلة بنوعها بس (card…) من غير طريقة معرفة: تتضم على أول طريقة معرفة من نفس النوع، فمتظهرش «card» (Saqr 2026-12-17)
+  const by = new Map<string, MethodExpect>();
+  for (const m of list) {
+    const d = !m.payMethodId ? defs.find((x) => x.method === m.method && !SKIP.includes(x.method)) : undefined;
+    const key = d ? d.id : m.key;
+    const prev = by.get(key);
+    if (prev) by.set(key, { ...prev, expected: (prev.expected + m.expected) as Units });
+    else by.set(key, d ? { key: d.id, label: d.name, method: d.method, payMethodId: d.id, expected: m.expected } : { ...m });
+  }
+  const out = [...by.values()];
   for (const d of defs) if (!SKIP.includes(d.method) && !out.some((m) => m.key === d.id)) out.push({ key: d.id, label: d.name, method: d.method, payMethodId: d.id, expected: 0 as Units });
   return out.map((m) => { const d = defs.find((x) => x.id === m.key); return d ? { ...m, label: d.name } : m; }).sort((a, b) => a.label.localeCompare(b.label));
 }

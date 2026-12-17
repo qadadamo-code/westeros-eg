@@ -15,3 +15,16 @@ describe("methodExpects", () => {
     expect(methodCounts(list, { v: 650 as never })[0]).toMatchObject({ counted: 650, difference: -50 });
   });
 });
+
+import { withDefined } from "./methodCount";
+describe("withDefined", () => {
+  it("folds a bare «card» payment into the defined card method, never shows «card»", () => {
+    const list = methodExpects([
+      r("SC", "a", [{ method: "card" as never, amount: 200, tip: 0 }]),
+      r("SC", "b", [{ method: "card" as never, amount: 300, tip: 0, payMethodId: "visa", label: "فيزا" }]),
+    ]);
+    const out = withDefined(list, [{ id: "visa", name: "فيزا", method: "card" as never }]);
+    expect(out).toEqual([{ key: "visa", label: "فيزا", method: "card", payMethodId: "visa", expected: 500 }]);
+    expect(methodExpects([r("SC", "a", [{ method: "card" as never, amount: 200, tip: 0 }])])[0].label).not.toBe("card");
+  });
+});
