@@ -19,6 +19,7 @@ import { Tiles } from "./Summaries";
 import { BranchSelect, fmt, GroupTitle, Toolbar } from "./ui";
 import { runShiftSync, useShiftSyncState } from "./useStockSync";
 import { useFinance } from "./useFinance";
+import { DeviceDays } from "./DeviceDays";
 
 /** يوم الشغل: before 5 AM in Cairo the night still belongs to yesterday */
 export function businessDay(now = new Date()): string {
@@ -107,6 +108,8 @@ export default function DayClose() {
         { label: "الكاش للتوريد", value: fmt(deposit), sub: "المعدود بالدرج ناقص الفكة", icon: <Banknote />, tone: "brass" },
         { label: "المرتجعات والخصومات", value: fmt(d.returns + d.discount), icon: <Undo2 />, tone: "warn" },
       ]} />
+
+      <DeviceDays branch={branch || null} />
 
       {!d.mine.length ? (
         <Card><EmptyState compact icon={<CalendarCheck />} title="ما فيه ورديات بهاليوم" body="الوردية بتتفتح من الكاشير. اختار يوم تاني أو فرع تاني." /></Card>
