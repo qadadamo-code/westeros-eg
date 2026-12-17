@@ -69,7 +69,7 @@ export default function Customers() {
   const [tierId, setTierId] = useState("all");
   const [open, setOpen] = useState<Customer | null>(null);
   const staffOf = (c: Customer) => staff.find((s) => c.phone && hasPhone(s, c.phone)) ?? null;
-  const tierOf = (c: Customer) => (program ? tierFor(c.lifetimePoints ?? 0, program.tiers) : null);
+  const tierOf = (c: Customer) => (program ? (c.tierId ? program.tiers.find((t) => t.id === c.tierId) : null) ?? tierFor(c.lifetimePoints ?? 0, program.tiers) : null);
   const rows = customers.filter((c) => !c.mergedInto && (!q.trim() || c.name.includes(q) || c.phone.includes(q.trim())) && (tierId === "all" || (tierId === "staff" ? !!staffOf(c) : tierOf(c)?.id === tierId)));
   const cols: Column<Customer>[] = [
     { key: "name", header: "الزبون", cell: (c) => <span className="grid"><span className="font-semibold">{c.name || "—"}{staffOf(c) ? <Badge size="sm" tone="brass" className="ms-2">موظف</Badge> : null}</span><span className="num text-[12px] text-muted" dir="ltr">{c.phone}</span></span> },

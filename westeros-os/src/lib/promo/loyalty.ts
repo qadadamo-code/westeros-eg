@@ -18,6 +18,34 @@ export interface Tier {
   multiplier: number;
   perks: Localized[];
   color: string;
+  /** مميزات التصنيف (Saqr 2026-12-17): توصيل مجاني على طلبات الزبون */
+  freeDelivery?: boolean;
+  /** صنف مجاني مرة كل شهر (بيطلعله كود أول الشهر) */
+  monthlyItemId?: string | null;
+}
+
+/** طريقة حساب التصنيف (Saqr 2026-12-17): النقاط من أول ما اشترك، أو المصروف / عدد الزيارات في آخر كام شهر */
+export type TierBasis = "points" | "spend" | "visits";
+
+/** نقاط مضاعفة في أيام أو ساعات معينة (Saqr 2026-12-17) */
+export interface PointsBoost {
+  id: string;
+  name: string;
+  /** 0 = الأحد … 6 = السبت; فاضي = كل الأيام */
+  days: number[];
+  /** "HH:MM"؛ فاضي = طول اليوم. لو from > to بيعدّي نص الليل */
+  from: string;
+  to: string;
+  /** bp (20000 = ×2) */
+  multiplier: number;
+  active: boolean;
+}
+
+/** التحدي الشهري: اطلب كذا مرة في الشهر وخد نقاط زيادة */
+export interface MonthlyChallenge {
+  on: boolean;
+  visits: number;
+  points: number;
 }
 
 export interface StampCard {
@@ -65,6 +93,60 @@ export interface LoyaltyRules {
   birthdayBonus: number;
   /** referral: points for the referrer once the friend's first paid visit lands */
   referrerPoints: number;
+  /** قنوات البيع (ids من الحسابات > المبيعات) اللي بتكسب نقاط؛ فاضي = كلها */
+  earnSalesChannels?: string[];
+  tierBasis?: TierBasis;
+  /** للمصروف وعدد الزيارات: آخر كام شهر */
+  tierMonths?: number;
+  boosts?: PointsBoost[];
+  challenge?: MonthlyChallenge;
+  /** نقاط لما الزبون المسجل يجاوب استطلاع ما بعد الطلب */
+  surveyPoints?: number;
+}
+
+/** the rules kept outside the program row (mfgSettings.lists.loyaltyX) */
+export type LoyaltyExtras = Pick<LoyaltyRules, "earnSalesChannels" | "tierBasis" | "tierMonths" | "boosts" | "challenge" | "surveyPoints">;
+export const EXTRA_KEYS = ["earnSalesChannels", "tierBasis", "tierMonths", "boosts", "challenge", "surveyPoints"] as const;
+
+/** what a tier's threshold counts (points; spend in Units; visits) over the basis' window */
+export function tierMeasure(
+  rules: Pick<LoyaltyRules, "tierBasis" | "tierMonths">,
+  lifetime: number,
+  entries: { kind: string; spend?: number; at: string; checkId?: string | null }[],
+  now: Date = new Date(),
+): number {
+  const basis = rules.tierBasis ?? "points";
+  if (basis === "points") return lifetime;
+  const from = new Date(now);
+  from.setMonth(from.getMonth() - Math.max(1, rules.tierMonths ?? 6));
+  const visits = entries.filter((e) => e.kind === "earn" && e.checkId && Date.parse(e.at) >= from.getTime());
+  return basis === "visits" ? visits.length : visits.reduce((a, e) => a + (e.spend ?? 0), 0);
+}
+
+const minutes = (hm: string) => {
+  const [h, m] = hm.split(":").map((x) => Number(x) || 0);
+  return h * 60 + m;
+};
+/** the highest active boost at `at` (bp; 10000 when none) */
+export function boostAt(rules: Pick<LoyaltyRules, "boosts">, at: Date = new Date()): { multiplier: number; boost: PointsBoost | null } {
+  let best: PointsBoost | null = null;
+  const day = at.getDay();
+  const now = at.getHours() * 60 + at.getMinutes();
+  for (const b of rules.boosts ?? []) {
+    if (!b.active || b.multiplier <= 10_000) continue;
+    const prevDay = (day + 6) % 7;
+    let hit: boolean;
+    if (!b.from || !b.to) hit = !b.days.length || b.days.includes(day);
+    else {
+      const f = minutes(b.from);
+      const t = minutes(b.to);
+      if (f <= t) hit = now >= f && now < t && (!b.days.length || b.days.includes(day));
+      // a night window (23:00 → 02:00): after midnight it belongs to the day it started
+      else hit = (now >= f && (!b.days.length || b.days.includes(day))) || (now < t && (!b.days.length || b.days.includes(prevDay)));
+    }
+    if (hit && (!best || b.multiplier > best.multiplier)) best = b;
+  }
+  return { multiplier: best?.multiplier ?? 10_000, boost: best };
 }
 
 export type LedgerKind = "earn" | "redeem" | "expire" | "adjust" | "bonus";
@@ -104,12 +186,12 @@ export function eligibleSpend(lines: { net: Units; categoryId: string | null }[]
 }
 
 /** Points for a paid check. */
-export function pointsFor(spend: Units, rules: LoyaltyRules, tier: Tier | null, channel?: PromoChannel): number {
+export function pointsFor(spend: Units, rules: LoyaltyRules, tier: Tier | null, channel?: PromoChannel, boost = 10_000): number {
   if (!rules.enabled || spend <= 0 || rules.earnSpend <= 0 || rules.earnPoints <= 0) return 0;
   if (channel && rules.earnChannels.length && !rules.earnChannels.includes(channel)) return 0;
   const mult = tier?.multiplier ?? 10_000;
-  // integer math: floor(spend / earnSpend × earnPoints × mult / 10000)
-  return Math.floor((Math.floor((spend * rules.earnPoints) / rules.earnSpend) * mult) / 10_000);
+  // integer math: floor(spend / earnSpend × earnPoints × mult / 10000 × boost / 10000)
+  return Math.floor((Math.floor((Math.floor((spend * rules.earnPoints) / rules.earnSpend) * mult) / 10_000) * boost) / 10_000);
 }
 
 export function expiryFor(earnedAt: string, rules: Pick<LoyaltyRules, "expiryDays">): string | null {

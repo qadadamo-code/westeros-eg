@@ -22,7 +22,7 @@ import { nowIso } from "@/lib/time";
 import { normalizePhone } from "@/modules/guest/api/service";
 import {
   applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
-  normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
+  boostAt, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
   type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef,
 } from "@/lib/promo";
 import { clickToChatUrl } from "@/lib/notify/core";
@@ -37,8 +37,9 @@ export const DEFAULT_RULES: LoyaltyRules = {
 };
 
 export async function loadProgram(db: Pick<Db, "list">): Promise<LoyaltyProgram | null> {
-  const [p] = await db.list("loyaltyPrograms");
-  return p ?? null;
+  const [[p], [m]] = await Promise.all([db.list("loyaltyPrograms"), db.list("mfgSettings").catch(() => [])]);
+  // إضافات الولاء (Saqr 2026-12-17) محفوظة في الثوابت
+  return p ? { ...p, ...(m?.lists?.loyaltyX ?? {}) } : null;
 }
 export const rulesOf = (p: LoyaltyProgram | null | undefined): LoyaltyRules => (p ? p : DEFAULT_RULES);
 
@@ -57,7 +58,9 @@ export async function refreshLoyalty(db: Db, customer: Customer, program: Loyalt
     );
   }
   const b = computeBalance(entries.map(asPoints), now);
-  const tier = tierFor(b.lifetime, rulesOf(program).tiers);
+  const rules = rulesOf(program);
+  // طريقة التصنيف (Saqr 2026-12-17): النقاط من الأول، أو المصروف / الزيارات في آخر كام شهر
+  const tier = tierFor(tierMeasure(rules, b.lifetime, entries, now), rules.tiers);
   if (customer.loyaltyPoints !== b.balance || customer.lifetimePoints !== b.lifetime || (customer.tierId ?? null) !== (tier?.id ?? null))
     await db.update("customers", customer.id, { loyaltyPoints: b.balance, lifetimePoints: b.lifetime, tierId: tier?.id ?? null });
   return { ...b, tier, entries };
@@ -278,8 +281,12 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
   const menu = await db.list("menuItems");
   const catOf = (itemId: string) => menu.find((m) => m.id === itemId)?.categoryId ?? null;
   const spend = eligibleSpend(items.map((i) => ({ net: lineUnitPrice(i) * i.qty - i.discount, categoryId: catOf(i.itemId) })), rules);
-  const tier = tierFor(customer.lifetimePoints ?? 0, rules.tiers);
-  const points = pointsFor(spend, rules, tier, channel);
+  const tier = (customer.tierId ? rules.tiers.find((t) => t.id === customer.tierId) : null) ?? tierFor(customer.lifetimePoints ?? 0, rules.tiers);
+  // قنوات البيع اللي بتكسب نقاط (Saqr 2026-12-17): الطلب من قناة مش في القايمة بيتسجل زيارة من غير نقاط
+  const saleChannel = order?.channelId ?? order?.mode ?? null;
+  const earns = !rules.earnSalesChannels?.length || (!!saleChannel && rules.earnSalesChannels.includes(saleChannel));
+  const boost = boostAt(rules, new Date(now));
+  const points = earns ? pointsFor(spend, rules, tier, channel, boost.multiplier) : 0;
   const stamps: Record<string, number> = { ...(customer.stamps ?? {}) };
   const stampAdds: Record<string, number> = {};
   for (const card of rules.stampCards) {
@@ -295,8 +302,19 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
   for (const i of items) itemsMap[i.itemId] = (itemsMap[i.itemId] ?? 0) + i.qty;
   await db.insert("loyaltyLedger", {
     customerId: customer.id, branchId: check.branchId, kind: "earn", points, spend: total, checkId, channel, rewardId: null, stamps: stampAdds,
-    expiresAt: expiryFor(now, rules), note: "", actorId: db.actorId, at: now, items: itemsMap,
+    expiresAt: expiryFor(now, rules), note: boost.boost && points ? `boost:${boost.boost.name}` : earns ? "" : "channel", actorId: db.actorId, at: now, items: itemsMap,
   });
+  // التحدي الشهري (Saqr 2026-12-17): الزيارة رقم N في الشهر بتجيب نقاط زيادة، مرة واحدة في الشهر
+  const ch = rules.challenge;
+  if (rules.enabled && ch?.on && ch.visits > 0 && ch.points > 0) {
+    const m0 = new Date(now);
+    m0.setDate(1);
+    m0.setHours(0, 0, 0, 0);
+    const mine = (await db.list("loyaltyLedger", { where: { customerId: customer.id } })).filter((e) => Date.parse(e.at) >= m0.getTime());
+    const visits = mine.filter((e) => e.kind === "earn" && e.checkId).length;
+    if (visits >= ch.visits && !mine.some((e) => e.kind === "bonus" && e.note === "challenge"))
+      await db.insert("loyaltyLedger", { customerId: customer.id, branchId: check.branchId, kind: "bonus", points: ch.points, spend: 0, checkId: null, channel: null, rewardId: null, stamps: {}, expiresAt: expiryFor(now, rules), note: "challenge", actorId: null, at: now });
+  }
   await db.update("customers", customer.id, { visits: customer.visits + 1, lastVisitAt: now, totalSpent: customer.totalSpent + total, stamps });
   const fresh = (await db.get("customers", customer.id))!;
   await refreshLoyalty(db, fresh, program);

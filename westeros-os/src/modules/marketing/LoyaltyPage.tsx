@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Coins, Crown, Gift, Plus, Save, Stamp, Trash2, Wallet } from "lucide-react";
+import { CalendarClock, Coins, Crown, Gift, Plus, Save, Stamp, Store, Trash2, Trophy, Wallet } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { LoyaltyProgram } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major, sumUnits } from "@/lib/money";
-import { pointsFor, type Reward, type StampCard, type Tier } from "@/lib/promo";
-import { Badge, Button, IconButton, Select, Switch, SwitchTrack, useToast } from "@/ui";
+import { EXTRA_KEYS, pointsFor, type LoyaltyExtras, type PointsBoost, type Reward, type StampCard, type Tier, type TierBasis } from "@/lib/promo";
+import { channelsOf } from "@/data/channels";
+import { listsOf } from "@/modules/cc/lib";
+import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
@@ -17,23 +19,42 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   const session = useSession();
   const can = (x: Parameters<typeof session.can>[0]) => canEdit ?? session.can(x);
   const { toast } = useToast();
-  const saved = useLive("loyaltyPrograms").data[0] ?? null;
+  const row = useLive("loyaltyPrograms").data[0] ?? null;
+  const mfg = useLive("mfgSettings").data[0] ?? null;
+  // إضافات الولاء محفوظة في الثوابت (مالهاش عمود في جدول البرنامج)
+  const saved = row ? { ...row, ...(mfg?.lists?.loyaltyX ?? {}) } : null;
   const customers = useLive("customers").data;
   const menu = useLive("menuItems", { where: { active: true }, orderBy: [{ field: "sort" }] }).data;
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
+  const salesChannels = channelsOf(useLive("settings").data[0]);
   const [p, setP] = useState<Omit<LoyaltyProgram, "id" | "restaurantId" | "createdAt" | "updatedAt"> | null>(null);
   useEffect(() => {
     if (!p) setP(saved ? { ...saved } : { ...DEFAULT_RULES, name: { ar: "نادي الولاء", en: "Loyalty club" }, referralPromotionId: null, referralMonthlyCap: 10, terms: { ar: "", en: "" } });
-  }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [row, mfg?.lists?.loyaltyX]); // eslint-disable-line react-hooks/exhaustive-deps
   const editable = can("marketing.manage");
   const liability = useMemo(() => sumUnits(customers.map((c) => c.loyaltyPoints)) * (p?.pointValue ?? 0), [customers, p?.pointValue]);
   if (!p) return null;
   const set = (x: Partial<typeof p>) => setP({ ...p, ...x });
   const backPct = p.earnSpend ? ((p.earnPoints * p.pointValue) / p.earnSpend) * 100 : 0;
 
+  const basis: TierBasis = p.tierBasis ?? "points";
+  const months = p.tierMonths ?? 6;
+  const boosts = p.boosts ?? [];
+  const setBoost = (i: number, x: Partial<PointsBoost>) => set({ boosts: boosts.map((b, j) => (j === i ? { ...b, ...x } : b)) });
+  const DAYS = ["أحد", "اتنين", "تلات", "أربع", "خميس", "جمعة", "سبت"];
+  const challenge = p.challenge ?? { on: false, visits: 4, points: 200 };
+  const earnCh = p.earnSalesChannels ?? [];
+
   const save = async () => {
-    if (saved) await db.update("loyaltyPrograms", saved.id, p);
-    else await db.insert("loyaltyPrograms", p);
+    const base: Record<string, unknown> = { ...p };
+    const extras: Record<string, unknown> = {};
+    for (const k of EXTRA_KEYS) {
+      extras[k] = base[k];
+      delete base[k];
+    }
+    if (row) await db.update("loyaltyPrograms", row.id, base as typeof p);
+    else await db.insert("loyaltyPrograms", base as typeof p);
+    if (mfg) await db.update("mfgSettings", mfg.id, { lists: { ...listsOf(mfg), loyaltyX: extras as LoyaltyExtras } });
     await db.audit("loyalty.settings", "loyaltyPrograms", saved?.id ?? null, {});
     toast({ title: L("إعدادات الولاء اتحفظت", "Loyalty settings saved"), tone: "success" });
   };
@@ -41,11 +62,19 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
     <li key={t.id} className="grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-[auto_minmax(0,1.2fr)_repeat(2,minmax(0,0.7fr))_auto] sm:items-end">
       <input type="color" aria-label={L("اللون", "Colour")} value={t.color} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)) })} className="h-11 w-12 cursor-pointer rounded-xl border border-line bg-surface p-1" />
       <LocalizedInput label={L("الاسم", "Name")} value={t.name} onChange={(v) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, name: v } : x)) })} />
-      <NumberInput label={L("من نقطة (تراكمي)", "From (lifetime pts)")} value={t.minPoints} onChange={(n) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, minPoints: n } : x)) })} />
+      {basis === "spend" ? (
+        <MoneyInput label={`من مصروف (آخر ${months} شهر)`} value={t.minPoints} onChange={(u) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, minPoints: u } : x)) })} />
+      ) : (
+        <NumberInput label={basis === "visits" ? `من عدد زيارات (آخر ${months} شهر)` : L("من نقطة (تراكمي)", "From (lifetime pts)")} value={t.minPoints} onChange={(n) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, minPoints: Math.round(n) } : x)) })} />
+      )}
       <NumberInput label={L("مضاعف النقاط", "Multiplier")} step={0.05} value={t.multiplier / 10_000} suffix="×" onChange={(n) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, multiplier: Math.round(n * 10_000) } : x)) })} />
       <IconButton label={L("امسح المستوى", "Remove tier")} onClick={() => set({ tiers: p.tiers.filter((_, j) => j !== i) })} disabled={p.tiers.length <= 1}>
         <Trash2 />
       </IconButton>
+      <div className="grid gap-3 sm:col-span-5 sm:grid-cols-2 sm:items-end">
+        <Switch checked={!!t.freeDelivery} onChange={(v) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, freeDelivery: v } : x)) })} label="توصيل مجاني" description="رسوم التوصيل بتتشال عن طلبات الزبون" />
+        <Select label="صنف مجاني كل شهر" value={t.monthlyItemId ?? ""} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, monthlyItemId: e.target.value || null } : x)) })} options={[{ value: "", label: "من غير" }, ...menu.map((m) => ({ value: m.id, label: loc(m.name) }))]} />
+      </div>
       <div className="sm:col-span-5">
         <LocalizedInput label={L("المميزات (سطر لكل ميزة)", "Perks (one per line)")} multiline value={{ ar: t.perks.map((x) => x.ar).join("\n"), en: t.perks.map((x) => x.en).join("\n") }} onChange={(v) => {
           const ar = v.ar.split("\n");
@@ -127,7 +156,69 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
       </div>
 
       <Section title={L("المستويات", "Tiers")} icon={<Crown />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ tiers: [...p.tiers, { id: `tier${Date.now().toString(36)}`, name: { ar: "بلاتيني", en: "Platinum" }, minPoints: (p.tiers.at(-1)?.minPoints ?? 0) + 2000, multiplier: 20_000, perks: [], color: "#5b6a64" }] })}>{L("مستوى", "Tier")}</Button> : null}>
+        <div className="mb-3 grid gap-3 rounded-2xl bg-surface-2 p-3 sm:grid-cols-[auto_minmax(0,180px)] sm:items-end">
+          <div className="grid gap-1.5">
+            <span className="text-[13px] font-semibold text-ink-2">طريقة حساب التصنيف</span>
+            <Segmented size="sm" label="طريقة حساب التصنيف" value={basis} onChange={(v) => set({ tierBasis: v })} options={[{ value: "points", label: "النقاط من الأول" }, { value: "spend", label: "المصروف" }, { value: "visits", label: "عدد الزيارات" }]} />
+          </div>
+          {basis !== "points" ? <NumberInput label="خلال آخر" suffix="شهر" value={months} onChange={(n) => set({ tierMonths: Math.max(1, Math.min(24, Math.round(n))) })} /> : null}
+        </div>
         <ul className="grid gap-3">{p.tiers.map(tierRow)}</ul>
+      </Section>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Section title="قنوات البيع اللي بتكسب نقاط" icon={<Store />} subtitle="الطلب من قناة مش متعلّم عليها بيتسجل زيارة من غير نقاط. مافيش ولا واحدة متعلّمة = كل القنوات">
+          <div className="flex flex-wrap gap-1.5">
+            {salesChannels.map((c) => {
+              const on = earnCh.includes(c.id);
+              return (
+                <button key={c.id} type="button" aria-pressed={on} onClick={() => set({ earnSalesChannels: on ? earnCh.filter((x) => x !== c.id) : [...earnCh, c.id] })} className={`h-9 rounded-full border px-3 text-[13px] font-semibold transition-colors ${on ? "border-brass bg-brass-soft text-brass-text" : "border-line hover:bg-surface-2"}`}>
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[12.5px] text-muted">{earnCh.length ? `النقاط بتنكسب من: ${salesChannels.filter((c) => earnCh.includes(c.id)).map((c) => c.name).join("، ")}` : "دلوقتي: كل القنوات بتكسب نقاط"}</p>
+        </Section>
+
+        <Section title="التحدي الشهري ونقاط الاستطلاع" icon={<Trophy />}>
+          <div className="grid gap-3">
+            <Switch checked={challenge.on} onChange={(v) => set({ challenge: { ...challenge, on: v } })} label="التحدي الشهري" description="الزبون اللي يطلب العدد ده في الشهر بياخد نقاط زيادة، مرة واحدة في الشهر" />
+            {challenge.on ? (
+              <div className="grid grid-cols-2 gap-3">
+                <NumberInput label="عدد الطلبات في الشهر" value={challenge.visits} onChange={(n) => set({ challenge: { ...challenge, visits: Math.max(1, Math.round(n)) } })} />
+                <NumberInput label="النقاط الزيادة" suffix="نقطة" value={challenge.points} onChange={(n) => set({ challenge: { ...challenge, points: Math.max(0, Math.round(n)) } })} />
+              </div>
+            ) : null}
+            <NumberInput label="نقاط لما الزبون يجاوب استطلاع ما بعد الطلب" suffix="نقطة" hint="للزبون المسجل بس، مرة لكل طلب. ٠ = من غير" value={p.surveyPoints ?? 0} onChange={(n) => set({ surveyPoints: Math.max(0, Math.round(n)) })} />
+          </div>
+        </Section>
+      </div>
+
+      <Section title="نقاط مضاعفة في أيام وساعات" icon={<CalendarClock />} subtitle="عشان تحرّك الأيام والساعات الهادية. لو أكتر من واحدة شغالة في نفس الوقت بيتاخد الأعلى" action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ boosts: [...boosts, { id: `bst${Date.now().toString(36)}`, name: "التلات ×2", days: [2], from: "", to: "", multiplier: 20_000, active: true }] })}>إضافة</Button> : null}>
+        <ul className="grid gap-3">
+          {boosts.map((b, i) => (
+            <li key={b.id} className="grid gap-3 rounded-2xl border border-line p-3">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,0.6fr))_auto] sm:items-end">
+                <Input label="الاسم" value={b.name} onChange={(e) => setBoost(i, { name: e.target.value })} />
+                <NumberInput label="المضاعف" step={0.25} suffix="×" value={b.multiplier / 10_000} onChange={(n) => setBoost(i, { multiplier: Math.max(10_000, Math.round(n * 10_000)) })} />
+                <Input label="من الساعة" type="time" value={b.from} onChange={(e) => setBoost(i, { from: e.target.value })} />
+                <Input label="لحد الساعة" type="time" value={b.to} onChange={(e) => setBoost(i, { to: e.target.value })} />
+                <IconButton label="امسح" onClick={() => set({ boosts: boosts.filter((_, j) => j !== i) })}><Trash2 /></IconButton>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DAYS.map((d, k) => {
+                  const on = b.days.includes(k);
+                  return <button key={k} type="button" aria-pressed={on} onClick={() => setBoost(i, { days: on ? b.days.filter((x) => x !== k) : [...b.days, k].sort() })} className={`h-8 rounded-full border px-3 text-[12.5px] font-semibold ${on ? "border-brass bg-brass-soft text-brass-text" : "border-line text-muted hover:bg-surface-2"}`}>{d}</button>;
+                })}
+                <span className="ms-1 text-[12px] text-muted">{b.days.length ? "" : "كل الأيام"}{!b.from || !b.to ? " · طول اليوم" : ""}</span>
+                <span className="flex-1" />
+                <Switch checked={b.active} onChange={(v) => setBoost(i, { active: v })} label="شغّالة" />
+              </div>
+            </li>
+          ))}
+          {!boosts.length ? <p className="text-[13.5px] text-muted">مثلًا: التلات ×2 طول اليوم، أو بعد ١١ بالليل ×1.5</p> : null}
+        </ul>
       </Section>
 
       <div className={noStamps ? "grid gap-5" : "grid gap-5 xl:grid-cols-2"}>

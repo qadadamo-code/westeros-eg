@@ -320,6 +320,8 @@ export interface MfgLists {
   /** ستيكرات الأعمال اليومية في المطبخ (Saqr 2026-12-10): الأصناف ومدة صلاحيتها بالساعات، وتصميم الستيكر */
   dailyLabels?: { id: string; name: string; hours: number; afterOpen?: boolean; active?: boolean }[];
   dailyLabelDesign?: 1 | 2;
+  /** إضافات الولاء (Saqr 2026-12-17) اللي مالهاش عمود في loyalty_programs: قنوات النقاط، طريقة التصنيف، المضاعفات، التحدي، نقاط الاستطلاع */
+  loyaltyX?: import("@/lib/promo/loyalty").LoyaltyExtras;
   /** لينك الطلب أونلاين (التسويق 2026-12-11) */
   online?: OnlineSetup;
   /** خيارات مخفية عن صنف واحد (Saqr 2026-12-04 23:05): itemId → ids of options of its linked groups it doesn't offer */
