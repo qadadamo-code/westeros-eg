@@ -23,6 +23,27 @@ const STEPS: { stage: PickupStage; label: string }[] = [
   { stage: "picked", label: "استلمته" },
 ];
 const RANK: Record<PickupStage, number> = { received: 0, preparing: 1, ready: 2, picked: 3 };
+const SHORT: Record<PickupStage, string> = { received: "استلمنا", preparing: "بيتحضر", ready: "جاهز", picked: "استلمته" };
+
+/** عداد الوقت الدايري (تصميم 1): الدقايق الفاضلة، والدايرة بتتملى من وقت فتح الطلب لحد الوقت المتوقع */
+function TimeRing({ info, rank, mins }: { info: PickupInfo; rank: number; mins: number | null }) {
+  const R = 40;
+  const C = 2 * Math.PI * R;
+  const start = Date.parse(info.openedAt);
+  const due = info.dueAt ? Date.parse(info.dueAt) : NaN;
+  const frac = rank >= 2 ? 1 : Number.isFinite(due) && due > start ? Math.min(1, Math.max(0.04, (Date.now() - start) / (due - start))) : 0.15;
+  return (
+    <span className="relative grid size-[104px] shrink-0 place-items-center">
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="8" />
+        <circle cx="50" cy="50" r={R} fill="none" stroke="#f5c518" strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: "stroke-dashoffset 1s ease" }} />
+      </svg>
+      <span className="grid text-center leading-tight">
+        {rank >= 2 ? <BellRing className="size-8 text-[#f5c518]" /> : <><span className="num text-[24px] font-black text-white">{mins ? `~${mins}` : "…"}</span><span className="text-[11px] text-white/55">{mins ? "دقايق" : "بنحسب"}</span></>}
+      </span>
+    </span>
+  );
+}
 
 export default function PickupPage() {
   const { orderId = "" } = useParams();
@@ -127,61 +148,69 @@ export default function PickupPage() {
 
   return (
     <Shell>
-      <header className="px-5 pt-6 text-center">
-        <p className="text-[13px] font-semibold tracking-wide text-[#d4b46a]">{info.restaurant}</p>
-        <h1 className="mt-1 text-[20px] font-bold text-white">{qr.title || "طلبك"}</h1>
+      {/* تصميم 1 «التذكرة الحية» (Saqr 2026-12-15/16): لوجو واسم النشاط، رقم كبير + عداد الوقت + المراحل، وتحت اللعبة */}
+      <header className="flex items-center justify-between gap-3 px-5 pt-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#f5c518] text-[20px] font-black text-black">
+            {qr.logo ? <img src={qr.logo} alt="" className="size-full object-contain p-1" /> : (info.restaurant || "؟").trim().charAt(0)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[19px] font-black text-white">{info.restaurant}</span>
+            {qr.title ? <span className="block truncate text-[12px] text-white/55">{qr.title}</span> : null}
+          </span>
+        </div>
+        <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#3ddc84]"><span className="size-2 animate-pulse rounded-full bg-[#3ddc84]" /> مباشر</span>
       </header>
 
-      {armed && rank < 2 ? <p className="mx-4 mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-[#d4b46a]"><BellRing className="size-4" /> {pushed ? "التنبيه شغال، هنبلغك حتى لو قفلت الموبايل" : "التنبيه شغال، سيب الصفحة مفتوحة"}</p> : null}
+      {armed && rank < 2 ? <p className="mx-4 mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-[#f5c518]"><BellRing className="size-4" /> {pushed ? "التنبيه شغال، هنبلغك حتى لو قفلت الموبايل" : "التنبيه شغال، سيب الصفحة مفتوحة"}</p> : null}
       {calling ? (
-        <button type="button" onClick={() => setCalling(false)} className="fixed inset-0 z-50 grid place-items-center bg-[#d4b46a] p-6 text-center text-black">
+        <button type="button" onClick={() => setCalling(false)} className="fixed inset-0 z-50 grid place-items-center bg-[#f5c518] p-6 text-center text-black">
           <span className="grid gap-3">
             <BellRing className="mx-auto size-20 animate-bounce" />
             <span className="text-[26px] font-black">طلبك جاهز!</span>
             <span className="num text-[96px] font-black leading-none">{info.number}</span>
             {info.pager ? <span className="text-[18px] font-bold">بيجر {info.pager}</span> : null}
-            <span className="mt-4 rounded-2xl bg-black px-8 py-4 text-[18px] font-bold text-[#d4b46a]">تمام، جاي أستلمه</span>
+            <span className="mt-4 rounded-2xl bg-black px-8 py-4 text-[18px] font-bold text-[#f5c518]">تمام، جاي أستلمه</span>
           </span>
         </button>
       ) : null}
       {showAsk ? (
-        <div className="mx-4 mt-4 rounded-2xl border border-[#d4b46a]/50 bg-[#d4b46a]/10 p-4 text-center">
-          <Bell className="mx-auto size-7 text-[#d4b46a]" />
+        <div className="mx-4 mt-4 rounded-2xl border border-[#f5c518]/50 bg-[#f5c518]/10 p-4 text-center">
+          <Bell className="mx-auto size-7 text-[#f5c518]" />
           <p className="mt-2 text-[15px] font-bold text-white">فعّل التنبيه علشان نناديك بصوت واهتزاز أول ما طلبك يجهز</p>
           <p className="mt-1 text-[12.5px] text-white/60">سيب الصفحة دي مفتوحة، والشاشة هتفضل منورة لحد ما طلبك يجهز</p>
           <div className="mt-3 flex justify-center gap-2">
-            <button type="button" onClick={() => void arm()} className="h-11 rounded-xl bg-[#d4b46a] px-5 text-[15px] font-bold text-black">فعّل التنبيه</button>
+            <button type="button" onClick={() => void arm()} className="h-11 rounded-xl bg-[#f5c518] px-5 text-[15px] font-bold text-black">فعّل التنبيه</button>
             <button type="button" onClick={() => setDismissed(true)} className="h-11 rounded-xl px-4 text-[14px] text-white/60">مش دلوقتي</button>
           </div>
         </div>
       ) : null}
 
-      <section className="mx-4 mt-5 grid place-items-center rounded-3xl border border-white/10 bg-white/[0.04] px-5 py-7 text-center">
-        <span className="text-[13px] text-white/60">رقم الطلب</span>
-        <span className={cn("num font-black leading-none", rank === 2 ? "animate-pulse text-[88px] text-[#d4b46a]" : "text-[72px] text-white")}>{info.number}</span>
-        {info.pager ? <span className="mt-2 rounded-full bg-white/10 px-3 py-1 text-[13px] text-white/80">بيجر {info.pager}</span> : null}
-        {rank === 2 ? (
-          <p className="mt-4 flex items-center gap-2 text-[20px] font-black text-[#d4b46a]"><BellRing className="size-6" /> طلبك جاهز، اتفضل استلمه</p>
-        ) : rank < 2 ? (
-          <p className="mt-4 text-[15px] text-white/80">{qr.welcome}{mins && rank === 1 ? <span className="block text-[13px] text-white/55">متوقع يجهز خلال {mins} دقيقة تقريبًا</span> : null}</p>
-        ) : null}
-      </section>
 
-      <ol className="mx-6 mt-6 grid gap-0">
-        {STEPS.map((s, i) => {
-          const done = RANK[s.stage] < rank || (s.stage === "picked" && rank === 3);
-          const now = RANK[s.stage] === rank && s.stage !== "picked";
-          return (
-            <li key={s.stage} className="relative flex items-center gap-3 pb-5 last:pb-0">
-              {i < STEPS.length - 1 ? <span className={cn("absolute start-[15px] top-8 h-[calc(100%-1.5rem)] w-0.5", RANK[s.stage] < rank ? "bg-[#d4b46a]" : "bg-white/15")} /> : null}
-              <span className={cn("grid size-8 shrink-0 place-items-center rounded-full border-2", done ? "border-[#d4b46a] bg-[#d4b46a] text-black" : now ? "border-[#d4b46a] text-[#d4b46a]" : "border-white/20 text-white/30")}>
-                {done ? <Check className="size-4" /> : s.stage === "preparing" ? <ChefHat className="size-4" /> : <span className="size-2 rounded-full bg-current" />}
+      <section className={cn("mx-4 mt-4 rounded-[28px] border p-5", rank === 2 ? "border-[#f5c518] bg-[#f5c518]/10" : "border-white/10 bg-white/[0.04]")}>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <span className="text-[13px] text-white/60">رقم طلبك</span>
+            <span className={cn("num block font-black leading-none", rank === 2 ? "animate-pulse text-[84px] text-[#f5c518]" : "text-[76px] text-[#f5c518]")}>{info.number}</span>
+            {info.pager ? <span className="mt-2 inline-block rounded-full bg-white/10 px-3 py-1 text-[13px] text-white/80">بيجر {info.pager}</span> : null}
+          </div>
+          <TimeRing info={info} rank={rank} mins={mins} />
+        </div>
+        <div className="mt-4 grid grid-cols-4 gap-1.5">
+          {STEPS.map((s) => {
+            const done = RANK[s.stage] < rank || (s.stage === "picked" && rank === 3);
+            const now = RANK[s.stage] === rank && s.stage !== "picked";
+            return (
+              <span key={s.stage} className={cn("flex h-9 items-center justify-center gap-1 rounded-xl px-1 text-[12.5px] font-bold", done ? "bg-[#f5c518] text-black" : now ? "border-2 border-[#f5c518] text-[#f5c518]" : "bg-white/[0.06] text-white/35")}>
+                {done ? <Check className="size-3.5 shrink-0" /> : null}<span className="truncate">{SHORT[s.stage]}</span>
               </span>
-              <span className={cn("text-[15px]", done || now ? "font-bold text-white" : "text-white/40")}>{s.label}</span>
-            </li>
-          );
-        })}
-      </ol>
+            );
+          })}
+        </div>
+        <p className={cn("mt-3 flex items-center justify-center gap-1.5 text-center text-[14px]", rank === 2 ? "font-black text-[#f5c518]" : "text-white/75")}>
+          {rank === 2 ? <><BellRing className="size-5" /> طلبك جاهز، اتفضل استلمه</> : rank < 2 ? <><ChefHat className="size-4 shrink-0 text-[#f5c518]" /> {qr.welcome}</> : <><Check className="size-4 text-[#f5c518]" /> استلمت طلبك، بالهنا والشفا</>}
+        </p>
+      </section>
 
       {qr.on && qr.game?.on ? <Game info={info} onDone={load} /> : null}
       {rank >= 2 ? <After info={info} onDone={load} /> : null}
@@ -240,20 +269,20 @@ function After({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
                 <div className="flex gap-1.5" role="radiogroup" aria-label={q}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button key={n} type="button" role="radio" aria-checked={answers[i] === n} aria-label={`${n} من 5`} onClick={() => setAnswers((a) => a.map((x, j) => (j === i ? n : x)))} className="p-0.5">
-                      <Star className={cn("size-8", n <= answers[i] ? "fill-[#d4b46a] text-[#d4b46a]" : "text-white/25")} />
+                      <Star className={cn("size-8", n <= answers[i] ? "fill-[#f5c518] text-[#f5c518]" : "text-white/25")} />
                     </button>
                   ))}
                 </div>
               </div>
             ))}
-            <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={500} placeholder="ملاحظة (اختياري)" className="rounded-xl border border-white/10 bg-black/30 p-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#d4b46a]" />
+            <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={500} placeholder="ملاحظة (اختياري)" className="rounded-xl border border-white/10 bg-black/30 p-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#f5c518]" />
             {err ? <p className="text-[13px] text-red-400">{err}</p> : null}
-            <button type="button" disabled={busy || answers.some((a) => !a)} onClick={() => void send()} className="h-12 rounded-xl bg-[#d4b46a] text-[16px] font-bold text-black disabled:opacity-40">ابعت</button>
+            <button type="button" disabled={busy || answers.some((a) => !a)} onClick={() => void send()} className="h-12 rounded-xl bg-[#f5c518] text-[16px] font-bold text-black disabled:opacity-40">ابعت</button>
           </div>
         </section>
       ) : null}
 
-      {sent && survey ? <p className="flex items-center justify-center gap-2 text-[14px] text-white/80"><PartyPopper className="size-5 text-[#d4b46a]" /> شكرًا على رأيك</p> : null}
+      {sent && survey ? <p className="flex items-center justify-center gap-2 text-[14px] text-white/80"><PartyPopper className="size-5 text-[#f5c518]" /> شكرًا على رأيك</p> : null}
 
       {reward ? <RewardCard reward={reward} /> : null}
 
@@ -272,11 +301,11 @@ function RewardCard({ reward }: { reward: PickupReward }) {
   const [copied, setCopied] = useState(false);
   const exp = new Date(reward.expiresAt);
   return (
-    <section className="rounded-3xl border-2 border-dashed border-[#d4b46a] bg-[#d4b46a]/10 p-5 text-center">
-      <Gift className="mx-auto size-8 text-[#d4b46a]" />
+    <section className="rounded-3xl border-2 border-dashed border-[#f5c518] bg-[#f5c518]/10 p-5 text-center">
+      <Gift className="mx-auto size-8 text-[#f5c518]" />
       <p className="mt-1 text-[18px] font-black text-white">{rewardText(reward)}</p>
       {reward.note ? <p className="text-[13px] text-white/70">{reward.note}</p> : null}
-      <button type="button" onClick={() => void navigator.clipboard?.writeText(reward.code).then(() => setCopied(true), () => undefined)} className="num mx-auto mt-3 flex items-center gap-2 rounded-xl bg-black/40 px-5 py-2 text-[30px] font-black tracking-[0.3em] text-[#d4b46a]" dir="ltr">
+      <button type="button" onClick={() => void navigator.clipboard?.writeText(reward.code).then(() => setCopied(true), () => undefined)} className="num mx-auto mt-3 flex items-center gap-2 rounded-xl bg-black/40 px-5 py-2 text-[30px] font-black tracking-[0.3em] text-[#f5c518]" dir="ltr">
         {reward.code} <Copy className="size-5 opacity-60" />
       </button>
       {reward.usedAt ? null : <div className="mx-auto mt-3 w-fit rounded-2xl bg-white p-2"><QrSvg value={reward.code} fg="#000" className="size-28" /></div>}
@@ -323,21 +352,24 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
   return (
     <div className="mx-4 mt-6 grid gap-4">
       {known ? (
-        <section className="rounded-3xl border border-[#d4b46a]/40 bg-[#d4b46a]/10 p-4 text-center">
+        <section className="rounded-3xl border border-[#f5c518]/40 bg-[#f5c518]/10 p-4 text-center">
           <p className="text-[18px] font-black text-white">أهلًا {known} 👋</p>
-          <p className="mt-1 text-[13.5px] text-white/70">{board?.lastScore != null ? <>آخر سكور ليك <span className="num font-bold text-[#d4b46a]">{board.lastScore}</span>، تقدر تكسره المرة دي؟</> : "العب وانت مستني طلبك"}</p>
+          <p className="mt-1 text-[13.5px] text-white/70">{board?.lastScore != null ? <>آخر سكور ليك <span className="num font-bold text-[#f5c518]">{board.lastScore}</span>، تقدر تكسره المرة دي؟</> : "العب وانت مستني طلبك"}</p>
         </section>
       ) : null}
 
       <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
-        <h2 className="flex items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 text-[#d4b46a]" /> العب وانت مستني: {gameOf(game.kind).name}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold text-white"><Gamepad2 className="size-5 shrink-0 text-[#f5c518]" /> <span className="truncate">{gameOf(game.kind).name}</span></h2>
+          {board?.top[0] ? <span className="shrink-0 text-[12px] text-white/50">أعلى سكور الشهر <span className="num font-bold text-white/80">{board.top[0].score}</span></span> : null}
+        </div>
         {game.couponOn && !hasReward ? (
           <div className="mt-3 grid gap-1.5">
             <div className="flex justify-between text-[13px]">
-              <span className="text-white/80">{need > 0 ? <>كمان <span className="num font-bold text-[#d4b46a]">{need}</span> نقطة وتاخد {rewardText(prize)}</> : "وصلت للكوبون!"}</span>
+              <span className="text-white/80">{need > 0 ? <>كمان <span className="num font-bold text-[#f5c518]">{need}</span> نقطة وتاخد {rewardText(prize)}</> : "وصلت للكوبون!"}</span>
               <span className="num text-white/50">{best}/{game.target}</span>
             </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#d4b46a] transition-all" style={{ width: `${Math.min(100, (best / Math.max(1, game.target)) * 100)}%` }} /></div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#f5c518] transition-all" style={{ width: `${Math.min(100, (best / Math.max(1, game.target)) * 100)}%` }} /></div>
           </div>
         ) : null}
 
@@ -346,24 +378,24 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
             <GameView kind={gameOf(game.kind).id} logo={qr.logo} onEnd={(s) => void end(s)} />
           ) : (
             <div className="grid gap-3">
-              {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#d4b46a]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}
-              {!known ? <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="اسمك (يظهر في الترتيب، اختياري)" className="h-11 rounded-xl border border-white/10 bg-black/30 px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#d4b46a]" /> : null}
-              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#d4b46a] text-[16px] font-bold text-black">{result != null ? "العب تاني" : `ابدأ «${gameOf(game.kind).name}»`}</button>
+              {result != null ? <p className="text-center text-[15px] text-white">جبت <span className="num text-[22px] font-black text-[#f5c518]">{result}</span> نقطة{result >= best && result > 0 ? " 🔥" : ""}</p> : null}
+              {!known ? <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="اسمك (يظهر في الترتيب، اختياري)" className="h-11 rounded-xl border border-white/10 bg-black/30 px-3 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[#f5c518]" /> : null}
+              <button type="button" onClick={() => (unlockAudio(), setPlaying(true))} className="h-12 rounded-xl bg-[#f5c518] text-[16px] font-bold text-black">{result != null ? "العب تاني" : `ابدأ «${gameOf(game.kind).name}»`}</button>
             </div>
           )}
         </div>
         {won && RANK[info.stage] < 2 ? <div className="mt-3"><RewardCard reward={won} /></div> : null}
-        {won && RANK[info.stage] >= 2 ? <p className="mt-3 text-center text-[14px] font-bold text-[#d4b46a]">🎉 كسبت الكوبون، تحت</p> : null}
+        {won && RANK[info.stage] >= 2 ? <p className="mt-3 text-center text-[14px] font-bold text-[#f5c518]">🎉 كسبت الكوبون، تحت</p> : null}
       </section>
 
       {board && board.top.length ? (
         <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
-          <h2 className="flex items-center gap-2 text-[15px] font-bold text-white"><Trophy className="size-5 text-[#d4b46a]" /> أحسن 3 الشهر ده</h2>
+          <h2 className="flex items-center gap-2 text-[15px] font-bold text-white"><Trophy className="size-5 text-[#f5c518]" /> أحسن 3 الشهر ده</h2>
           <ol className="mt-2 grid gap-1.5">
             {board.top.map((t, i) => (
               <li key={i} className="flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-[14px]">
                 <span className="text-white"><span className="me-2">{MEDAL[i]}</span>{t.name}</span>
-                <span className="num font-bold text-[#d4b46a]">{t.score}</span>
+                <span className="num font-bold text-[#f5c518]">{t.score}</span>
               </li>
             ))}
           </ol>
@@ -371,12 +403,13 @@ function Game({ info, onDone }: { info: PickupInfo; onDone: () => void }) {
       ) : null}
 
       {showInstall ? (
-        <a href={qr.appUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-3xl border border-white/10 bg-gradient-to-l from-[#d4b46a]/25 to-transparent p-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#d4b46a] text-black"><Download className="size-5" /></span>
-          <span className="grid gap-0.5">
-            <span className="text-[14.5px] font-bold text-white">{qr.appOffer || "نزّل تطبيقنا واطلب أونلاين"}</span>
-            <span className="text-[12.5px] text-white/60">اتسجل مرة واحدة وهنعرفك في كل طلب</span>
+        <a href={qr.appUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[24px] bg-[#f5c518] p-4 text-black">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-black/10"><Download className="size-5" /></span>
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-[15px] font-black">نزّل تطبيق {info.restaurant}</span>
+            <span className="text-[12.5px] font-semibold text-black/70">{qr.appOffer || "اطلب أونلاين واتسجل مرة واحدة وهنعرفك في كل طلب"}</span>
           </span>
+          <span className="shrink-0 rounded-full bg-black px-4 py-2 text-[14px] font-bold text-[#f5c518]">نزّله</span>
         </a>
       ) : null}
     </div>
