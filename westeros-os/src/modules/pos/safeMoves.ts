@@ -110,6 +110,31 @@ export async function recordSafeMove(
   return row;
 }
 
+/**
+ * الإقفال التلقائي (Saqr 2026-12-17): بعد ما اليوم يتقفل لوحده، الكاش اللي اتعد في آخر وردية اتقفلت في اليوم بيترحّل للخزينة
+ * لوحده، ويفضل في الصندوق «المبلغ اللي يفضل في الصندوق» من اعدادات جهاز الكاشير. مرة واحدة لكل يوم وجهاز.
+ */
+export async function autoSafeAfterClose(db: Db, x: { branchId: string; device: string; day: string; sinceAt: string | null }): Promise<StaffRequest | null> {
+  const code = x.device.trim().toUpperCase();
+  const devices = await db.list("staffRequests", { where: { kind: "device" } });
+  const row = devices.find((r) => r.status === "active" && (!r.branchId || r.branchId === x.branchId) && boxOf(r)?.deviceKind === "main" && (boxOf(r)?.code ?? "").trim().toUpperCase() === code);
+  if (!row) return null;
+  const d = boxOf(row)!;
+  const [last] = await db.list("shifts", { where: { device: d.code!, status: "closed", branchId: x.branchId }, orderBy: [{ field: "closedAt", dir: "desc" }], limit: 1 });
+  if (!last || last.countedCash == null || (x.sinceAt && (last.closedAt ?? "") < x.sinceAt)) return null;
+  // a later shift already open on this device took the cash over: nothing to move
+  const open = await db.list("shifts", { where: { device: d.code!, status: "open", branchId: x.branchId }, limit: 1 });
+  if (open.length) return null;
+  const done = (await db.list("staffRequests", { where: { kind: "safemove", branchId: x.branchId }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 60 }))
+    .some((r) => r.status !== "cancelled" && safeMoveOf(r).deviceId === row.id && safeMoveOf(r).dir === "toSafe" && (safeMoveOf(r).at ?? "") >= (last.closedAt ?? ""));
+  if (done) return null;
+  const counted = last.countedCash as Units;
+  const kept = Math.min(counted, d.keepInBox ?? 0) as Units;
+  const amount = (counted - kept) as Units;
+  if (amount <= 0) return null;
+  return recordSafeMove(db, { dir: "toSafe", amount, device: row, branchId: x.branchId, shift: null, source: "dayclose", day: x.day, counted, kept, note: "ترحيل تلقائي مع إقفال اليوم", by: { id: null, name: "الإقفال التلقائي" }, approver: { id: null, name: "الإقفال التلقائي" } });
+}
+
 /** the safe keeper confirms what arrived (ب) */
 export const receiveSafeMove = (db: Db, r: StaffRequest, who: { id: string; name: string }, amount: Units) =>
   db.update("staffRequests", r.id, { status: "approved", data: { ...r.data, receivedBy: who.id, receivedByName: who.name, receivedAt: nowIso(), receivedAmount: amount } });

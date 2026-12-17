@@ -77,13 +77,14 @@ export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRe
   const now = opts.now ?? Date.now();
   const toAt = new Date(now).toISOString();
   const mine = closesForDevice(opts.closes.filter((r) => r.branchId === branchId), device);
-  let { day, fromAt } = openDayStart(mine, now);
+  let { day, fromAt, extend } = openDayStart(mine, now);
   // اليوم يتقفل باسم يوم قبله لو ما اتقفلش (Saqr 2026-12-06: ترحيل الشغل الحالي ليوم 5/12 وبداية 6/12 من جديد)
   if (opts.day && opts.day !== day) {
     if (opts.day > day || mine.some((r) => dayCloseOf(r).day >= opts.day!)) throw new DayCloseError("اليوم ده مينفعش يتقفل (اتقفل قبل كده أو لسه ما جاش)");
     const last = mine.map(dayCloseOf).sort((a, b) => (a.toAt < b.toAt ? 1 : -1))[0];
     day = opts.day;
     fromAt = last ? last.toAt : fixedRange(day).from;
+    extend = undefined;
   }
   if (!opts.auto) {
     const openShifts = (await db.list("shifts", { where: { branchId, status: "open" } })).filter((s) => !device || isDeviceOf(s.device, device));
@@ -96,6 +97,12 @@ export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRe
   const report = await buildDayReport(db, branchId, fromAt, toAt, device);
   if (open.length) report.carried = { count: open.length, total: open.reduce((a, c) => a + Math.max(0, c.total - c.paid), 0) as Units, numbers: [] };
   const data: DayCloseData = { day, fromAt, toAt, auto: !!opts.auto, ...(device ? { device } : {}), report };
+  if (extend) {
+    // باقي نفس اليوم بعد إقفال في النهار: نفس الإقفال بيكبر لحد دلوقتي (مش يوم بكرة)
+    const row = await db.update("staffRequests", extend, { amount: report.sales.total, data: data as unknown as Record<string, unknown> });
+    void db.audit("day.close", "staffRequests", extend, { day, fromAt, toAt, device, auto: !!opts.auto, total: report.sales.total, carried: open.length, extended: true });
+    return row;
+  }
   const row = await db.insert("staffRequests", {
     branchId, kind: "dayclose", memberId: null, checkId: null, status: "active", amount: report.sales.total, data: data as unknown as Record<string, unknown>, createdBy: db.actorId ?? null,
   });

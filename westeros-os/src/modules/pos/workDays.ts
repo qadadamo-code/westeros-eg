@@ -62,9 +62,14 @@ export function useWorkDaysSync(branchId: string | null, device?: string | null)
   }, [rows, branchId, device]);
 }
 
-/** where the open day of the branch starts: the last close, else 5 AM Cairo of the current day */
-export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: string; fromAt: string } {
-  const last = closes.map(dayCloseOf).sort((a, b) => (a.toAt < b.toAt ? 1 : -1))[0];
+/**
+ * where the open day of the branch starts: the last close, else 5 AM Cairo of the current day.
+ * Saqr 2026-12-17: a close in the daytime (a late auto close at 12:38) made the rest of the same day open as «tomorrow»
+ * (18/12 on the 17th). Now the rest of that day extends the same day: `extend` is the close row to widen.
+ */
+export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: string; fromAt: string; extend?: string } {
+  const lastRow = [...closes].sort((a, b) => (dayCloseOf(a).toAt < dayCloseOf(b).toAt ? 1 : -1))[0];
+  const last = lastRow ? dayCloseOf(lastRow) : null;
   if (!last) {
     const day = fixedDayOf(now);
     return { day, fromAt: fixedRange(day).from };
@@ -73,6 +78,11 @@ export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: s
   const next = addDay(last.day);
   const clock = fixedDayOf(now);
   if (clock > next) return { day: clock, fromAt: fixedRange(clock).from < last.toAt ? last.toAt : fixedRange(clock).from };
+  const calendar = fixedDayOf(now + 5 * 3_600_000);
+  const lastTo = Date.parse(last.toAt);
+  const sinceFive = lastTo - Date.parse(fixedRange(fixedDayOf(lastTo)).from);
+  const daytime = fixedDayOf(lastTo) === last.day && sinceFive >= 0 && sinceFive < 11 * 3_600_000;
+  if (next > calendar && daytime) return { day: last.day, fromAt: last.fromAt, extend: lastRow.id };
   return { day: next, fromAt: last.toAt };
 }
 

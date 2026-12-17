@@ -31,7 +31,14 @@ export function DayAutoClose({ branchId }: { branchId: string | null }) {
         const fresh = closesForDevice(await db.list("staffRequests", { where: { kind: "dayclose", branchId } }), device);
         if (!autoCloseDue(h, openDayStart(fresh), Date.now(), lastCloseOf(fresh))) return;
         const { closeDay } = await import("../dayClose");
-        await closeDay(db, { branchId, closes: fresh, auto: true, device });
+        const sinceAt = lastCloseOf(fresh)?.toAt ?? null;
+        const row = await closeDay(db, { branchId, closes: fresh, auto: true, device });
+        // Saqr 2026-12-17: الكاش بيترحّل للخزينة لوحده ويفضل في الصندوق المبلغ المحدد في اعدادات الجهاز
+        if (device) {
+          const { autoSafeAfterClose } = await import("../safeMoves");
+          const { dayCloseOf } = await import("../workDays");
+          await autoSafeAfterClose(db, { branchId, device, day: dayCloseOf(row).day, sinceAt }).catch(() => undefined);
+        }
       } catch {
         /* another device closed it first, or offline: the next tick retries */
       } finally {

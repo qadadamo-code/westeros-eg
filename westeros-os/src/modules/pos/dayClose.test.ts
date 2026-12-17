@@ -43,3 +43,17 @@ describe("الإقفال اليدوي بيمنع التلقائي لنفس يو�
     expect(autoCloseDue(3, open, Date.parse("2026-12-18T01:05:00.000Z"))).toBe(true); // 3:05 الفجر
   });
 });
+
+describe("daytime close (Saqr 2026-12-17)", () => {
+  const row = (day: string, fromAt: string, toAt: string, auto = true) => ({ id: "r1", kind: "dayclose", data: { day, fromAt, toAt, auto, device: "POS2" } }) as never;
+  it("the rest of the same day extends it instead of opening tomorrow", () => {
+    const c = [row("2026-12-17", "2026-12-16T10:00:00.000Z", "2026-12-17T10:38:00.000Z")];
+    expect(openDayStart(c, Date.parse("2026-12-17T18:28:00Z"))).toEqual({ day: "2026-12-17", fromAt: "2026-12-16T10:00:00.000Z", extend: "r1" });
+  });
+  it("a night close keeps opening the next day", () => {
+    const c = [row("2026-12-17", "2026-12-16T22:00:00.000Z", "2026-12-17T21:30:00.000Z")];
+    expect(openDayStart(c, Date.parse("2026-12-17T21:45:00Z")).day).toBe("2026-12-18");
+    const d = [row("2026-12-17", "2026-12-16T22:00:00.000Z", "2026-12-18T00:30:00.000Z")];
+    expect(openDayStart(d, Date.parse("2026-12-18T01:00:00Z"))).toEqual({ day: "2026-12-18", fromAt: "2026-12-18T00:30:00.000Z" });
+  });
+});
