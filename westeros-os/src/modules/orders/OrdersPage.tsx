@@ -16,7 +16,7 @@ import { useDb, useLive } from "@/data/hooks";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
-import type { Order, OrderStatus, Payment, PaymentMethod, Receipt } from "@/data/types";
+import type { Order, OrderStatus, Payment, Receipt } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { matches } from "@/lib/arabic";
 import { cn } from "@/lib/cn";
@@ -29,8 +29,8 @@ import { ReceiptDialog } from "../pos/components/ReceiptDialog";
 import { useChannelName } from "../pos/channelName";
 import { STATUS_LABEL } from "../pos/components/TicketPanel";
 import { ETA_LABEL } from "../pos/EtaQueue";
-import { refundSale, returnable } from "../pos/sale";
-import { EditPayDialog, useMethodOpts } from "../pos/components/ClosedBillActions";
+import { refundSale } from "../pos/sale";
+import { EditPayDialog, RefundBillDialog, useMethodOpts } from "../pos/components/ClosedBillActions";
 import { channelsOf } from "@/data/channels";
 import { downloadXlsx } from "@/modules/cc/xlsx";
 import { useReceiptSourceBuilder, useShift, useStaffNames } from "../pos/usePos";
@@ -513,18 +513,18 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
       <ReceiptDialog open={!!view} onClose={() => setView(null)} model={view?.model ?? null} title={view?.title} />
       {sale ? <EditPayDialog open={editPay} onClose={() => setEditPay(false)} sale={sale} payments={payments} onDone={() => setEditPay(false)} /> : null}
       {sale && check ? (
-        <RefundDialog
+        <RefundBillDialog
           open={refund}
           onClose={() => setRefund(false)}
           sale={sale}
           returns={returns}
           payments={payments}
           shiftOpen={!!shift}
-          onRefund={async (picks, method, reason, delivery) => {
+          onRefund={async (picks, opt, reason, delivery) => {
             const who = await approve({ kind: "refund" }, L(`مرتجع من ${sale.receiptNo}`, `Refund on ${sale.receiptNo}`));
             if (!who) return;
             try {
-              const r = await refundSale(db, sale, picks, method, { shift, device, approvedBy: who.id, reason, delivery });
+              const r = await refundSale(db, sale, picks, opt.method, { shift, device, approvedBy: who.id, reason, delivery, payMethodId: opt.payMethodId, label: opt.label });
               setRefund(false);
               toast({ title: L(`اتعمل مرتجع ${r.receipt.receiptNo}`, `Refund ${r.receipt.receiptNo} issued`), description: formatMoney(r.receipt.bill.payable, { lang }), tone: "success" });
               if (builder) setView({ model: builder.fromReceipt(r.receipt, check, orders, payments, sale), title: r.receipt.receiptNo });
@@ -547,89 +547,4 @@ function Line({ l, v, lang }: { l: string; v: number; lang: "ar" | "en" }) {
   );
 }
 
-function RefundDialog({ open, onClose, sale, returns, payments, shiftOpen, onRefund }: {
-  open: boolean;
-  onClose: () => void;
-  sale: Receipt;
-  returns: Receipt[];
-  payments: Payment[];
-  shiftOpen: boolean;
-  onRefund: (picks: { lineId: string; qty: number }[], method: PaymentMethod, reason: string, delivery: boolean) => void;
-}) {
-  const { L, lang, loc } = useT();
-  const left = useMemo(() => returnable(sale, returns), [sale, returns]);
-  const [picks, setPicks] = useState<Record<string, number>>({});
-  const [method, setMethod] = useState<PaymentMethod>(payments.find((p) => p.status === "captured")?.method ?? "cash");
-  const [reason, setReason] = useState("");
-  const chosen = Object.entries(picks)
-    .filter(([, q]) => q > 0)
-    .map(([lineId, qty]) => ({ lineId, qty }));
-  const feeLeft = sale.bill.deliveryFee > 0 && !returns.some((r) => r.bill.deliveryFee > 0);
-  const [fee, setFee] = useState(true);
-  const estimate = chosen.reduce((a, p) => {
-    const l = sale.bill.lines.find((x) => x.id === p.lineId)!;
-    return a + Math.round((l.total * p.qty) / l.qty);
-  }, 0) + (feeLeft && fee && chosen.length ? sale.bill.deliveryFee + sale.bill.deliveryVat : 0);
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title={L("مرتجع", "Refund")}
-      description={L(`من الإيصال ${sale.receiptNo} — بيطلع إيصال مرتجع إلكتروني مربوط بالأصل`, `Against ${sale.receiptNo} — issues a linked return e-receipt`)}
-      footer={
-        <Button variant="danger" size="lg" disabled={!chosen.length || !reason.trim() || !shiftOpen} onClick={() => onRefund(chosen, method, reason.trim(), feeLeft && fee)} icon={<RotateCcw className="size-5" />}>
-          {L("رجّع", "Refund")} ≈ {formatMoney(estimate, { lang })}
-        </Button>
-      }
-    >
-      <div className="grid gap-4">
-        {!shiftOpen ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] font-medium text-warn">{L("لازم وردية مفتوحة على الجهاز ده عشان المرتجع يتسجل في الدرج.", "Open a shift on this device first — the refund goes through its drawer.")}</p> : null}
-        <div className="flex justify-end">
-          <button type="button" className="text-[13px] font-semibold text-primary" onClick={() => setPicks(Object.fromEntries(sale.bill.lines.map((l) => [l.id, left.get(l.id) ?? 0])))}>
-            {L("رجّع الكل", "Return everything")}
-          </button>
-        </div>
-        <ul className="grid gap-1.5">
-          {sale.bill.lines.map((l) => {
-            const max = left.get(l.id) ?? 0;
-            const q = picks[l.id] ?? 0;
-            return (
-              <li key={l.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2", q ? "border-danger/40 bg-danger-soft/40" : "border-line", !max && "opacity-50")}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{loc(l.name)}</span>
-                  <span className="num block text-[12px] text-muted">
-                    {l.qty} × {formatMoney(l.unitPrice, { lang })} {max < l.qty ? `· ${L("اترجع", "returned")} ${l.qty - max}` : ""}
-                  </span>
-                </span>
-                <span className="num flex items-center gap-1">
-                  <button type="button" className="size-9 rounded-lg border border-line disabled:opacity-40" disabled={!q} onClick={() => setPicks((p) => ({ ...p, [l.id]: q - 1 }))} aria-label="-">
-                    −
-                  </button>
-                  <span className="w-10 text-center">
-                    {q}/{max}
-                  </span>
-                  <button type="button" className="size-9 rounded-lg border border-line disabled:opacity-40" disabled={q >= max} onClick={() => setPicks((p) => ({ ...p, [l.id]: q + 1 }))} aria-label="+">
-                    +
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        {feeLeft ? (
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5">
-            <span className="font-semibold">{L("رجّع رسوم التوصيل كمان", "Refund the delivery fee too")} <span className="num text-muted">({formatMoney(sale.bill.deliveryFee + sale.bill.deliveryVat, { lang })})</span></span>
-            <input type="checkbox" className="size-5" checked={fee} onChange={(e) => setFee(e.target.checked)} />
-          </label>
-        ) : null}
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-ink-2">{L("طريقة الرد", "Refund to")}</p>
-          <Segmented label={L("طريقة الرد", "Refund to")} value={method} onChange={setMethod} options={(["cash", "card", "wallet", "instapay"] as PaymentMethod[]).map((m) => ({ value: m, label: METHOD_LABEL[m][lang] }))} />
-        </div>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("سبب المرتجع", "Reason for the refund")} aria-label={L("السبب", "Reason")} className="h-11 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" />
-      </div>
-    </Dialog>
-  );
-}
 

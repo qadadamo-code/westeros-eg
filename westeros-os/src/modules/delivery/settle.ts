@@ -16,6 +16,7 @@ import { nowIso } from "@/lib/time";
 import { businessDate, closeCheck, takePayment } from "@/modules/pos/sale";
 import { toPiastre } from "@/modules/pos/math";
 import { dispatchOf } from "./settings";
+import { activePayMethods, tenderOf } from "@/modules/cc/finance/payMethods";
 
 export interface ShiftCash {
   /** delivered orders on the shift */
@@ -79,6 +80,9 @@ export async function settleShift(db: Db, shift: DriverShift, handedIn: Units, p
   const totals = shiftCash(orders);
   const errors: string[] = [];
   let closed = 0;
+  // فيزا عند الباب بتتسجل على طريقة الفيزا المعرفة في الحسابات، مش «card» عامة (Saqr 2026-12-17)
+  const [fin] = await db.list("finSettings", { limit: 1 }).catch(() => []);
+  const visa = activePayMethods(fin?.data, "sales").find((m) => tenderOf(m) === "card") ?? null;
   for (const o of orders) {
     const d = dispatchOf(o);
     if (d.stage !== "delivered" || !o.checkId) continue;
@@ -88,7 +92,7 @@ export async function settleShift(db: Db, shift: DriverShift, handedIn: Units, p
       const due = Math.max(0, check.total - check.paid);
       if (due > 0) {
         const method = d.collected?.method === "card" ? "card" : "cash";
-        await takePayment(db, check, { method, amount: due, tip: 0, tendered: method === "cash" ? due : null, reference: `rider:${shift.id.slice(0, 8)}`, splitLabel: null });
+        await takePayment(db, check, { method, amount: due, tip: 0, tendered: method === "cash" ? due : null, reference: `rider:${shift.id.slice(0, 8)}`, splitLabel: null, payMethodId: method === "card" ? visa?.id ?? null : null });
       }
       await closeCheck(db, check.id, pos);
       closed++;
