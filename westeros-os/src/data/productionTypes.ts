@@ -280,7 +280,16 @@ export interface OnlineSetup {
   payCard: boolean;
   /** خصم أول طلب أونلاين للزبون الجديد */
   firstOrder: { on: boolean; kind: "pct" | "amount"; value: number };
+  /** طرق الدفع على اللينك (Saqr 2026-12-17): كاش/كارت عند الاستلام، تحويل محفظة أو إنستاباي (للرقم ده) */
+  pay?: OnlinePay;
+  /** طرق دفع خاصة بفرع (branchId → اللي شغال فيه)؛ مش موجود = العامة */
+  payBy?: Record<string, OnlinePay>;
+  /** الزبون يقدر يطلب لمعاد بعدين في مواعيد الفرع */
+  later?: boolean;
+  /** أصناف «ضيف معاها» في السلة؛ فاضي = النظام بيختار */
+  upsellIds?: string[];
 }
+export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string }
 
 export interface MfgLists {
   /** المخازن (Saqr 2026-12-12): رف كل صنف في كل مخزن (locationId → itemId → "رف 1")، علشان الجرد يمشي بالترتيب */

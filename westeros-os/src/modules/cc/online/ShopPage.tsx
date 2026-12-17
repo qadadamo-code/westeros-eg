@@ -1,10 +1,16 @@
 /**
- * صفحة الطلب أونلاين للزبون /r/:slug (Saqr 2026-12-11): توصيل أو استلام من الفرع → المنيو بأسعار قناة البيع واختيارات
- * كل صنف → السلة → الاسم والموبايل والعنوان → «ابعت الطلب». الطلب بيروح لكاشير الفرع يقبله، والزبون بيتابع من /r/:slug/o/:id.
+ * موقع الطلب أونلاين للزبون /r/:slug. Saqr 2026-12-11 أول نسخة؛ 2026-12-17 إعادة بناء:
+ * العنوان المحفوظ (أو موقعك) فوق ومنيو الفرع الأقرب، تبويبات ثابتة (الرئيسية/طلباتي/نقاطي/ملفي)، أقسام ثابتة مع بحث،
+ * الأصناف الخلصانة رمادي «خلص»، شريط سلة ثابت، «ضيف معاها» في السلة، «متابعة» ← توصيل (عنوان بنوعه وتفاصيله ولوكيشن)
+ * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
+ * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Bike, Check, ChevronLeft, Gift, LocateFixed, Minus, Phone, Plus, ShoppingBag, Store, Trash2 } from "lucide-react";
+import {
+  ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
+  Minus, Pencil, Phone, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, Wallet, X, CreditCard, Banknote, RotateCcw,
+} from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
@@ -15,43 +21,19 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
-import { egPhone, fetchShop, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type Shop } from "./setup";
+import { egPhone, fetchShop, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineStatus, type Shop } from "./setup";
+import {
+  ADDR_KINDS, LANG_KEY, addrOk, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  type Addr, type AddrKind, type Lang, type PayPick,
+} from "./shopKit";
 
-const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
-const nm = (n: unknown) => (typeof n === "string" ? n : (n as { ar?: string; en?: string } | null)?.ar || (n as { en?: string } | null)?.en || "");
 type Mode = "delivery" | "takeaway";
-
-/** «حدد منطقتي من موقعي» (Saqr 2026-12-12): لوكيشن الزبون → المنطقة اللي حدودها مرسومة → الرسوم والوقت على طول. */
-function LocateMe({ shop, spot, onFound }: { shop: Shop; spot: LatLng | null; onFound: (zoneId: string | null, p: LatLng) => void }) {
-  const [state, setState] = useState<"idle" | "busy" | "out" | "denied">("idle");
-  const drawn = shop.zones.filter((z) => z.geometry);
-  if (!drawn.length || typeof navigator === "undefined" || !navigator.geolocation) return null;
-  const go = () => {
-    setState("busy");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const p = { lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lng: Math.round(pos.coords.longitude * 1e5) / 1e5 };
-        const z = zoneFor(p, drawn.map((x) => ({ ...x, active: true, hours: null, geometry: x.geometry ?? null })));
-        setState(z ? "idle" : "out");
-        onFound(z?.id ?? null, p);
-      },
-      () => setState("denied"),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
-  };
-  return (
-    <div className="grid gap-1">
-      <Button variant="secondary" icon={<LocateFixed />} loading={state === "busy"} onClick={go}>{spot ? "حدد موقعي تاني" : "حدد منطقتي من موقعي"}</Button>
-      {state === "out" ? <p className="text-[12.5px] font-semibold text-danger">موقعك برا مناطق التوصيل المرسومة. اختار أقرب منطقة من القائمة أو اطلب استلام من الفرع.</p>
-        : state === "denied" ? <p className="text-[12.5px] text-muted">مقدرناش نوصل لموقعك. اسمح للمتصفح بالموقع أو اختار المنطقة من القائمة.</p>
-        : spot ? <p className="text-[12.5px] text-muted">📍 موقعك اتحدد وهيتبعت مع الطلب للمندوب.</p> : null}
-    </div>
-  );
-}
-const withSpot = (notes: string, p: LatLng | null) => (p ? `${notes.slice(0, 145)}${notes ? " " : ""}📍 https://maps.google.com/?q=${p.lat},${p.lng}` : notes);
+type T = (ar: string, en: string) => string;
 type Line = { key: string; item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string };
-type Saved = { name: string; phone: string; zoneId: string; address: string; notes: string };
-const SAVED_KEY = "westeros.online.me";
+type LiveLine = Line & { gone: boolean };
+type Hist = { id: string; at: string; total: number; names: string; lines: { itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[] };
+const histKey = (slug: string) => `westeros.online.hist.${slug}`;
+const CART_KEY = (slug: string) => `westeros.online.cart.${slug}`;
 
 export default function ShopPage() {
   const { restaurantSlug: slug = "" } = useParams();
@@ -68,7 +50,7 @@ export default function ShopPage() {
   if (shop === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!shop) return <Center title="الصفحة مش موجودة" body={err ? "اتأكد من اللينك وجرّب تاني" : "اتأكد من اللينك"} />;
   if (!shop.online.on || (!shop.online.delivery && !shop.online.takeaway))
-    return <Center title={nm(shop.restaurant.name)} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.restaurant.phone} />;
+    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.restaurant.phone} />;
   return <Store_ shop={shop} slug={slug} onDone={(id) => nav(`/r/${slug}/o/${id}`)} />;
 }
 
@@ -80,170 +62,328 @@ function Center({ title, body, phone }: { title: string; body: string; phone?: s
   );
 }
 
+/** «ثبّت التطبيق»: the browser's own install prompt when it offers one */
+function useInstall() {
+  const [ev, setEv] = useState<{ prompt: () => Promise<void> } | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => { e.preventDefault(); setEv(e as unknown as { prompt: () => Promise<void> }); };
+    window.addEventListener("beforeinstallprompt", h);
+    return () => window.removeEventListener("beforeinstallprompt", h);
+  }, []);
+  return ev ? async () => { await ev.prompt().catch(() => undefined); setEv(null); } : null;
+}
+
+function locate(onDone: (p: LatLng | null) => void) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return onDone(null);
+  navigator.geolocation.getCurrentPosition(
+    (pos) => onDone({ lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lng: Math.round(pos.coords.longitude * 1e5) / 1e5 }),
+    () => onDone(null),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+  );
+}
+
 function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id: string) => void }) {
   const repo = useRepo();
+  const nav = useNavigate();
   const o = shop.online;
-  const saved = loadJSON<Saved>(SAVED_KEY, { name: "", phone: "", zoneId: "", address: "", notes: "" });
+  const [lang, setLangS] = useState<Lang>(() => loadJSON<Lang>(LANG_KEY, "ar"));
+  const setLang = (l: Lang) => { setLangS(l); saveJSON(LANG_KEY, l); };
+  const t = tr(lang);
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const nm = (n: unknown) => nmL(n, lang);
+  const money = (u: number) => formatMoney(u as Units, { lang });
+  const install = useInstall();
+
   const tills = shop.branches.filter((b) => !b.isCentral);
   const main = mainBranchOf(shop.branches);
+  const zoneIds = new Set(shop.zones.map((z) => z.id));
+  const [addrs, setAddrsS] = useState<Addr[]>(() => migrateOldAddr(slug).filter((a) => zoneIds.has(a.zoneId)));
+  const setAddrs = (list: Addr[]) => { setAddrsS(list); saveAddrs(slug, list); };
+  const [me, setMe] = useState(() => loadMe());
   const [mode, setMode] = useState<Mode>(o.delivery ? "delivery" : "takeaway");
-  const [zoneId, setZoneId] = useState(saved.zoneId && shop.zones.some((z) => z.id === saved.zoneId) ? saved.zoneId : "");
-  const [spot, setSpot] = useState<LatLng | null>(null);
-  const located = (id: string | null, p: LatLng) => { setSpot(p); if (id) setZoneId(id); };
+  const [addrId, setAddrId] = useState(addrs[0]?.id ?? "");
+  const addr = addrs.find((a) => a.id === addrId) ?? null;
+  const [here, setHere] = useState<LatLng | null>(null);
+  const [hereZone, setHereZone] = useState<string>("");
+  const zone = shop.zones.find((z) => z.id === (addr?.zoneId || hereZone)) ?? null;
   const [pickBranch, setPickBranch] = useState<string>(o.branchId ?? main ?? tills[0]?.id ?? "");
-  const zone = shop.zones.find((z) => z.id === zoneId) ?? null;
-  const branchId = mode === "delivery" ? zone?.branchId ?? o.branchId ?? main : pickBranch || main;
-  const menu = useMemo(() => shopMenu(shop, mode, branchId ?? null), [shop, mode, branchId]);
-  const [cat, setCat] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<MenuItem | null>(null);
-  const [cart, setCart] = useState<Line[]>([]);
-  const [checkout, setCheckout] = useState(false);
-  const catRefs = useRef(new Map<string, HTMLElement>());
+  const branchId = mode === "delivery" ? zone?.branchId ?? o.branchId ?? main ?? null : pickBranch || main || null;
+  const branch = shop.branches.find((b) => b.id === branchId) ?? null;
+  const menu = useMemo(() => shopMenu(shop, mode, branchId), [shop, mode, branchId]);
 
-  // the cart follows the menu of the channel/branch: prices refresh, items no longer sold drop out
+  // no saved address: the customer's location (only when the browser already allows it, no prompt) picks the area → its branch's menu
   useEffect(() => {
-    setCart((c) => c.flatMap((l) => {
-      const it = menu.items.find((i) => i.id === l.item.id);
-      if (!it) return [];
-      return [{ ...l, item: it, mods: l.mods.map((x) => ({ ...x, m: menu.mods.find((m) => m.id === x.m.id) ?? x.m })) }];
-    }));
-  }, [menu]);
+    if (addrs.length || !o.delivery) return;
+    const perm = (navigator as Navigator & { permissions?: { query: (q: { name: string }) => Promise<{ state: string }> } }).permissions;
+    perm?.query({ name: "geolocation" }).then((s) => s.state === "granted" && locate((p) => p && found(p))).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const found = (p: LatLng) => {
+    setHere(p);
+    const z = zoneFor(p, shop.zones.filter((x) => x.geometry).map((x) => ({ ...x, active: true, hours: null, geometry: x.geometry ?? null })));
+    if (z) setHereZone(z.id);
+  };
 
-  const sub = cart.reduce((a, l) => a + unitPrice(l.item, l.mods) * l.qty, 0);
-  const count = cart.reduce((a, l) => a + l.qty, 0);
+  const [cart, setCartS] = useState<Line[]>(() => {
+    const raw = loadJSON<{ itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[]>(CART_KEY(slug), []);
+    return raw.flatMap((r) => { const it = shop.items.find((i) => i.id === r.itemId); if (!it) return []; const mods = r.mods.flatMap((x) => { const m = shop.mods.find((mm) => mm.id === x.id); return m ? [{ m, qty: x.qty }] : []; }); return [{ key: `${it.id}|${r.mods.map((x) => `${x.id}x${x.qty}`).sort().join(",")}|${r.notes}`, item: it, mods, qty: r.qty, notes: r.notes }]; });
+  });
+  const setCart = (f: (c: Line[]) => Line[]) => setCartS((c) => {
+    const n = f(c);
+    saveJSON(CART_KEY(slug), n.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })));
+    return n;
+  });
+  // prices follow the branch/channel menu; an item the branch doesn't sell stays, in red, until removed
+  const lines: LiveLine[] = useMemo(() => cart.map((l) => {
+    const it = menu.items.find((i) => i.id === l.item.id);
+    return { ...l, item: it ?? l.item, gone: !it || !it.available, mods: l.mods.map((x) => ({ ...x, m: menu.mods.find((m) => m.id === x.m.id) ?? x.m })) };
+  }), [cart, menu]);
+  const sub = lines.filter((l) => !l.gone).reduce((a, l) => a + unitPrice(l.item, l.mods) * l.qty, 0);
+  const count = lines.reduce((a, l) => a + l.qty, 0);
   const add = (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string) => {
     const key = `${item.id}|${mods.map((x) => `${x.m.id}x${x.qty}`).sort().join(",")}|${notes}`;
-    setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: l.qty + qty } : l)) : [...c, { key, item, mods, qty, notes }]));
+    setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: Math.min(50, l.qty + qty) } : l)) : [...c, { key, item, mods, qty, notes }]));
   };
+  const needsOptions = (item: MenuItem) => item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g));
+  const [sheet, setSheet] = useState<MenuItem | null>(null);
   const pick = (item: MenuItem) => {
     if (!item.available) return;
-    const gs = item.modifierGroupIds.filter((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g));
-    if (gs.length) setSheet(item);
+    if (needsOptions(item)) setSheet(item);
     else add(item, [], 1, "");
   };
-  const go = (id: string) => {
-    setCat(id);
-    catRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const [tab, setTab] = useState<"home" | "orders" | "me">("home");
+  const [step, setStep] = useState<null | "cart" | "where" | "confirm">(null);
+  const [whereOpen, setWhereOpen] = useState(false);
+
+  const place = async (input: Parameters<typeof placeOnline>[2], meNow: { name: string; phone: string }) => {
+    const r = await placeOnline(repo, slug, input);
+    saveMe(meNow.name, meNow.phone);
+    setMe(loadMe());
+    const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
+    saveJSON(`westeros.online.orders.${slug}`, [r.id, ...mine].slice(0, 10));
+    const h = loadJSON<Hist[]>(histKey(slug), []);
+    saveJSON(histKey(slug), [{ id: r.id, at: new Date().toISOString(), total: input.total, names: lines.filter((l) => !l.gone).map((l) => `${l.qty}× ${nm(l.item.name)}`).join("، ").slice(0, 140), lines: input.lines }, ...h].slice(0, 10));
+    setCart(() => []);
+    onDone(r.id);
+  };
+  const reorder = (h: Hist) => {
+    for (const r of h.lines) {
+      const it = menu.items.find((i) => i.id === r.itemId && i.available);
+      if (!it) continue;
+      add(it, r.mods.flatMap((x) => { const m = menu.mods.find((mm) => mm.id === x.id); return m ? [{ m, qty: x.qty }] : []; }), r.qty, r.notes);
+    }
+    setTab("home");
+    setStep("cart");
   };
 
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barH, setBarH] = useState(118);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBarH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const whereLine = mode === "delivery"
+    ? addr ? `${addrTitle(addr, lang)} · ${nm(zone?.name)}` : zone ? `${t("حوالين موقعك", "Near you")} · ${nm(zone.name)}` : t("اختار عنوان التوصيل", "Choose delivery address")
+    : `${t("استلام من", "Pickup from")} ${nm(branch?.name)}`;
+
   return (
-    <div className="min-h-dvh bg-bg pb-28 text-ink" dir="rtl">
-      <header className="relative overflow-hidden border-b border-line bg-surface px-4 pb-4 pt-6">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.08]" style={{ background: `radial-gradient(circle at 80% 0%, ${shop.restaurant.brandColor || "#c9a227"}, transparent 60%)` }} />
-        <div className="relative mx-auto grid max-w-3xl gap-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h1 className="text-[26px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
-              {o.welcome ? <p className="mt-1 text-[14px] text-muted">{o.welcome}</p> : null}
-            </div>
-            {shop.restaurant.phone ? <a href={`tel:${shop.restaurant.phone}`} aria-label="اتصل بالمطعم" className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-surface-2"><Phone className="size-5" /></a> : null}
+    <div className="min-h-dvh bg-bg pb-28 text-ink" dir={dir} lang={lang}>
+      <header className="relative overflow-hidden bg-surface px-4 pb-3 pt-5">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.1]" style={{ background: `radial-gradient(circle at 85% 0%, ${shop.restaurant.brandColor || "#c9a227"}, transparent 60%)` }} />
+        <div className="relative mx-auto flex max-w-3xl items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-[24px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
+            {o.welcome && lang === "ar" ? <p className="mt-0.5 text-[13.5px] text-muted">{o.welcome}</p> : null}
           </div>
-          {o.delivery && o.takeaway ? (
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="نوع الطلب">
-              {([["delivery", "توصيل", Bike], ["takeaway", "استلام من الفرع", Store]] as const).map(([v, label, Icon]) => (
-                <button key={v} type="button" role="radio" aria-checked={mode === v} onClick={() => setMode(v)}
-                  className={cn("flex h-12 items-center justify-center gap-2 rounded-2xl border text-[15px] font-bold transition-colors", mode === v ? "border-brass bg-brass/15 text-ink" : "border-line bg-surface-2 text-muted")}>
-                  <Icon className="size-5" />{label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {mode === "delivery" ? (
-            <label className="grid gap-1 text-[13px] font-semibold text-ink-2">
-              منطقتك
-              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="h-12 rounded-2xl border border-line bg-surface-2 px-3 text-[15px] font-semibold text-ink">
-                <option value="">اختار المنطقة…</option>
-                {shop.zones.map((z) => <option key={z.id} value={z.id}>{nm(z.name)} · توصيل {money(z.fee)}{z.etaMax ? ` · ${z.etaMin}-${z.etaMax} دقيقة` : ""}</option>)}
-              </select>
-            </label>
-          ) : null}
-          {mode === "delivery" ? (
-            <LocateMe shop={shop} spot={spot} onFound={located} />
-          ) : tills.length > 1 ? (
-            <label className="grid gap-1 text-[13px] font-semibold text-ink-2">
-              الفرع
-              <select value={pickBranch} onChange={(e) => setPickBranch(e.target.value)} className="h-12 rounded-2xl border border-line bg-surface-2 px-3 text-[15px] font-semibold text-ink">
-                {tills.map((b) => <option key={b.id} value={b.id}>{nm(b.name)}{nm(b.address) ? ` · ${nm(b.address)}` : ""}</option>)}
-              </select>
-            </label>
-          ) : null}
-          {o.firstOrder.on && o.firstOrder.value > 0 ? (
-            <p className="flex items-center gap-2 rounded-2xl bg-brass/15 px-3 py-2 text-[13.5px] font-semibold"><Gift className="size-4 shrink-0 text-brass" />أول طلب أونلاين ليك؟ خصم {o.firstOrder.kind === "pct" ? `${o.firstOrder.value}%` : money(major(o.firstOrder.value))} عليه</p>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {install ? <IconBtn label={t("ثبّت التطبيق", "Install app")} onClick={install}><Download className="size-[18px]" /></IconBtn> : null}
+            <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex h-10 items-center gap-1 rounded-full border border-line bg-surface-2 px-3 text-[13px] font-bold"><Globe className="size-4" />{lang === "ar" ? "EN" : "ع"}</button>
+            {shop.restaurant.phone ? <a href={`tel:${shop.restaurant.phone}`} aria-label={t("اتصل بالمطعم", "Call us")} className="grid size-10 place-items-center rounded-full border border-line bg-surface-2"><Phone className="size-[18px]" /></a> : null}
+          </div>
         </div>
       </header>
 
-      <nav className="sticky top-0 z-10 border-b border-line bg-bg/90 backdrop-blur" aria-label="الأقسام">
-        <div className="no-scrollbar mx-auto flex max-w-3xl gap-2 overflow-x-auto px-4 py-2.5">
-          {menu.cats.map((c) => (
-            <button key={c.id} type="button" onClick={() => go(c.id)} className={cn("h-9 shrink-0 rounded-full border px-4 text-[13.5px] font-bold", cat === c.id ? "border-brass bg-brass text-black" : "border-line bg-surface")}>{nm(c.name)}</button>
-          ))}
+      <div ref={barRef} className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto max-w-3xl px-4 pt-2">
+          <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-2.5 rounded-2xl border border-line bg-surface-2 px-3 py-2 text-start" data-where>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brass/20 text-brass">{mode === "delivery" ? <MapPin className="size-4" /> : <Store className="size-4" />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-bold">{whereLine}</span>
+              {mode === "delivery" && branch ? <span className="block truncate text-[11.5px] text-muted">{t("من فرع", "From")} {nm(branch.name)}{zone?.etaMax ? ` · ${zone.etaMin}-${zone.etaMax} ${t("دقيقة", "min")}` : ""}</span> : null}
+            </span>
+            {lang === "en" ? <ChevronRight className="size-4 text-muted" /> : <ChevronLeft className="size-4 text-muted" />}
+          </button>
+          <nav className="mt-1.5 grid grid-cols-4" aria-label={t("القوائم", "Menu")}>
+            {([["home", t("الرئيسية", "Home"), Home], ["orders", t("طلباتي", "My orders"), Receipt], ["points", t("نقاطي", "My points"), Star], ["me", t("ملفي", "Profile"), User]] as const).map(([k, label, Icon]) => {
+              const on = tab === k;
+              return (
+                <button key={k} type="button" onClick={() => (k === "points" ? nav(`/r/${slug}/me`) : setTab(k))} aria-current={on ? "page" : undefined}
+                  className={cn("relative flex h-11 items-center justify-center gap-1.5 text-[13px] font-bold transition-colors", on ? "text-ink" : "text-muted")}>
+                  <Icon className="size-4" />{label}
+                  {on ? <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-brass" /> : null}
+                </button>
+              );
+            })}
+          </nav>
         </div>
-      </nav>
+      </div>
 
-      <main className="mx-auto grid max-w-3xl gap-6 px-4 pt-4">
-        {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title="مفيش أصناف متاحة دلوقتي" body="جرّب تاني بعد شوية" /> : null}
-        {menu.cats.map((c) => (
-          <section key={c.id} ref={(el) => { if (el) catRefs.current.set(c.id, el); }} className="scroll-mt-16">
-            <h2 className="mb-2 text-[18px] font-black">{nm(c.name)}</h2>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {menu.items.filter((i) => i.categoryId === c.id).map((i) => {
-                const n = cart.filter((l) => l.item.id === i.id).reduce((a, l) => a + l.qty, 0);
-                return (
-                  <button key={i.id} type="button" onClick={() => pick(i)} disabled={!i.available} data-item={i.id}
-                    className="flex min-h-24 items-stretch gap-3 rounded-2xl border border-line bg-surface p-2.5 text-start transition-colors hover:border-brass disabled:opacity-50">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15.5px] font-bold leading-snug">{nm(i.name)}</span>
-                      {nm(i.description) ? <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-muted">{nm(i.description)}</span> : null}
-                      <span className="mt-1.5 flex items-center gap-2">
-                        <span className="num text-[15px] font-black text-brass">{money(i.price - (i.discount ?? 0))}</span>
-                        {i.discount ? <s className="num text-[12.5px] text-muted">{money(i.price)}</s> : null}
-                        {!i.available ? <span className="text-[12px] font-bold text-danger">خلص</span> : null}
-                      </span>
-                    </span>
-                    <span className="relative shrink-0">
-                      {(i.imageUrl ?? menuPhoto(i.name.ar)) ? <img src={i.imageUrl ?? menuPhoto(i.name.ar) ?? undefined} alt="" loading="lazy" className="size-24 rounded-xl object-cover" /> : <span className="grid size-24 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-7 text-muted" /></span>}
-                      <span className={cn("absolute -bottom-1.5 start-1/2 grid h-8 min-w-8 -translate-x-1/2 place-items-center rounded-full px-2 text-[14px] font-black shadow", n ? "bg-brass text-black" : "border border-line bg-surface")}>{n ? <span className="num">{n}</span> : <Plus className="size-4" />}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-      </main>
+      {tab === "home" ? (
+        <MenuView top={barH} shop={shop} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+          banner={!addr && !zone && mode === "delivery" && o.delivery ? (
+            <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 p-3 text-start">
+              <LocateFixed className="size-5 shrink-0 text-brass" />
+              <span className="flex-1 text-[13.5px] font-semibold">{t("حدد عنوانك عشان نعرضلك منيو أقرب فرع ووقت التوصيل", "Set your address to see the nearest branch's menu and delivery time")}</span>
+            </button>
+          ) : o.firstOrder.on && o.firstOrder.value > 0 ? (
+            <p className="flex items-center gap-2 rounded-2xl bg-brass/15 px-3 py-2.5 text-[13.5px] font-semibold"><Gift className="size-4 shrink-0 text-brass" />{t("أول طلب أونلاين ليك؟ خصم", "First online order? Get")} {o.firstOrder.kind === "pct" ? `${o.firstOrder.value}%` : money(major(o.firstOrder.value))} {t("عليه", "off")}</p>
+          ) : null} />
+      ) : tab === "orders" ? (
+        <OrdersView slug={slug} t={t} lang={lang} money={money} onReorder={reorder} />
+      ) : (
+        <MeView shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install} />
+      )}
 
       {count ? (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 p-3 backdrop-blur">
-          <button type="button" onClick={() => setCheckout(true)} className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 rounded-2xl bg-brass px-4 text-black" data-cart>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur">
+          <button type="button" onClick={() => setStep("cart")} className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 rounded-2xl bg-brass px-4 text-black shadow-lg" data-cart>
             <span className="num grid size-8 place-items-center rounded-full bg-black/15 text-[15px] font-black">{count}</span>
-            <span className="flex-1 text-start text-[16px] font-black">كمّل الطلب</span>
+            <span className="flex-1 text-start text-[16px] font-black">{t("السلة", "View cart")}</span>
             <span className="num text-[16px] font-black">{money(sub)}</span>
-            <ChevronLeft className="size-5" />
+            {lang === "en" ? <ChevronRight className="size-5" /> : <ChevronLeft className="size-5" />}
           </button>
         </div>
       ) : null}
 
-      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? shop.lists.itemOffMods?.[sheet.id] : undefined} onClose={() => setSheet(null)}
+      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? shop.lists.itemOffMods?.[sheet.id] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
-      <Checkout open={checkout} onClose={() => setCheckout(false)} shop={shop} mode={mode} zoneId={zoneId} setZoneId={setZoneId} spot={spot} located={located} branchId={branchId ?? null}
-        cart={cart} setCart={setCart} sub={sub} saved={saved}
-        onPlace={async (input) => {
-          const r = await placeOnline(repo, slug, input);
-          saveJSON(SAVED_KEY, { name: input.customer.name, phone: input.customer.phone, zoneId: input.address?.zoneId ?? zoneId, address: input.address?.address ?? saved.address, notes: (input.address?.notes ?? saved.notes).replace(/\s*📍 https:\/\/maps\.google\.com\S*/g, "") });
-          const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
-          saveJSON(`westeros.online.orders.${slug}`, [r.id, ...mine].slice(0, 10));
-          onDone(r.id);
-        }} />
+
+      <Dialog open={whereOpen} onClose={() => setWhereOpen(false)} size="lg" title={t("هتستلم إزاي؟", "How do you want it?")}
+        footer={<Button size="lg" className="w-full" onClick={() => setWhereOpen(false)}>{t("تمام", "Done")}</Button>}>
+        <div dir={dir}>
+          <WherePanel shop={shop} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addrId={addrId} setAddrId={setAddrId}
+            pickBranch={pickBranch} setPickBranch={setPickBranch} lines={lines} here={here} onHere={found} me={me} />
+        </div>
+      </Dialog>
+
+      <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} />
     </div>
   );
 }
 
+function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-10 place-items-center rounded-full border border-line bg-surface-2">{children}</button>;
+}
+
+type Menu = ReturnType<typeof shopMenu>;
+
+/** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
+function MenuView({ top, shop, menu, lines, t, lang, money, onPick, banner }: { top: number; shop: Shop; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
+  const nm = (n: unknown) => nmL(n, lang);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState<string | null>(menu.cats[0]?.id ?? null);
+  const refs = useRef(new Map<string, HTMLElement>());
+  const chips = useRef<HTMLDivElement>(null);
+  const lock = useRef(0);
+  const query = q.trim().toLowerCase();
+  const hits = query ? menu.items.filter((i) => [nmL(i.name, "ar"), nmL(i.name, "en"), nmL(i.description, "ar")].some((s) => s.toLowerCase().includes(query))) : [];
+
+  useEffect(() => {
+    if (query || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => {
+      if (Date.now() < lock.current) return;
+      const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (top) setCat((top.target as HTMLElement).dataset.cat ?? null);
+    }, { rootMargin: `-${top + 100}px 0px -55% 0px` });
+    refs.current.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [menu, query, top]);
+  useEffect(() => { chips.current?.querySelector(`[data-chip="${cat}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cat]);
+  const go = (id: string) => {
+    setCat(id);
+    lock.current = Date.now() + 900;
+    const el = refs.current.get(id);
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top - 96, behavior: "smooth" });
+  };
+  const qtyOf = (id: string) => lines.filter((l) => l.item.id === id).reduce((a, l) => a + l.qty, 0);
+
+  return (
+    <>
+      <div className="sticky z-10 border-b border-line bg-bg/95 backdrop-blur" style={{ top: top - 1 }}>
+        <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("دوّر على صنف…", "Search the menu…")} icon={<Search className="size-4" />}
+            end={q ? <button type="button" aria-label={t("امسح", "Clear")} onClick={() => setQ("")}><X className="size-4" /></button> : undefined} />
+          {!query ? (
+            <div ref={chips} className="no-scrollbar flex gap-2 overflow-x-auto" role="tablist">
+              {menu.cats.map((c) => (
+                <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={cat === c.id} onClick={() => go(c.id)}
+                  className={cn("h-9 shrink-0 rounded-full border px-4 text-[13.5px] font-bold transition-colors", cat === c.id ? "border-brass bg-brass text-black" : "border-line bg-surface")}>{nm(c.name)}</button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <main className="mx-auto grid max-w-3xl gap-6 px-4 pt-4">
+        {banner}
+        {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title={t("مفيش أصناف متاحة دلوقتي", "Nothing available right now")} body={t("جرّب تاني بعد شوية", "Please try again later")} /> : null}
+        {query ? (
+          hits.length ? <div className="grid gap-2.5 sm:grid-cols-2">{hits.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+            : <EmptyState icon={<Search />} title={t("مفيش نتايج", "No results")} body={t("جرّب كلمة تانية", "Try another word")} />
+        ) : menu.cats.map((c) => {
+          const items = menu.items.filter((i) => i.categoryId === c.id);
+          if (!items.length) return null;
+          return (
+            <section key={c.id} data-cat={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); else refs.current.delete(c.id); }}>
+              <h2 className="mb-2 text-[18px] font-black">{nm(c.name)}</h2>
+              <div className="grid gap-2.5 sm:grid-cols-2">{items.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+            </section>
+          );
+        })}
+        <p className="pb-4 text-center text-[11.5px] text-muted">{nmL(shop.restaurant.name, lang)}</p>
+      </main>
+    </>
+  );
+}
+
+function ItemCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const nm = (x: unknown) => nmL(x, lang);
+  const photo = i.imageUrl ?? menuPhoto(i.name.ar);
+  const off = !i.available;
+  return (
+    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
+      className={cn("flex min-h-24 items-stretch gap-3 rounded-2xl border border-line bg-surface p-2.5 text-start transition-colors", off ? "cursor-not-allowed" : "hover:border-brass active:scale-[0.99]")}>
+      <span className={cn("min-w-0 flex-1", off && "opacity-55")}>
+        <span className="block text-[15.5px] font-bold leading-snug">{nm(i.name)}</span>
+        {nm(i.description) ? <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-muted">{nm(i.description)}</span> : null}
+        <span className="mt-1.5 flex items-center gap-2">
+          <span className={cn("num text-[15px] font-black", off ? "text-muted" : "text-brass")}>{money(i.price - (i.discount ?? 0))}</span>
+          {i.discount ? <s className="num text-[12.5px] text-muted">{money(i.price)}</s> : null}
+        </span>
+      </span>
+      <span className="relative shrink-0">
+        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-24 rounded-xl object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-24 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-7 text-muted" /></span>}
+        {off ? (
+          <span className="absolute inset-x-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-black/75 py-1 text-center text-[12.5px] font-black text-white">{t("خلص", "Sold out")}</span>
+        ) : (
+          <span className={cn("absolute -bottom-1.5 left-1/2 grid h-8 min-w-8 -translate-x-1/2 place-items-center rounded-full px-2 text-[14px] font-black shadow", n ? "bg-brass text-black" : "border border-line bg-surface")}>{n ? <span className="num">{n}</span> : <Plus className="size-4" />}</span>
+        )}
+      </span>
+    </button>
+  );
+}
+
 /** the item's option groups: required / pick one / up to N, options with a counter where they can be picked more than once */
-function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
-  item: MenuItem | null; groups: ModifierGroup[]; mods: Modifier[]; offMods?: string[];
+function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onClose, onAdd }: {
+  item: MenuItem | null; groups: ModifierGroup[]; mods: Modifier[]; offMods?: string[]; t: T; lang: Lang; money: (u: number) => string;
   onClose: () => void; onAdd: (mods: { m: Modifier; qty: number }[], qty: number, notes: string) => void;
 }) {
+  const nm = (n: unknown) => nmL(n, lang);
   const mods = useMemo(() => { const off = new Set(offMods ?? []); return modsIn.filter((m) => !off.has(m.id)); }, [modsIn, offMods]);
   const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && mods.some((m) => m.groupId === g.id)) : []), [item, groups, mods]);
   const [picked, setPicked] = useState<Record<string, Record<string, number>>>({});
@@ -285,19 +425,16 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
     if (missing.length) return;
     onAdd(chosen, qty, notes.trim());
   };
+  const dir = lang === "en" ? "ltr" : "rtl";
   return (
     <Dialog open={!!item} onClose={onClose} size="lg" title={item ? nm(item.name) : ""} description={item ? nm(item.description) || undefined : undefined}
       footer={
-        <div className="flex w-full items-center gap-3">
-          <div className="flex items-center gap-1 rounded-full border border-line p-1">
-            <button type="button" aria-label="قلل" onClick={() => setQty((q) => Math.max(1, q - 1))} className="grid size-9 place-items-center rounded-full bg-surface-2"><Minus className="size-4" /></button>
-            <span className="num w-8 text-center text-[16px] font-black">{qty}</span>
-            <button type="button" aria-label="زوّد" onClick={() => setQty((q) => Math.min(50, q + 1))} className="grid size-9 place-items-center rounded-full bg-surface-2"><Plus className="size-4" /></button>
-          </div>
-          <Button size="lg" className="flex-1" onClick={submit}>ضيف للسلة · <span className="num">{money(unit * qty)}</span></Button>
+        <div className="flex w-full items-center gap-3" dir={dir}>
+          <Stepper qty={qty} onMinus={() => setQty((q) => Math.max(1, q - 1))} onPlus={() => setQty((q) => Math.min(50, q + 1))} t={t} />
+          <Button size="lg" className="flex-1" onClick={submit}>{t("ضيف للسلة", "Add to cart")} · <span className="num">{money(unit * qty)}</span></Button>
         </div>
       }>
-      <div className="grid gap-5" dir="rtl">
+      <div className="grid gap-5" dir={dir}>
         {item && (item.imageUrl ?? menuPhoto(item.name.ar)) ? <img src={item.imageUrl ?? menuPhoto(item.name.ar) ?? undefined} alt="" className="h-44 w-full rounded-2xl object-cover" /> : null}
         {itemGroups.map((g) => {
           const bad = tried && total(g.id) < groupNeed(g);
@@ -305,8 +442,8 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
             <fieldset key={g.id} className={cn("-mx-2 rounded-2xl p-2", bad && "bg-danger-soft/50 ring-2 ring-danger/40")}>
               <legend className="flex w-full items-center gap-2 text-[15px] font-bold">
                 {nm(g.name)}
-                <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", groupNeed(g) ? "bg-brass/20 text-ink" : "bg-surface-2 text-muted")}>{groupNeed(g) ? "مطلوب" : "اختياري"}</span>
-                <span className="text-[12px] font-medium text-muted">{g.max === 1 ? "اختار واحد" : g.max > 1 ? `لحد ${g.max}` : ""}</span>
+                <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", groupNeed(g) ? "bg-brass/20 text-ink" : "bg-surface-2 text-muted")}>{groupNeed(g) ? t("مطلوب", "Required") : t("اختياري", "Optional")}</span>
+                <span className="text-[12px] font-medium text-muted">{g.max === 1 ? t("اختار واحد", "Pick one") : g.max > 1 ? `${t("لحد", "Up to")} ${g.max}` : ""}</span>
               </legend>
               <div className="mt-2 grid gap-2">
                 {mods.filter((m) => m.groupId === g.id).map((m) => {
@@ -320,11 +457,11 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
                         <span className={cn("num grid size-6 shrink-0 place-items-center border-2 text-[12px] font-black", g.max === 1 && !counter ? "rounded-full" : "rounded-md", n ? "border-brass bg-brass text-black" : "border-line-strong")}>
                           {n ? (counter ? n : <Check className="size-4" strokeWidth={3} />) : null}
                         </span>
-                        <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? " (خلص)" : ""}</span>
+                        <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
                         {p ? <span className="num text-[13px] text-muted">+{money(p)}</span> : null}
                         {counter && n ? <span className="w-9" /> : null}
                       </button>
-                      {counter && n ? <button type="button" aria-label="شيل واحد" onClick={() => less(g, m)} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg border border-line bg-surface text-[18px] font-bold">−</button> : null}
+                      {counter && n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg border border-line bg-surface text-[18px] font-bold">−</button> : null}
                     </div>
                   );
                 })}
@@ -332,49 +469,263 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, onClose, onAdd }: {
             </fieldset>
           );
         })}
-        <Textarea label="ملاحظة على الصنف (اختياري)" value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 200))} className="min-h-16" />
+        <Textarea label={t("ملاحظة على الصنف (اختياري)", "Note for this item (optional)")} value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 200))} className="min-h-16" />
       </div>
     </Dialog>
   );
 }
 
-function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, spot, located, branchId, cart, setCart, sub, saved, onPlace }: {
-  open: boolean; onClose: () => void; shop: Shop; mode: Mode; zoneId: string; setZoneId: (v: string) => void; spot: LatLng | null; located: (zoneId: string | null, p: LatLng) => void; branchId: string | null;
-  cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void; sub: number; saved: Saved;
-  onPlace: (input: Parameters<typeof placeOnline>[2]) => Promise<void>;
+function Stepper({ qty, onMinus, onPlus, t, trash }: { qty: number; onMinus: () => void; onPlus: () => void; t: T; trash?: boolean }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1 rounded-full border border-line p-1">
+      <button type="button" aria-label={trash ? t("شيل", "Remove") : t("قلل", "Less")} onClick={onMinus} className="grid size-8 place-items-center rounded-full bg-surface-2">{trash ? <Trash2 className="size-4 text-danger" /> : <Minus className="size-4" />}</button>
+      <span className="num w-7 text-center font-black">{qty}</span>
+      <button type="button" aria-label={t("زوّد", "More")} onClick={onPlus} className="grid size-8 place-items-center rounded-full bg-surface-2"><Plus className="size-4" /></button>
+    </span>
+  );
+}
+
+const KIND_ICON: Record<AddrKind, typeof Home> = { home: Home, work: Briefcase, apt: Building2, other: MapPin };
+
+/** توصيل (العناوين المحفوظة + عنوان جديد) أو استلام (الفروع من الأقرب، والفرع اللي ناقصه صنف من السلة بالأحمر) */
+function WherePanel({ shop, t, lang, money, mode, setMode, addrs, setAddrs, addrId, setAddrId, pickBranch, setPickBranch, lines, here, onHere, me, onBackToCart }: {
+  shop: Shop; t: T; lang: Lang; money: (u: number) => string; mode: Mode; setMode: (m: Mode) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; addrId: string; setAddrId: (id: string) => void;
+  pickBranch: string; setPickBranch: (id: string) => void; lines: LiveLine[]; here: LatLng | null; onHere: (p: LatLng) => void; me: { name: string; phone: string }; onBackToCart?: () => void;
 }) {
   const o = shop.online;
-  const [name, setName] = useState(saved.name);
-  const [phone, setPhone] = useState(saved.phone);
-  const [address, setAddress] = useState(saved.address);
-  const [addrNotes, setAddrNotes] = useState(saved.notes);
-  const [note, setNote] = useState("");
-  const [coupon, setCoupon] = useState("");
-  const [payment, setPayment] = useState<"cash" | "card">("cash");
+  const nm = (n: unknown) => nmL(n, lang);
+  const [editing, setEditing] = useState<Addr | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
+  const tills = shop.branches.filter((b) => !b.isCentral);
+  const sorted = byDistance(shop, tills, here);
+  const missingAt = (branchId: string) => {
+    const m = shopMenu(shop, "takeaway", branchId);
+    return lines.filter((l) => !m.items.some((i) => i.id === l.item.id && i.available));
+  };
+  const near = () => { setBusy(true); setDenied(false); locate((p) => { setBusy(false); if (p) onHere(p); else setDenied(true); }); };
+  useEffect(() => { if (!addrs.length && mode === "delivery") setEditing({ ...blankAddr(), name: "", phone: "" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="grid gap-4">
+      {o.delivery && o.takeaway ? (
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("نوع الطلب", "Order type")}>
+          {([["delivery", t("توصيل", "Delivery"), Bike], ["takeaway", t("استلام من الفرع", "Pickup"), Store]] as const).map(([v, label, Icon]) => (
+            <button key={v} type="button" role="radio" aria-checked={mode === v} onClick={() => setMode(v)}
+              className={cn("flex h-12 items-center justify-center gap-2 rounded-2xl border text-[15px] font-bold transition-colors", mode === v ? "border-brass bg-brass/15 text-ink" : "border-line bg-surface-2 text-muted")}>
+              <Icon className="size-5" />{label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {mode === "delivery" ? (
+        editing ? (
+          <AddrForm shop={shop} t={t} lang={lang} money={money} value={editing} me={me} onCancel={addrs.length ? () => setEditing(null) : undefined}
+            onSave={(a) => { const list = addrs.some((x) => x.id === a.id) ? addrs.map((x) => (x.id === a.id ? a : x)) : [a, ...addrs]; setAddrs(list); setAddrId(a.id); setEditing(null); }} />
+        ) : (
+          <div className="grid gap-2">
+            {addrs.map((a) => {
+              const z = shop.zones.find((x) => x.id === a.zoneId);
+              const Icon = KIND_ICON[a.kind];
+              const on = a.id === addrId;
+              return (
+                <div key={a.id} className={cn("flex items-center gap-3 rounded-2xl border p-3", on ? "border-brass bg-brass/10" : "border-line bg-surface")}>
+                  <button type="button" role="radio" aria-checked={on} onClick={() => setAddrId(a.id)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+                    <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", on ? "bg-brass text-black" : "bg-surface-2")}><Icon className="size-5" /></span>
+                    <span className="min-w-0">
+                      <span className="block font-bold">{addrTitle(a, lang)} <span className="text-[12.5px] font-semibold text-muted">· {nm(z?.name)}</span></span>
+                      <span className="block truncate text-[12.5px] text-muted">{[a.street, a.building && `${t("عمارة", "Bldg")} ${a.building}`, a.floor && `${t("دور", "Fl.")} ${a.floor}`].filter(Boolean).join("، ")}</span>
+                      {z ? <span className="block text-[12px] text-muted">{t("التوصيل", "Delivery")} {money(z.fee)}{z.etaMax ? ` · ${z.etaMin}-${z.etaMax} ${t("دقيقة", "min")}` : ""}{a.spot ? " · 📍" : ""}</span> : null}
+                    </span>
+                  </button>
+                  <button type="button" aria-label={t("عدّل", "Edit")} onClick={() => setEditing(a)} className="grid size-9 shrink-0 place-items-center rounded-full border border-line"><Pencil className="size-4" /></button>
+                </div>
+              );
+            })}
+            <button type="button" onClick={() => setEditing(blankAddr())} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-[14px] font-bold"><Plus className="size-4" />{t("عنوان جديد", "New address")}</button>
+          </div>
+        )
+      ) : (
+        <div className="grid gap-2">
+          {tills.length > 1 ? (
+            <Button variant="secondary" icon={<LocateFixed />} loading={busy} onClick={near}>{here ? t("رتبتلك الفروع من الأقرب", "Sorted nearest first") : t("رتّب الفروع من الأقرب لموقعي", "Sort branches by distance")}</Button>
+          ) : null}
+          {denied ? <p className="text-[12.5px] text-muted">{t("مقدرناش نوصل لموقعك، اختار الفرع من القائمة.", "We couldn't get your location, pick a branch below.")}</p> : null}
+          {sorted.map((b) => {
+            const miss = lines.length ? missingAt(b.id) : [];
+            const open = isOpenNow(b);
+            const on = b.id === pickBranch;
+            const bad = miss.length > 0;
+            return (
+              <button key={b.id} type="button" role="radio" aria-checked={on} disabled={bad} onClick={() => setPickBranch(b.id)}
+                className={cn("grid gap-1 rounded-2xl border p-3 text-start", bad ? "border-danger/50 bg-danger-soft/40" : on ? "border-brass bg-brass/10" : "border-line bg-surface")}>
+                <span className="flex items-center gap-2">
+                  <Store className="size-4 shrink-0" />
+                  <span className="flex-1 font-bold">{nm(b.name)}</span>
+                  {b.km != null ? <span className="num text-[12.5px] font-semibold text-muted">{b.km} {t("كم", "km")}</span> : null}
+                  <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", open ? "bg-ok/15 text-ok" : "bg-surface-2 text-muted")}>{open ? t("مفتوح", "Open") : t("مقفول", "Closed")}</span>
+                  {on && !bad ? <Check className="size-5 text-brass" /> : null}
+                </span>
+                {nm(b.address) ? <span className="text-[12.5px] text-muted">{nm(b.address)}</span> : null}
+                {bad ? <span className="text-[12.5px] font-semibold text-danger">{t("مش متاح هنا:", "Not available here:")} {miss.map((l) => nm(l.item.name)).join("، ")}</span> : null}
+              </button>
+            );
+          })}
+          {onBackToCart && sorted.some((b) => b.id === pickBranch && missingAt(b.id).length) ? (
+            <Button variant="secondary" onClick={onBackToCart}>{t("ارجع للسلة وعدّل", "Back to cart")}</Button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddrForm({ shop, t, lang, money, value, me, onSave, onCancel }: { shop: Shop; t: T; lang: Lang; money: (u: number) => string; value: Addr; me: { name: string; phone: string }; onSave: (a: Addr) => void; onCancel?: () => void }) {
+  const nm = (n: unknown) => nmL(n, lang);
+  const [a, setA] = useState<Addr>(value);
+  const [other, setOther] = useState(!!(value.name || value.phone));
   const [tried, setTried] = useState(false);
-  const zone = shop.zones.find((z) => z.id === zoneId) ?? null;
+  const [busy, setBusy] = useState(false);
+  const [geo, setGeo] = useState<"" | "out" | "denied">("");
+  const put = (p: Partial<Addr>) => setA((x) => ({ ...x, ...p }));
+  const drawn = shop.zones.filter((z) => z.geometry);
+  const pin = () => {
+    setBusy(true);
+    setGeo("");
+    locate((p) => {
+      setBusy(false);
+      if (!p) return setGeo("denied");
+      const z = drawn.length ? zoneFor(p, drawn.map((x) => ({ ...x, active: true, hours: null, geometry: x.geometry ?? null }))) : null;
+      put({ spot: p, ...(z ? { zoneId: z.id } : {}) });
+      if (drawn.length && !z) setGeo("out");
+    });
+  };
+  const save = () => { setTried(true); if (addrOk(a) && (!other || !a.phone.trim() || egPhone(a.phone))) onSave(other ? a : { ...a, name: "", phone: "" }); };
+  return (
+    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-3">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("نوع العنوان", "Address type")}>
+        {ADDR_KINDS.map((k) => {
+          const Icon = KIND_ICON[k.kind];
+          return (
+            <button key={k.kind} type="button" role="radio" aria-checked={a.kind === k.kind} onClick={() => put({ kind: k.kind })}
+              className={cn("inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-bold", a.kind === k.kind ? "border-brass bg-brass/15" : "border-line bg-surface-2 text-muted")}>
+              <Icon className="size-4" />{k[lang]}
+            </button>
+          );
+        })}
+      </div>
+      {a.kind === "other" ? <Input label={t("اسم العنوان", "Address name")} value={a.label} onChange={(e) => put({ label: e.target.value.slice(0, 30) })} placeholder={t("بيت أهلي، الجيم…", "Parents, gym…")} /> : null}
+      <Button variant="secondary" icon={<LocateFixed />} loading={busy} onClick={pin}>{a.spot ? t("حدد موقعي تاني", "Update my location") : t("حدد موقعي على الخريطة", "Use my location")}</Button>
+      {a.spot ? <p className="text-[12.5px] text-muted">📍 {t("اللوكيشن اتحفظ مع العنوان، والمندوب هيفتحه على الخريطة.", "Location saved with the address, the driver opens it on the map.")}</p> : null}
+      {geo === "out" ? <p className="text-[12.5px] font-semibold text-danger">{t("موقعك برا مناطق التوصيل. اختار أقرب منطقة أو اطلب استلام.", "You're outside our delivery areas. Pick the nearest area or choose pickup.")}</p> : null}
+      {geo === "denied" ? <p className="text-[12.5px] text-muted">{t("اسمح للمتصفح بالموقع أو اختار المنطقة.", "Allow location access or pick your area.")}</p> : null}
+      <label className="grid gap-1 text-[13px] font-semibold text-ink-2">
+        {t("المنطقة", "Area")}
+        <select value={a.zoneId} onChange={(e) => put({ zoneId: e.target.value })} className={cn("h-12 rounded-2xl border bg-surface-2 px-3 text-[15px] font-semibold text-ink", tried && !a.zoneId ? "border-danger" : "border-line")}>
+          <option value="">{t("اختار المنطقة…", "Choose area…")}</option>
+          {shop.zones.map((z) => <option key={z.id} value={z.id}>{nm(z.name)} · {money(z.fee)}</option>)}
+        </select>
+      </label>
+      <Input label={t("الشارع", "Street")} value={a.street} onChange={(e) => put({ street: e.target.value.slice(0, 90) })} autoComplete="address-line1" error={tried && !a.street.trim() ? t("مطلوب", "Required") : undefined} />
+      <div className="grid grid-cols-3 gap-2">
+        <Input label={a.kind === "work" ? t("المبنى", "Building") : t("عمارة/فيلا", "Building")} value={a.building} onChange={(e) => put({ building: e.target.value.slice(0, 20) })} error={tried && !a.building.trim() ? t("مطلوب", "Required") : undefined} />
+        <Input label={t("الدور", "Floor")} value={a.floor} onChange={(e) => put({ floor: e.target.value.slice(0, 10) })} />
+        <Input label={a.kind === "work" ? t("مكتب", "Office") : t("شقة", "Apt")} value={a.apt} onChange={(e) => put({ apt: e.target.value.slice(0, 10) })} />
+      </div>
+      <Input label={t("علامة مميزة (اختياري)", "Landmark (optional)")} value={a.landmark} onChange={(e) => put({ landmark: e.target.value.slice(0, 80) })} />
+      <label className="flex items-center gap-2 text-[13.5px] font-semibold">
+        <input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} className="size-5 accent-[var(--brass,#c9a227)]" />
+        {t("حد تاني هيستلم الطلب", "Someone else will receive it")}
+      </label>
+      {other ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Input label={t("اسم المستلم", "Receiver name")} value={a.name} placeholder={me.name} onChange={(e) => put({ name: e.target.value.slice(0, 40) })} />
+          <Input label={t("موبايله", "Receiver phone")} value={a.phone} inputMode="tel" dir="ltr" onChange={(e) => put({ phone: e.target.value.slice(0, 16) })} error={tried && a.phone.trim() && !egPhone(a.phone) ? t("رقم مش صحيح", "Invalid") : undefined} />
+        </div>
+      ) : null}
+      <div className="flex gap-2">
+        {onCancel ? <Button variant="ghost" onClick={onCancel}>{t("رجوع", "Back")}</Button> : null}
+        <Button className="flex-1" onClick={save}>{t("احفظ العنوان", "Save address")}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** السلة ← هتستلم إزاي ← التأكيد */
+function Checkout(p: {
+  step: null | "cart" | "where" | "confirm"; setStep: (s: null | "cart" | "where" | "confirm") => void; shop: Shop; slug: string; t: T; lang: Lang; money: (u: number) => string;
+  mode: Mode; setMode: (m: Mode) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; addr: Addr | null; addrId: string; setAddrId: (id: string) => void;
+  pickBranch: string; setPickBranch: (id: string) => void; branchId: string | null; lines: LiveLine[]; setCart: (f: (c: Line[]) => Line[]) => void; sub: number; menu: Menu; onPick: (i: MenuItem) => void;
+  here: LatLng | null; onHere: (p: LatLng) => void; me: { name: string; phone: string };
+  onPlace: (input: Parameters<typeof placeOnline>[2], me: { name: string; phone: string }) => Promise<void>;
+}) {
+  const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
+  const o = shop.online;
+  const nm = (n: unknown) => nmL(n, lang);
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const branch = shop.branches.find((b) => b.id === branchId) ?? null;
+  const zone = mode === "delivery" ? shop.zones.find((z) => z.id === addr?.zoneId) ?? null : null;
   const fee = mode === "delivery" ? zoneFeeFor(zone, sub) : 0;
   const minOrder = Math.max(major(o.minOrder || 0), mode === "delivery" ? zone?.minOrder ?? 0 : 0);
   const short = minOrder > 0 && sub < minOrder;
-  const phoneOk = !!egPhone(phone);
+  const gone = lines.filter((l) => l.gone);
   const setQty = (key: string, d: number) => setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: Math.min(50, l.qty + d) }])));
+
+  // «ضيف معاها»: the items the restaurant chose, else cheap ready items from categories not in the cart yet
+  const upsell = useMemo(() => {
+    const inCart = new Set(lines.map((l) => l.item.id));
+    const cats = new Set(lines.map((l) => l.item.categoryId));
+    const pool = menu.items.filter((i) => i.available && !inCart.has(i.id));
+    const chosen = o.upsellIds?.length ? pool.filter((i) => o.upsellIds!.includes(i.id)) : pool.filter((i) => !cats.has(i.categoryId)).sort((a, b) => a.price - b.price);
+    return chosen.slice(0, 8);
+  }, [lines, menu, o.upsellIds]);
+
+  const [name, setName] = useState(p.me.name);
+  const [phone, setPhone] = useState(p.me.phone);
+  useEffect(() => { if (step === "confirm") { setName((n) => n || p.me.name); setPhone((x) => x || p.me.phone); } }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [when, setWhen] = useState<"now" | string>("now");
+  const slots = useMemo(() => laterSlots(branch), [branch, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openNow = isOpenNow(branch);
+  useEffect(() => { if (step === "confirm" && !openNow && when === "now" && slots[0] && o.later !== false) setWhen(slots[0]); }, [step, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pay = payOf(o, branchId);
+  const payOpts: { v: PayPick; label: string; sub: string; Icon: typeof Banknote }[] = [
+    ...(pay.cash ? [{ v: "cash" as const, label: t("كاش عند الاستلام", "Cash on delivery"), sub: mode === "delivery" ? t("للمندوب", "To the driver") : t("في الفرع", "At the branch"), Icon: Banknote }] : []),
+    ...(pay.card ? [{ v: "card" as const, label: t("كارت عند الاستلام", "Card on delivery"), sub: mode === "delivery" ? t("مكنة مع المندوب", "Driver brings a card machine") : t("في الفرع", "At the branch"), Icon: CreditCard }] : []),
+    ...(pay.wallet && pay.walletNo ? [{ v: "wallet" as const, label: t("تحويل محفظة / إنستاباي", "Wallet / InstaPay transfer"), sub: pay.walletNo, Icon: Wallet }] : []),
+  ];
+  const [payment, setPayment] = useState<PayPick>("cash");
+  useEffect(() => { if (!payOpts.some((x) => x.v === payment) && payOpts[0]) setPayment(payOpts[0].v); }, [branchId, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [coupon, setCoupon] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const phoneOk = !!egPhone(phone);
+  const whereOk = mode === "delivery" ? !!addr && addrOk(addr) && !!zone : !!branch && !gone.length;
+  const copyNo = async () => { try { await navigator.clipboard.writeText(pay.walletNo ?? ""); } catch { /* the number is on screen */ } };
 
   const send = async () => {
     setTried(true);
     setError(null);
-    if (!cart.length || short) return;
-    if (!name.trim() || !phoneOk) return setError("اكتب اسمك ورقم موبايل صحيح");
-    if (mode === "delivery" && (!zone || !address.trim())) return setError("اختار المنطقة واكتب العنوان");
+    if (!lines.length || short || gone.length) return;
+    if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
+    if (!whereOk) return setStep("where");
+    if (!openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
+    const bits = [
+      when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
+      payment === "wallet" ? `💳 دفع بتحويل على ${pay.walletNo} (الزبون هيبعت صورة التحويل)` : "",
+      note.trim(),
+    ].filter(Boolean);
     setBusy(true);
     try {
-      await onPlace({
+      const at = mode === "delivery" && addr ? addrText(addr) : null;
+      await p.onPlace({
         mode, customer: { name: name.trim(), phone: phone.trim() }, branchId,
-        address: mode === "delivery" ? { zoneId, address: address.trim(), notes: withSpot(addrNotes.trim(), spot) } : null,
-        lines: cart.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
-        note: note.trim(), payment, coupon: coupon.trim(), total: sub + fee,
-      });
+        address: at && addr ? { zoneId: addr.zoneId, address: at.address, notes: at.notes } : null,
+        lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
+        note: bits.join(" · ").slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee,
+      }, { name: name.trim(), phone: phone.trim() });
     } catch (e) {
       setError(placeError(e));
     } finally {
@@ -382,71 +733,242 @@ function Checkout({ open, onClose, shop, mode, zoneId, setZoneId, spot, located,
     }
   };
 
+  const Back = lang === "en" ? ArrowLeft : ArrowRight;
+  const title = step === "cart" ? t("سلتك", "Your cart") : step === "where" ? t("هتستلم إزاي؟", "Delivery or pickup?") : t("تأكيد الطلب", "Confirm order");
+  const steps = ["cart", "where", "confirm"] as const;
+  const at = step ? steps.indexOf(step) : 0;
+  const footer = step === "cart" ? (
+    <div className="grid w-full gap-2" dir={dir}>
+      {gone.length ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">{t("شيل الأصناف اللي بالأحمر، مش متاحة في الفرع ده", "Remove the items in red, they're not available at this branch")}</p> : null}
+      {short ? <p className="text-[13px] font-semibold text-danger">{t("أقل طلب", "Minimum order")} {money(minOrder)}</p> : null}
+      <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk ? "confirm" : "where")} data-next>
+        {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
+      </Button>
+    </div>
+  ) : step === "where" ? (
+    <div className="flex w-full gap-2" dir={dir}>
+      <Button variant="ghost" icon={<Back />} onClick={() => setStep("cart")}>{t("السلة", "Cart")}</Button>
+      <Button size="lg" className="flex-1" disabled={!whereOk} onClick={() => setStep("confirm")} data-next>{t("متابعة", "Continue")}</Button>
+    </div>
+  ) : (
+    <div className="grid w-full gap-2" dir={dir}>
+      {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
+      <div className="flex gap-2">
+        <Button variant="ghost" icon={<Back />} onClick={() => setStep("where")}>{t("رجوع", "Back")}</Button>
+        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length} data-place>
+          {t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
-    <Dialog open={open} onClose={onClose} size="lg" title="طلبك"
-      footer={
-        <div className="grid w-full gap-2">
-          {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
-          <Button size="lg" onClick={send} loading={busy} disabled={!cart.length || short} data-place>
-            ابعت الطلب · <span className="num">{money(sub + fee)}</span>
-          </Button>
-        </div>
-      }>
-      <div className="grid gap-4" dir="rtl">
-        <ul className="grid gap-2">
-          {cart.map((l) => (
-            <li key={l.key} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-2.5">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14.5px] font-bold">{nm(l.item.name)}</span>
-                {l.mods.length ? <span className="block text-[12.5px] text-muted">{l.mods.map((x) => `${nm(x.m.name)}${x.qty > 1 ? ` ×${x.qty}` : ""}`).join("، ")}</span> : null}
-                {l.notes ? <span className="block text-[12.5px] text-muted">📝 {l.notes}</span> : null}
-                <span className="num mt-1 block text-[14px] font-black text-brass">{money(unitPrice(l.item, l.mods) * l.qty)}</span>
-              </span>
-              <span className="flex items-center gap-1 rounded-full border border-line p-1">
-                <button type="button" aria-label="زوّد" onClick={() => setQty(l.key, 1)} className="grid size-8 place-items-center rounded-full bg-surface-2"><Plus className="size-4" /></button>
-                <span className="num w-6 text-center font-black">{l.qty}</span>
-                <button type="button" aria-label={l.qty === 1 ? "شيل" : "قلل"} onClick={() => setQty(l.key, -1)} className="grid size-8 place-items-center rounded-full bg-surface-2">{l.qty === 1 ? <Trash2 className="size-4 text-danger" /> : <Minus className="size-4" />}</button>
-              </span>
-            </li>
-          ))}
-        </ul>
+    <Dialog open={!!step} onClose={() => setStep(null)} size="lg" title={title} footer={footer}>
+      <div className="grid gap-4" dir={dir}>
+        <ol className="grid grid-cols-3 gap-1.5" aria-label={t("الخطوات", "Steps")}>
+          {steps.map((s, i) => <li key={s} className={cn("h-1.5 rounded-full", i <= at ? "bg-brass" : "bg-surface-2")} />)}
+        </ol>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="الاسم" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? "مطلوب" : undefined} />
-          <Input label="رقم الموبايل" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={tried && !phoneOk ? "رقم مش صحيح" : undefined} />
-        </div>
-        {mode === "delivery" ? (
-          <div className="grid gap-3">
-            <label className="grid gap-1 text-[13px] font-semibold text-ink-2">
-              المنطقة
-              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className={cn("h-12 rounded-2xl border bg-surface-2 px-3 text-[15px] font-semibold text-ink", tried && !zone ? "border-danger" : "border-line")}>
-                <option value="">اختار المنطقة…</option>
-                {shop.zones.map((z) => <option key={z.id} value={z.id}>{nm(z.name)} · {money(z.fee)}</option>)}
-              </select>
-            </label>
-            <LocateMe shop={shop} spot={spot} onFound={located} />
-            <Input label="العنوان بالتفصيل" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="الشارع، رقم العمارة، الدور، الشقة" autoComplete="street-address" error={tried && !address.trim() ? "مطلوب" : undefined} />
-            <Input label="علامة مميزة (اختياري)" value={addrNotes} onChange={(e) => setAddrNotes(e.target.value)} />
-          </div>
+        {step === "cart" ? (
+          <>
+            {!lines.length ? <EmptyState icon={<ShoppingBag />} title={t("السلة فاضية", "Your cart is empty")} body={t("اختار من المنيو", "Pick something from the menu")} /> : null}
+            <ul className="grid gap-2">
+              {lines.map((l) => (
+                <li key={l.key} className={cn("flex items-start gap-3 rounded-2xl border p-2.5", l.gone ? "border-danger/50 bg-danger-soft/40" : "border-line bg-surface")}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14.5px] font-bold">{nm(l.item.name)}</span>
+                    {l.mods.length ? <span className="block text-[12.5px] text-muted">{l.mods.map((x) => `${nm(x.m.name)}${x.qty > 1 ? ` ×${x.qty}` : ""}`).join("، ")}</span> : null}
+                    {l.notes ? <span className="block text-[12.5px] text-muted">📝 {l.notes}</span> : null}
+                    {l.gone ? <span className="mt-1 block text-[12.5px] font-bold text-danger">{t("مش متاح في الفرع ده دلوقتي", "Not available at this branch now")}</span>
+                      : <span className="num mt-1 block text-[14px] font-black text-brass">{money(unitPrice(l.item, l.mods) * l.qty)}</span>}
+                  </span>
+                  <Stepper qty={l.qty} t={t} trash={l.qty === 1 || l.gone} onMinus={() => setQty(l.key, l.gone ? -99 : -1)} onPlus={() => setQty(l.key, 1)} />
+                </li>
+              ))}
+            </ul>
+            {upsell.length && lines.length ? (
+              <section className="grid gap-2">
+                <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("ضيف معاها", "Goes well with")}</h3>
+                <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                  {upsell.map((i) => {
+                    const photo = i.imageUrl ?? menuPhoto(i.name.ar);
+                    return (
+                      <button key={i.id} type="button" onClick={() => p.onPick(i)} className="grid w-32 shrink-0 gap-1 rounded-2xl border border-line bg-surface p-2 text-start hover:border-brass">
+                        {photo ? <img src={photo} alt="" loading="lazy" className="h-20 w-full rounded-xl object-cover" /> : <span className="grid h-20 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-6 text-muted" /></span>}
+                        <span className="line-clamp-2 text-[12.5px] font-bold leading-snug">{nm(i.name)}</span>
+                        <span className="flex items-center justify-between"><span className="num text-[13px] font-black text-brass">{money(i.price - (i.discount ?? 0))}</span><Plus className="size-4" /></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+          </>
         ) : null}
-        <Input label="ملاحظات على الطلب (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} />
-        <Input label="كوبون خصم (اختياري)" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} dir="ltr" hint="الخصم بيتأكد ويتطبق لما المطعم يقبل الطلب" />
-        {o.payCard ? (
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="الدفع">
-            {([["cash", "كاش عند الاستلام"], ["card", "كارت عند الاستلام"]] as const).map(([v, label]) => (
-              <button key={v} type="button" role="radio" aria-checked={payment === v} onClick={() => setPayment(v)} className={cn("h-11 rounded-xl border text-[14px] font-bold", payment === v ? "border-brass bg-brass/15" : "border-line bg-surface-2 text-muted")}>{label}</button>
-            ))}
-          </div>
-        ) : <p className="text-[13px] text-muted">الدفع كاش عند الاستلام</p>}
 
-        <dl className="grid gap-1.5 rounded-2xl bg-surface-2 p-3 text-[14px]">
-          <div className="flex justify-between"><dt>الأصناف</dt><dd className="num font-bold">{money(sub)}</dd></div>
-          {mode === "delivery" ? <div className="flex justify-between"><dt>التوصيل</dt><dd className="num font-bold">{zone ? (fee ? money(fee) : "مجاناً") : "—"}</dd></div> : null}
-          <div className="flex justify-between border-t border-line pt-1.5 text-[16px]"><dt className="font-black">الإجمالي</dt><dd className="num font-black">{money(sub + fee)}</dd></div>
-          {short ? <p className="text-[13px] font-semibold text-danger">أقل طلب {money(minOrder)}</p> : null}
-          <p className="text-[12px] text-muted">الإجمالي النهائي (والضريبة والخصومات لو فيه) بيتأكد لما المطعم يقبل طلبك.</p>
-        </dl>
+        {step === "where" ? (
+          <WherePanel shop={shop} t={t} lang={lang} money={money} mode={mode} setMode={p.setMode} addrs={p.addrs} setAddrs={p.setAddrs} addrId={p.addrId} setAddrId={p.setAddrId}
+            pickBranch={p.pickBranch} setPickBranch={p.setPickBranch} lines={lines} here={p.here} onHere={p.onHere} me={p.me} onBackToCart={() => setStep("cart")} />
+        ) : null}
+
+        {step === "confirm" ? (
+          <>
+            <button type="button" onClick={() => setStep("where")} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-2 p-3 text-start">
+              {mode === "delivery" ? <MapPin className="size-5 shrink-0 text-brass" /> : <Store className="size-5 shrink-0 text-brass" />}
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">{mode === "delivery" ? `${t("توصيل لـ", "Deliver to")} ${addr ? addrTitle(addr, lang) : ""} · ${nm(zone?.name)}` : `${t("استلام من", "Pickup at")} ${nm(branch?.name)}`}</span>
+                <span className="block truncate text-[12.5px] text-muted">{mode === "delivery" && addr ? addrText(addr).address : nm(branch?.address)}</span>
+              </span>
+              <Pencil className="size-4 text-muted" />
+            </button>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? t("مطلوب", "Required") : undefined} />
+              <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={tried && !phoneOk ? t("رقم مش صحيح", "Invalid number") : undefined} />
+            </div>
+
+            {o.later !== false ? (
+              <div className="grid gap-2">
+                <span className="text-[13px] font-semibold text-ink-2">{t("إمتى؟", "When?")}</span>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup">
+                  <button type="button" role="radio" aria-checked={when === "now"} disabled={!openNow} onClick={() => setWhen("now")}
+                    className={cn("flex h-12 items-center justify-center gap-2 rounded-xl border text-[14px] font-bold disabled:opacity-40", when === "now" ? "border-brass bg-brass/15" : "border-line bg-surface-2 text-muted")}>
+                    <Bike className="size-4" />{openNow ? t("دلوقتي", "Now") : t("مقفول دلوقتي", "Closed now")}
+                  </button>
+                  <button type="button" role="radio" aria-checked={when !== "now"} disabled={!slots.length} onClick={() => setWhen(when !== "now" ? when : slots[0])}
+                    className={cn("flex h-12 items-center justify-center gap-2 rounded-xl border text-[14px] font-bold disabled:opacity-40", when !== "now" ? "border-brass bg-brass/15" : "border-line bg-surface-2 text-muted")}>
+                    <Clock className="size-4" />{t("بعدين", "Later")}
+                  </button>
+                </div>
+                {when !== "now" ? (
+                  <select value={when} onChange={(e) => setWhen(e.target.value)} className="h-12 rounded-2xl border border-line bg-surface-2 px-3 text-[15px] font-semibold text-ink" aria-label={t("المعاد", "Time")}>
+                    {slots.map((s) => <option key={s} value={s}>{t("النهارده", "Today")} {slotLabel(s, lang)}</option>)}
+                  </select>
+                ) : null}
+                {!slots.length && !openNow ? <p className="text-[12.5px] font-semibold text-danger">{t("الفرع مقفول النهارده، جرّب فرع تاني أو بكرة.", "The branch is closed today, try another branch or tomorrow.")}</p> : null}
+              </div>
+            ) : null}
+
+            <div className="grid gap-2">
+              <span className="text-[13px] font-semibold text-ink-2">{t("الدفع", "Payment")}</span>
+              {payOpts.map(({ v, label, sub: s, Icon }) => (
+                <button key={v} type="button" role="radio" aria-checked={payment === v} onClick={() => setPayment(v)}
+                  className={cn("flex items-center gap-3 rounded-2xl border p-3 text-start", payment === v ? "border-brass bg-brass/10" : "border-line bg-surface")}>
+                  <Icon className="size-5 shrink-0" />
+                  <span className="flex-1"><span className="block font-bold">{label}</span><span className="num block text-[12.5px] text-muted" dir={v === "wallet" ? "ltr" : undefined}>{s}</span></span>
+                  <span className={cn("grid size-5 place-items-center rounded-full border-2", payment === v ? "border-brass bg-brass" : "border-line-strong")}>{payment === v ? <Check className="size-3 text-black" strokeWidth={3} /> : null}</span>
+                </button>
+              ))}
+              {payment === "wallet" ? (
+                <div className="grid gap-2 rounded-2xl bg-surface-2 p-3 text-[13px]">
+                  <p>{t("حوّل الإجمالي على الرقم ده، وبعد ما تأكد الطلب ابعت صورة التحويل واتساب للمطعم.", "Transfer the total to this number, then send the transfer screenshot to us on WhatsApp after placing the order.")}</p>
+                  <button type="button" onClick={copyNo} className="inline-flex h-9 w-fit items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold" dir="ltr"><Copy className="size-4" />{pay.walletNo}</button>
+                </div>
+              ) : null}
+              <p className="text-[12px] text-muted">{t("الدفع أونلاين بالكارت هيتفعّل قريب.", "Online card payment is coming soon.")}</p>
+            </div>
+
+            <Input label={t("كوبون أو كود نقاط (اختياري)", "Coupon or points code (optional)")} value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} dir="ltr" hint={t("الخصم بيتأكد ويتطبق لما المطعم يقبل الطلب", "The discount is checked when the restaurant accepts your order")} />
+            <Input label={t("ملاحظات على الطلب (اختياري)", "Order notes (optional)")} value={note} onChange={(e) => setNote(e.target.value.slice(0, 160))} />
+
+            <dl className="grid gap-1.5 rounded-2xl bg-surface-2 p-3 text-[14px]">
+              <div className="flex justify-between"><dt>{t("الأصناف", "Items")}</dt><dd className="num font-bold">{money(sub)}</dd></div>
+              {mode === "delivery" ? <div className="flex justify-between"><dt>{t("التوصيل", "Delivery")}</dt><dd className="num font-bold">{zone ? (fee ? money(fee) : t("مجاناً", "Free")) : "—"}</dd></div> : null}
+              <div className="flex justify-between border-t border-line pt-1.5 text-[16px]"><dt className="font-black">{t("الإجمالي", "Total")}</dt><dd className="num font-black">{money(sub + fee)}</dd></div>
+              <p className="text-[12px] text-muted">{t("الإجمالي النهائي (والضريبة والخصومات لو فيه) بيتأكد لما المطعم يقبل طلبك.", "The final total (tax and discounts) is confirmed when the restaurant accepts your order.")}</p>
+            </dl>
+          </>
+        ) : null}
       </div>
     </Dialog>
+  );
+}
+
+const STAGE: Record<string, [string, string]> = {
+  new: ["مستني المطعم يقبله", "Waiting for the restaurant"], accepted: ["اتقبل", "Accepted"], preparing: ["بيتحضّر", "Preparing"], ready: ["جاهز", "Ready"],
+  on_way: ["في الطريق", "On the way"], done: ["اتسلّم", "Delivered"], rejected: ["اترفض", "Declined"], cancelled: ["اتلغى", "Cancelled"], void: ["اتلغى", "Cancelled"],
+};
+
+function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; lang: Lang; money: (u: number) => string; onReorder: (h: Hist) => void }) {
+  const repo = useRepo();
+  const nav = useNavigate();
+  const hist = loadJSON<Hist[]>(histKey(slug), []);
+  const ids = [...new Set([...hist.map((h) => h.id), ...loadJSON<string[]>(`westeros.online.orders.${slug}`, [])])].slice(0, 10);
+  const [st, setSt] = useState<Record<string, OnlineStatus | null>>({});
+  useEffect(() => {
+    let on = true;
+    Promise.all(ids.map((id) => onlineStatus(repo, slug, id).then((s) => [id, s] as const).catch(() => [id, null] as const))).then((rows) => on && setSt(Object.fromEntries(rows)));
+    return () => { on = false; };
+  }, [repo, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ids.length) return <main className="mx-auto max-w-3xl px-4 pt-8"><EmptyState icon={<Receipt />} title={t("لسه مفيش طلبات", "No orders yet")} body={t("طلباتك من الجهاز ده هتظهر هنا", "Orders from this device show up here")} /></main>;
+  return (
+    <main className="mx-auto grid max-w-3xl gap-2.5 px-4 pt-4">
+      {ids.map((id) => {
+        const h = hist.find((x) => x.id === id);
+        const s = st[id];
+        const live = s && !["done", "rejected", "cancelled", "void"].includes(s.stage);
+        return (
+          <div key={id} className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
+            <button type="button" onClick={() => nav(`/r/${slug}/o/${id}`)} className="flex items-center gap-3 text-start">
+              <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", live ? "bg-brass text-black" : "bg-surface-2")}>{s?.mode === "takeaway" ? <Store className="size-5" /> : <Bike className="size-5" />}</span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2"><span className="num font-black">#{s?.code ?? "…"}</span>{s ? <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", live ? "bg-brass/20" : "bg-surface-2 text-muted")}>{(STAGE[s.stage] ?? STAGE.new)[lang === "en" ? 1 : 0]}</span> : null}</span>
+                {h ? <span className="block truncate text-[12.5px] text-muted">{h.names}</span> : null}
+                <span className="num block text-[12px] text-muted">{new Date(h?.at ?? s?.createdAt ?? Date.now()).toLocaleString(lang === "en" ? "en-EG" : "ar-EG", { dateStyle: "medium", timeStyle: "short" })}{h ? ` · ${money(h.total)}` : ""}</span>
+              </span>
+              {lang === "en" ? <ChevronRight className="size-4 text-muted" /> : <ChevronLeft className="size-4 text-muted" />}
+            </button>
+            {h && !live ? <Button size="sm" variant="secondary" icon={<RotateCcw />} onClick={() => onReorder(h)}>{t("اطلبه تاني", "Order again")}</Button> : null}
+          </div>
+        );
+      })}
+    </main>
+  );
+}
+
+function MeView({ shop, t, lang, setLang, me, setMe, addrs, setAddrs, install }: {
+  shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
+}) {
+  const [name, setName] = useState(me.name);
+  const [phone, setPhone] = useState(me.phone);
+  const [saved, setSaved] = useState(false);
+  const save = () => { if (!name.trim() || !egPhone(phone)) return; saveMe(name.trim(), phone.trim()); setMe(loadMe()); setSaved(true); setTimeout(() => setSaved(false), 1500); };
+  const forget = () => { saveJSON("westeros.online.me", {}); setMe(loadMe()); setName(""); setPhone(""); setAddrs([]); };
+  return (
+    <main className="mx-auto grid max-w-3xl gap-4 px-4 pt-4">
+      <section className="grid gap-3 rounded-2xl border border-line bg-surface p-3">
+        <h2 className="text-[16px] font-black">{t("بياناتي", "My details")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={phone && !egPhone(phone) ? t("رقم مش صحيح", "Invalid number") : undefined} />
+        </div>
+        <Button onClick={save} icon={saved ? <Check /> : undefined}>{saved ? t("اتحفظ", "Saved") : t("احفظ", "Save")}</Button>
+        <p className="text-[12px] text-muted">{t("بياناتك بتتحفظ على الجهاز ده 90 يوم عشان متكتبهاش كل مرة.", "Your details stay on this device for 90 days.")}</p>
+      </section>
+      <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
+        <h2 className="text-[16px] font-black">{t("عناويني", "My addresses")}</h2>
+        {!addrs.length ? <p className="text-[13px] text-muted">{t("لسه مفيش عناوين. هتضيفها أول ما تطلب توصيل.", "No addresses yet. You'll add one with your first delivery.")}</p> : null}
+        {addrs.map((a) => {
+          const Icon = KIND_ICON[a.kind];
+          return (
+            <div key={a.id} className="flex items-center gap-3 rounded-xl bg-surface-2 p-2.5">
+              <Icon className="size-5 shrink-0" />
+              <span className="min-w-0 flex-1"><span className="block font-bold">{addrTitle(a, lang)} · {nmL(shop.zones.find((z) => z.id === a.zoneId)?.name, lang)}</span><span className="block truncate text-[12.5px] text-muted">{a.street}</span></span>
+              <button type="button" aria-label={t("امسح", "Delete")} onClick={() => setAddrs(addrs.filter((x) => x.id !== a.id))} className="grid size-9 place-items-center rounded-full border border-line"><Trash2 className="size-4 text-danger" /></button>
+            </div>
+          );
+        })}
+      </section>
+      <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
+        <h2 className="text-[16px] font-black">{t("الإعدادات", "Settings")}</h2>
+        <div className="grid grid-cols-2 gap-2">
+          {(["ar", "en"] as const).map((l) => (
+            <button key={l} type="button" onClick={() => setLang(l)} className={cn("h-11 rounded-xl border font-bold", lang === l ? "border-brass bg-brass/15" : "border-line bg-surface-2 text-muted")}>{l === "ar" ? "العربي" : "English"}</button>
+          ))}
+        </div>
+        {install ? <Button variant="secondary" icon={<Download />} onClick={install}>{t("ثبّت التطبيق على موبايلك", "Install the app")}</Button> : null}
+        <Button variant="ghost" onClick={forget}>{t("امسح بياناتي من الجهاز ده", "Forget me on this device")}</Button>
+      </section>
+    </main>
   );
 }

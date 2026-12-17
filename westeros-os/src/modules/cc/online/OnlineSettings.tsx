@@ -12,6 +12,8 @@ import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
 import { listsOf } from "../lib";
 import { onlineOf, shopUrl } from "./setup";
+import { payOf } from "./shopKit";
+import type { OnlinePay } from "@/data/productionTypes";
 
 export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   const db = useDb();
@@ -70,13 +72,28 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <Head title="الطلب والدفع" />
+        <Head title="الطلب والمواعيد" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
           <Input label="جملة الترحيب" defaultValue={o.welcome} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== o.welcome && void put({ welcome: e.target.value.trim() })} />
-          <Switch label="الزبون يقدر يختار «كارت عند الاستلام»" checked={o.payCard} disabled={readOnly} onChange={(payCard) => void put({ payCard })} />
+          <Switch label="الزبون يقدر يطلب لمعاد بعدين (في مواعيد الفرع)" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
         </div>
-        <p className="text-[12.5px] text-muted">الدفع عند الاستلام (كاش أو كارت مع المندوب). الدفع أونلاين بالكارت محتاج ربط بشركة دفع، ومش مفعّل علشان مفيش تكلفة زيادة.</p>
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head title="طرق الدفع" help="اللي بيظهر للزبون في آخر خطوة. لكل فرع تقدر تخلي طرق خاصة بيه. التحويل (محفظة أو إنستاباي) بيظهر برقم التحويل، والزبون بيبعت صورة التحويل واتساب، والكاشير بيتأكد قبل ما يقبل." />
+        <PayRow label="كل الفروع" value={payOf(o, null)} readOnly={readOnly} onChange={(pay) => void put({ pay })} />
+        {tills.length > 1 ? tills.map((b) => {
+          const own = o.payBy?.[b.id];
+          return (
+            <div key={b.id} className="grid gap-2 rounded-2xl border border-line p-3">
+              <Switch label={`طرق خاصة لفرع ${b.name.ar}`} checked={!!own} disabled={readOnly}
+                onChange={(on) => { const payBy = { ...(o.payBy ?? {}) }; if (on) payBy[b.id] = payOf(o, null); else delete payBy[b.id]; void put({ payBy }); }} />
+              {own ? <PayRow value={own} readOnly={readOnly} onChange={(v) => void put({ payBy: { ...(o.payBy ?? {}), [b.id]: v } })} /> : null}
+            </div>
+          );
+        }) : null}
+        <p className="text-[12.5px] text-muted">الدفع أونلاين بالكارت محتاج ربط بشركة دفع (Paymob أو Kashier)، وهيتفعّل أول ما تشترك.</p>
       </Card>
 
       <Card className="grid gap-3 p-4">
@@ -106,6 +123,20 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           })}
         </div>
       </Card>
+    </div>
+  );
+}
+
+function PayRow({ label, value, readOnly, onChange }: { label?: string; value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
+  return (
+    <div className="grid gap-2">
+      {label ? <span className="text-[13px] font-bold">{label}</span> : null}
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Switch label="كاش عند الاستلام" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
+        <Switch label="كارت عند الاستلام" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
+        <Switch label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
+      </div>
+      {value.wallet ? <Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /> : null}
     </div>
   );
 }
