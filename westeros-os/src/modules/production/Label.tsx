@@ -77,9 +77,9 @@ export const saveLabelShift = (v: LabelShift) => {
   }
 };
 
-const TEMP: Record<MfgBatchOutput["storageTemp"], string> = { chilled: "مبرد 0-4°", frozen: "مجمد -18°", room: "حرارة الغرفة" };
-const d2 = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" });
-const t2 = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" });
+export const TEMP: Record<MfgBatchOutput["storageTemp"], string> = { chilled: "مبرد 0-4°", frozen: "مجمد -18°", room: "حرارة الغرفة" };
+export const d2 = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" });
+export const t2 = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" });
 
 export type LabelBatch = Pick<MfgBatch, "number" | "madeAt" | "chefName" | "chefCode">;
 

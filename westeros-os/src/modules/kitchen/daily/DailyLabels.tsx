@@ -8,7 +8,9 @@ import { cn } from "@/lib/cn";
 import { useNow } from "@/lib/service-calls";
 import { LABEL_SIZES, printStickers } from "@/modules/production/Label";
 import { printOf } from "@/modules/cc/print/setup";
-import { queuePrint, viaStation, type DailyPayload } from "@/modules/cc/print/station";
+import { queuePrint, stickerBytesAny, viaStation, type DailyPayload } from "@/modules/cc/print/station";
+import { btReady, btSend, btWanted } from "@/modules/cc/print/bluetooth";
+import { BtPrinter } from "@/modules/cc/print/BtPrinter";
 import { Badge, Button, Dialog, EmptyState, IconButton, Segmented, useToast } from "@/ui";
 import { DailyLabel, type DailySticker } from "./DailyLabel";
 import { dailyItems, dailyState, expiryOf, hm, lifeText, type DailyItem, type DailyLog, type DailyState } from "./model";
@@ -67,6 +69,8 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
 
   const print = async () => {
     if (!total) return;
+    const bt = btWanted() ? btReady() : null;
+    bt?.catch(() => undefined);
     setBusy(true);
     const at = new Date().toISOString();
     const picked = d.items.filter((i) => basket[i.id]);
@@ -75,7 +79,10 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
     try {
       const pset = printOf(lists, branchId);
       const station = viaStation(pset, pset.stickerPrinterId);
-      if (station) {
+      if (bt) {
+        await btSend(await stickerBytesAny({ daily: stickers, size: SIZE, design }), bt);
+        toast({ tone: "success", title: `اتبعتت ${stickers.length} ستيكر لطابعة البلوتوث`, duration: 2000 });
+      } else if (station) {
         const payload: DailyPayload = { daily: stickers, size: SIZE, design };
         await queuePrint(db, { printer: station, kind: "sticker", payload: payload as unknown as Record<string, unknown> }, staff?.id ?? null, pset);
         toast({ tone: "success", title: `اتبعتت ${stickers.length} ستيكر لـ ${station.name}`, duration: 2000 });
@@ -102,6 +109,7 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
         <Button size="lg" icon={<Printer />} loading={busy} disabled={!total} onClick={() => void print()}>اطبع {total ? `(${total})` : ""}</Button>
       </> : undefined}>
       <div className="grid gap-3">
+        <BtPrinter />
         <Segmented size="sm" label="القائمة" value={tab} onChange={setTab} options={[{ value: "items", label: "الأصناف" }, { value: "log", label: "السجل" }]} />
         {tab === "items" ? (
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">

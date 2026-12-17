@@ -11,7 +11,9 @@ import { countLabels } from "./ops";
 import { useSession } from "@/auth/session";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
-import { queuePrint, viaStation, type StickerPayload } from "@/modules/cc/print/station";
+import { queuePrint, stickerBytesAny, viaStation, type StickerPayload } from "@/modules/cc/print/station";
+import { btReady, btSend, btWanted } from "@/modules/cc/print/bluetooth";
+import { BtPrinter } from "@/modules/cc/print/BtPrinter";
 import { Num } from "./ui";
 
 /** Preview and print the stickers of a batch: one per bag / container, for each product of the batch. */
@@ -50,17 +52,26 @@ export function LabelDialog({ batch, onClose, justSaved }: { batch: MfgBatch | n
   const copies = copiesOf(output);
   const made = output.unit === "pc" ? output.count ?? 0 : output.weightKg ?? 0;
   const print = async (all: boolean) => {
+    // Bluetooth printer on this device: connect first, while the tap still counts
+    const bt = btWanted() ? btReady() : null;
+    bt?.catch(() => undefined);
     setBusy(true);
     const outs = all ? batch.outputs : [output];
     const ns = outs.map(copiesOf);
     try {
       const codes = outs.map((o) => products.find((p) => p.id === o.productId)?.code);
-      if (station) {
+      if (bt) {
+        const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes };
+        await btSend(await stickerBytesAny(payload), bt);
+        toast({ title: L(`اتبعتت ${ns.reduce((a, n) => a + n, 0)} ستيكر لطابعة البلوتوث`, "Sent to the Bluetooth printer"), tone: "success", duration: 2000 });
+      } else if (station) {
         const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes };
         await queuePrint(db, { printer: station, kind: "sticker", payload: payload as unknown as Record<string, unknown> }, staff?.id ?? null, pset);
         toast({ title: L(`اتبعتت ${ns.reduce((a, n) => a + n, 0)} ستيكر لـ ${station.name}`, `Sent to ${station.name}`), tone: "success", duration: 2000 });
       } else await printLabels(batch, outs, size, ns, shift, codes);
       await countLabels(db, batch.id, ns.reduce((a, n) => a + n, 0));
+    } catch (e) {
+      toast({ tone: "error", title: L("تعذر الطباعة", "Could not print"), description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
@@ -107,6 +118,7 @@ export function LabelDialog({ batch, onClose, justSaved }: { batch: MfgBatch | n
     >
       <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
         <div className="grid content-start gap-3">
+          <BtPrinter />
           {batch.outputs.length > 1 ? (
             <div className="flex flex-wrap gap-1.5">
               {batch.outputs.map((o, i) => (

@@ -15,6 +15,7 @@ import { BatchLabel, type LabelBatch, type LabelSize } from "@/modules/productio
 import { dotsFor, escpos, labelDots, toBase64, toMono, tspl } from "./encode";
 import { KitchenTicketView, SAMPLE_TICKET, type KitchenTicketData } from "./KitchenTicket";
 import { nodeToCanvas, pixelsOf } from "./render";
+import { drawBatchLabel, drawDailyLabel } from "./canvasLabels";
 
 export const HELPER = "http://localhost:17777";
 export const STATION_FILE = "westeros-print-station.bat";
@@ -72,6 +73,31 @@ export async function stickerBytes(p: StickerPayload | DailyPayload): Promise<Ui
       const c = await nodeToCanvas(<BatchLabel batch={p.batch} output={p.outputs[oi]} size={p.size} index={i} of={of} productCode={p.codes[oi]} />, labelDots(p.size.w));
       out.push(tspl(mono(c), { wMm: p.size.w, hMm: p.size.h }));
     }
+  }
+  return out;
+}
+
+/**
+ * the sticker bytes on any device (Saqr 2026-12-17, iPad + Bluetooth printer): the page drawing first; where the browser
+ * cannot read it back (iPad / iPhone) the same stickers drawn with plain canvas.
+ */
+export async function stickerBytesAny(p: StickerPayload | DailyPayload): Promise<Uint8Array[]> {
+  if (canDraw) {
+    try {
+      return await stickerBytes(p);
+    } catch {
+      /* tainted canvas: draw them the plain way */
+    }
+  }
+  await (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+  const out: Uint8Array[] = [];
+  if ("daily" in p) {
+    for (const st of p.daily.slice(0, 200)) out.push(tspl(mono(drawDailyLabel(st, p.size, p.design)), { wMm: p.size.w, hMm: p.size.h }));
+    return out;
+  }
+  for (let oi = 0; oi < p.outputs.length; oi++) {
+    const of = Math.max(1, Math.min(200, p.copies[oi] ?? 1));
+    for (let i = 1; i <= of; i++) out.push(tspl(mono(drawBatchLabel(p.batch, p.outputs[oi], p.size, i, of, p.codes[oi])), { wMm: p.size.w, hMm: p.size.h }));
   }
   return out;
 }
