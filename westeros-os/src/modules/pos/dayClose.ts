@@ -86,10 +86,7 @@ export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRe
     fromAt = last ? last.toAt : fixedRange(day).from;
     extend = undefined;
   }
-  if (!opts.auto) {
-    const openShifts = (await db.list("shifts", { where: { branchId, status: "open" } })).filter((s) => !device || isDeviceOf(s.device, device));
-    if (openShifts.length) throw new DayCloseError(`لازم تتقفل كل الورديات الأول (${openShifts.length} وردية مفتوحة: ${openShifts.map((s) => s.device).join("، ")})`);
-  }
+  // Saqr 2026-12-18: إقفال اليوم ما بيأثرش على الوردية (العهدة)؛ الوردية المفتوحة بتكمّل في اليوم الجديد
   const open = await openChecksOf(db, branchId, device);
   // Saqr 2026-12-16: المنع على كل الفواتير المفتوحة في الفرع (مش بس اللي اتفتحت على الجهاز ده: الكابتن والكول سنتر والأونلاين)
   const blocking = opts.blockOpen ? await openChecksOf(db, branchId, null) : open;

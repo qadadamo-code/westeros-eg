@@ -87,7 +87,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const device = deviceCode();
   const closes = useDayCloses(branchId, device);
   const openDay = openDayStart(closes);
-  const openShifts = useLive("shifts", { where: { status: "open", device, ...(branchId ? { branchId } : {}) } }, { enabled: !!branchId }).data;
   const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[]; companies?: { name: string; count: number; total: number; debt: number; max: number; level: "ok" | "near" | "over" }[] }>(null);
   const [busy, setBusy] = useState(false);
   const kitchen = useKitchenReview(!!branchId);
@@ -149,7 +148,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   };
   const go = async () => {
     if (!branchId) return;
-    if (openShifts.length) return toast({ tone: "error", title: "اقفل وردية الجهاز ده الأول", description: `${openShifts.length} وردية مفتوحة على ${device}` });
     // Saqr 2026-12-18: تقرير طلبات المطبخ المحتاجة مراجعة ما بيظهرش للكاشير؛ بيوصل للمدير على جهازه (إشعار وصوت) بعد الإقفال
     await proceed();
   };
