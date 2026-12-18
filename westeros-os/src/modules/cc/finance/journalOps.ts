@@ -62,7 +62,7 @@ const blank = { no: 0, year: 0, reverses: null, reversedBy: null, approvedBy: nu
  * رقم القيد (Saqr 2026-12-18: «duplicate key … fin_entries_no» على مبيعات يوم 17): الرقم بيتحسب من نسخة القيود اللي على الجهاز،
  * ولو جهاز تاني رحّل قيد في نفس اللحظة الرقم بيتكرر. لو اتكرر: نقرا آخر رقم من القاعدة ونجرب تاني.
  */
-const dupNo = (e: unknown) => /fin_entries_no|duplicate key/i.test(String((e as { message?: string })?.message ?? e));
+const dupNo = (e: unknown) => /fin_entries_no/i.test(String((e as { message?: string })?.message ?? e));
 async function numbered<T>(db: Db, c: { entries: Pick<FinEntry, "no" | "year">[] }, year: number, write: (no: number) => Promise<T>): Promise<T> {
   let no = nextNo(c.entries, year);
   for (let i = 0; ; i++) {
@@ -161,9 +161,18 @@ export async function postSystem(db: Db, input: EntryInput & { sourceType: strin
   const problem = entryProblem({ date: input.date, lines }, c.byId, c.settings) || (opts?.guardCash ? cashProblem(lines, c.entries, c.byId) : "");
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(input.date, c.settings.yearStartMonth);
-  const row = await numbered(db, c, year, (no) => db.insert("finEntries", {
-    ...blank, ...base({ ...input, lines, kind: input.kind ?? "auto" }, { id: null, name: "السيستم", canApprove: true }), status: "posted", year, no, postedAt: nowIso(),
-  }));
+  let row: FinEntry;
+  try {
+    row = await numbered(db, c, year, (no) => db.insert("finEntries", {
+      ...blank, ...base({ ...input, lines, kind: input.kind ?? "auto" }, { id: null, name: "السيستم", canApprove: true }), status: "posted", year, no, postedAt: nowIso(),
+    }));
+  } catch (e) {
+    // Saqr 2026-12-18 («duplicate key … fin_entries_source»): جهاز تاني رحّل نفس الحركة في نفس اللحظة، والقيد بتاعه هو القيد
+    if (!/fin_entries_source/i.test(String((e as { message?: string })?.message ?? e))) throw e;
+    const live = (await db.list("finEntries", { where: { sourceType: input.sourceType, sourceId: input.sourceId } })).find((x) => x.status === "posted" && !x.reversedBy);
+    if (!live) throw e;
+    row = live;
+  }
   c.entries.push(row);
   return row;
 }
