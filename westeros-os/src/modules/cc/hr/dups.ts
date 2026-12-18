@@ -3,7 +3,8 @@
  * the users Excel, each with its own code). Two active users are the same person when they share the name (spelling
  * differences of alef/yaa/taa marbuta ignored), the mobile number or the national ID. Pure.
  */
-import { normName } from "./sheetImport";
+/** الاسم من غير تشكيل ومسافات، والهمزات والتاء المربوطة موحدة */
+export const normName = (s: string) => String(s ?? "").replace(/[ً-ْ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, "").trim();
 
 const phoneKey = (s: string | null | undefined) => String(s ?? "").replace(/\D/g, "").slice(-10);
 
