@@ -1,6 +1,6 @@
 /** المخازن والفروع ← الملخص: stock value, movements, requests and what runs low. */
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeftRight, CalendarClock, Boxes, Building2, PieChart, ShoppingCart, Truck, Wallet, Warehouse } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, FileWarning, CalendarClock, Boxes, Building2, PieChart, ShoppingCart, Truck, Wallet, Warehouse } from "lucide-react";
 import { useLive } from "@/data/hooks";
 import { BarChart, Card, CardHeader, Segmented, StatTile } from "@/ui";
 import { num, REQUEST_STATUS, requestOpen, toLine } from "../lib";
@@ -38,6 +38,23 @@ export default function StoresSummary() {
     return [...m.entries()].map(([s, v]) => ({ key: s, label: REQUEST_STATUS[s as keyof typeof REQUEST_STATUS]?.ar ?? s, value: v }));
   };
   const heat = useMemo(() => weekHeat(moves, (m) => m.at), [moves]);
+  // استلام بدون ستيكر (Saqr 2026-12-18): per receiving branch and per employee who sent, last 90 days
+  const noSticker = useMemo(() => {
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const byBranch = new Map<string, number>(), bySender = new Map<string, number>();
+    for (const r of requests) {
+      if (r.kind !== "supply" || (r.receivedAt ?? r.at) < since) continue;
+      for (const l of r.lines) {
+        if (!l.noSticker) continue;
+        const b = r.branchId ? cc.branchName(r.branchId) : "—";
+        byBranch.set(b, (byBranch.get(b) ?? 0) + 1);
+        const s = l.sentByName || "—";
+        bySender.set(s, (bySender.get(s) ?? 0) + 1);
+      }
+    }
+    const rows = (m: Map<string, number>, p: string) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ key: p + k, label: k, value: v }));
+    return { byBranch: rows(byBranch, "b:"), bySender: rows(bySender, "s:") };
+  }, [requests, cc]);
   const daily = useMemo(() => periods("day").map((p) => moves.filter((m) => m.at.slice(0, 10) === p.from).length), [moves]);
   const healthy = cc.all.length ? Math.round(((cc.all.length - f.low.length) / cc.all.length) * 100) : 0;
   const late = requests.filter((r) => requestOpen(r) && r.dueDate && r.dueDate < new Date().toISOString().slice(0, 10)).length;
@@ -65,6 +82,8 @@ export default function StoresSummary() {
         <DonutCard icon={<ArrowLeftRight />} title="أنواع الحركات" subtitle="آخر 30 يوم" rows={kinds} empty="لا توجد حركات في آخر 30 يوم." />
         <DonutCard icon={<Truck />} title="حالات طلبات التوريد" subtitle="المفتوحة، واللي اتعملت في آخر 30 يوم" rows={status("supply")} empty="لا توجد طلبات توريد." />
         <DonutCard icon={<ShoppingCart />} title="حالات طلبات الشراء" subtitle="المفتوحة، واللي اتعملت في آخر 30 يوم" rows={status("purchase")} empty="لا توجد طلبات شراء." />
+        <ListCard icon={<FileWarning />} title="استلام بدون ستيكر حسب الفرع" subtitle="منتجات مصنعة اتستلمت بموافقة مدير من غير ستيكر، آخر 90 يوم" rows={noSticker.byBranch} format={(v) => `${v} مرة`} empty="كل الاستلام كان بالستيكر." />
+        <ListCard icon={<FileWarning />} title="استلام بدون ستيكر حسب اللي بعت" subtitle="مين بعت المنتج اللي وصل من غير ستيكر، آخر 90 يوم" rows={noSticker.bySender} format={(v) => `${v} مرة`} empty="كل الاستلام كان بالستيكر." />
         <ListCard icon={<AlertTriangle />} title="أصناف تحت الحد الأدنى" subtitle="الرصيد الحالي في كل المخازن مقارنة بحد إعادة الطلب"
           rows={f.low.slice(0, 15).map((i) => ({ key: i.id, label: i.name.ar, value: toLine(f.qtyByItem.get(i.id) ?? 0, i), tone: "var(--sf-danger)" }))}
           format={(v) => <span className="num">{num(v)}</span>} empty="مفيش أصناف تحت الحد الأدنى." />

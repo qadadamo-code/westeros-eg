@@ -8,10 +8,12 @@ import { useArea } from "../useAccess";
 import { SourceEntry } from "../finance/SourceEntry";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, CheckCircle2, PackageCheck, Play, Plus, Printer, Send, Sparkles, Timer, Truck, Wand2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, FileWarning, PackageCheck, Play, Plus, Printer, Send, Sparkles, Timer, Truck, Wand2 } from "lucide-react";
 import { useSession } from "@/auth/session";
+import { useApproval } from "@/auth/approval";
+import { LabelDialog } from "@/modules/production/LabelDialog";
 import { useDb, useLive } from "@/data/hooks";
-import type { StockRequest } from "@/data/types";
+import type { MfgBatch, StockRequest } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { labelSizes, saveLabelSize, savedLabelSize } from "@/modules/production/Label";
@@ -426,6 +428,11 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const [busy, setBusy] = useState(false);
   const [shortBy, setShortBy] = useState<Record<string, "driver" | "store" | "back">>({});
   const [shortNote, setShortNote] = useState<Record<string, string>>({});
+  // ستيكر تالف: a manufactured product received from a batch picked by hand, approved with a manager's PIN
+  const [noSt, setNoSt] = useState<Record<string, { batch: string; by: string; name: string }>>({});
+  const [lost, setLost] = useState<string | null>(null);
+  const [reprint, setReprint] = useState<MfgBatch[] | null>(null);
+  const [printing, setPrinting] = useState<MfgBatch | null>(null);
   const ctx = useMemo(() => ({
     itemById: cc.itemById,
     productByItem: new Map(cc.prod.products.map((p) => [p.stockItemId, p])),
@@ -450,7 +457,7 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const qtyOf = (itemId: string) => (typed[itemId] != null ? Number(typed[itemId] || 0) : got[itemId] ?? 0);
   const isRaw = (itemId: string) => { const l = lines.find((x) => x.itemId === itemId); return !!l && lineKind(l, cc.itemById) === "raw"; };
   // a raw material counts once its quantity is typed by hand, or its supply sticker is scanned
-  const ready = lines.filter((l) => (scans[l.itemId]?.length ?? 0) > 0 || (isRaw(l.itemId) && Number(typed[l.itemId] || 0) > 0));
+  const ready = lines.filter((l) => (scans[l.itemId]?.length ?? 0) > 0 || ((isRaw(l.itemId) || !!noSt[l.itemId]) && Number(typed[l.itemId] || 0) > 0));
   const problem = !ready.length ? "امسح الملصقات، أو اكتب كمية الخامات المستلمة" : ready.map((l) => {
     const q = qtyOf(l.itemId);
     if (!(q > 0)) return `${l.name.ar}: اكتب الكمية المستلمة`;
@@ -461,9 +468,12 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const save = async () => {
     setBusy(true);
     try {
-      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "" }])));
+      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "", noSticker: noSt[l.itemId] ?? null }])));
       toast({ tone: "success", title: "تم توثيق الاستلام", description: next.receivedAt ? "اتنقلت الكميات لمخازن الفرع" : "اتنقل اللي اتمسح. الباقي مستني الاستلام" });
-      onClose();
+      // a new expiry sticker for what came without one
+      const again = [...new Set(ready.filter((l) => noSt[l.itemId] && !(scans[l.itemId]?.length)).map((l) => noSt[l.itemId].batch))].map((n) => batches.find((b) => b.number === n)).filter(Boolean) as MfgBatch[];
+      if (again.length) setReprint(again);
+      else onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: msg(e) });
     } finally {
@@ -486,15 +496,18 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
               {lines.map((l) => {
                 const n = scans[l.itemId]?.length ?? 0;
                 const raw = isRaw(l.itemId);
-                const on = n > 0 || (raw && Number(typed[l.itemId] || 0) > 0);
+                const ns = !n ? noSt[l.itemId] : undefined;
+                const on = n > 0 || ((raw || !!ns) && Number(typed[l.itemId] || 0) > 0);
                 const t = toFor(l.itemId);
                 return (
                   <Fragment key={l.itemId}>
                   <tr className={cn("border-t border-line", on && "bg-ok-soft/30")}>
                     <td className="px-3 py-1.5"><span className="font-semibold">{l.name.ar}</span><span className="block text-[12px] text-muted">{KIND_LABEL[lineKind(l, cc.itemById) as LineKind]} · {l.unit}</span></td>
                     <td className="num px-3 py-1.5 text-end">{num(l.sentQty ?? 0)}</td>
-                    <td className="num px-3 py-1.5 text-end">{n || (raw && on ? <span className="text-[12px] font-semibold text-muted">يدوي</span> : 0)}</td>
-                    <td className="px-3 py-1.5"><div className="w-28"><Input aria-label="الكمية المستلمة" inputMode="decimal" dir="ltr" disabled={!n && !raw} placeholder={!n && raw ? "اكتب" : undefined} value={typed[l.itemId] ?? (n ? String(got[l.itemId] ?? 0) : "")} onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value.replace(/[^\d.]/g, "") }))} /></div></td>
+                    <td className="num px-3 py-1.5 text-end">{n || (ns ? <span className="text-[12px] font-semibold text-warn">بدون ستيكر · {ns.batch}</span> : raw ? (on ? <span className="text-[12px] font-semibold text-muted">يدوي</span> : 0) : (
+                      <Button size="sm" variant="ghost" icon={<FileWarning />} onClick={() => setLost(l.itemId)}>ستيكر تالف</Button>
+                    ))}</td>
+                    <td className="px-3 py-1.5"><div className="w-28"><Input aria-label="الكمية المستلمة" inputMode="decimal" dir="ltr" disabled={!n && !raw && !ns} placeholder={!n && (raw || ns) ? "اكتب" : undefined} value={typed[l.itemId] ?? (n ? String(got[l.itemId] ?? 0) : "")} onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value.replace(/[^\d.]/g, "") }))} /></div></td>
                     <td className="px-3 py-1.5"><Select aria-label="يتخزن في" value={to[l.itemId] ?? ""} onChange={(e) => setTo((p) => ({ ...p, [l.itemId]: e.target.value }))} options={t.length ? t.map((o) => ({ value: o.id, label: o.name.ar })) : [{ value: "", label: "لا يوجد مخزن مناسب" }]} /></td>
                   </tr>
                   {on && qtyOf(l.itemId) > 0 && qtyOf(l.itemId) < (l.sentQty ?? 0) - 1e-6 ? (
@@ -516,6 +529,41 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
           </table>
         </div>
         <p className="text-[13px] text-muted">المنتج المصنع اللي ماتمسحش ملصقه، والخامة اللي ماتمسحتش ولا اتكتبت كميتها، مش هيتنقلوا ويفضلوا مستنيين الاستلام. الكمية بتتنقل من المخزن اللي اتبعتت منه لمخزن فرعك بعد التأكيد.</p>
+      </div>
+      {lost ? (() => {
+        const l = lines.find((x) => x.itemId === lost)!;
+        return <NoStickerDialog itemId={lost} name={l.name.ar} unit={l.unit} sent={l.sentQty ?? 0} batches={batches} onClose={() => setLost(null)}
+          onDone={(v) => { setNoSt((p) => ({ ...p, [lost]: { batch: v.batch, by: v.by, name: v.name } })); setTyped((p) => ({ ...p, [lost]: String(v.qty) })); setLost(null); }} />;
+      })() : null}
+      {reprint ? (
+        <Dialog open onClose={onClose} size="sm" title="اطبع ستيكر صلاحية جديد" description="المنتجات اللي وصلت من غير ستيكر: اطبعلها ستيكر جديد من نفس التشغيلة والزقه عليها في المخزن"
+          footer={<div className="flex justify-end"><Button variant="ghost" onClick={onClose}>خلصت</Button></div>}>
+          <ul className="grid gap-2">{reprint.map((b) => (
+            <li key={b.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2"><span className="num min-w-0 flex-1 truncate font-semibold" dir="ltr">{b.number}</span><Button size="sm" icon={<Printer />} onClick={() => setPrinting(b)}>اطبع</Button></li>
+          ))}</ul>
+        </Dialog>
+      ) : null}
+      {printing ? <LabelDialog batch={printing} onClose={() => setPrinting(null)} /> : null}
+    </Dialog>
+  );
+}
+
+/** ستيكر تالف: pick the batch the product came from and the quantity; a manager with «اعتماد استلام بدون ستيكر» approves */
+function NoStickerDialog({ itemId, name, unit, sent, batches, onClose, onDone }: { itemId: string; name: string; unit: string; sent: number; batches: MfgBatch[]; onClose: () => void; onDone: (v: { batch: string; qty: number; by: string; name: string }) => void }) {
+  const approve = useApproval();
+  const options = useMemo(() => batches.filter((b) => b.status !== "void" && b.outputs.some((o) => o.stockItemId === itemId))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 40), [batches, itemId]);
+  const [batch, setBatch] = useState(options[0]?.number ?? "");
+  const [qty, setQty] = useState(String(sent || ""));
+  const q = Number(qty || 0);
+  const problem = !batch ? "مفيش تشغيلات للمنتج ده" : !(q > 0) ? "اكتب الكمية المستلمة" : q > sent + 1e-6 ? `أكبر من المرسل (${num(sent)})` : "";
+  return (
+    <Dialog open onClose={onClose} size="sm" title={`ستيكر ${name} تالف أو ضايع`} description="اختار التشغيلة اللي جه منها المنتج واكتب الكمية. الاستلام بيحتاج رقم سري لمدير عنده صلاحية «اعتماد استلام بدون ستيكر»، وبيتسجل في الطلب"
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button>
+        <Button icon={<CheckCircle2 />} disabled={!!problem} onClick={async () => { const a = await approve({ kind: "supply.noSticker" }, `استلام ${name} بدون ستيكر`); if (a) onDone({ batch, qty: q, by: a.id, name: a.name ?? "" }); }}>اعتماد</Button></div>}>
+      <div className="grid gap-3">
+        <Select label="التشغيلة" value={batch} onChange={(e) => setBatch(e.target.value)} options={options.length ? options.map((b) => ({ value: b.number, label: `${b.number} · ${fmtDay(b.createdAt)}` })) : [{ value: "", label: "مفيش تشغيلات" }]} />
+        <Input label={`الكمية المستلمة (${unit})`} inputMode="decimal" dir="ltr" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ""))} />
       </div>
     </Dialog>
   );

@@ -22,6 +22,11 @@ export const SUPPLY_PERMS = [
     label: "إشعارات وتنفيذ طلبات التوريد",
     help: "لأمين المخزن: يوصله إشعار ورسالة عند فتح السيستم بطلبات التوريد للمنتجات المتخزنة في المخازن اللي هو أمينها. يحدد حالة الطلب (قيد التنفيذ أو مؤجل لموعد تاني) والكمية اللي اتبعتت، ويطبع ملصق الخامات.",
   },
+  {
+    id: "supply.noSticker",
+    label: "اعتماد استلام بدون ستيكر",
+    help: "لما ستيكر منتج مصنع يضيع أو يتشوه في النقل: يعتمد برقمه السري استلامه من التشغيلة اللي بتتختار بالإيد. بيتسجل في الطلب مين اعتمد.",
+  },
 ] as const;
 /** طلب شراء */
 export const PURCHASE_PERMS = [
@@ -118,8 +123,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
-  manager: ["supply.branch", "supply.handle", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  admin: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
+  manager: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print"],

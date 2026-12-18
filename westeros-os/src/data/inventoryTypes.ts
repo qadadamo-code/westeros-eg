@@ -125,6 +125,9 @@ export interface StockRequestLine {
   shortQty?: number | null;
   shortBy?: "driver" | "store" | "back" | null;
   shortNote?: string;
+  /** استلام بدون ستيكر (Saqr 2026-12-18): a manufactured product whose sticker was lost or unreadable, received from the
+   *  batch picked by hand with a manager's approval */
+  noSticker?: { batch: string; by: string; name: string } | null;
   /** طلب شراء: the purchase invoice (finDocs) that entered this line's received quantity into the warehouse */
   invoiceId?: string | null;
 }

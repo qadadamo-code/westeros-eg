@@ -209,7 +209,7 @@ export function matchScan(req: StockRequest, scanned: Record<string, string[]>, 
  */
 export const SHORT_BY: Record<"driver" | "store" | "back", string> = { driver: "على السواق", store: "على المخزن اللي بعت", back: "ما اتبعتش (فاضل في المخزن)" };
 
-export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[]; /** فرق الاستلام: who carries sent − received */ shortBy?: "driver" | "store" | "back"; shortNote?: string }>) {
+export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[]; /** فرق الاستلام: who carries sent − received */ shortBy?: "driver" | "store" | "back"; shortNote?: string; noSticker?: { batch: string; by: string; name: string } | null }>) {
   const req = await db.get("stockRequests", reqId);
   if (!req) throw new SupplyError("الطلب غير موجود");
   if (req.receivedAt) throw new SupplyError("الطلب اتستلم قبل كده");
@@ -222,7 +222,7 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
     const item = items.get(l.itemId);
     if (!item) throw new SupplyError(`الصنف ${l.name.ar} غير موجود`);
     // مواد الخام: the quantity may be typed by hand (صقر 18-12-2026); a manufactured product is still received by its sticker
-    if (!g.scans.length && lineKind(l, items) !== "raw") throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
+    if (!g.scans.length && lineKind(l, items) !== "raw" && !g.noSticker?.batch) throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
     const qty = Math.round(g.qty * 1000) / 1000;
     if (!(qty > 0)) throw new SupplyError(`اكتب الكمية المستلمة من ${l.name.ar}`);
     if (qty > (l.sentQty ?? 0) + 1e-6) throw new SupplyError(`الكمية المستلمة من ${l.name.ar} أكبر من اللي اتبعت`);
@@ -232,7 +232,7 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
     if (!to) throw new SupplyError(`اختر المخزن اللي ${l.name.ar} هيتخزن فيه`);
     if (req.branchId && to.branchId !== req.branchId) throw new SupplyError(`${l.name.ar}: المخزن لازم يكون في الفرع اللي طالب`);
     if (to.id === from.id) throw new SupplyError(`${l.name.ar}: مخزن الخروج ومخزن الاستلام واحد`);
-    return { line: l, item, from, to, qty, base: toBaseQty(qty, item), scans: g.scans };
+    return { line: l, item, from, to, qty, base: toBaseQty(qty, item), scans: g.scans, noSticker: g.scans.length ? null : g.noSticker ?? null };
   });
   for (const m of moves) {
     const have = (await db.get("stockLevels", levelId(db.restaurantId, m.from.id, m.item.id)))?.qty ?? 0;
@@ -264,12 +264,12 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
   const lines = req.lines.map((l) => {
     const m = byItem.get(l.itemId);
     const x = shortOf.get(l.itemId);
-    return m ? { ...l, receivedQty: m.qty, toLocationId: m.to.id, scans: m.scans, ...(x?.short ? { shortQty: x.short, shortBy: x.by, shortNote: x.note } : {}) } : l;
+    return m ? { ...l, receivedQty: m.qty, toLocationId: m.to.id, scans: m.scans, ...(m.noSticker ? { noSticker: m.noSticker } : {}), ...(x?.short ? { shortQty: x.short, shortBy: x.by, shortNote: x.note } : {}) } : l;
   });
   const settled = lines.every((l) => l.receivedQty != null || (l.sentQty != null && !l.sentQty));
   return db.update("stockRequests", req.id, {
     lines,
     ...(settled ? { status: "done" as const, receivedAt: nowIso() } : {}),
-    history: [...(req.history ?? []), event(actor, "received", moves.map((m) => `${m.line.name.ar}: ${m.qty} ${m.line.unit}${m.qty < (m.line.sentQty ?? 0) ? ` من ${m.line.sentQty}` : ""}`).join("، "))],
+    history: [...(req.history ?? []), event(actor, "received", moves.map((m) => `${m.line.name.ar}: ${m.qty} ${m.line.unit}${m.qty < (m.line.sentQty ?? 0) ? ` من ${m.line.sentQty}` : ""}${m.noSticker ? ` (بدون ستيكر، تشغيلة ${m.noSticker.batch}، اعتمد ${m.noSticker.name})` : ""}`).join("، "))],
   });
 }
