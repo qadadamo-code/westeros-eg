@@ -5,8 +5,8 @@ import { useTabs } from "../useAccess";
 export function useMfgTabs() {
   // the tabs this employee may see (المستخدمين ← الأدوار)
   const { tabs, first } = useTabs([
-          { to: "/manufacturing", end: true, label: "تصنيع صنف", icon: <PlusCircle />, area: "mfg.make" },
-          { to: "/manufacturing/plan", label: "خطة اليوم", icon: <CalendarCheck />, area: "mfg.make" },
+          { to: "/manufacturing", end: true, label: "خطة اليوم", icon: <CalendarCheck />, area: "mfg.make" },
+          { to: "/manufacturing/make", label: "تصنيع صنف", icon: <PlusCircle />, area: "mfg.make" },
           { to: "/manufacturing/recipes", label: "الوصفات", icon: <BookOpenCheck />, area: "mfg.recipes" },
           { to: "/manufacturing/log", label: "سجل التشغيلات", icon: <ClipboardList />, area: "mfg.log" },
           { to: "/manufacturing/yield", label: "اختبار العائد", icon: <Percent />, area: "mfg.log" },

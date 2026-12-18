@@ -13,6 +13,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChefHat, Clock3, Flame, LayoutGrid, ListChecks, Scale, Search, ShieldCheck, Thermometer, Video, Wrench, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
+import { usePlanMoves } from "./planMoves";
 import { cn } from "@/lib/cn";
 import { searchHit } from "@/lib/search";
 import { EmptyState, Input, Skeleton } from "@/ui";
@@ -73,7 +74,7 @@ export default function ChefTablet() {
               </li>
             ))}
           </ol>
-          <button type="button" onClick={() => nav("/manufacturing/plan")} className="ms-auto grid size-12 shrink-0 place-items-center rounded-2xl border border-line text-ink-2 hover:text-ink lg:ms-0" aria-label="اقفل شاشة التصنيع"><X className="size-6" /></button>
+          <button type="button" onClick={() => nav("/manufacturing")} className="ms-auto grid size-12 shrink-0 place-items-center rounded-2xl border border-line text-ink-2 hover:text-ink lg:ms-0" aria-label="اقفل شاشة التصنيع"><X className="size-6" /></button>
         </div>
         <div className="h-1 bg-line/50"><div className="h-full bg-brass transition-all" style={{ width: `${((at + 1) / 4) * 100}%` }} /></div>
       </header>
@@ -112,8 +113,7 @@ function BigButton({ children, icon, onClick, tone = "primary", className, disab
 
 function PlanStage({ prod, onPick }: { prod: ReturnType<typeof useProduction>; onPick: (p: MfgProduct) => void }) {
   const levels = useLive("stockLevels").data;
-  const since = useMemo(() => new Date(Date.now() - 35 * 86_400_000).toISOString(), []);
-  const moves = useLive("stockMoves", { gte: { at: since } });
+  const moves = usePlanMoves(prod);
   const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
   const rows = useMemo(() => {

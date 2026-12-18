@@ -14,8 +14,8 @@ import { buildPlan, SAFETY, type PlanRow } from "@/modules/production/plan";
 import { setDailyMinimum } from "@/modules/production/PlanPage";
 import { Num } from "@/modules/production/ui";
 import { categoryName, useProduction } from "@/modules/production/useProduction";
+import { usePlanMoves } from "./planMoves";
 
-const SINCE = 35 * 86_400_000;
 type Show = "make" | "done" | "all";
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -24,8 +24,7 @@ export default function Plan() {
   const prod = useProduction();
   const nav = useNavigate();
   const levels = useLive("stockLevels").data;
-  const since = useMemo(() => new Date(Date.now() - SINCE).toISOString(), []);
-  const movesLive = useLive("stockMoves", { gte: { at: since } });
+  const movesLive = usePlanMoves(prod);
   const [q, setQ] = useState("");
   const [show, setShow] = useState<Show>("make");
   const [edit, setEdit] = useState<PlanRow | null>(null);
@@ -74,7 +73,7 @@ export default function Plan() {
                   ) : made ? (
                     <span className="text-[15px] font-bold text-ok">اتعمل النهارده <span className="num">{fmt(r.madeToday)}</span> {u(r)}</span>
                   ) : r.status === "ok" ? <Badge tone="ok">كفاية</Badge> : <Badge tone="neutral">حدد الكمية المثالية</Badge>}
-                  {r.status === "make" && can("production.run") ? <Button size="lg" icon={<Play />} onClick={() => nav(`/manufacturing?product=${r.product.id}`)}>ابدأ</Button> : null}
+                  {r.status === "make" && can("production.run") ? <Button size="lg" icon={<Play />} onClick={() => nav(`/manufacturing/make?product=${r.product.id}`)}>ابدأ</Button> : null}
                 </div>
                 <dl className="grid grid-cols-3 gap-2 rounded-2xl bg-surface-2/60 p-2.5 text-center">
                   <Fig label="الموجود" value={`${fmt(r.onHand)}`} sub={r.expiring > 0 ? `بينتهي ${fmt(r.expiring)}` : undefined} danger={r.expiring > 0} />
