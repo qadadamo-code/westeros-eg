@@ -24,7 +24,7 @@ interface Kind { id: string; brand: string; title: string; link: Link; models: s
 export const DEVICE_KINDS: Kind[] = [
   { id: "zk-push", brand: "ZKTeco", title: "ZKTeco بخاصية Cloud Server (ADMS)", link: "push", how: "البصمة بتوصل للنظام أول بأول عن طريق الإنترنت",
     models: ["SpeedFace-V5L", "SpeedFace-V4L", "ProFace X", "MB160", "MB360", "MB460", "MB560-VL", "iFace 702", "iFace 880", "uFace 800", "uFace 302", "K40 Pro", "K50", "F18", "F22", "G4", "Horus E1", "xFace 600", "Inbio", "موديل تاني"] },
-  { id: "zk-lan", brand: "ZKTeco", title: "ZKTeco على شبكة المطعم (من غير Cloud Server)", link: "lan", how: "برنامج محطة الطباعة على كمبيوتر المطعم بيسحب البصمات من الجهاز كل 3 دقايق ويرفعها لحاله",
+  { id: "zk-lan", brand: "ZKTeco", title: "ZKTeco على شبكة المطعم (من غير Cloud Server)", link: "lan", how: "برنامج محطة الطباعة على كمبيوتر أو تابلت المطعم بيسحب البصمات من الجهاز كل 3 دقايق ويرفعها لحاله",
     models: ["K14 Pro", "K14", "K20", "K40", "X628", "U160", "iClock 360", "TX628", "MB20", "MB160", "موديل تاني"] },
   { id: "zk-file", brand: "ZKTeco", title: "ZKTeco بالفلاشة أو ملف", link: "file", how: "تنزّل ملف الحضور من برنامج ZKTime / ZKBio Time أو فلاشة وترفعه هنا",
     models: ["K14", "K20", "X628", "U160", "iClock 360", "TX628", "MB20", "موديل تاني"] },
@@ -294,7 +294,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
 /**
  * محطة البصمة of one branch (Saqr 2026-12-18): when the branch already has a working station (the print one) it just
  * shows it connected, no download. With none, or only a stopped one, it offers the program; linked from here it is
- * named «محطة البصمة - الفرع». Only the Windows program reads LAN terminals.
+ * named «محطة البصمة - الفرع». The Windows program and the Android app (1.3+) read LAN terminals.
  */
 function BranchStation({ branchId, bare = false, lan = [] }: { branchId: string | null; bare?: boolean; lan?: AttendanceDevice[] }) {
   const db = useDb();
@@ -310,9 +310,10 @@ function BranchStation({ branchId, bare = false, lan = [] }: { branchId: string 
   }, [db]);
   const name = branches.find((b) => b.id === branchId)?.name.ar ?? "";
   const mine = (rows ?? []).filter((r) => !branchId || !r.branchId || r.branchId === branchId);
-  const win = mine.filter((r) => r.os !== "android");
+  // برنامج أندرويد 1.3 بيسحب البصمة كمان (Saqr 2026-12-18)، فكل المحطات تنفع
+  const win = mine;
   const live = win.filter(stationAlive);
-  const androidOnly = mine.length > 0 && !win.length;
+  const android = live.some((r) => r.os === "android");
   // محطة شغالة بس ما سحبتش من الجهاز في آخر ربع ساعة = نسخة قديمة من البرنامج (قبل سحب البصمة) أو الجهاز مش على نفس الشبكة
   const unread = lan.filter((d) => !d.lastStamp?.startsWith("error: ") && (!d.lastSeenAt || Date.now() - Date.parse(d.lastSeenAt) > 15 * 60_000));
   const stale = live.length > 0 && unread.length > 0;
@@ -328,12 +329,10 @@ function BranchStation({ branchId, bare = false, lan = [] }: { branchId: string 
           </div>
         ) : win.length ? (
           <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">محطة الفرع ({win.map((r) => r.name || "محطة").join("، ")}) مش شغالة دلوقتي، آخر ظهور {when(win[0])}. شغّل الكمبيوتر بتاعها، ولو ما رجعتش نزّل البرنامج تاني عليه.</p>
-        ) : androidOnly ? (
-          <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">محطة الفرع على تابلت أندرويد، وده ما بيسحبش البصمة. نزّل برنامج المحطة على كمبيوتر ويندوز على نفس شبكة جهاز البصمة.</p>
         ) : (
-          <p className="text-[13px] text-ink-2">مفيش محطة في الفرع ده. نزّل البرنامج على كمبيوتر ويندوز على نفس شبكة جهاز البصمة، وافتح شاشة المحطة من نفس الكمبيوتر: هتتسجل باسم «محطة البصمة{name ? ` - ${name}` : ""}» (لو مفيش طابعات في الفرع ده).</p>
+          <p className="text-[13px] text-ink-2">مفيش محطة في الفرع ده. نزّل البرنامج على كمبيوتر ويندوز أو تابلت أندرويد على نفس شبكة جهاز البصمة، وافتح شاشة المحطة من نفس الجهاز: هتتسجل باسم «محطة البصمة{name ? ` - ${name}` : ""}» (لو مفيش طابعات في الفرع ده).</p>
         )}
-      {stale ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">المحطة شغالة بس لسه ما سحبتش من {unread.map((d) => d.name).join("، ")}. غالباً البرنامج اللي على الكمبيوتر نسخة قديمة قبل سحب البصمة: نزّله من هنا وشغّله مرة واحدة على نفس الكمبيوتر (بيحل مكان القديم وبيفضل مربوط ومش محتاج ربط تاني).</p> : null}
+      {stale ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">المحطة شغالة بس لسه ما سحبتش من {unread.map((d) => d.name).join("، ")}. {android ? "غالباً تطبيق المحطة على التابلت نسخة قديمة قبل سحب البصمة: امسح تطبيق «محطة وستروس» القديم من التابلت، ونزّل الجديد من هنا (تبويب أندرويد) وثبّته، وبعدين افتح الكاشير على نفس التابلت عشان يتربط تاني." : "غالباً البرنامج اللي على الكمبيوتر نسخة قديمة قبل سحب البصمة: نزّله من هنا وشغّله مرة واحدة على نفس الكمبيوتر (بيحل مكان القديم وبيفضل مربوط ومش محتاج ربط تاني)."}</p> : null}
       {rows !== null && (!live.length || stale) ? <StationSetup finger /> : rows !== null ? (
         more ? <StationSetup finger /> : <button type="button" onClick={() => setMore(true)} className="w-fit text-[12.5px] text-muted underline">تنزيل البرنامج على كمبيوتر تاني</button>
       ) : null}

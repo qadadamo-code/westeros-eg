@@ -15,11 +15,12 @@ import java.util.zip.GZIPInputStream;
 /**
  * Westeros print station core (same job as public/westeros-station.sh in Termux): a tiny HTTP server on
  * 127.0.0.1:17777 that the Westeros web app talks to (/ping, /link, /print), and a loop that claims this branch's
- * print jobs from Supabase and sends them to the network printers by IP (port 9100).
+ * print jobs from Supabase and sends them to the network printers by IP (port 9100). Since 1.3 it also reads the
+ * ZKTeco fingerprint terminals on the restaurant network (Zk.java) every 3 minutes.
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 3;
+    static final int VERSION = 4;
     private static Station inst;
     private final SharedPreferences prefs;
     private volatile JSONObject cfg;
@@ -56,6 +57,7 @@ final class Station {
         running = true;
         new Thread(this::serve, "station-http").start();
         new Thread(this::pollForever, "station-poll").start();
+        new Thread(this::fingerForever, "station-finger").start();
         log("المحطة شغالة");
     }
 
@@ -155,6 +157,56 @@ final class Station {
             if (jobs.length() == 0) sleep(1500);
             if (lastLog.startsWith("السيرفر")) lastLog = "";
         }
+    }
+
+    // ---------- fingerprint terminals on the restaurant network (Saqr 2026-12-18) ----------
+    // Every 3 minutes: ask Westeros which ZKTeco terminals this branch reads over the network (TCP 4370), read each
+    // one's log and send the new punches with the station key. Same job as the Windows program.
+    private void fingerForever() {
+        sleep(20000);
+        while (true) {
+            long wait = 180000;
+            try { if (cfg != null) wait = fingerOnce(); } catch (Throwable t) { log("البصمة: " + t.getMessage()); }
+            sleep(wait);
+        }
+    }
+
+    private long fingerOnce() throws Exception {
+        String token = cfg.getString("token");
+        Object r;
+        try { r = rpc("attendance_station_devices", new JSONObject().put("p_token", token)); }
+        catch (Exception e) { logOnce("البصمة: " + e.getMessage()); return 1800000; }
+        JSONArray devs = r instanceof JSONArray ? (JSONArray) r : new JSONArray();
+        for (int i = 0; i < devs.length(); i++) {
+            JSONObject d = devs.optJSONObject(i);
+            if (d == null || d.optString("serial").isEmpty() || d.optString("lan").isEmpty()) continue;
+            String serial = d.getString("serial");
+            String[] parts = d.getString("lan").split(":");
+            int port = 4370; long key = 0;
+            try { if (parts.length > 1 && !parts[1].isEmpty()) port = Integer.parseInt(parts[1]); } catch (Exception ignored) {}
+            try { if (parts.length > 2 && !parts[2].isEmpty()) key = Long.parseLong(parts[2]); } catch (Exception ignored) {}
+            try {
+                List<Zk.Punch> rows = Zk.attendance(parts[0], port, key);
+                String since = d.isNull("since") ? "" : d.optString("since");
+                JSONArray fresh = new JSONArray();
+                for (Zk.Punch p : rows)
+                    if (since.isEmpty() || p.t.compareTo(since) >= 0)
+                        fresh.put(new JSONObject().put("u", p.u).put("t", p.t).put("s", p.s).put("v", p.v));
+                int sent = 0;
+                for (int k = 0; k < fresh.length() || k == 0; k += 300) {
+                    JSONArray part = new JSONArray();
+                    for (int j = k; j < Math.min(k + 300, fresh.length()); j++) part.put(fresh.get(j));
+                    Object n = rpc("attendance_station_push", new JSONObject().put("p_token", token).put("p_serial", serial).put("p_rows", part).put("p_error", JSONObject.NULL));
+                    try { sent += Integer.parseInt(String.valueOf(n)); } catch (Exception ignored) {}
+                }
+                log("البصمة " + serial + ": " + rows.size() + " على الجهاز، " + sent + " جديد");
+            } catch (Exception e) {
+                String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                log("البصمة " + serial + ": " + err);
+                try { rpc("attendance_station_push", new JSONObject().put("p_token", token).put("p_serial", serial).put("p_rows", new JSONArray()).put("p_error", err)); } catch (Exception ignored) {}
+            }
+        }
+        return 180000;
     }
 
     /** the watchdog: the poll thread got stuck (no turn for 2 minutes), so start a fresh one */
