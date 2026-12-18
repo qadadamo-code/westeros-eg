@@ -10,7 +10,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 const ShiftOps = lazy(() => import("./ShiftPage"));
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ROLE_RANK } from "@/auth/roles";
 import { motion } from "motion/react";
 import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
@@ -106,10 +105,8 @@ export default function Register() {
   const zoom = pageZoomed() ? 1 : zoomSet;
   const approve = useApproval();
   const navTo = useNavigate();
-  const openEta = async () => {
-    const st = session.staff;
-    if (st && ROLE_RANK[st.role] >= ROLE_RANK.manager) return navTo("/pos/eta");
-    if (await approve({ kind: "shift.other" }, "فتح شاشة ETA")) navTo("/pos/eta");
+  const openEta = () => {
+    navTo("/pos/eta"); // the route itself asks for the manager (ManagerOnly in PosPage)
   };
   const { toast } = useToast();
   const session = useSession();
