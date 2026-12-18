@@ -57,6 +57,25 @@ const base = (i: EntryInput, actor: Actor) => ({
 const blank = { no: 0, year: 0, reverses: null, reversedBy: null, approvedBy: null, postedAt: null, reason: "" };
 
 /** حفظ كمسودة: nothing is checked but the date; a draft moves no balance. */
+
+/**
+ * رقم القيد (Saqr 2026-12-18: «duplicate key … fin_entries_no» على مبيعات يوم 17): الرقم بيتحسب من نسخة القيود اللي على الجهاز،
+ * ولو جهاز تاني رحّل قيد في نفس اللحظة الرقم بيتكرر. لو اتكرر: نقرا آخر رقم من القاعدة ونجرب تاني.
+ */
+const dupNo = (e: unknown) => /fin_entries_no|duplicate key/i.test(String((e as { message?: string })?.message ?? e));
+async function numbered<T>(db: Db, c: { entries: Pick<FinEntry, "no" | "year">[] }, year: number, write: (no: number) => Promise<T>): Promise<T> {
+  let no = nextNo(c.entries, year);
+  for (let i = 0; ; i++) {
+    try {
+      return await write(no);
+    } catch (e) {
+      if (!dupNo(e) || i >= 6) throw e;
+      const [top] = await db.list("finEntries", { where: { year }, orderBy: [{ field: "no", dir: "desc" }], limit: 1 }).catch(() => [] as FinEntry[]);
+      no = Math.max(no, top?.no ?? 0) + 1 + (i > 1 ? Math.floor(Math.random() * 3) : 0);
+    }
+  }
+}
+
 export async function saveDraft(db: Db, row: FinEntry | null, input: EntryInput, actor: Actor): Promise<FinEntry> {
   if (row && row.status !== "draft" && row.status !== "rejected") throw new JournalError("القيد المرحل لا يعدل. اعمل قيد عكسي ثم قيد جديد.");
   const f = { ...base(input, actor), status: "draft" as const, year: fiscalYear(input.date || nowIso().slice(0, 10)) };
@@ -74,10 +93,13 @@ export async function submitEntry(db: Db, row: FinEntry | null, input: EntryInpu
   if (short) throw new JournalError(short);
   const year = fiscalYear(f.date, c.settings.yearStartMonth);
   const wait = c.settings.approvalLimit != null && amountOf(f) > c.settings.approvalLimit && !actor.canApprove;
-  const state = wait
-    ? { status: "pending" as const, year, no: 0, postedAt: null, approvedBy: null }
-    : { status: "posted" as const, year, no: nextNo(c.entries, year), postedAt: nowIso(), approvedBy: actor.id };
-  return row ? db.update("finEntries", row.id, { ...f, ...state, reason: "" }) : db.insert("finEntries", { ...blank, ...f, ...state });
+  const put = (no: number) => {
+    const state = wait
+      ? { status: "pending" as const, year, no: 0, postedAt: null, approvedBy: null }
+      : { status: "posted" as const, year, no, postedAt: nowIso(), approvedBy: actor.id };
+    return row ? db.update("finEntries", row.id, { ...f, ...state, reason: "" }) : db.insert("finEntries", { ...blank, ...f, ...state });
+  };
+  return wait ? put(0) : numbered(db, c, year, put);
 }
 
 export async function approveEntry(db: Db, id: string, actor: Actor): Promise<FinEntry> {
@@ -87,7 +109,7 @@ export async function approveEntry(db: Db, id: string, actor: Actor): Promise<Fi
   if (!actor.canApprove) throw new JournalError("ليس لديك صلاحية اعتماد القيود");
   const problem = entryProblem(e, c.byId, c.settings, { manual: true }) || cashProblem(e.lines, c.entries, c.byId);
   if (problem) throw new JournalError(problem);
-  return db.update("finEntries", id, { status: "posted", no: nextNo(c.entries, e.year), postedAt: nowIso(), approvedBy: actor.id });
+  return numbered(db, c, e.year, (no) => db.update("finEntries", id, { status: "posted", no, postedAt: nowIso(), approvedBy: actor.id }));
 }
 export async function rejectEntry(db: Db, id: string, reason: string, actor: Actor): Promise<FinEntry> {
   const e = await db.get("finEntries", id);
@@ -118,10 +140,10 @@ export async function reverseEntry(db: Db, id: string, opts: { date: string; mem
   const problem = entryProblem({ date: opts.date, lines }, c.byId, c.settings) || cashProblem(lines, c.entries, c.byId);
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(opts.date, c.settings.yearStartMonth);
-  const rev = await db.insert("finEntries", {
+  const rev = await numbered(db, c, year, (no) => db.insert("finEntries", {
     ...blank, date: opts.date, memo: (opts.memo?.trim() || `عكس القيد ${e.year}/${e.no}: ${e.memo}`).slice(0, 500), lines, branchId: e.branchId, kind: "reversal", status: "posted", attachments: [], meta: {},
-    sourceType: e.sourceType ? `reversal:${e.sourceType}` : null, sourceId: e.sourceId, createdBy: actor.id, createdByName: actor.name, year, no: nextNo(c.entries, year), postedAt: nowIso(), approvedBy: actor.id, reverses: e.id,
-  });
+    sourceType: e.sourceType ? `reversal:${e.sourceType}` : null, sourceId: e.sourceId, createdBy: actor.id, createdByName: actor.name, year, no, postedAt: nowIso(), approvedBy: actor.id, reverses: e.id,
+  }));
   await db.update("finEntries", e.id, { reversedBy: rev.id });
   return rev;
 }
@@ -139,9 +161,9 @@ export async function postSystem(db: Db, input: EntryInput & { sourceType: strin
   const problem = entryProblem({ date: input.date, lines }, c.byId, c.settings) || (opts?.guardCash ? cashProblem(lines, c.entries, c.byId) : "");
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(input.date, c.settings.yearStartMonth);
-  const row = await db.insert("finEntries", {
-    ...blank, ...base({ ...input, lines, kind: input.kind ?? "auto" }, { id: null, name: "السيستم", canApprove: true }), status: "posted", year, no: nextNo(c.entries, year), postedAt: nowIso(),
-  });
+  const row = await numbered(db, c, year, (no) => db.insert("finEntries", {
+    ...blank, ...base({ ...input, lines, kind: input.kind ?? "auto" }, { id: null, name: "السيستم", canApprove: true }), status: "posted", year, no, postedAt: nowIso(),
+  }));
   c.entries.push(row);
   return row;
 }
@@ -199,10 +221,10 @@ export async function saveOpening(db: Db, date: string, lines: FinLine[], actor:
     if (lock.includes("مقفول")) throw new JournalError(lock);
     return db.update("finEntries", cur.id, { date, lines: clean, year, no: cur.year === year ? cur.no : nextNo(c.entries, year), createdBy: actor.id, createdByName: actor.name });
   }
-  return db.insert("finEntries", {
+  return numbered(db, c, year, (no) => db.insert("finEntries", {
     ...blank, date, memo: "الأرصدة الافتتاحية", lines: clean, branchId, kind: "opening", status: "posted", attachments: [], meta: {}, sourceType: OPENING, sourceId: "opening",
-    createdBy: actor.id, createdByName: actor.name, year, no: nextNo(c.entries, year), postedAt: nowIso(), approvedBy: actor.id,
-  });
+    createdBy: actor.id, createdByName: actor.name, year, no, postedAt: nowIso(), approvedBy: actor.id,
+  }));
 }
 
 /* ───────── قيود الإقفال ───────── */
@@ -217,5 +239,5 @@ export async function postClosing(db: Db, input: EntryInput & { sourceType: stri
   const problem = entryProblem({ date: input.date, lines }, c.byId, { periods: {} });
   if (problem) throw new JournalError(problem);
   const year = fiscalYear(input.date, c.settings.yearStartMonth);
-  return db.insert("finEntries", { ...blank, ...base({ ...input, lines }, actor), status: "posted", year, no: nextNo(c.entries, year), postedAt: nowIso(), approvedBy: actor.id, reverses: input.reverses ?? null });
+  return numbered(db, c, year, (no) => db.insert("finEntries", { ...blank, ...base({ ...input, lines }, actor), status: "posted", year, no, postedAt: nowIso(), approvedBy: actor.id, reverses: input.reverses ?? null }));
 }

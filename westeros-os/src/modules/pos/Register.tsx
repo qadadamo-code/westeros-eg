@@ -9,7 +9,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 // عمليات الصندوق بتفتح فوق الكاشير على طول (Saqr 2026-12-17)
 const ShiftOps = lazy(() => import("./ShiftPage"));
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ROLE_RANK } from "@/auth/roles";
 import { motion } from "motion/react";
 import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
@@ -104,6 +105,12 @@ export default function Register() {
   // on a tablet the zoom scales the whole page (posView applyPageZoom); here only on a mouse screen
   const zoom = pageZoomed() ? 1 : zoomSet;
   const approve = useApproval();
+  const navTo = useNavigate();
+  const openEta = async () => {
+    const st = session.staff;
+    if (st && ROLE_RANK[st.role] >= ROLE_RANK.manager) return navTo("/pos/eta");
+    if (await approve({ kind: "shift.other" }, "فتح شاشة ETA")) navTo("/pos/eta");
+  };
   const { toast } = useToast();
   const session = useSession();
   const [buyerOpen, setBuyerOpen] = useState(false); // KSA B2B buyer (ZATCA standard invoice)
@@ -1360,9 +1367,10 @@ export default function Register() {
             </Link>
           </>
         ) : (
-          <Link to="/pos/eta" className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 sm:flex">
+          // Saqr 2026-12-18: شاشة ETA بصلاحية المدير بس (غير كده الرقم السري لمدير)
+          <button type="button" onClick={() => void openEta()} className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 sm:flex">
             <ReceiptText className="size-4" /> ETA
-          </Link>
+          </button>
         )}
         <BuyerDialog open={buyerOpen} onClose={() => setBuyerOpen(false)} check={check ?? null} />
       </div>
