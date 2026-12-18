@@ -5,7 +5,7 @@
  * attendance file of its own software (Excel/CSV). Brands whose own push is not built yet are listed as «قريباً».
  */
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, Copy, FileSpreadsheet, Fingerprint, Globe, Power, RefreshCw, Router, Upload, Wifi } from "lucide-react";
+import { CheckCircle2, Clock3, Copy, Monitor, FileSpreadsheet, Fingerprint, Globe, Power, RefreshCw, Router, Upload, Wifi } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { AttendanceDevice } from "@/data/types";
 import { cn } from "@/lib/cn";
@@ -14,6 +14,7 @@ import { useHr } from "@/modules/hr/useHr";
 import { importPunches, registerDevice, rotateDeviceSecret, HrError } from "@/modules/hr/ops";
 import { parseAttendanceCsv, type CsvPunch } from "@/modules/hr/lib/zkteco";
 import { useArea } from "../useAccess";
+import { StationSetup } from "../print/StationSetup";
 
 type Link = "push" | "lan" | "file" | "soon";
 interface Kind { id: string; brand: string; title: string; link: Link; models: string[]; how: string }
@@ -64,6 +65,12 @@ export default function FingerDevices() {
           )}
         </div>
       </Card>
+      {devices.some((d) => lanOf(d)) ? (
+        <Card>
+          <CardHeader icon={<Monitor />} title="برنامج المحطة على كمبيوتر المطعم" subtitle="هو اللي بيسحب البصمات من الأجهزة اللي على شبكة المطعم كل 3 دقايق (ونفس البرنامج بيطبع لو عندك طابعات)" />
+          <div className="px-5 pb-5"><StationSetup /></div>
+        </Card>
+      ) : null}
       <Card>
         <CardHeader icon={<Fingerprint />} title="اختار نوع جهازك" subtitle="«مباشر» = البصمة بتوصل لحظتها · «من الشبكة» = كمبيوتر المطعم بيسحبها كل 3 دقايق · «بالملف» = بترفع ملف الحضور" />
         <ul className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -172,6 +179,11 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
               <Input label="البورت" dir="ltr" inputMode="numeric" value={f.lanPort} onChange={(e) => setF({ ...f, lanPort: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="4370" />
               <Input label="Comm Key (لو موجود)" dir="ltr" inputMode="numeric" value={f.commKey} onChange={(e) => setF({ ...f, commKey: e.target.value.replace(/\D/g, "").slice(0, 9) })} placeholder="0" />
             </div>
+            <div className="grid gap-2 rounded-2xl border border-line bg-surface-2 p-3 sm:col-span-2">
+              <p className="text-[13.5px] font-bold">برنامج المحطة على كمبيوتر المطعم</p>
+              <p className="text-[12.5px] text-muted">الجهاز ده مابيبعتش البصمات لوحده، فبرنامج المحطة على كمبيوتر المطعم (نفس شبكة الجهاز) هو اللي بيسحبها كل 3 دقايق. لو البرنامج متنزل قبل كده للطباعة، نزّله تاني بس وشغّله مرة عشان يتحدث.</p>
+              <StationSetup />
+            </div>
           </>
         ) : (
         <div className="grid gap-1.5 sm:col-span-2">
@@ -190,7 +202,7 @@ function LanSetupDialog({ serial, onClose }: { serial: string; onClose: () => vo
     <Dialog open onClose={onClose} size="md" title="تشغيل سحب البصمات من الشبكة" description={`الجهاز SN ${serial}`} footer={<div className="flex justify-end"><Button onClick={onClose}>تمام</Button></div>}>
       <ol className="grid list-decimal gap-3 ps-5 text-[14.5px] leading-relaxed">
         <li>جهاز البصمة يكون موصل بكابل على راوتر المطعم (نفس شبكة كمبيوتر المطعم)، وعنوانه ثابت (القائمة ← الاتصال ← Ethernet ← DHCP: OFF)</li>
-        <li>على كمبيوتر المطعم: نزّل <b>برنامج محطة الطباعة</b> الجديد (زر «تنزيل برنامج المحطة» في شاشة محطة الطباعة) وشغّله مرة واحدة (بيحل محل القديم لحاله، والربط بيفضل زي ما هو)</li>
+        <li>على كمبيوتر المطعم: نزّل <b>برنامج المحطة</b> من هنا وشغّله مرة واحدة (لو كان متنزل للطباعة بيتحدث لوحده والربط بيفضل زي ما هو)<div className="mt-2"><StationSetup /></div></li>
         <li>خلي الكمبيوتر شغال: البرنامج بيسحب البصمات كل 3 دقايق، ولو الكمبيوتر اتقفل بيسحب كل اللي فاتها أول ما يشتغل</li>
         <li>في ملف كل موظف: «رقم البصمة» لازم يكون نفس رقمه على الجهاز (User ID)</li>
       </ol>
