@@ -51,7 +51,7 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
     sec("buying", "المشتريات والمصاريف", ShoppingCart, [
       { to: "/finance/buying", label: "ملخص", icon: <LayoutDashboard />, area: "finance.purchases" },
       // Saqr 2026-12-16: الموردين لوحدهم (ومعاهم أعمار الديون والأسعار)، والمراجعات خانة فرعية بإشعارات
-      { to: "/finance/purchases", label: "المشتريات والمصاريف", icon: <ShoppingCart />, area: "finance.purchases", simple: true },
+      { to: "/finance/purchases", label: "المشتريات", icon: <ShoppingCart />, area: "finance.purchases", simple: true },
       { to: "/finance/suppliers", label: "الموردين", icon: <Truck />, area: "finance.purchases", simple: true },
       { to: "/finance/expenses", label: "المصروفات", icon: <Wallet />, area: "finance.treasury", simple: true },
       { to: "/finance/reviews", label: "مراجعات", icon: <ClipboardCheck />, area: "finance.purchases", simple: true },

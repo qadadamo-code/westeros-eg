@@ -1,7 +1,7 @@
 /** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, BellRing, FileText, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
+import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
@@ -24,6 +24,7 @@ import { baseOf, currencyName, currencyOf, currencySymbol, parseRate, rateOf, ra
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
 import { drawerMoves, settleDrawerMove, type DrawerMoveRow } from "./drawerSettle";
+import { ExpenseDialog } from "./Treasury";
 import { useSession } from "@/auth/session";
 import { useCc } from "../useCc";
 import { useMay } from "../useAccess";
@@ -56,6 +57,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   const moves = useMemo(() => drawerMoves(fin.entries, docs, { pending: pendingId, deposits: depositsId }), [fin.entries, docs, pendingId, depositsId]);
   const openMoves = moves.filter((m) => !m.settled).length;
   const [voucher, setVoucher] = useState<DrawerMoveRow | null>(null);
+  const [expense, setExpense] = useState<DrawerMoveRow | null>(null);
   // طلب شراء: what the warehouse keeper received and no purchase invoice entered yet
   const requests = useLive("stockRequests").data;
   const received = useMemo(() => awaitingInvoices(requests), [requests]);
@@ -86,7 +88,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
 
       {tab === "received" ? <Received rows={received} can={can} onInvoice={(r) => setInvoice({ request: r })} /> : null}
 
-      {tab === "drawer" ? <DrawerMoves fin={fin} rows={moves} can={can} onInvoice={(m) => setInvoice({ drawer: m })} onVoucher={setVoucher} onOpen={(m) => (m.settled?.by === "invoice" ? setShow(m.settled.doc) : m.settled ? setView(m.settled.entry) : setView(m.entry))} /> : null}
+      {tab === "drawer" ? <DrawerMoves fin={fin} rows={moves} can={can} onInvoice={(m) => setInvoice({ drawer: m })} onVoucher={setVoucher} onExpense={setExpense} onOpen={(m) => (m.settled?.by === "invoice" ? setShow(m.settled.doc) : m.settled ? setView(m.settled.entry) : setView(m.entry))} /> : null}
 
       {tab === "suppliers" ? (
         suppliers.length ? (
@@ -131,6 +133,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
       {supplier ? <SupplierDialog row={supplier === "new" ? null : supplier} onClose={() => setSupplier(null)} /> : null}
       {invoice ? <InvoiceDialog fin={fin} mode="invoice" suppliers={suppliers.map((s) => s.doc)} supplierId={invoice.supplierId} request={invoice.request} drawer={invoice.drawer && pendingId ? { ...invoice.drawer, pendingId } : undefined} edit={invoice.edit} onClose={() => setInvoice(null)} onSaved={(d) => { setInvoice(null); setShow(d); }} /> : null}
       {ret ? <InvoiceDialog fin={fin} mode="return" suppliers={suppliers.map((s) => s.doc)} supplierId={ret.supplierId} of={ret.of} onClose={() => setRet(null)} onSaved={(d) => { setRet(null); setShow(d); }} /> : null}
+      {expense ? <ExpenseDialog fin={fin} drawer={expense} onClose={() => setExpense(null)} onSaved={(e) => { setExpense(null); setView(e); }} /> : null}
       {voucher ? <VoucherDialog fin={fin} row={voucher} onClose={() => setVoucher(null)} onSaved={(e) => { setVoucher(null); setView(e); }} /> : null}
       {pay ? <PayDialog fin={fin} supplier={suppliers.find((s) => s.doc.id === pay.id)!} onClose={() => setPay(null)} onSaved={(e) => { setPay(null); setView(e); }} /> : null}
       {show ? <DocView fin={fin} doc={show} onClose={() => setShow(null)} onEntry={() => openEntry(purchaseOf(show).entryId)} onEdit={canEdit && show.kind === PURCHASE && show.status === "posted" ? () => { setInvoice({ supplierId: purchaseOf(show).supplierId, edit: show }); setShow(null); } : undefined} onOpenDoc={(id) => { const x = docs.find((y) => y.id === id); if (x) setShow(x); }} onReturn={can && show.kind === PURCHASE && show.status === "posted" ? () => { setRet({ of: show, supplierId: purchaseOf(show).supplierId }); setShow(null); } : undefined} /> : null}
@@ -216,7 +219,7 @@ function Received({ rows, can, onInvoice }: { rows: StockRequest[]; can: boolean
 
 /* ───────── مدفوعات بدون فاتورة/سند (Saqr 2026-12-10) ───────── */
 
-function DrawerMoves({ fin, rows, can, onInvoice, onVoucher, onOpen }: { fin: Fin; rows: DrawerMoveRow[]; can: boolean; onInvoice: (m: DrawerMoveRow) => void; onVoucher: (m: DrawerMoveRow) => void; onOpen: (m: DrawerMoveRow) => void }) {
+function DrawerMoves({ fin, rows, can, onInvoice, onVoucher, onExpense, onOpen }: { fin: Fin; rows: DrawerMoveRow[]; can: boolean; onInvoice: (m: DrawerMoveRow) => void; onVoucher: (m: DrawerMoveRow) => void; onExpense: (m: DrawerMoveRow) => void; onOpen: (m: DrawerMoveRow) => void }) {
   const [state, setState] = useState<"open" | "done" | "all">("open");
   const moves = useLive("cashMovements").data;
   const members = useLive("memberships").data;
@@ -240,9 +243,9 @@ function DrawerMoves({ fin, rows, can, onInvoice, onVoucher, onOpen }: { fin: Fi
               <td className="px-3 py-2"><button type="button" className="text-start hover:underline" onClick={() => onOpen({ ...r, settled: null })}>{r.memo.replace(/^(صرف من|إيداع في) درج الكاشير /, "")}</button></td>
               <td className="px-3 py-2 text-muted">{w?.name || "—"}</td>
               <td className="num px-3 py-2 text-end font-semibold" dir="ltr">{fmt(r.amount)}</td>
-              <td className="px-3 py-2">{s ? <button type="button" onClick={() => onOpen(r)}><Badge size="sm" tone="ok">{s.by === "invoice" ? `متسوية · فاتورة ${s.doc.code}` : `متسوية · ${r.kind === "out" ? "سند صرف" : "سند قبض"} ${s.entry.no}`}</Badge></button> : <Badge size="sm" tone="warn">معلقة</Badge>}</td>
+              <td className="px-3 py-2">{s ? <button type="button" onClick={() => onOpen(r)}><Badge size="sm" tone="ok">{s.by === "invoice" ? `متسوية · فاتورة ${s.doc.code}` : `متسوية · ${r.kind === "out" ? (s.entry.meta?.voucherNo ? `فاتورة مصروف ${String(s.entry.meta.voucherNo)}` : "سند صرف") : "سند قبض"} ${s.entry.no}`}</Badge></button> : <Badge size="sm" tone="warn">معلقة</Badge>}</td>
               <td className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1">{!s && can ? (r.kind === "out"
-                ? <><Button size="sm" icon={<FileText />} onClick={() => onInvoice(r)}>فاتورة شراء</Button><Button size="sm" variant="soft" icon={<Wallet />} onClick={() => onVoucher(r)}>سند صرف مصروف</Button></>
+                ? <><Button size="sm" icon={<FileText />} onClick={() => onInvoice(r)}>فاتورة شراء</Button><Button size="sm" variant="soft" icon={<Receipt />} onClick={() => onExpense(r)}>فاتورة مصروف</Button><Button size="sm" variant="soft" icon={<Wallet />} onClick={() => onVoucher(r)}>سند صرف</Button></>
                 : <Button size="sm" variant="soft" icon={<Wallet />} onClick={() => onVoucher(r)}>سند قبض</Button>) : null}</div></td>
             </tr>); })}</tbody>
         </table></div></Card>
@@ -260,23 +263,23 @@ function VoucherDialog({ fin, row, onClose, onSaved }: { fin: Fin; row: DrawerMo
   const [busy, setBusy] = useState(false);
   const centres = fin.centres.filter((c) => c.active);
   const clearing = fin.accounts.find((a) => a.code === fin.settings.links[out ? "drawer.pending" : "drawer.in"])?.id;
-  const filter = useMemo(() => (out ? (a: Fin["accounts"][number]) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset" : (a: Fin["accounts"][number]) => a.id !== clearing), [out, clearing]);
+  const filter = useMemo(() => (a: Fin["accounts"][number]) => a.id !== clearing, [clearing]);
   const save = async () => {
     setBusy(true);
     try { const e = await settleDrawerMove(db, row, { accountId: d.accountId, date: d.date, memo: d.memo, centreId: d.centreId || null }, actor); toast({ tone: "success", title: out ? "تم تسجيل سند الصرف" : "تم تسجيل سند القبض" }); onSaved(e); }
     catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} title={out ? "سند صرف مصروف من درج الكاشير" : "سند قبض لإيداع في درج الكاشير"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.accountId || !d.date} onClick={save}>حفظ وترحيل</Button></div>}>
+    <Dialog open onClose={onClose} title={out ? "سند صرف من درج الكاشير" : "سند قبض لإيداع في درج الكاشير"} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.accountId || !d.date} onClick={save}>حفظ وترحيل</Button></div>}>
       <div className="grid gap-3">
         <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[14px]">{row.memo} · <b className="num" dir="ltr">{fmt(row.amount)}</b> ج.م <span className="text-muted">({fmtDay(row.date)})</span></div>
-        <AccountSelect fin={fin} manualOnly label={out ? "حساب المصروف" : "الفلوس جت من حساب"} placeholder={out ? "اختر حساب المصروف" : "اختر الحساب"} value={d.accountId} onChange={(v) => setD({ ...d, accountId: v })} filter={filter} />
+        <AccountSelect fin={fin} manualOnly label={out ? "اتصرفت على حساب" : "الفلوس جت من حساب"} placeholder="اختر الحساب" value={d.accountId} onChange={(v) => setD({ ...d, accountId: v })} filter={filter} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
           {out && centres.length ? <Select label="مركز التكلفة" value={d.centreId} onChange={(e) => setD({ ...d, centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : null}
         </div>
         <Input label="البيان" value={d.memo} onChange={(e) => setD({ ...d, memo: e.target.value })} />
-        <p className="text-[12.5px] text-muted">{out ? "القيد: مدين حساب المصروف، دائن «مدفوعات درج الكاشير تحت التسوية» بنفس المبلغ، والحركة تبقى متسوية." : "القيد: مدين «إيداعات درج الكاشير تحت التسوية»، دائن الحساب اللي جت منه الفلوس بنفس المبلغ، والحركة تبقى متسوية."}</p>
+        <p className="text-[12.5px] text-muted">{out ? "القيد: مدين الحساب المختار، دائن «مدفوعات درج الكاشير تحت التسوية» بنفس المبلغ، والحركة تبقى متسوية." : "القيد: مدين «إيداعات درج الكاشير تحت التسوية»، دائن الحساب اللي جت منه الفلوس بنفس المبلغ، والحركة تبقى متسوية."}</p>
       </div>
     </Dialog>
   );
