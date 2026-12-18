@@ -72,11 +72,12 @@ export function SwitchTrack({ on, small }: { on: boolean; small?: boolean }) {
   );
 }
 
-export function Switch({ checked, onChange, label, description, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; description?: ReactNode; disabled?: boolean }) {
+/** boxed: a framed option row (label + switch close together), for settings grids on wide screens (Saqr 2026-12-18) */
+export function Switch({ checked, onChange, label, description, disabled, boxed }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; description?: ReactNode; disabled?: boolean; boxed?: boolean }) {
   // the label points at the switch itself: a «؟» button inside the label text must never take the tap (Saqr 2026-12-09)
   const id = useId();
   return (
-    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", disabled && "cursor-not-allowed opacity-60")}>
+    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", boxed && "min-h-14 rounded-2xl border px-3.5 py-2 transition-colors", boxed && (checked ? "border-ok/40 bg-ok/5" : "border-line bg-surface-2"), disabled && "cursor-not-allowed opacity-60")}>
       <span className="min-w-0">
         <span className="block font-semibold">{label}</span>
         {description ? <span className="block text-[13px] text-muted">{description}</span> : null}

@@ -44,7 +44,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
     <div className="grid gap-4">
       <Card className="grid gap-3 p-4">
         <Head icon={<Globe />} title="لينك الطلب أونلاين" help="الزبون يطلب من موبايله (توصيل أو استلام)، الطلب بيرن عند كاشير الفرع في زرار «أونلاين»، والكاشير يقبله فيتفتح ويتبعت للمطبخ، أو يرفضه بسبب. الأسعار والعروض والنقاط بتتحسب في الكاشير زي أي طلب." />
-        <Switch label="اللينك شغال والزباين يقدروا يطلبوا" checked={o.on} disabled={readOnly} onChange={(on) => void put({ on })} />
+        <div className="grid sm:grid-cols-2"><Switch boxed label="اللينك شغال والزباين يقدروا يطلبوا" checked={o.on} disabled={readOnly} onChange={(on) => void put({ on })} /></div>
         {url ? (
           <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface-2 p-3">
             <div className="rounded-xl bg-white p-1.5"><QrSvg value={url} fg="#000" className="size-24" /></div>
@@ -63,8 +63,10 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       <Card className="grid gap-3 p-4">
         <Head title="نوع الطلب والفرع" />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Switch label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
-          <Switch label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
+          <Switch boxed label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
+          <Switch boxed label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
           {o.delivery ? <Select label="قناة البيع لطلبات التوصيل" value={o.deliveryChannelId ?? ""} options={chOpts("delivery")} disabled={readOnly} onChange={(e) => void put({ deliveryChannelId: e.target.value || null })} /> : null}
           {o.takeaway ? <Select label="قناة البيع لطلبات الاستلام" value={o.takeawayChannelId ?? ""} options={chOpts("takeaway")} disabled={readOnly} onChange={(e) => void put({ takeawayChannelId: e.target.value || null })} /> : null}
           {tills.length > 1 ? <Select label="الفرع اللي بيستقبل الطلبات" value={o.branchId ?? ""} options={[{ value: "", label: "الفرع الرئيسي" }, ...tills.map((b) => ({ value: b.id, label: b.name.ar }))]} disabled={readOnly} onChange={(e) => void put({ branchId: e.target.value || null })} /> : null}
@@ -77,7 +79,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
           <Input label="جملة الترحيب" defaultValue={o.welcome} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== o.welcome && void put({ welcome: e.target.value.trim() })} />
-          <Switch label="الزبون يقدر يطلب لمعاد بعدين (في مواعيد الفرع)" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
+          <Switch boxed label="الزبون يقدر يطلب لمعاد بعدين" description="في مواعيد شغل الفرع بس" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
         </div>
       </Card>
 
@@ -88,7 +90,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           const own = o.payBy?.[b.id];
           return (
             <div key={b.id} className="grid gap-2 rounded-2xl border border-line p-3">
-              <Switch label={`طرق خاصة لفرع ${b.name.ar}`} checked={!!own} disabled={readOnly}
+              <Switch label={`طرق دفع خاصة لفرع ${b.name.ar}`} description={own ? "الفرع ده ليه طرقه تحت" : "الفرع ده ماشي على «كل الفروع»"} checked={!!own} disabled={readOnly}
                 onChange={(on) => { const payBy = { ...(o.payBy ?? {}) }; if (on) payBy[b.id] = payOf(o, null); else delete payBy[b.id]; void put({ payBy }); }} />
               {own ? <PayRow value={own} readOnly={readOnly} onChange={(v) => void put({ payBy: { ...(o.payBy ?? {}), [b.id]: v } })} /> : null}
             </div>
@@ -103,7 +105,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
 
       <Card className="grid gap-3 p-4">
         <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />
-        <Switch label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} />
+        <div className="grid sm:grid-cols-2"><Switch boxed label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} /></div>
         {o.firstOrder.on ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <Segmented label="نوع الخصم" value={o.firstOrder.kind} onChange={(kind) => void put({ firstOrder: { ...o.firstOrder, kind } })} options={[{ value: "pct", label: "نسبة ٪" }, { value: "amount", label: "مبلغ" }]} />
@@ -135,13 +137,13 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
 function PayRow({ label, value, readOnly, onChange }: { label?: string; value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
   return (
     <div className="grid gap-2">
-      {label ? <span className="text-[13px] font-bold">{label}</span> : null}
+      {label ? <span className="text-[13px] font-bold text-muted">{label}</span> : null}
       <div className="grid gap-2 sm:grid-cols-3">
-        <Switch label="كاش عند الاستلام" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
-        <Switch label="كارت عند الاستلام" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
+        <Switch boxed label="كاش عند الاستلام" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
+        <Switch boxed label="كارت عند الاستلام" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
+        <Switch boxed label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
       </div>
-      {value.wallet ? <Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /> : null}
+      {value.wallet ? <div className="grid sm:grid-cols-2"><Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /></div> : null}
     </div>
   );
 }

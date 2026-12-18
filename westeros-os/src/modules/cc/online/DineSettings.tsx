@@ -38,7 +38,7 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
   return (
     <Card className="grid gap-3 p-4">
       <Head icon={<UtensilsCrossed />} title="الطلب من جوا المطعم (QR على الترابيزة)" help="الزبون يمسح الـQR اللي على ترابيزته، يطلب من موبايله، والطلب بيرن في الكاشير في زرار «المحلي». الكاشير يقبله فيتفتح طلب صالة على الترابيزة ويتبعت للمطبخ. محتاج «اللينك شغال» و«استلام من الفرع» يكونوا شغالين." />
-      <Switch label="الطلب من الترابيزة شغال" checked={d.on} disabled={readOnly} onChange={(on) => void set({ on, branchId })} />
+      <div className="grid sm:grid-cols-2"><Switch boxed label="الطلب من الترابيزة شغال" checked={d.on} disabled={readOnly} onChange={(on) => void set({ on, branchId })} /></div>
       {d.on ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -85,11 +85,11 @@ function PayDine({ value, readOnly, onChange }: { value: OnlinePay; readOnly: bo
   return (
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-3">
-        <Switch label="كاش عند الكاشير" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
-        <Switch label="كارت عند الكاشير" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
+        <Switch boxed label="كاش عند الكاشير" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
+        <Switch boxed label="كارت عند الكاشير" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
+        <Switch boxed label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
       </div>
-      {value.wallet ? <Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /> : null}
+      {value.wallet ? <div className="grid sm:grid-cols-2"><Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /></div> : null}
     </div>
   );
 }
@@ -116,18 +116,20 @@ export function GatewayCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: bo
         {g.linked ? <Badge tone="ok" dot>اتربطت</Badge> : <Badge tone="warn" dot>لسه مش مربوطة (مستنية التعاقد)</Badge>}
         <Badge>{g.mode === "live" ? "حقيقي" : "تجربة"}</Badge>
       </div>
-      <Switch label="الدفع أونلاين يظهر للزباين" checked={g.on && g.linked} disabled={readOnly || !g.linked} onChange={(on) => void set({ on })}
-        description={g.linked ? undefined : "مقفول لحد ما الربط يتأكد، عشان الزبون ما يشوفش طريقة دفع مش شغالة"} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Switch boxed label="الدفع أونلاين يظهر للزباين" checked={g.on && g.linked} disabled={readOnly || !g.linked} onChange={(on) => void set({ on })}
+          description={g.linked ? undefined : "مقفول لحد ما الربط يتأكد"} />
+        <Switch boxed label="يظهر في الطلب من الترابيزة كمان" checked={g.dine} disabled={readOnly} onChange={(dine) => void set({ dine })} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="شركة الدفع" value={g.provider} options={PROVIDERS.map((p) => ({ value: p.id, label: p.name }))} disabled={readOnly} onChange={(e) => void set({ provider: e.target.value as OnlineGateway["provider"] })} />
         <Segmented label="الوضع" value={g.mode} onChange={(mode) => void set({ mode })} options={[{ value: "test", label: "تجربة" }, { value: "live", label: "حقيقي" }]} />
         <Input label="رقم التاجر (Merchant ID)" dir="ltr" defaultValue={g.merchantId} key={g.provider} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== g.merchantId && void set({ merchantId: e.target.value.trim().slice(0, 60) })} />
-        <Switch label="يظهر في الطلب من الترابيزة كمان" checked={g.dine} disabled={readOnly} onChange={(dine) => void set({ dine })} />
       </div>
       <div className="grid gap-2">
-        <span className="text-[13px] font-bold">طرق الدفع</span>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {METHODS.map((m) => <Switch key={m.id} label={m.label} checked={g.methods.includes(m.id)} disabled={readOnly} onChange={(on) => void set({ methods: on ? [...g.methods, m.id] : g.methods.filter((x) => x !== m.id) })} />)}
+        <span className="text-[13px] font-bold text-muted">طرق الدفع</span>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {METHODS.map((m) => <Switch boxed key={m.id} label={m.label} checked={g.methods.includes(m.id)} disabled={readOnly} onChange={(on) => void set({ methods: on ? [...g.methods, m.id] : g.methods.filter((x) => x !== m.id) })} />)}
         </div>
       </div>
       <div className="rounded-2xl bg-surface-2 p-3 text-[12.5px]">
