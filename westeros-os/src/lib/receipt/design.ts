@@ -39,7 +39,7 @@ export const META_KEYS: { key: string; label: string }[] = [
   { key: "orderType", label: "قناة البيع / النوع" },
   { key: "table", label: "الترابيزة" },
   { key: "guests", label: "عدد الأفراد" },
-  { key: "cashier", label: "الكاشير" },
+  { key: "cashier", label: "جهاز الكاشير" },
   { key: "waiter", label: "الجرسون" },
   { key: "customer", label: "العميل" },
   { key: "phone", label: "موبايل العميل" },

@@ -39,6 +39,8 @@ export interface ReceiptSource {
   externalRef?: string | null;
   issuedAt: string;
   cashier: string | null;
+  /** جهاز الكاشير (Saqr 2026-12-18: الفاتورة بتطبع اسم الجهاز بدل اسم الكاشير) */
+  device?: string | null;
   waiter: string | null;
   tableLabels: string[];
   guests: number | null;
@@ -166,7 +168,7 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
   if (f.orderType) all.push({ key: "orderType", label: src.channelName ? L("قناة البيع", "Channel") : L("النوع", "Type"), value: src.channelName ? L(src.channelName, src.channelName) : MODE_LABEL[src.pickup ? "pickup" : src.mode] });
   if (f.table && src.tableLabels.length) all.push({ key: "table", label: L("ترابيزة", "Table"), value: src.tableLabels.join(" + "), mono: true });
   if (f.guests && src.guests && src.mode === "dine_in") all.push({ key: "guests", label: L("أفراد", "Guests"), value: String(src.guests), mono: true });
-  if (f.cashier && src.cashier) all.push({ key: "cashier", label: L("الكاشير", "Cashier"), value: src.cashier });
+  if (f.cashier && src.device) all.push({ key: "cashier", label: L("الجهاز", "Device"), value: src.device });
   if (src.invoice.showWaiter && src.waiter) all.push({ key: "waiter", label: L("الجرسون", "Waiter"), value: src.waiter });
   if (f.customer && src.customer && (src.customer.name || src.customer.phone)) {
     all.push({ key: "customer", label: L("العميل", "Customer"), value: src.customer.name || src.customer.phone });

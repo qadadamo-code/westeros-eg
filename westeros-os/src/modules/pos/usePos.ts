@@ -10,6 +10,7 @@ import { buildReceiptModel, freezeBill, type ReceiptModel, type ReceiptSource } 
 import { priceItems } from "@/data/pricing";
 import type { OrderItem } from "@/data/types";
 import { deviceCode } from "./sale";
+import { deviceOf, thisDeviceName, useDevices } from "@/modules/cc/devices/model";
 import { mainBranchOf, onMenuOf } from "@/modules/cc/menu/menuBranch";
 import { receiptZatca } from "@/lib/zatca/receipt";
 import type { ZatcaInvoiceRow } from "@/lib/zatca/model";
@@ -71,8 +72,15 @@ export function useReceiptSourceBuilder(known?: Customer[]) {
   const customers = known ?? allCustomers;
   const zatcaDocs = useLive("zatcaInvoices").data; // KSA only (empty elsewhere)
   const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data; // الطيارين (المندوبين) live in finDocs
+  const devices = useDevices();
   return useMemo(() => {
     if (!settings || !restaurant) return null;
+    // اسم الجهاز المسجّل بالكود بتاعه (POS1 = «كاشير 1»)، وإلا الكود نفسه
+    const nameOfDevice = (code: string | null | undefined) => {
+      if (!code) return null;
+      const row = devices.find((d) => (deviceOf(d).code ?? "").toUpperCase() === code.toUpperCase() && d.status === "active");
+      return row ? deviceOf(row).name : code;
+    };
     const base = (check: Check, orders: Order[]) => {
       const order = orders[0];
       const cid = check.customerId ?? order?.customerId;
@@ -111,6 +119,7 @@ export function useReceiptSourceBuilder(known?: Customer[]) {
           receiptNo: r.receiptNo,
           issuedAt: r.issuedAt,
           cashier: r.issuedBy ? (staff.get(r.issuedBy)?.name ?? null) : null,
+          device: nameOfDevice(r.device),
           payments: r.payments,
           tendered: r.kind === "SC" && cash.length ? cash.reduce((a, p) => a + (p.tendered ?? p.amount), 0) : null,
           change: r.kind === "SC" && cash.length ? cash.reduce((a, p) => a + (p.change ?? 0), 0) : null,
@@ -135,6 +144,7 @@ export function useReceiptSourceBuilder(known?: Customer[]) {
           receiptNo: check.receiptNo,
           issuedAt: check.closedAt ?? new Date().toISOString(),
           cashier: cashierId ? (staff.get(cashierId)?.name ?? null) : null,
+          device: thisDeviceName() ?? nameOfDevice(deviceCode()),
           payments: paid ? caps.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip })) : [],
           tendered: paid && cash.length ? cash.reduce((a, p) => a + (p.tendered ?? p.amount), 0) : null,
           change: paid && cash.length ? cash.reduce((a, p) => a + (p.change ?? 0), 0) : null,
@@ -142,5 +152,5 @@ export function useReceiptSourceBuilder(known?: Customer[]) {
         });
       },
     };
-  }, [settings, restaurant, branch, staff, tables, customers, zatcaDocs, drivers, db]);
+  }, [settings, restaurant, branch, staff, tables, customers, zatcaDocs, drivers, devices, db]);
 }
