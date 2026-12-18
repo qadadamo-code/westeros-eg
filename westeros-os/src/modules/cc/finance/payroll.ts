@@ -114,6 +114,8 @@ export async function saveEmployee(db: Db, row: FinDoc | null, f: { name: string
   if (all.some((d) => d.id !== row?.id && d.name.trim() === name)) throw new JournalError("يوجد موظف بنفس الاسم");
   const fields = { kind: EMPLOYEE, name, branchId: f.branchId, status: f.active ? "active" : "stopped", date: f.data.hired || null };
   const doc = row ? await db.update("finDocs", row.id, { ...fields, data: { ...row.data, ...f.data } }) : await db.insert("finDocs", { ...fields, code: nextNo(all), data: { ...f.data, accountId: "" } });
+  // منتهي الخدمة من غير حساب (اتحذف لأنه ما عليهوش حركات، Saqr 2026-12-18): ما يتفتحلوش حساب جديد
+  if (!f.active && !employeeOf(doc).accountId) return doc;
   const acc = await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: doc.id, name, kind: "employee" });
   return employeeOf(doc).accountId === acc.id ? doc : db.update("finDocs", doc.id, { data: { ...doc.data, accountId: acc.id } });
 }

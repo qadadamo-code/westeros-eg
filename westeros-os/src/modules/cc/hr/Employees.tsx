@@ -16,6 +16,7 @@ import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
 import { EmployeesTable } from "./EmployeesTable";
 import { PhotoApprovals } from "./PhotoApprovals";
+import { cleanEndedStaffAccounts } from "../finance/endedStaff";
 import { dupGroups, lookAlikes } from "./dups";
 import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
@@ -99,6 +100,7 @@ export default function Employees() {
       {reorder ? <ReorderDialog hrx={hrx} people={rows.map((m) => ({ id: m.id, name: m.name, line: hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {rights.edit ? <Unify hrx={hrx} /> : null}
       {rights.edit ? <PhotoApprovals hrx={hrx} /> : null}
+      {rights.edit ? <EndedAccounts hrx={hrx} /> : null}
       {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -297,4 +299,34 @@ function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
         })()} />
     </section>
   );
+}
+
+/**
+ * حسابات المنتهية خدمتهم في الشجرة (Saqr 2026-12-18): مرة في اليوم على الجهاز، اللي ما عليه حركات بيتحذف، واللي رصيده صفر بيتوقف،
+ * واللي عليه رصيد بيفضل لحد ما يتسوى. الموظف نفسه بيفضل سجل موظف سابق ببياناته ومستنداته.
+ */
+function EndedAccounts({ hrx }: { hrx: Hrx }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const ran = useRef(false);
+  useEffect(() => {
+    if (hrx.loading || ran.current || !hrx.members.length) return;
+    const key = "westeros.endedAccounts", day = hrx.today;
+    try { if (localStorage.getItem(key) === day) return; } catch { /* private mode */ }
+    ran.current = true;
+    const endedMember = (id: string) => hrx.fileOfMember(id).empStatus === "ended" || !!hrx.profileBy.get(id)?.terminatedAt;
+    const memberOfFin = new Map(hrx.members.map((m) => [hrx.fileOfMember(m.id).finEmployeeId ?? "", m.id] as [string, string]).filter(([f]) => f));
+    const ended = (linkId: string) => {
+      if (linkId.startsWith("member:")) return endedMember(linkId.slice(7));
+      const fin = hrx.finById.get(linkId);
+      if (!fin) return false;
+      const m = memberOfFin.get(linkId);
+      return m ? endedMember(m) : fin.status === "stopped";
+    };
+    void cleanEndedStaffAccounts(db, ended).then((p) => {
+      try { localStorage.setItem(key, day); } catch { /* private mode */ }
+      if (p.remove.length || p.stop.length) toast({ tone: "success", title: "حسابات المنتهية خدمتهم", description: [p.remove.length ? `اتحذف ${p.remove.length} حساب ما عليهوش حركات` : "", p.stop.length ? `اتوقف ${p.stop.length} حساب رصيده صفر` : "", p.open.length ? `${p.open.length} حساب عليه رصيد لسه، هيتوقف لما يتسوى` : ""].filter(Boolean).join(" · ") });
+    }).catch((e) => console.warn("ended accounts", e));
+  }, [hrx.loading, hrx.members.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
