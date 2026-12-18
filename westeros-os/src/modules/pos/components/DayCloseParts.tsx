@@ -142,6 +142,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     // Saqr 2026-12-16: بصلاحية «إقفال اليوم» في الأدوار، وغير كده الرقم السري لمدير عنده الصلاحية دي (مش أي مدير)
     if (!(await approve({ kind: "day.close" }, "إقفال اليوم"))) return;
     // Saqr 2026-12-16: ترجيع يوم العمل جوه زرار إقفال اليوم: اختيار بين إقفال اليوم المفتوح وترجيع آخر يوم اتقفل
+    setPick(null);
     if (closes[0]) return setMenu(true);
     await go();
   };
@@ -158,7 +159,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     // إلا لو اتقفل المنع من اعدادات الأجهزة
     const open = await openChecksOf(db, branchId, null);
     if (setup.dayBlockOpen !== false && open.length) return toast({ tone: "error", title: `فيه ${open.length} فاتورة مفتوحة`, description: "اقفل (أو الغي) كل الفواتير المفتوحة الأول، وبعدين اقفل اليوم." });
-    setPick(null);
     await loadPlans().catch(() => setPlans([]));
     // عجز ورديات اليوم على حساب صاحب كل وردية (Saqr 2026-12-11)
     const done = (await db.list("shifts", { where: { device, status: "closed", branchId } })).filter((x) => (x.closedAt ?? "") >= openDay.fromAt && (x.difference ?? 0) < 0);
@@ -211,7 +211,11 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
     <>
       <Dialog open={menu} onClose={() => setMenu(false)} size="sm" title="إقفال اليوم" description={`يوم الشغل ${dayLabel(openDay.day)} مفتوح من ${formatStamp(openDay.fromAt)}`}>
         <div className="grid gap-2">
-          <Button size="lg" variant="danger" icon={<CalendarCheck className="size-5" />} onClick={() => { setMenu(false); void go(); }}>اقفل يوم {dayLabel(closeAs)}</Button>
+          {/* Saqr 2026-12-18: يوم ما اتقفلش قبل اليوم المفتوح بيطلع زرار لوحده (الشغل كله يتحسب عليه) */}
+          {canPrev ? (
+            <Button size="lg" variant="danger" icon={<CalendarCheck className="size-5" />} onClick={() => { setMenu(false); setPick(prevDay); void go(); }}>اقفل يوم {dayLabel(prevDay)}</Button>
+          ) : null}
+          <Button size="lg" variant={canPrev ? "outline" : "danger"} icon={<CalendarCheck className="size-5" />} onClick={() => { setMenu(false); setPick(openDay.day); void go(); }}>اقفل يوم {dayLabel(openDay.day)}</Button>
           {closes[0] ? (
             <Button size="lg" variant="outline" icon={<Undo2 className="size-5" />} onClick={() => { setMenu(false); setUndo(closes[0]); }}>
               رجّع يوم {dayLabel(dayCloseOf(closes[0]).day)} مفتوح

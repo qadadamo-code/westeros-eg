@@ -77,7 +77,8 @@ export function openDayStart(closes: StaffRequest[], now = Date.now()): { day: s
   // the day after the last close; if a whole day passed without a close, the current day by the clock
   const next = addDay(last.day);
   const clock = fixedDayOf(now);
-  if (clock > next) return { day: clock, fromAt: fixedRange(clock).from < last.toAt ? last.toAt : fixedRange(clock).from };
+  // Saqr 2026-12-18: no gap; everything since the last close belongs to the open day (a skipped day can be closed by name from the menu)
+  if (clock > next) return { day: clock, fromAt: last.toAt };
   const calendar = fixedDayOf(now + 5 * 3_600_000);
   const lastTo = Date.parse(last.toAt);
   const sinceFive = lastTo - Date.parse(fixedRange(fixedDayOf(lastTo)).from);
