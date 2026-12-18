@@ -29,6 +29,7 @@ import { useCc } from "../useCc";
 import { useMay } from "../useAccess";
 import { RawDialog } from "../catalog/RawMaterials";
 import SupplierPrices from "./SupplierPrices";
+import { SuppliersExcel } from "./SuppliersExcel";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices";
@@ -76,7 +77,8 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   const openEntry = (id: string | null | undefined) => { const e = fin.entries.find((x) => x.id === id); if (e) setView(e); };
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={tabs} />} actions={can ? <>{part === "buy" ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button></> : null}{part === "suppliers" ? <Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button> : null}</> : null} />
+      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المشتريات" value={tab} onChange={setTab} options={tabs} />} actions={can ? <>{part === "buy" ? <><Button icon={<FileText />} onClick={() => setInvoice({})}>فاتورة شراء</Button><Button variant="secondary" icon={<Undo2 />} onClick={() => setRet({})}>مرتجع</Button></> : null}{part === "suppliers" ? <Button variant="outline" icon={<Plus />} onClick={() => setSupplier("new")}>مورد جديد</Button> : null}</> : null}
+        more={part === "suppliers" && tab === "suppliers" ? <SuppliersExcel docs={docs} can={can} /> : undefined} />
       {part === "reviews" ? <ReviewsNote received={received.length} moves={openMoves} /> : null}
       {part === "suppliers" ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
