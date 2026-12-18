@@ -46,12 +46,25 @@ interface Row { href: string; label: string; Icon: Icon; module?: ModuleDef; pat
 const sameRows = (a: Row[] | undefined, b: Row[]) => !!a && a.length === b.length && a.every((x, i) => x.href === b[i].href && x.label === b[i].label && x.paths.join() === b[i].paths.join() && x.module === b[i].module);
 const isUnder = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
+/** ONE badge per row (Saqr 2026-12-18: two pills side by side cut the menu name «المخازن ..»).
+ *  Unread alerts win (bell + count); otherwise the menu's own pending count. Tooltip names both. */
 function NotifCount({ module, paths }: { module?: ModuleDef; paths?: string[] }) {
+  const alerts = useAlertCount(paths ?? []);
+  const use = module?.nav?.useBadge;
+  return use ? <WithPending use={use} alerts={alerts} /> : <OneBadge pending={0} alerts={alerts} />;
+}
+function WithPending({ use, alerts }: { use: () => number | null; alerts: number }) {
+  return <OneBadge pending={use() || 0} alerts={alerts} />;
+}
+function OneBadge({ pending, alerts }: { pending: number; alerts: number }) {
+  if (!pending && !alerts) return null;
+  const n = alerts || pending;
+  const tip = [pending ? `${pending} مستني` : "", alerts ? `${alerts} إشعار` : ""].filter(Boolean).join(" · ");
   return (
-    <>
-      {module ? <NavBadge module={module} className="!h-[18px] !min-w-[18px] rounded-full !bg-rose-500 px-1.5 text-[0.625rem] font-extrabold !text-white shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]" /> : null}
-      {paths?.length ? <AlertPill paths={paths} /> : null}
-    </>
+    <span title={tip} className={cn("num relative grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1.5 text-[0.625rem] font-extrabold text-white", alerts ? "bg-[#e0245e] shadow-[0_2px_8px_-2px_rgba(224,36,94,.7)]" : "bg-rose-500 shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]")}>
+      <span className="inline-flex items-center gap-0.5">{alerts ? <Bell className="size-2.5" /> : null}{n > 99 ? "99+" : n}</span>
+      {alerts && pending ? <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-400 ring-2 ring-[var(--nav-surface)]" /> : null}
+    </span>
   );
 }
 
