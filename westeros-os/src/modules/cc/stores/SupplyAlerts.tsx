@@ -32,7 +32,8 @@ function usePending() {
     const stores = { locations, levels };
     // حدود المخزون: items under their minimum in any branch (the tab count)
     const low = [...new Set(locations.map((l) => l.branchId))].reduce((a, b) => a + lowIn(items, levels, locations, b).length, 0);
-    return { staff, lists, itemById, stores, low, ...pendingFor(staff, lists, requests, stores) };
+    // before the roles load, a member would be judged by their level alone (a cashier saw an empty «طلبات الشراء», Saqr 2026-12-18)
+    return { staff, lists, itemById, stores, low, ...pendingFor(settings ? staff : null, lists, requests, stores) };
   }, [staff, settings, items, requests, locations, levels]);
 }
 
@@ -70,6 +71,8 @@ export function SupplyAlerts() {
   const notified = useRef(new Set<string>());
   const keys = useMemo(() => [...p.toBuy.map((r) => `p:${r.id}:${r.status}`), ...p.toConfirm.map((r) => `c:${r.id}`), ...p.toSend.map((r) => `s:${r.id}:${r.status}`), ...p.toReceive.map((r) => `r:${r.id}:${r.lines.filter(waitingToReceive).length}`)], [p.toSend, p.toReceive, p.toBuy, p.toConfirm]);
   const allowed = screenAllowed("cc-stores");
+  // another employee signed in: their own list only (runs before the check below, so theirs can still open)
+  useEffect(() => { setOpen(false); }, [p.staff?.id]);
   useEffect(() => {
     if (!p.staff || !allowed || resting || !keys.length) return;
     const seen = seenOf(p.staff.id);
@@ -89,7 +92,8 @@ export function SupplyAlerts() {
       }
     }
   }, [keys.join("|"), p.staff?.id, allowed, resting]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!open || !p.staff) return null;
+  // never an empty message (the requests went away while it was open)
+  if (!open || !p.staff || !p.count) return null;
   const close = () => {
     saveSeen(p.staff!.id, [...new Set([...seenOf(p.staff!.id), ...keys])]);
     setOpen(false);
