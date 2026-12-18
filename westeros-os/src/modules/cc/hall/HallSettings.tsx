@@ -319,6 +319,10 @@ function GameSettings({ q, put, readOnly }: { q: HallSetup["qr"]; put: (p: Parti
             </div>
           ) : null}
           <p className="text-[12.5px] text-muted">كوبون واحد بس لكل طلب، سواء من اللعبة أو الاستطلاع.</p>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => { if (window.confirm("تصفير السكورات؟ أحسن 3 وآخر سكور لكل زبون هيبدأوا من الصفر من دلوقتي (السكورات القديمة بتفضل في السجل).")) setG({ resetAt: new Date().toISOString() }); }}>صفّر السكورات</Button>
+            <span className="text-[12.5px] text-muted">{g.resetAt ? `آخر تصفير ${new Date(g.resetAt).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })}` : "الترتيب بيبدأ من أول كل شهر"}</span>
+          </div>
         </>
       ) : null}
     </div>
