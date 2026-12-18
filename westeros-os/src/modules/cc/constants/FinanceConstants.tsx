@@ -113,7 +113,7 @@ export default function FinanceConstants({ readOnly }: { readOnly: boolean }) {
           ))}
         </div>
         <div className="flex items-end gap-2 px-5 pb-5">
-          <div className="min-w-0 flex-1"><Input label="إضافة فئة" dir="ltr" inputMode="decimal" placeholder="1000" value={denom} disabled={readOnly} onChange={(e) => setDenom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addDenom(); }} /></div>
+          <div className="min-w-0 flex-1"><Input label="إضافة فئة" dir="ltr" inputMode="decimal" placeholder="1000" value={denom} disabled={readOnly} onChange={(e) => setDenom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addDenom(); } }} /></div>
           <Button variant="outline" icon={<Plus />} disabled={readOnly || !denom} onClick={addDenom}>إضافة</Button>
         </div>
       </Card>

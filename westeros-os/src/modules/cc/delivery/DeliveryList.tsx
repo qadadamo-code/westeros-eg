@@ -299,8 +299,8 @@ function ZonesCard({ readOnly }: { readOnly: boolean }) {
         {zones.length ? null : <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[14px] text-muted sm:col-span-2 xl:col-span-3">لسه مفيش مناطق. أضف كل منطقة بتوصل لها وسعرها.</li>}
       </ul>
       <div className="flex flex-wrap items-end gap-2 px-5 pb-5">
-        <div className="min-w-0 flex-1 sm:max-w-xs"><Input label="منطقة جديدة" placeholder="اسم المنطقة" value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} /></div>
-        <div className="w-28"><Input label="الرسوم" dir="ltr" inputMode="decimal" placeholder="0" value={fee} disabled={readOnly} onChange={(e) => setFee(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} /></div>
+        <div className="min-w-0 flex-1 sm:max-w-xs"><Input label="منطقة جديدة" placeholder="اسم المنطقة" value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></div>
+        <div className="w-28"><Input label="الرسوم" dir="ltr" inputMode="decimal" placeholder="0" value={fee} disabled={readOnly} onChange={(e) => setFee(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></div>
         <Button variant="outline" icon={<Plus />} disabled={readOnly || !name.trim()} onClick={add}>إضافة</Button>
         {zones.some((z) => !z.active) ? <Button variant="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? "إخفاء الموقوفة" : `عرض الموقوفة (${zones.filter((z) => !z.active).length})`}</Button> : null}
       </div>

@@ -122,8 +122,8 @@ function Pagers({ hall, set, readOnly }: PartProps) {
         <>
           {readOnly ? null : (
             <div className="flex flex-wrap items-end gap-2">
-              <Input label="من رقم" inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-28" onKeyDown={(e) => e.key === "Enter" && add()} />
-              <Input label="لحد رقم (اختياري)" inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-36" onKeyDown={(e) => e.key === "Enter" && add()} />
+              <Input label="من رقم" inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-28" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+              <Input label="لحد رقم (اختياري)" inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-36" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
               <Button icon={<Plus />} disabled={!from} onClick={add}>ضيف</Button>
               {nums.length ? <Button variant="ghost" icon={<Trash2 />} onClick={() => put([])}>امسح الكل</Button> : null}
             </div>

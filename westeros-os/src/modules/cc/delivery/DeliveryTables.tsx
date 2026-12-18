@@ -115,10 +115,10 @@ export function ZonesTable({ readOnly }: { readOnly: boolean }) {
             {readOnly ? null : (
               <tr className="bg-surface-2/60">
                 <td className={cn(cell, "text-[12px] text-muted")}>جديدة</td>
-                <td className={cell}><Input aria-label="اسم المنطقة الجديدة" placeholder="اسم المنطقة" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></td>
-                <td className={cell}><Input aria-label="رسوم المنطقة الجديدة" dir="ltr" inputMode="decimal" placeholder="0" value={n.fee} onChange={(e) => setN({ ...n, fee: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></td>
+                <td className={cell}><Input aria-label="اسم المنطقة الجديدة" placeholder="اسم المنطقة" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></td>
+                <td className={cell}><Input aria-label="رسوم المنطقة الجديدة" dir="ltr" inputMode="decimal" placeholder="0" value={n.fee} onChange={(e) => setN({ ...n, fee: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></td>
                 <td className={cell} />
-                <td className={cell}><Input aria-label="وقت التوصيل" dir="ltr" inputMode="numeric" placeholder="30" value={n.eta} onChange={(e) => setN({ ...n, eta: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></td>
+                <td className={cell}><Input aria-label="وقت التوصيل" dir="ltr" inputMode="numeric" placeholder="30" value={n.eta} onChange={(e) => setN({ ...n, eta: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></td>
                 <td className={cell}><Button size="sm" icon={<Plus />} disabled={!n.name.trim()} onClick={add}>إضافة</Button></td>
               </tr>
             )}

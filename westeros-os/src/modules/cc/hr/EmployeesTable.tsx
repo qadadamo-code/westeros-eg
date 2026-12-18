@@ -96,7 +96,7 @@ export function EmployeesTable({ hrx, rows, canEdit }: { hrx: Hrx; rows: Members
     finally { setSaving(false); }
   };
   const editor = (m: Membership, c: Col) => {
-    const common = { autoFocus: true, disabled: saving, "aria-label": c.label, className: "h-9 w-full min-w-28 rounded-lg border border-primary bg-surface px-2 text-[13.5px] outline-none shadow-[var(--sf-glow)]", onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter") void commit(); if (e.key === "Escape") setCell(null); } };
+    const common = { autoFocus: true, disabled: saving, "aria-label": c.label, className: "h-9 w-full min-w-28 rounded-lg border border-primary bg-surface px-2 text-[13.5px] outline-none shadow-[var(--sf-glow)]", onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void commit(); } if (e.key === "Escape") setCell(null); } };
     if (c.kind === "select") return <select {...common} value={cell!.v} onChange={(e) => setCell({ ...cell!, v: e.target.value })} onBlur={() => void commit()}>{c.options!().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
     return <input {...common} type={c.kind === "date" ? "date" : "text"} inputMode={c.kind === "num" ? "decimal" : undefined} dir={c.ltr ? "ltr" : undefined} value={cell!.v} onChange={(e) => setCell({ ...cell!, v: e.target.value })} onBlur={() => void commit()} />;
   };
