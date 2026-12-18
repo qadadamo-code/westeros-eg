@@ -70,7 +70,7 @@ export default function FingerDevices() {
         <Card>
           <CardHeader icon={<Monitor />} title="محطة البصمة على كمبيوتر الفرع" subtitle="هي اللي بتسحب البصمات من أجهزة الفرع اللي على شبكة المطعم كل 3 دقايق (ونفس البرنامج بيطبع لو عندك طابعات)" />
           <div className="grid gap-3 px-5 pb-5">
-            {[...new Set(devices.filter((d) => lanOf(d) && d.active).map((d) => d.branchId ?? ""))].map((b) => <BranchStation key={b} branchId={b || null} />)}
+            {[...new Set(devices.filter((d) => lanOf(d) && d.active).map((d) => d.branchId ?? ""))].map((b) => <BranchStation key={b} branchId={b || null} lan={devices.filter((d) => lanOf(d) && d.active && (d.branchId ?? "") === b)} />)}
           </div>
         </Card>
       ) : null}
@@ -296,7 +296,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
  * shows it connected, no download. With none, or only a stopped one, it offers the program; linked from here it is
  * named «محطة البصمة - الفرع». Only the Windows program reads LAN terminals.
  */
-function BranchStation({ branchId, bare = false }: { branchId: string | null; bare?: boolean }) {
+function BranchStation({ branchId, bare = false, lan = [] }: { branchId: string | null; bare?: boolean; lan?: AttendanceDevice[] }) {
   const db = useDb();
   const branches = useLive("branches").data;
   const [rows, setRows] = useState<StationRow[] | null>(null);
@@ -313,6 +313,9 @@ function BranchStation({ branchId, bare = false }: { branchId: string | null; ba
   const win = mine.filter((r) => r.os !== "android");
   const live = win.filter(stationAlive);
   const androidOnly = mine.length > 0 && !win.length;
+  // محطة شغالة بس ما سحبتش من الجهاز في آخر ربع ساعة = نسخة قديمة من البرنامج (قبل سحب البصمة) أو الجهاز مش على نفس الشبكة
+  const unread = lan.filter((d) => !d.lastStamp?.startsWith("error: ") && (!d.lastSeenAt || Date.now() - Date.parse(d.lastSeenAt) > 15 * 60_000));
+  const stale = live.length > 0 && unread.length > 0;
   const when = (r: StationRow) => (r.lastSeen ? new Date(r.lastSeen).toLocaleString("ar-EG", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "ما اشتغلتش لسه");
   return (
     <div className={cn("grid gap-2", bare ? "" : "rounded-2xl border border-line p-3")}>
@@ -321,7 +324,7 @@ function BranchStation({ branchId, bare = false }: { branchId: string | null; ba
         : live.length ? (
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="ok" dot pulse icon={<CheckCircle2 className="size-3.5" />}>المحطة متصلة وشغالة: {live.map((r) => r.name || "محطة").join("، ")}</Badge>
-            <span className="text-[12.5px] text-muted">مش محتاج تنزّل حاجة</span>
+            {stale ? null : <span className="text-[12.5px] text-muted">مش محتاج تنزّل حاجة</span>}
           </div>
         ) : win.length ? (
           <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">محطة الفرع ({win.map((r) => r.name || "محطة").join("، ")}) مش شغالة دلوقتي، آخر ظهور {when(win[0])}. شغّل الكمبيوتر بتاعها، ولو ما رجعتش نزّل البرنامج تاني عليه.</p>
@@ -330,7 +333,8 @@ function BranchStation({ branchId, bare = false }: { branchId: string | null; ba
         ) : (
           <p className="text-[13px] text-ink-2">مفيش محطة في الفرع ده. نزّل البرنامج على كمبيوتر ويندوز على نفس شبكة جهاز البصمة، وافتح شاشة المحطة من نفس الكمبيوتر: هتتسجل باسم «محطة البصمة{name ? ` - ${name}` : ""}» (لو مفيش طابعات في الفرع ده).</p>
         )}
-      {rows !== null && !live.length ? <StationSetup finger /> : rows !== null ? (
+      {stale ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">المحطة شغالة بس لسه ما سحبتش من {unread.map((d) => d.name).join("، ")}. غالباً البرنامج اللي على الكمبيوتر نسخة قديمة قبل سحب البصمة: نزّله من هنا وشغّله مرة واحدة على نفس الكمبيوتر (بيحل مكان القديم وبيفضل مربوط ومش محتاج ربط تاني).</p> : null}
+      {rows !== null && (!live.length || stale) ? <StationSetup finger /> : rows !== null ? (
         more ? <StationSetup finger /> : <button type="button" onClick={() => setMore(true)} className="w-fit text-[12.5px] text-muted underline">تنزيل البرنامج على كمبيوتر تاني</button>
       ) : null}
     </div>
