@@ -322,6 +322,8 @@ export interface OnlineDine {
   system?: HallSystem;
   /** شاشة استدعاء الزبون (QR الاستلام) شغالة في الصالة */
   pickup?: boolean;
+  /** شكل كارت الـQR المطبوع والكلام اللي عليه (Saqr 2026-12-18) */
+  card?: { design: 1 | 2 | 3; texts?: { head?: string; sub?: string; steps?: string[]; foot?: string } };
 }
 /** wallet = تحويل: رقم المحفظة، لينك إنستاباي، رقم/لينك فودافون كاش (Saqr 2026-12-18): الزبون لازم يرفق صورة الوصل قبل التأكيد */
 export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string; instaLink?: string; vfNo?: string; vfLink?: string }

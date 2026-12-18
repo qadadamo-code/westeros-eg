@@ -5,7 +5,7 @@
  *   «بوابة الدفع أونلاين»: اختيار الشركة والطرق جاهز للتعاقد؛ المفاتيح السرية بتتحط على السيرفر بس، والزبون مش بيشوف
  *   الدفع أونلاين إلا لما الربط يتأكد ويتفتح.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CreditCard, Printer, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
@@ -13,7 +13,9 @@ import { channelsOf } from "@/data/channels";
 import type { OnlineDine, OnlineGateway, OnlinePay, OnlineSetup } from "@/data/productionTypes";
 import { Badge, Button, Card, Input, Segmented, Select, Switch } from "@/ui";
 import { cn } from "@/lib/cn";
-import { QrSvg } from "@/modules/guest/qr/QrSvg";
+import { useBrand } from "@/lib/brand";
+import type { HallSystem } from "@/data/productionTypes";
+import { CARD_CSS, DESIGN_LABEL, cardHtml, defaultTexts, printPage, textsOf, type CardDesign, type CardTexts, type TableCardSetup } from "./tableCards";
 import { Head } from "../Help";
 import { dineOf, dineUrl } from "./setup";
 import { listsOf } from "../lib";
@@ -36,16 +38,8 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
     if (readOnly || !d.on) return;
     if (d.system !== hall.system || !!d.pickup !== hall.qr.on) void set({ system: hall.system, pickup: hall.qr.on });
   }, [readOnly, d.on, d.system, d.pickup, hall.system, hall.qr.on]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [copies, setCopies] = useState("10");
-  const grid = useRef<HTMLDivElement>(null);
   const channels = channelsOf(settings).filter((c) => c.kind === "dine_in");
   const slug = restaurant?.slug ?? "";
-  const print = () => {
-    const w = window.open("", "_blank");
-    if (!w || !grid.current) return;
-    w.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>QR الترابيزات</title><style>body{font-family:system-ui,sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:10mm}.c{border:1px solid #999;border-radius:4mm;padding:5mm;text-align:center;break-inside:avoid}.c svg{width:45mm;height:45mm}.t{font-size:22pt;font-weight:900;margin-top:2mm}.s{font-size:10pt;color:#444}</style></head><body><div class="g">${grid.current.innerHTML}</div><script>onload=()=>print()</script></body></html>`);
-    w.document.close();
-  };
   return (
     <Card className="grid gap-3 p-4">
       <Head icon={<UtensilsCrossed />} title="الطلب من جوا المطعم (QR على الترابيزة)" help="الزبون يمسح الـQR اللي على ترابيزته، يطلب من موبايله، والطلب بيرن في الكاشير في زرار «المحلي». الكاشير يقبله فيتفتح طلب صالة على الترابيزة ويتبعت للمطبخ. محتاج «اللينك شغال» و«استلام من الفرع» يكونوا شغالين." />
@@ -67,27 +61,6 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
               : hall.system === "semi" ? "QR واحد لكل الترابيزات. الكاشير بيقبل الطلب، والزبون بيشوف فاتورته و«انتظر طلبك» والويتر بيجيبله الأكل."
               : `QR واحد لكل الترابيزات. الكاشير بيقبل الطلب، والزبون ${hall.qr.on ? "بيتنقل لشاشة استدعاء الطلب لحد ما يجهز" : "بيشوف فاتورته ورقم طلبه ويستلم من الكاشير"}.`}</p>
           </div>
-          {!full && slug ? (
-            <div className="grid gap-2">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <span className="text-[13px] font-bold">QR واحد لكل الترابيزات</span>
-                <div className="flex items-end gap-2">
-                  <Input className="w-24" label="عدد النسخ" inputMode="numeric" dir="ltr" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, "").slice(0, 3))} />
-                  <Button size="sm" icon={<Printer />} onClick={print}>اطبع</Button>
-                </div>
-              </div>
-              <div ref={grid} className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                {Array.from({ length: Math.max(1, Math.min(60, Number(copies) || 1)) }, (_, i) => (
-                  <a key={i} className={cn("c grid justify-items-center gap-1 rounded-2xl border border-line bg-white p-2 text-black", i > 0 && "hidden print-only")} href={dineUrl(slug, branchId, "")} target="_blank" rel="noreferrer">
-                    <QrSvg value={dineUrl(slug, branchId, "")} fg="#000" className="size-24" />
-                    <div className="t text-[15px] font-black">امسح واطلب</div>
-                    <div className="s text-[11px]">اطلب، ادفع، واستلم برقم طلبك</div>
-                  </a>
-                ))}
-              </div>
-              <p className="text-[12px] text-muted">دوس على الـQR عشان تجرب الطلب بنفسك.</p>
-            </div>
-          ) : null}
           {full ? <div className="grid gap-2">
             <span className="text-[13px] font-bold">الترابيزات <span className="num text-muted">({d.tables.length})</span></span>
             <Input label="أسماء الترابيزات (افصل بفاصلة)" defaultValue={d.tables.join("، ")} key={d.tables.join("|")} disabled={readOnly}
@@ -98,24 +71,87 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
               <Button size="sm" variant="outline" disabled={readOnly || !Number(count)} onClick={() => { void set({ tables: Array.from({ length: Math.min(200, Number(count)) }, (_, i) => String(i + 1)) }); setCount(""); }}>اعمل من 1 لـ {count || "…"}</Button>
             </div>
           </div> : null}
-          {full && d.tables.length && slug ? (
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between gap-2"><span className="text-[13px] font-bold">QR كل ترابيزة</span><Button size="sm" icon={<Printer />} onClick={print}>اطبع الكل</Button></div>
-              <div ref={grid} className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                {d.tables.map((t) => (
-                  <a key={t} className="c grid justify-items-center gap-1 rounded-2xl border border-line bg-white p-2 text-black" href={dineUrl(slug, branchId, t)} target="_blank" rel="noreferrer">
-                    <QrSvg value={dineUrl(slug, branchId, t)} fg="#000" className="size-24" />
-                    <div className="t text-[16px] font-black">ترابيزة {t}</div>
-                    <div className="s text-[11px]">امسح واطلب من موبايلك</div>
-                  </a>
-                ))}
-              </div>
-              <p className="text-[12px] text-muted">دوس على أي QR عشان تجرب الطلب بنفسك.</p>
-            </div>
-          ) : null}
+          {slug && (!full || d.tables.length) ? <CardDesigner d={d} system={hall.system} readOnly={readOnly} slug={slug} branchId={branchId} onCard={(card) => void set({ card })} /> : null}
         </>
       ) : null}
     </Card>
+  );
+}
+
+/** كروت الـQR (Saqr 2026-12-18): 3 تصاميم، تختار واحد، تعدل الكلام المكتوب فيه، وتشوفه قدامك قبل ما تطبع */
+function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: OnlineDine; system: HallSystem; readOnly: boolean; slug: string; branchId: string | null; onCard: (c: TableCardSetup) => void }) {
+  const brand = useBrand();
+  const b = { name: brand.nameAr || brand.nameEn, nameEn: brand.nameEn, logo: brand.logo };
+  const full = system === "full";
+  const card: TableCardSetup = d.card ?? { design: 1 };
+  const saved = textsOf(card, system);
+  const [tx, setTx] = useState<CardTexts>(saved);
+  const savedKey = JSON.stringify(saved);
+  useEffect(() => setTx(JSON.parse(savedKey) as CardTexts), [savedKey]);
+  const [copies, setCopies] = useState("10");
+  const live: TableCardSetup = { design: card.design, texts: tx };
+  const sample = full ? d.tables[0] ?? "1" : "";
+  const url = dineUrl(slug, branchId, sample);
+  const save = () => { if (!readOnly && JSON.stringify(tx) !== savedKey) onCard({ design: card.design, texts: tx }); };
+  const pick = (design: CardDesign) => { if (!readOnly && design !== card.design) onCard({ design }); };
+  const print = () => {
+    const n = Math.max(1, Math.min(60, Number(copies) || 1));
+    const cards = full ? d.tables.map((t) => cardHtml(live, system, b, dineUrl(slug, branchId, t), t))
+      : Array.from({ length: n }, () => cardHtml(live, system, b, dineUrl(slug, branchId, ""), ""));
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(printPage(cards));
+    w.document.close();
+  };
+  const field = (label: string, k: "head" | "sub" | "foot") => (
+    <Input label={label} value={tx[k]} disabled={readOnly} maxLength={80} onChange={(e) => setTx({ ...tx, [k]: e.target.value })} onBlur={save} />
+  );
+  return (
+    <div className="grid gap-3">
+      <style>{CARD_CSS}</style>
+      <span className="text-[13px] font-bold">شكل كارت الـQR</span>
+      <div className="grid grid-cols-3 gap-2">
+        {([1, 2, 3] as CardDesign[]).map((k) => (
+          <button key={k} type="button" disabled={readOnly} onClick={() => pick(k)}
+            className={cn("grid justify-items-center gap-2 rounded-2xl border p-2 transition-colors", card.design === k ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-accent/50")}>
+            <div className="pointer-events-none h-[123px] w-[86px] overflow-hidden">
+              <div className="origin-top-right scale-[.24]" dangerouslySetInnerHTML={{ __html: cardHtml({ design: k }, system, b, url, sample) }} />
+            </div>
+            <span className="text-center text-[12px] font-bold leading-tight">{DESIGN_LABEL[k]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+        <div className="grid content-start gap-2">
+          {field("العنوان", "head")}
+          {field("سطر تحت العنوان", "sub")}
+          {!full ? field("السطر اللي تحت الكود", "foot") : null}
+          {card.design === 2 ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {tx.steps.map((s, i) => (
+                <Input key={i} label={`خطوة ${i + 1}`} value={s} disabled={readOnly} maxLength={40} onBlur={save}
+                  onChange={(e) => setTx({ ...tx, steps: tx.steps.map((x, j) => (j === i ? e.target.value : x)) })} />
+              ))}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-end gap-2">
+            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => { setTx(defaultTexts(card.design, system)); onCard({ design: card.design }); }}>رجّع الكلام الأصلي</Button>
+          </div>
+          <p className="text-[12px] text-muted">الاسم واللوجو بييجوا من ملف الشركة. {full ? "كل ترابيزة ليها كارت باسمها." : "كارت واحد لكل الترابيزات، اطبع منه العدد اللي محتاجه."}</p>
+          <div className="mt-1 flex flex-wrap items-end gap-2 rounded-2xl bg-surface-2 p-3">
+            {!full ? <Input className="w-24" label="عدد النسخ" inputMode="numeric" dir="ltr" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, "").slice(0, 2))} /> : null}
+            <Button icon={<Printer />} onClick={print}>{full ? `اطبع كروت الترابيزات (${d.tables.length})` : "اطبع"}</Button>
+            <a className="text-[12px] font-bold text-accent underline" href={url} target="_blank" rel="noreferrer">جرب الطلب بنفسك</a>
+          </div>
+        </div>
+        <div className="grid justify-items-center gap-1">
+          <div className="h-[316px] w-[222px] overflow-hidden rounded-[14px] shadow-lg">
+            <div className="origin-top-right scale-[.62]" dangerouslySetInnerHTML={{ __html: cardHtml(live, system, b, url, sample) }} />
+          </div>
+          <span className="text-[11px] text-muted">معاينة{full ? ` (ترابيزة ${sample})` : ""}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
