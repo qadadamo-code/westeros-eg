@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { BellRing, Check, ChefHat, ChevronDown, Maximize2, Megaphone, Minimize2, ShoppingBag, Truck, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo } from "@/data/hooks";
-import { callPickupGuest } from "@/modules/cc/hall/PushRelay";
+import { callPickupGuest, pushReadyOf } from "@/modules/cc/hall/PushRelay";
 import type { Order } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -74,6 +74,18 @@ export default function PassPage() {
   const tickets = useMemo(() => buildTickets(data.orders, data.items, { includeReady: true, now }), [data.orders, data.items, now]);
   const ready = tickets.filter((t) => t.state === "ready");
   const cooking = tickets.filter((t) => t.state !== "ready");
+  const readyRef = useRef<Set<string>>(new Set());
+  readyRef.current = new Set(ready.map((t) => t.key));
+  // موبايل الزبون عليه التنبيه ولا لأ: لو لأ، الموظف يناديه بالصوت أو بالاسم (Saqr 2026-12-18 20:19)
+  const [pushOn, setPushOn] = useState<Set<string>>(() => new Set());
+  const readyIds = ready.filter((t) => t.kind !== "delivery").map((t) => t.order.id).sort().join(",");
+  useEffect(() => {
+    let on = true;
+    const load = () => void pushReadyOf(repo, readyIds ? readyIds.split(",") : []).then((s) => on && setPushOn(s)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { on = false; clearInterval(t); };
+  }, [repo, readyIds]);
   // a clear ring when an order becomes ready (Saqr 2026-12-14 19:07); the first tap anywhere opens the sound
   const seen = useRef<Set<string> | null>(null);
   /** orders this pass device marked ready itself */
@@ -155,8 +167,16 @@ export default function PassPage() {
     await applyAction(db, t.items.filter((i) => i.status === "ready"), "serve");
   };
   const callGuest = (t: Ticket) => {
+    const again = called.has(t.key);
     mark(t);
-    if (restaurant) void callPickupGuest(repo, restaurant.id, t.order.id, t.order.number, t.order.pager ?? null);
+    if (restaurant) {
+      const rid = restaurant.id;
+      void callPickupGuest(repo, rid, t.order.id, t.order.number, t.order.pager ?? null, again);
+      // تذكير على موبايل الزبون بعد دقيقة ودقيقتين لو لسه ما استلمش (Saqr 2026-12-18 20:19)
+      if (!again) for (const ms of [60_000, 120_000]) window.setTimeout(() => {
+        if (readyRef.current.has(t.key)) void callPickupGuest(repo, rid, t.order.id, t.order.number, t.order.pager ?? null, true);
+      }, ms);
+    }
     unlockAudio();
     playCue("ticket");
     say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
@@ -208,6 +228,11 @@ export default function PassPage() {
                   <span className="font-display text-[30px] font-bold leading-none" dir="ltr">#{t.order.number}</span>
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{typeOf(t)} · {where(t)}</span></span>
                 </div>
+                {!forDriver(t) && (t.kind !== "dine_in" || !hallStaff) ? (
+                  <p className={cn("mx-3 mt-2 rounded-lg px-2 py-1 text-[12.5px] font-semibold", pushOn.has(t.order.id) ? "bg-ok/10 text-ok" : "bg-warn/10 text-warn")}>
+                    {pushOn.has(t.order.id) ? L("🔔 التنبيه مفعّل على موبايل الزبون", "Guest phone alerts on") : L("📵 الزبون ما فعّلش التنبيه: ناديه بالصوت أو بالرقم", "No phone alert: call out")}
+                  </p>
+                ) : null}
                 {fold(t, "px-3 py-2 text-[13.5px] text-ink-2")}
                 {open.has(t.key) ? lines(t) : null}
                 <div className="mt-auto grid gap-2 border-t border-line p-2">
@@ -223,7 +248,7 @@ export default function PassPage() {
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {/* نادي الزبون: الخدمة الذاتية أو طلب استلام. نادي الجرسون: الخدمة الكاملة أو شبه الذاتية (Saqr 2026-12-14) */}
-                      {t.kind !== "dine_in" || !hallStaff ? <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{L("نادي الزبون", "Call guest")}</Button> : null}
+                      {t.kind !== "dine_in" || !hallStaff ? <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => callGuest(t)}>{called.has(t.key) ? L("نادي تاني", "Call again") : L("نادي الزبون", "Call guest")}</Button> : null}
                       {t.kind === "dine_in" && hallStaff ? (
                         <Button size="lg" variant="secondary" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<BellRing className="size-5" />} onClick={() => void callW(t)}>{L("نادي الجرسون", "Call waiter")}</Button>
                       ) : null}

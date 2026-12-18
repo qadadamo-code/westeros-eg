@@ -46,7 +46,7 @@ export function vapidKeysOf(repo: Repo, restaurantId: string): Promise<VapidKeys
  * own channel, nothing saved), and a phone with the page closed or locked gets the Web Push.
  */
 export const pickupChannel = (orderId: string) => `pickup-call-${orderId}`;
-export async function callPickupGuest(repo: Repo, restaurantId: string, orderId: string, number: number | string, pager: string | null) {
+export async function callPickupGuest(repo: Repo, restaurantId: string, orderId: string, number: number | string, pager: string | null, again = false) {
   const c = clientOf(repo);
   if (!c) return;
   // the open page
@@ -65,7 +65,9 @@ export async function callPickupGuest(repo: Repo, restaurantId: string, orderId:
   }
   // the locked phone: every subscription of the order, each call sends again
   try {
-    const { data: rows } = await c.from("pickup_push").select("id, sub").eq("order_id", orderId).eq("restaurant_id", restaurantId).is("notified_at", null);
+    // again = نداء تاني لنفس الطلب (Saqr 2026-12-18 20:19): send to every subscription of the order, not only the unsent ones
+    const base = c.from("pickup_push").select("id, sub").eq("order_id", orderId).eq("restaurant_id", restaurantId);
+    const { data: rows } = await (again ? base : base.is("notified_at", null));
     if (!rows?.length) return;
     const [keys, session] = await Promise.all([vapidKeysOf(repo, restaurantId), c.auth.getSession()]);
     if (!keys || !session.data.session) return;
@@ -73,12 +75,13 @@ export async function callPickupGuest(repo: Repo, restaurantId: string, orderId:
       try {
         // Atomically claim this destination so ready-worker/manual actions cannot overlap.
         const now = new Date().toISOString();
-        const { data: claim, error: claimError } = await c.from("pickup_push").update({ ready_lease_until: new Date(Date.now() + 90_000).toISOString() })
-          .eq("id", r.id).eq("restaurant_id", restaurantId).is("notified_at", null)
+        const claimQ = c.from("pickup_push").update({ ready_lease_until: new Date(Date.now() + 20_000).toISOString() })
+          .eq("id", r.id).eq("restaurant_id", restaurantId);
+        const { data: claim, error: claimError } = await (again ? claimQ : claimQ.is("notified_at", null))
           .or(`ready_lease_until.is.null,ready_lease_until.lt.${now}`).select("id").maybeSingle();
         // An explicit missing-column response is the only compatibility case before migration.
         if ((claimError && claimError.code !== "42703" && claimError.code !== "PGRST204") || (!claimError && !claim)) continue;
-        const msg = await buildPush(r.sub as Parameters<typeof buildPush>[0], { title: `طلبك رقم ${number} جاهز 🔔`, body: pager ? `اتفضل استلمه (بيجر ${pager})` : "اتفضل استلمه من الاستلام", url: pickupUrl(orderId), tag: `pickup-${orderId}` }, keys, location.origin);
+        const msg = await buildPush(r.sub as Parameters<typeof buildPush>[0], { title: again ? `🔔 تذكير: طلبك رقم ${number} جاهز` : `طلبك رقم ${number} جاهز 🔔`, body: pager ? `اتفضل استلمه (بيجر ${pager})` : "اتفضل استلمه من الاستلام", url: pickupUrl(orderId), tag: `pickup-${orderId}` }, keys, location.origin);
         const res = await fetch("/api/push-relay", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.data.session.access_token}` }, body: JSON.stringify(msg), signal: AbortSignal.timeout(10_000) });
         const out = (await res.json().catch(() => null)) as { status?: number; detail?: string } | null;
         if (!res.ok || !out || (out.status ?? 0) >= 300) throw new Error(`push ${res.status}/${out?.status ?? "?"} ${out?.detail ?? ""}`.trim());
@@ -98,6 +101,14 @@ export function listenPickupCall(repo: Repo, orderId: string, onCall: () => void
   if (!c?.channel) return () => undefined;
   const ch = c.channel(pickupChannel(orderId)).on("broadcast", { event: "call" }, () => onCall()).subscribe(() => undefined);
   return () => void c.removeChannel(ch);
+}
+
+/** شاشة التسليم (Saqr 2026-12-18): which of these orders have a customer phone that will get the push (page closed or locked) */
+export async function pushReadyOf(repo: Repo, orderIds: string[]): Promise<Set<string>> {
+  const c = clientOf(repo);
+  if (!c || !orderIds.length) return new Set();
+  const { data } = await c.from("pickup_push").select("order_id").in("order_id", orderIds);
+  return new Set(((data ?? []) as { order_id: string }[]).map((r) => r.order_id));
 }
 
 /** on every staff device: makes the restaurant's push keys early, so the customer page can subscribe */
