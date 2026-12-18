@@ -104,7 +104,10 @@ export default function OrdersPage() {
   const db = useDb();
   const { can, staff, branchId } = useSession();
   // الطلبات ليوم واحد بس، وأكتر من يوم بصلاحية من الأدوار (Saqr 2026-12-03)
-  const multiDay = memberCan(staff, listsOf(useLive("mfgSettings").data[0] ?? null), "pos.ordersRange");
+  const permLists = listsOf(useLive("mfgSettings").data[0] ?? null);
+  const multiDay = memberCan(staff, permLists, "pos.ordersRange");
+  // إجمالي المبيعات للمدير بس، بصلاحية (Saqr 2026-12-18 20:23)
+  const seeTotals = memberCan(staff, permLists, "pos.ordersTotals");
   // فلتر التاريخ (Saqr 2026-11-24): اليوم، أمس، آخر 30 يوم، الشهر الحالي، الشهر السابق، آخر 3 شهور، أو يوم معين، أو من تاريخ إلى تاريخ
   const [period, setPeriod] = useState<Period>("today");
   const [day, setDay] = useState(() => isoDay(new Date()));
@@ -210,10 +213,10 @@ export default function OrdersPage() {
           <Button size="sm" variant="brass" onClick={showActive}>{L("اعرضهم", "Show them")}</Button>
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={cn("grid gap-4 sm:grid-cols-2", seeTotals && "xl:grid-cols-4")}>
         <StatTile index={0} icon={<ClipboardList />} label={L("عدد الطلبات", "Orders")} value={orders.length} sub={`${active} ${L("شغالين", "active")}`} />
-        <StatTile index={1} icon={<Wallet />} tone="brass" label={L("مبيعات مقفولة", "Closed sales")} value={<AnimatedMoney value={sales} whole />} sub={`${paid.length} ${L("شيك", "checks")}`} />
-        <StatTile index={2} icon={<ReceiptText />} tone="info" label={L("متوسط الشيك", "Average check")} value={<AnimatedMoney value={paid.length ? Math.round(sales / paid.length) : 0} whole />} />
+        {seeTotals ? <StatTile index={1} icon={<Wallet />} tone="brass" label={L("مبيعات مقفولة", "Closed sales")} value={<AnimatedMoney value={sales} whole />} sub={`${paid.length} ${L("شيك", "checks")}`} /> : null}
+        {seeTotals ? <StatTile index={2} icon={<ReceiptText />} tone="info" label={L("متوسط الشيك", "Average check")} value={<AnimatedMoney value={paid.length ? Math.round(sales / paid.length) : 0} whole />} /> : null}
         <StatTile index={3} icon={<RotateCcw />} tone="danger" label={L("فيها مرتجع", "With refunds")} value={[...payInfo.values()].filter((x) => x.refund.length).length} />
       </div>
 
