@@ -6,6 +6,7 @@ import { MoneyPlacesSync, PrintBrandSync } from "@/modules/cc/finance/ui";
 import { ActivityNameSync } from "@/modules/cc/company/ActivityNameSync";
 import { BrandSync } from "@/modules/cc/company/BrandSync";
 import { EnableAlerts } from "./EnableAlerts";
+import { ShiftVisitBar } from "./ShiftVisitBar";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
 import { usePosWide } from "./posView";
 import { savedDeviceCode, useWorkDaysSync } from "@/modules/pos/workDays";
@@ -172,6 +173,7 @@ function MainShell() {
       <ActivityNameSync />
       <BrandSync />
       <EnableAlerts />
+      <ShiftVisitBar />
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
       {/* رسالة تثبيت محطة الطباعة على جهاز المحطة بس (Saqr 2026-12-09) */}
       <StationInstallPrompt />

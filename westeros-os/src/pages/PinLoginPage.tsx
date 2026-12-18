@@ -57,7 +57,8 @@ export function PinLoginPage() {
       dropBio(rid, got.memberId);
       setBio(bioRecords(rid).length > 0);
       toast({ tone: "error", title: t("pin.bioStale") });
-    } catch {
+    } catch (e) {
+      if ((e as { code?: string }).code === "shift_locked") return void shiftLocked(e as Error);
       toast({ tone: "error", title: t("pin.bioStale") });
     } finally {
       setBioBusy(false);
@@ -84,6 +85,11 @@ export function PinLoginPage() {
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  const shiftLocked = (e: Error) => {
+    const [head, ...rest] = e.message.split(". ");
+    toast({ tone: "error", title: head, description: rest.join(". ") || undefined, duration: 7000 });
+  };
+
   // PIN only (Mohammed 2026-11-24): no names to pick; the PIN says who the person is, then the welcome greets them
   const tryPin = async (pin: string) => {
     if (cooldown) return false;
@@ -94,6 +100,10 @@ export function PinLoginPage() {
         setTries(0);
         setCooldown(COOLDOWN_S);
         return false;
+      }
+      if ((e as { code?: string }).code === "shift_locked") {
+        shiftLocked(e as Error);
+        return "quiet" as const;
       }
       if ((e as { code?: string }).code === "pin_shared") {
         toast({ tone: "error", title: lang === "ar" ? "الرقم السري ده متسجل لأكتر من مستخدم" : "This PIN belongs to more than one user", description: lang === "ar" ? "ادخل بالإيميل وكلمة السر، وغيّر الرقم السري من قائمة المستخدمين." : "Sign in with email and change the PIN in the users list." });

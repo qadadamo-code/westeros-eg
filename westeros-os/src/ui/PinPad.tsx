@@ -16,7 +16,7 @@ const OLD_MIN = 4;
  * Big touch PIN pad (72px keys). Calls onComplete when `length` digits are in; parent answers true/false.
  * Wrong → shake + clear. Hardware keyboard (incl. Arabic-Indic digits) works too.
  */
-export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size = "lg" }: { length?: number; onComplete: (pin: string) => Promise<boolean> | boolean; disabled?: boolean; error?: string | null; size?: "md" | "lg" }) {
+export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size = "lg" }: { length?: number; onComplete: (pin: string) => Promise<boolean | "quiet"> | boolean | "quiet"; disabled?: boolean; error?: string | null; size?: "md" | "lg" }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<"idle" | "ok" | "bad">("idle");
@@ -43,7 +43,12 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
     Promise.resolve().then(() => onComplete(pin)).catch((e) => (console.error("pin check", e), false)).then((ok) => {
       if (!alive) return;
       setBusy(false);
-      if (ok) setState("ok");
+      // "quiet": the PIN was right but sign-in is refused for another reason (the caller shows it), so no «wrong PIN»
+      if (ok === "quiet") {
+        setState("idle");
+        setGo(false);
+        setPin("");
+      } else if (ok) setState("ok");
       else {
         setState("bad");
         if (!reduced) void controls.start({ x: [0, -14, 12, -9, 7, -3, 0], transition: { duration: 0.42 } });

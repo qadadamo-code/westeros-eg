@@ -17,6 +17,7 @@ import { DEMO_RESTAURANT_ID } from "@/data/seedIds";
 import { can, type Permission } from "./permissions";
 import { markWelcome } from "./welcome";
 import { forgetPin, rememberPin } from "./biometric";
+import { setShiftVisit, shiftGate } from "./shiftLock";
 import type { Role } from "./roles";
 
 const PIN_KEY = "sufra-os.pinSession";
@@ -174,6 +175,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // null: PIN-only sign-in, the PIN itself says who the person is (PINs are unique)
       const m = membershipId ? await repo.auth.verifyPin(rid, membershipId, pin) : await repo.auth.verifyAnyPin(rid, pin);
       if (!m) return null;
+      // Saqr 2026-12-18: وردية مفتوحة على الجهاز = الدخول لصاحبها بس (المدير يدخل زيارة للموافقات وقفل الوردية)
+      const gate = await shiftGate(repo, rid, m);
+      if (gate && "block" in gate) throw Object.assign(new Error(gate.block), { code: "shift_locked" });
+      setShiftVisit(gate && "visit" in gate ? gate.visit : null);
       saveJSON(PIN_KEY, { membershipId: m.id, restaurantId: rid });
       saveRaw(EMAIL_KEY, "");
       const t = await loadTenant(rid, m);
@@ -188,6 +193,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const lock = useCallback(() => {
+    setShiftVisit(null);
     forgetPin();
     saveJSON(PIN_KEY, null);
     saveRaw(EMAIL_KEY, "");
