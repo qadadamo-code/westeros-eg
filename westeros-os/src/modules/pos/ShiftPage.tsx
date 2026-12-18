@@ -29,7 +29,7 @@ import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "./drawer";
 import { DEFAULT_DRAWER_REASONS } from "@/modules/cc/constants/OpsConstants";
-import { memberCan } from "@/modules/cc/perms";
+import { usePermCheck } from "@/modules/cc/perms";
 import { activePayMethods, payMethodsOf, tenderOf, zMethodNames } from "@/modules/cc/finance/payMethods";
 import { onInBranch } from "@/data/channels";
 import { useShiftOwner } from "./shiftOwner";
@@ -157,12 +157,13 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
   const closeMode = opsSetup.deliveryClose ?? "carry";
   const drawerReasons = opsSetup.drawerReasons ?? DEFAULT_DRAWER_REASONS;
   // المتوقع في الدرج وأي رقم كاش بصلاحية (Saqr 2026-12-03)
-  const seeCash = memberCan(staff, listsOf(mfgSettings), "pos.expected");
+  const permOk = usePermCheck();
+  const seeCash = permOk("pos.expected");
   // مبيعات الوردية متخفية عن الكاشير، وبتظهر بصلاحية (Saqr 2026-12-06)
-  const seeSales = memberCan(staff, listsOf(mfgSettings), "pos.shiftSales");
+  const seeSales = permOk("pos.shiftSales");
   // خانة إقفال اليوم في الوردية بصلاحية «إقفال اليوم» بس، والكاشير يقفل من زرار القفل بالرقم السري (Saqr 2026-12-06)
-  const seeDayClose = memberCan(staff, listsOf(mfgSettings), "pos.dayClose");
-  const seeBoxes = memberCan(staff, listsOf(mfgSettings), "pos.boxView");
+  const seeDayClose = permOk("pos.dayClose");
+  const seeBoxes = permOk("pos.boxView");
   const owner = useShiftOwner(shift);
   const allOpen = useLive("checks", { where: { status: ["open", "bill_requested"], ...(shift?.branchId ? { branchId: shift.branchId } : {}) } }, { enabled: !!shift }).data;
   const allOrders = useLive("orders", { where: { checkId: allOpen.length ? allOpen.map((c) => c.id) : ["-"] } }, { enabled: !!shift && allOpen.length > 0 }).data;

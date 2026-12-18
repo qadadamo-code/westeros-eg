@@ -7,13 +7,13 @@ import { addDay, workDayOf, workDayRange } from "@/lib/workDay";
 import { closePaidOrders } from "../kitchen/ops";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Bike, ClipboardList, FileSpreadsheet, Printer, ReceiptText, RotateCcw, Search, ShoppingBag, Store, Trash2, Utensils, Wallet } from "lucide-react";
+import { Bike, ChevronDown, ClipboardList, FileSpreadsheet, Printer, ReceiptText, RotateCcw, Search, ShoppingBag, Store, Trash2, Utensils, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useViewBranch } from "@/auth/viewBranch";
 import { ViewBranchPicker } from "@/shell/ViewBranchPicker";
 import { useDb, useLive } from "@/data/hooks";
-import { memberCan } from "@/modules/cc/perms";
+import { memberCan, usePermCheck } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
 import type { Order, OrderStatus, Payment, Receipt } from "@/data/types";
@@ -24,7 +24,7 @@ import { formatMoney, UNITS_PER_MAJOR } from "@/lib/money";
 import { clock, startOfDay } from "@/lib/time";
 import { METHOD_LABEL, type ReceiptModel } from "@/lib/receipt/model";
 import { PageHeader } from "@/shell/PageHeader";
-import { AnimatedMoney, Badge, Button, Card, Dialog, EmptyState, Segmented, Select, Sheet, StatTile, Table, useToast, type Tone } from "@/ui";
+import { AnimatedMoney, Badge, Button, Card, Dialog, EmptyState, Money, Popover, Segmented, Select, Sheet, StatTile, Table, useToast, type Tone } from "@/ui";
 import { ReceiptDialog } from "../pos/components/ReceiptDialog";
 import { useChannelName } from "../pos/channelName";
 import { STATUS_LABEL } from "../pos/components/TicketPanel";
@@ -102,12 +102,12 @@ function periodRange(p: Period, day: string, until = day): { from: string; to: s
 export default function OrdersPage() {
   const { L, lang } = useT();
   const db = useDb();
-  const { can, staff, branchId } = useSession();
+  const { can, branchId } = useSession();
   // الطلبات ليوم واحد بس، وأكتر من يوم بصلاحية من الأدوار (Saqr 2026-12-03)
-  const permLists = listsOf(useLive("mfgSettings").data[0] ?? null);
-  const multiDay = memberCan(staff, permLists, "pos.ordersRange");
+  const permOk = usePermCheck();
+  const multiDay = permOk("pos.ordersRange");
   // إجمالي المبيعات للمدير بس، بصلاحية (Saqr 2026-12-18 20:23)
-  const seeTotals = memberCan(staff, permLists, "pos.ordersTotals");
+  const seeTotals = permOk("pos.ordersTotals");
   // فلتر التاريخ (Saqr 2026-11-24): اليوم، أمس، آخر 30 يوم، الشهر الحالي، الشهر السابق، آخر 3 شهور، أو يوم معين، أو من تاريخ إلى تاريخ
   const [period, setPeriod] = useState<Period>("today");
   const [day, setDay] = useState(() => isoDay(new Date()));
@@ -131,7 +131,7 @@ export default function OrdersPage() {
   const [q, setQ] = useState("");
   // نوع الطلب بأسامي أنواع الطلبات المعرفة، وفلتر طريقة الدفع (Saqr 2026-12-06)
   const [kind, setKind] = useState<string>("all");
-  const [payF, setPayF] = useState<string>("all");
+  const [payF, setPayF] = useState<string[]>([]);
   const [status, setStatus] = useState<StatusF>("all");
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -164,7 +164,7 @@ export default function OrdersPage() {
   const custOf = (o: Order) => customers.find((c) => c.id === o.customerId);
   const rows = orders.filter((o) => {
     if (kind !== "all" && typeOf(o) !== kind) return false;
-    if (payF !== "all" && !(o.checkId && payInfo.get(o.checkId)?.paid.includes(payF))) return false;
+    if (payF.length && !(o.checkId && payInfo.get(o.checkId)?.paid.some((n) => payF.includes(n)))) return false;
     if (status === "active" && (o.status === "closed" || o.status === "void")) return false;
     if (status === "closed" && o.status !== "closed") return false;
     if (status === "void" && o.status !== "void") return false;
@@ -175,6 +175,14 @@ export default function OrdersPage() {
     }
     return true;
   });
+  // إجمالي الطلبات بعد الفلاتر (Saqr 2026-12-18): the bills of the rows shown, and with a pay filter what came in by those methods
+  const shownTotals = useMemo(() => {
+    const ids = new Set(rows.map((o) => o.checkId).filter(Boolean) as string[]);
+    let bills = 0, n = 0, byPick = 0;
+    for (const id of ids) { const c = checkById.get(id); if (c?.status === "paid") { bills += c.total; n++; } }
+    if (payF.length) for (const p of pays) if (p.status === "captured" && ids.has(p.checkId) && payF.includes(payName(p))) byPick += p.amount;
+    return { bills, n, byPick };
+  }, [rows, checkById, pays, payF]); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = checks.filter((c) => c.status === "paid");
   const sales = paid.reduce((a, c) => a + c.total, 0);
   const active = orders.filter((o) => o.status !== "closed" && o.status !== "void").length;
@@ -189,7 +197,7 @@ export default function OrdersPage() {
   const showActive = () => {
     const days = allActive.map((o) => isoDay(new Date(o.openedAt))).sort();
     setPeriod("range"); setDay(days[0] ?? isoDay(new Date())); setUntil(isoDay(new Date()));
-    setStatus("active"); setKind("all"); setPayF("all"); setQ("");
+    setStatus("active"); setKind("all"); setPayF([]); setQ("");
   };
 
   // تصدير الطلبات الظاهرة لإكسل (Saqr 2026-12-06)
@@ -240,8 +248,12 @@ export default function OrdersPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
           <Segmented size="sm" label={L("النوع", "Type")} value={kind} onChange={setKind} options={[{ value: "all", label: L("كل الأنواع", "All types") }, ...typeNames.map((t) => ({ value: t, label: t }))]} />
-          <div className="w-full sm:w-48"><Select aria-label={L("طريقة الدفع", "Payment method")} value={payF} onChange={(e) => setPayF(e.target.value)} options={[{ value: "all", label: L("كل طرق الدفع", "All payment methods") }, ...payNames.map((t) => ({ value: t, label: t }))]} /></div>
+          <PayPick names={payNames} value={payF} onChange={setPayF} L={L} />
           <div className="flex-1" />
+          <span className="num rounded-xl bg-surface-3 px-3 py-1.5 text-[13px] font-semibold text-ink-2">
+            {rows.length} {L("طلب", "orders")}
+            {seeTotals ? <> · {L("الإجمالي", "Total")} <b className="text-ink"><Money value={shownTotals.bills} /></b>{payF.length ? <> · {L("بالطرق المختارة", "By picked methods")} <b className="text-brass-text"><Money value={shownTotals.byPick} /></b></> : null}</> : null}
+          </span>
           <Button size="sm" variant="outline" icon={<FileSpreadsheet className="size-4" />} disabled={!rows.length} onClick={exportRows}>{L("تصدير إكسل", "Export to Excel")}</Button>
         </div>
         {rows.length ? (
@@ -551,3 +563,26 @@ function Line({ l, v, lang }: { l: string; v: number; lang: "ar" | "en" }) {
 }
 
 
+
+/** اختيار من متعدد لطرق الدفع (Saqr 2026-12-18): none ticked = every method */
+function PayPick({ names, value, onChange, L }: { names: string[]; value: string[]; onChange: (v: string[]) => void; L: (ar: string, en: string) => string }) {
+  const label = !value.length ? L("كل طرق الدفع", "All payment methods") : value.length === 1 ? value[0] : `${value.length} ${L("طرق دفع", "methods")}`;
+  const flip = (n: string) => onChange(value.includes(n) ? value.filter((x) => x !== n) : [...value, n]);
+  return (
+    <Popover width="w-64" trigger={({ open, props }) => (
+      <button type="button" {...props} className={cn("flex h-9 min-w-44 items-center gap-2 rounded-xl border bg-surface px-3 text-[13.5px] font-semibold", value.length ? "border-brass text-ink" : "border-line text-ink-2", open && "border-primary")}>
+        <Wallet className="size-4 shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-start">{label}</span><ChevronDown className="size-4 shrink-0 text-muted" />
+      </button>
+    )}>
+      <div className="grid gap-0.5 p-1.5">
+        {names.map((n) => (
+          <label key={n} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] hover:bg-surface-3">
+            <input type="checkbox" className="size-4 accent-[var(--sf-brass)]" checked={value.includes(n)} onChange={() => flip(n)} />
+            <span className="min-w-0 flex-1 truncate">{n}</span>
+          </label>
+        ))}
+        {value.length ? <button type="button" onClick={() => onChange([])} className="mt-1 rounded-lg px-2.5 py-2 text-start text-[13px] font-semibold text-brass-text hover:bg-surface-3">{L("كل طرق الدفع", "All payment methods")}</button> : null}
+      </div>
+    </Popover>
+  );
+}

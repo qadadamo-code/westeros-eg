@@ -8,7 +8,9 @@
 import type { MfgLists, MfgUserType } from "@/data/types";
 import { FIN_PERMS, finPermsOf } from "./finance/perms";
 import { accessKey, accessOf, areas, screensFromAccess } from "./access";
-import { canRestore, seesPrices, setTypeOverlay, userTypeOf } from "./lib";
+import { canRestore, listsOf, seesPrices, setTypeOverlay, userTypeOf } from "./lib";
+import { useLive } from "@/data/hooks";
+import { useSession } from "@/auth/session";
 
 /** الصلاحيات الأخرى (stored in `perms`) */
 export const SUPPLY_PERMS = [
@@ -182,3 +184,13 @@ export function memberPermsDiff(role: MfgUserType, ids: Set<string>): { add: str
   return { add: [...ids].filter((id) => !base.has(id)), remove: [...base].filter((id) => !ids.has(id)) };
 }
 setTypeOverlay((t, own) => ({ ...t, ...rolePatch(memberPermIds(t, own)) }));
+
+/** the same check, as a hook that answers «no» until the role settings have loaded (Saqr 2026-12-18: after a refresh the
+ *  shift and drawer showed numbers the role hides for a moment, from the role defaults, then hid them) */
+export function usePermCheck() {
+  const { staff } = useSession();
+  const q = useLive("mfgSettings");
+  const lists = listsOf(q.data[0] ?? null);
+  const ready = !q.loading;
+  return (perm: SupplyPerm) => ready && memberCan(staff, lists, perm);
+}
