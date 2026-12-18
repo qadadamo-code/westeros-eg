@@ -233,7 +233,8 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
     await Promise.all([
       ...t.orders.map((o) => {
         // still cooking = sent to the kitchen and not ready; a line never sent (new) doesn't keep a paid order open (Saqr 2026-11-24)
-        const open = t.items.some((i) => i.orderId === o.id && (["sent", "preparing"].includes(i.status) || (opts.kitchen && i.status === "new")));
+        // جاهز ولسه ما اتسلمش يفضل على شاشة التسليم لحد «اتسلم» (Saqr 2026-12-18 20:06)
+        const open = t.items.some((i) => i.orderId === o.id && (["sent", "preparing", "ready"].includes(i.status) || (opts.kitchen && i.status === "new")));
         // a hall order with no table (خدمة ذاتية / شبه ذاتية, Saqr 2026-11-29) is paid first, so it stays open like a takeaway until it is cooked
         return (o.mode === "dine_in" && o.tableIds.length > 0) || !open ? db.update("orders", o.id, { status: "closed", closedAt: now }) : null;
       }),

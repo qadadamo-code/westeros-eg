@@ -38,6 +38,9 @@ export async function syncOrders(db: Db, orderIds: string[]) {
  * طلبات اندفعت وضلت شغالة (Saqr 2026-11-24): an order whose check is paid and that has nothing sent to the kitchen
  * still cooking is closed. Safe to run again.
  */
+/** a ready, paid order with no hand-over on the pass is closed after this long */
+export const READY_KEEP_MS = 45 * 60_000;
+
 export async function closePaidOrders(db: Db, orders: { id: string; checkId: string | null; status: string; mode: string; tableIds?: string[] }[], opts: { printMode?: boolean } = {}): Promise<number> {
   const live = orders.filter((o) => o.checkId && o.status !== "closed" && o.status !== "void");
   if (!live.length) return 0;
@@ -46,8 +49,12 @@ export async function closePaidOrders(db: Db, orders: { id: string; checkId: str
   const paid = new Set(checks.filter((c) => c.status === "paid").map((c) => c.id));
   // a hall order with no table (خدمة ذاتية) stays on the pass until it is handed over (ready counts as waiting)
   // نظام الطابعات (Saqr 2026-12-04 23:46, order 48): no screen marks it handed over, so once it is ready it is done
-  const waiting = (o: (typeof live)[number]) => (o.mode === "dine_in" && !o.tableIds?.length && !opts.printMode ? ["sent", "preparing", "ready"] : ["sent", "preparing"]);
-  const done = live.filter((o) => paid.has(o.checkId!) && !items.some((i) => i.orderId === o.id && waiting(o).includes(i.status)));
+  // شاشة التسليم (Saqr 2026-12-18 20:06): a ready order stays on the pass until «اتسلم» (or handed to the driver), whatever
+  // the order type; a branch that never hands over on the pass gets it closed READY_KEEP_MS after it was ready
+  const now = Date.now();
+  const stillReady = (i: { status: string; readyAt?: string | null; updatedAt?: string }) => i.status === "ready" && now - Date.parse(i.readyAt ?? i.updatedAt ?? "") < READY_KEEP_MS;
+  const waiting = (o: (typeof live)[number], i: { status: string; readyAt?: string | null; updatedAt?: string }) => i.status === "sent" || i.status === "preparing" || (!(o.mode === "dine_in" && o.tableIds?.length) && stillReady(i));
+  const done = live.filter((o) => paid.has(o.checkId!) && !items.some((i) => i.orderId === o.id && waiting(o, i)));
   // an order left active on a cancelled check is cancelled too (order 12, Saqr 2026-12-04: it stayed on the badge)
   const voided = new Set(checks.filter((c) => c.status === "void").map((c) => c.id));
   const dead = live.filter((o) => voided.has(o.checkId!));
