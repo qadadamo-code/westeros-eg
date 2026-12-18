@@ -179,7 +179,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
       <Card>
         <CardHeader icon={<Coins />} title="طريقة الحساب" subtitle="كل الأرقام بتتعدل، وأي تعديل بيوصل للموظفين كتنبيه ويتكتب في اللائحة لوحده." />
         <div className="px-5 pb-5 grid gap-3">
-          <Segmented label="طريقة خصم التأخير" value={m.method} onChange={(v) => setM({ ...m, method: v })} options={[{ value: "minutes", label: "بالدقيقة ونسبة من اليوم (الشيت)" }, { value: "tiers", label: "شرائح بالأيام" }]} />
+          <Segmented label="طريقة خصم التأخير" value={m.method} onChange={(v) => setM({ ...m, method: v })} options={[{ value: "minutes", label: "بالدقيقة ونسبة من اليوم" }, { value: "tiers", label: "شرائح بالأيام" }]} />
           <div className="grid gap-3 sm:grid-cols-3">
             <Input label="أجر اليوم يتقرّب لفوق لأقرب (جنيه)" hint="0 = من غير تقريب" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(m.dayRound)} onChange={(e) => setM({ ...m, dayRound: Math.max(0, num(e.target.value)) })} />
             <Input label="ساعات يوم الشغل" hint="أجر الساعة = أجر اليوم ÷ الساعات" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.hoursPerDay)} onChange={(e) => setM({ ...m, hoursPerDay: num(e.target.value) })} />
@@ -193,7 +193,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
           <CardHeader icon={<AlarmClock />} title="التأخير" subtitle={minutes ? "المرات في الشهر بتتعد من أول تأخير من غير إذن." : "الخصم بالأيام. أكبر شريحة يوصلها التأخير هي اللي تتحسب."} />
           {minutes ? (
             <div className="px-5 pb-5 grid gap-3">
-              <Input label="دقيقة التأخير = كام مرة من أجر الدقيقة" hint="الشيت: 2" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.lateFactor)} onChange={(e) => setM({ ...m, lateFactor: num(e.target.value) })} />
+              <Input label="دقيقة التأخير = كام مرة من أجر الدقيقة" hint="مثلاً 2" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.lateFactor)} onChange={(e) => setM({ ...m, lateFactor: num(e.target.value) })} />
               <div className="grid gap-2">
                 <p className="text-[13.5px] font-semibold">مرات التأخير اللي عليها نسبة ثابتة من أجر اليوم</p>
                 <p className="text-[12.5px] text-muted">المرات اللي برا الفترات دي بتتحسب بالدقيقة.</p>
@@ -238,7 +238,7 @@ function Rules({ readOnly }: { readOnly: boolean }) {
           <div className="px-5 pb-5 grid gap-3">
             <Input label="خصم يوم الغياب بدون إذن (يوم)" hint="1 = اليوم نفسه، 2 = اليوم ويوم جزاء" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(att.absenceDays)} onChange={(e) => setAtt({ ...att, absenceDays: num(e.target.value) })} />
             {minutes
-              ? <Input label="دقيقة الانصراف بدري = كام مرة من أجر الدقيقة" hint="الشيت: 1" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.earlyFactor)} onChange={(e) => setM({ ...m, earlyFactor: num(e.target.value) })} />
+              ? <Input label="دقيقة الانصراف بدري = كام مرة من أجر الدقيقة" hint="مثلاً 1" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(m.earlyFactor)} onChange={(e) => setM({ ...m, earlyFactor: num(e.target.value) })} />
               : <Tiers title="شرائح خصم الانصراف بدري" unit="دقيقة بدري" tiers={att.earlyTiers} readOnly={readOnly} onChange={(v) => setAtt({ ...att, earlyTiers: v })} />}
             <Switch checked={m.permissionExcuses} disabled={readOnly} onChange={(v) => setM({ ...m, permissionExcuses: v })} label="الإذن المعتمد (طلب إذن تأخير أو خروج) بيلغي خصم اليوم" />
             <Switch checked={m.otOn} disabled={readOnly} onChange={(v) => setM({ ...m, otOn: v })} label="احسب الساعات الإضافية من البصمة" />

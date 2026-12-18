@@ -213,7 +213,7 @@ export function FileOldRecord({ memberId }: { memberId: string }) {
   if (!rows.length) return null;
   return (
     <Card className="lg:col-span-2">
-      <CardHeader icon={<ArchiveIcon />} title="سجله القديم من الشيت" subtitle="للعرض بس: بياناته ومسحوباته وبصماته وقسائمه قبل السيستم." />
+      <CardHeader icon={<ArchiveIcon />} title="سجله القديم (قبل السيستم)" subtitle="للعرض بس: بياناته ومسحوباته وبصماته وقسائمه قبل السيستم." />
       <ul className="grid gap-2 px-5 pb-5">
         {rows.map((d) => { const a = dataOf<ArchiveData>(d); return (
           <li key={d.id}><button type="button" onClick={() => setOpen(d)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-start text-[14px] transition hover:border-brand/60 hover:bg-brand/5">

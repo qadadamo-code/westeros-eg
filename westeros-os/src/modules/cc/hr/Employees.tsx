@@ -1,7 +1,7 @@
 /** الموظفين: everyone with their department, job, manager, status and missing papers; each one opens their file. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, IdCard, Loader2, Merge, Plus, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, IdCard, Loader2, Merge, Plus, Users } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import { Badge, Button, Dialog, Input, useToast } from "@/ui";
 import { cn } from "@/lib/cn";
@@ -16,7 +16,6 @@ import { decodeEgId } from "./egId";
 import { useHrx, type Hrx } from "./useHrx";
 import { EmployeesTable } from "./EmployeesTable";
 import { PhotoApprovals } from "./PhotoApprovals";
-import { HrDataFix } from "./HrDataFix";
 import { dupGroups, lookAlikes } from "./dups";
 import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
@@ -100,7 +99,6 @@ export default function Employees() {
       {reorder ? <ReorderDialog hrx={hrx} people={rows.map((m) => ({ id: m.id, name: m.name, line: hrx.jobOf(m.id)?.name ?? hrx.profileBy.get(m.id)?.position.ar }))} onClose={() => setReorder(false)} /> : null}
       {rights.edit ? <Unify hrx={hrx} /> : null}
       {rights.edit ? <PhotoApprovals hrx={hrx} /> : null}
-      {rights.edit ? <HrDataFix hrx={hrx} /> : null}
       {status !== "users" ? <Dups hrx={hrx} canEdit={!!rights.edit} /> : null}
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sf-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -124,21 +122,20 @@ export default function Employees() {
             end={status === "users" ? (rights.edit ? <Button size="sm" onClick={(e) => { e.stopPropagation(); void makeEmployee(db, hrx, m.id, true).then(() => toast({ tone: "success", title: `${m.name} اتعتمد كموظف` })); }}>اعتماد كموظف</Button> : null)
               : <><Badge size="sm" tone={st.tone}>{st.label}</Badge>{miss.length && m.active ? <Badge size="sm" tone="warn" icon={<AlertTriangle />}><span className="hidden sm:inline">{miss.length} مستند ناقص</span><span className="sm:hidden">{miss.length}</span></Badge> : null}</>} />;
         })}
-        {rows.length ? null : (
+        {rows.length ? null : hrx.loading ? <div role="status" className="flex items-center justify-center gap-2 px-4 py-10 text-[13.5px] text-muted"><Loader2 className="size-4 animate-spin" />بنحمّل الموظفين…</div> : (
           <div className="grid justify-items-center gap-3 px-4 py-10 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-surface-3 text-muted"><Users className="size-6" /></span>
             <p className="text-[14.5px] font-semibold">{q || filters ? "مفيش موظفين بالبحث ده." : status === "users" ? "كل المستخدمين معتمدين كموظفين." : "لسه مفيش موظفين هنا."}</p>
             {!q && !filters && status !== "users" ? <>
-              <p className="max-w-md text-[13px] text-muted">هات الموظفين من شيت «الموظفين 2026» بكل بياناتهم وتواريخهم، أو اعتمد المستخدمين الموجودين كموظفين.</p>
+              <p className="max-w-md text-[13px] text-muted">ضيف الموظف من «موظف جديد»، أو اعتمد المستخدمين الموجودين كموظفين.</p>
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/hr/archive" className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[13.5px] font-semibold text-surface"><FileSpreadsheet className="size-4" />الموظفين من الشيت</Link>
                 {counts.users ? <button onClick={() => setStatus("users")} className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-[13.5px] font-semibold hover:border-line-strong">اعتماد المستخدمين ({counts.users})</button> : null}
               </div>
             </> : null}
           </div>
         )}
       </section>
-      <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا. سجلهم القديم من الشيت جوه ملف كل موظف ← السجل، أو كله في <Link to="/hr/archive" className="underline">سجل الشيت القديم</Link>.</p>
+      <p className="text-[12.5px] leading-relaxed text-muted"><IdCard className="me-1 inline size-4 align-[-3px]" />الموظفين هم نفس المستخدمين: الدخول والرقم السري من <Link to="/users" className="underline">المستخدمين</Link>، وكل الملف من هنا. سجلهم القديم (قبل السيستم) جوه ملف كل موظف ← السجل.</p>
       {adding ? <NewEmployee hrx={hrx} onClose={() => setAdding(false)} onDone={(id) => nav(`/hr/e/${id}`)} /> : null}
     </div>
   );
@@ -202,7 +199,7 @@ function NewEmployee({ hrx, onClose, onDone }: { hrx: Hrx; onClose: () => void; 
 }
 
 /**
- * توحيد الموظفين المكررين مع الشيت (Saqr 20:18: «عدل ونفذ بدون معاينة»): runs by itself once, the first time someone who
+ * توحيد الموظفين المكررين (Saqr 2026-12-14؛ من غير الشيت من 12-18): runs from the «وحّد الكل» button. Old note: someone who
  * may edit employees opens this page, then stays as a button. Nothing is deleted: the extra users are stopped and their
  * records move to the kept one (السجل والاسترجاع can undo it).
  */
@@ -213,7 +210,6 @@ function Unify({ hrx }: { hrx: Hrx }) {
   const [step, setStep] = useState<[number, number] | null>(null);
   const [res, setRes] = useState<UnifyResult | null>(null);
   const started = useRef(false);
-  const doneAt = (hrx.settingsRow?.data as { unifiedAt?: string } | undefined)?.unifiedAt;
   const go = async () => {
     if (started.current) return;
     started.current = true;
@@ -226,12 +222,11 @@ function Unify({ hrx }: { hrx: Hrx }) {
     } catch (e) { toast({ tone: "error", title: "تعذر التوحيد", description: err(e) }); } finally { setStep(null); started.current = false; }
   };
   useEffect(() => { const f = () => void go(); window.addEventListener(UNIFY_EVENT, f); return () => window.removeEventListener(UNIFY_EVENT, f); });
-  useEffect(() => { if (!hrx.loading && !doneAt && !started.current && hrx.members.length && hrx.roles.length) void go(); }, [hrx.loading, doneAt, hrx.members.length, hrx.roles.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (step) return (
     <section role="status" className="flex items-center gap-3 rounded-2xl border border-brass/40 bg-brass-soft/40 p-3 sm:p-4">
       <Loader2 className="size-5 shrink-0 animate-spin text-brass-text" />
       <div className="grid min-w-0 flex-1 gap-1">
-        <b className="text-[14px]">بنوحّد الموظفين المكررين ونقارنهم بالشيت…</b>
+        <b className="text-[14px]">بنوحّد الموظفين المكررين…</b>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-brass transition-[width]" style={{ width: `${Math.round((step[0] / Math.max(1, step[1])) * 100)}%` }} /></div>
       </div>
       <span className="text-[12.5px] tabular-nums text-muted">{step[0]}/{step[1]}</span>
@@ -243,7 +238,7 @@ function Unify({ hrx }: { hrx: Hrx }) {
       <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" />
       <div className="grid min-w-0 flex-1 gap-1">
         <b className="text-[14px]">{res.merged ? `اتوحّد ${res.merged} موظف (اتوقف ${res.stopped} مستخدم زيادة)` : "مفيش موظفين مكررين"}</b>
-        <span className="text-[12.5px] text-muted">{[res.fingers ? `رقم البصمة من الشيت اتحط لـ ${res.fingers}` : "", res.codes ? `كود ${res.codes} اتظبط حسب دوره` : "", "مفيش حاجة اتمسحت، وتقدر ترجع أي خطوة من السجل والاسترجاع"].filter(Boolean).join(" · ")}</span>
+        <span className="text-[12.5px] text-muted">{[res.codes ? `كود ${res.codes} اتظبط حسب دوره` : "", "مفيش حاجة اتمسحت، وتقدر ترجع أي خطوة من السجل والاسترجاع"].filter(Boolean).join(" · ")}</span>
         {res.problems.length ? <ul className="mt-1 list-disc ps-5 text-[12.5px] text-warn">{res.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
       </div>
       <Button size="sm" variant="ghost" onClick={() => setRes(null)}>تمام</Button>
@@ -267,7 +262,7 @@ function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
         <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" />
         <div className="grid gap-0.5">
           <h3 className="text-[15px] font-bold">في {groups.length} {groups.length === 1 ? "شخص متسجل" : "أشخاص متسجلين"} أكتر من مرة</h3>
-          <p className="text-[12.5px] text-muted">نفس الاسم أو الموبايل أو الرقم القومي، بكودين مختلفين (غالباً اتضاف بإيده ومرة تانية من الشيت أو إكسل المستخدمين). «وحّد الكل» بيسيب اللي بيستعمله في الدخول وينقل له ملف وبيانات وسجل التاني، ويوقف الزيادة من غير ما يمسح حاجة.</p>
+          <p className="text-[12.5px] text-muted">نفس الاسم أو الموبايل أو الرقم القومي، بكودين مختلفين (غالباً اتضاف مرتين). «وحّد الكل» بيسيب اللي بيستعمله في الدخول وينقل له ملف وبيانات وسجل التاني، ويوقف الزيادة من غير ما يمسح حاجة.</p>
         </div>
         {canEdit ? <Button size="sm" className="ms-auto shrink-0" icon={<Merge />} onClick={() => window.dispatchEvent(new Event(UNIFY_EVENT))}>وحّد الكل</Button> : null}
       </div>

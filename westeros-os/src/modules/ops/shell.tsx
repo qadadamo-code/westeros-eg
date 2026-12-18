@@ -30,7 +30,6 @@ import { DeviceApprovalPrompt } from "@/modules/cc/devices/DeviceApprovalPrompt"
 import { TempAlarm } from "@/modules/cc/stores/Temps";
 import { PayrollApprovalPrompt } from "@/modules/cc/hr/PayrollApprovalPrompt";
 import { AdvancePrompt } from "@/modules/cc/advances/AdvancePrompt";
-import { OwnerSheetImport } from "@/modules/cc/hr/OwnerSheetImport";
 
 installDiagnostics();
 
@@ -127,7 +126,6 @@ export function OpsShellExtras() {
       {COST_CONTROL_ONLY ? <TempAlarm /> : null}
       {COST_CONTROL_ONLY ? <PayrollApprovalPrompt /> : null}
       {COST_CONTROL_ONLY ? <AdvancePrompt /> : null}
-      {COST_CONTROL_ONLY ? <OwnerSheetImport /> : null}
       <AlertToasts />
       {COST_CONTROL_ONLY ? null : <PttFab />}
     </>
