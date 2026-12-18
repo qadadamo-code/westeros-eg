@@ -448,8 +448,10 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
     if (firstScan && parseSticker(firstScan)) onScan(firstScan);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const qtyOf = (itemId: string) => (typed[itemId] != null ? Number(typed[itemId] || 0) : got[itemId] ?? 0);
-  const ready = lines.filter((l) => (scans[l.itemId]?.length ?? 0) > 0);
-  const problem = !ready.length ? "امسح ملصقات المنتجات المستلمة" : ready.map((l) => {
+  const isRaw = (itemId: string) => { const l = lines.find((x) => x.itemId === itemId); return !!l && lineKind(l, cc.itemById) === "raw"; };
+  // a raw material counts once its quantity is typed by hand, or its supply sticker is scanned
+  const ready = lines.filter((l) => (scans[l.itemId]?.length ?? 0) > 0 || (isRaw(l.itemId) && Number(typed[l.itemId] || 0) > 0));
+  const problem = !ready.length ? "امسح الملصقات، أو اكتب كمية الخامات المستلمة" : ready.map((l) => {
     const q = qtyOf(l.itemId);
     if (!(q > 0)) return `${l.name.ar}: اكتب الكمية المستلمة`;
     if (q > (l.sentQty ?? 0) + 1e-6) return `${l.name.ar}: أكبر من المرسل (${num(l.sentQty ?? 0)})`;
@@ -470,7 +472,7 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   };
   const th = "px-3 py-2 text-start font-semibold";
   return (
-    <Dialog open onClose={onClose} size="xl" title={`استلام طلب التوريد رقم ${row.number}`} description="امسح ملصق الصلاحية للمنتجات المصنعة وملصق التوريد للخامات، وبعدها اختار المخزن"
+    <Dialog open onClose={onClose} size="xl" title={`استلام طلب التوريد رقم ${row.number}`} description="المنتجات المصنعة: امسح ملصق الصلاحية. مواد الخام: امسح ملصق التوريد بالكاميرا أو اكتب الكمية بإيدك. وبعدها اختار المخزن"
       footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button><Button loading={busy} disabled={!!problem} icon={<CheckCircle2 />} onClick={save}>تأكيد الاستلام</Button></div>}>
       <div className="grid gap-4">
         <Scanner onScan={onScan} />
@@ -483,17 +485,19 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
             <tbody>
               {lines.map((l) => {
                 const n = scans[l.itemId]?.length ?? 0;
+                const raw = isRaw(l.itemId);
+                const on = n > 0 || (raw && Number(typed[l.itemId] || 0) > 0);
                 const t = toFor(l.itemId);
                 return (
                   <Fragment key={l.itemId}>
-                  <tr className={cn("border-t border-line", n && "bg-ok-soft/30")}>
+                  <tr className={cn("border-t border-line", on && "bg-ok-soft/30")}>
                     <td className="px-3 py-1.5"><span className="font-semibold">{l.name.ar}</span><span className="block text-[12px] text-muted">{KIND_LABEL[lineKind(l, cc.itemById) as LineKind]} · {l.unit}</span></td>
                     <td className="num px-3 py-1.5 text-end">{num(l.sentQty ?? 0)}</td>
-                    <td className="num px-3 py-1.5 text-end">{n}</td>
-                    <td className="px-3 py-1.5"><div className="w-28"><Input aria-label="الكمية المستلمة" inputMode="decimal" dir="ltr" disabled={!n} value={typed[l.itemId] ?? (n ? String(got[l.itemId] ?? 0) : "")} onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value.replace(/[^\d.]/g, "") }))} /></div></td>
+                    <td className="num px-3 py-1.5 text-end">{n || (raw && on ? <span className="text-[12px] font-semibold text-muted">يدوي</span> : 0)}</td>
+                    <td className="px-3 py-1.5"><div className="w-28"><Input aria-label="الكمية المستلمة" inputMode="decimal" dir="ltr" disabled={!n && !raw} placeholder={!n && raw ? "اكتب" : undefined} value={typed[l.itemId] ?? (n ? String(got[l.itemId] ?? 0) : "")} onChange={(e) => setTyped((p) => ({ ...p, [l.itemId]: e.target.value.replace(/[^\d.]/g, "") }))} /></div></td>
                     <td className="px-3 py-1.5"><Select aria-label="يتخزن في" value={to[l.itemId] ?? ""} onChange={(e) => setTo((p) => ({ ...p, [l.itemId]: e.target.value }))} options={t.length ? t.map((o) => ({ value: o.id, label: o.name.ar })) : [{ value: "", label: "لا يوجد مخزن مناسب" }]} /></td>
                   </tr>
-                  {n && qtyOf(l.itemId) > 0 && qtyOf(l.itemId) < (l.sentQty ?? 0) - 1e-6 ? (
+                  {on && qtyOf(l.itemId) > 0 && qtyOf(l.itemId) < (l.sentQty ?? 0) - 1e-6 ? (
                     <tr className="bg-warn-soft/40">
                       <td colSpan={5} className="px-3 py-2">
                         <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -511,7 +515,7 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
             </tbody>
           </table>
         </div>
-        <p className="text-[13px] text-muted">المنتج اللي ماتمسحش ملصقه مش هيتنقل، ويفضل مستني الاستلام. الكمية بتتنقل من المخزن اللي اتبعتت منه لمخزن فرعك بعد التأكيد.</p>
+        <p className="text-[13px] text-muted">المنتج المصنع اللي ماتمسحش ملصقه، والخامة اللي ماتمسحتش ولا اتكتبت كميتها، مش هيتنقلوا ويفضلوا مستنيين الاستلام. الكمية بتتنقل من المخزن اللي اتبعتت منه لمخزن فرعك بعد التأكيد.</p>
       </div>
     </Dialog>
   );

@@ -127,8 +127,10 @@ describe("a supply request from asking to receiving", async () => {
     expect(scan(`https://x/app/manufacturing/log?b=${encodeURIComponent(batch.number)}&p=M001&s=1`)).toBe(1);
     expect(scan(`https://x/app/manufacturing/log?b=${encodeURIComponent(batch.number)}&p=M001&s=2`)).toBe(1);
     expect(got).toEqual({ [T.mayo]: 2.5, [T.sauceStock]: 2 });
+    // a manufactured product still needs its sticker; a raw material may be typed by hand
+    await expect(receiveLines(db, req.id, keeper, { [T.sauceStock]: { qty: 2, toLocationId: branchStore.id, scans: [] } })).rejects.toThrow();
     const done = await receiveLines(db, req.id, keeper, {
-      [T.mayo]: { qty: got[T.mayo], toLocationId: branchStore.id, scans: scans[T.mayo] },
+      [T.mayo]: { qty: got[T.mayo], toLocationId: branchStore.id, scans: [] },
       [T.sauceStock]: { qty: got[T.sauceStock], toLocationId: branchStore.id, scans: scans[T.sauceStock] },
     });
     expect(done.status).toBe("done");

@@ -216,12 +216,13 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
   const items = new Map((await db.list("stockItems")).map((i) => [i.id, i] as [string, StockItem]));
   const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l] as [string, StorageLocation]));
   const todo = req.lines.filter((l) => waitingToReceive(l) && got[l.itemId]);
-  if (!todo.length) throw new SupplyError("امسح ملصق منتج واحد على الأقل");
+  if (!todo.length) throw new SupplyError("امسح ملصق منتج أو اكتب كمية خامة واحدة على الأقل");
   const moves = todo.map((l) => {
     const g = got[l.itemId];
     const item = items.get(l.itemId);
     if (!item) throw new SupplyError(`الصنف ${l.name.ar} غير موجود`);
-    if (!g.scans.length) throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
+    // مواد الخام: the quantity may be typed by hand (صقر 18-12-2026); a manufactured product is still received by its sticker
+    if (!g.scans.length && lineKind(l, items) !== "raw") throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
     const qty = Math.round(g.qty * 1000) / 1000;
     if (!(qty > 0)) throw new SupplyError(`اكتب الكمية المستلمة من ${l.name.ar}`);
     if (qty > (l.sentQty ?? 0) + 1e-6) throw new SupplyError(`الكمية المستلمة من ${l.name.ar} أكبر من اللي اتبعت`);
