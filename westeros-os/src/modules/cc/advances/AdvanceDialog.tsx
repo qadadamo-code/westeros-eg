@@ -1,7 +1,7 @@
 /**
  * الكاشير: «سلفة موظف» من الدرج (Mohammed 2026-12-12). يختار الموظف والمبلغ، وبعدين:
  *  - يبعت للموظف يوافق من موبايله (بيستنى هنا لحد ما يرد، من غير ريفرش)، أو
- *  - المدير يوافق بالنيابة عنه برقمه السري على الكاشير.
+ *  - الموظف يدخل رقمه السري على جهاز الكاشير (Saqr 2026-12-18، كان المدير بالنيابة عنه).
  * بعد الموافقة «اصرف» بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -67,12 +67,11 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
       setBusy(false);
     }
   };
-  const managerPin = async (pin: string) => {
-    if (!restaurant) return false;
-    const roster = await repo.auth.pinRoster(restaurant.id).catch(() => [] as Membership[]);
-    const ids = roster.filter((m) => m.active && m.id !== memberId && (m.role === "owner" || m.role === "admin" || m.role === "manager")).map((m) => m.id);
-    const m = repo.auth.verifyApproverPin && ids.length ? await repo.auth.verifyApproverPin(restaurant.id, pin, ids).catch(() => null) : null;
-    if (!m) return setErr("الرقم السري غلط أو صاحبه مش مدير"), false;
+  // Saqr 2026-12-18: موافقة الموظف نفسه برقمه السري على جهاز الكاشير
+  const employeePin = async (pin: string) => {
+    if (!restaurant || !memberId) return false;
+    const m = await repo.auth.verifyPin(restaurant.id, memberId, pin).catch(() => null);
+    if (!m) return setErr("الرقم السري غلط"), false;
     const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: m.id, name: m.name } });
     await pay(r.id);
     return true;
@@ -85,17 +84,17 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
       {reqId && req ? (
         <div className="grid gap-4 text-center">
           {status === "pending" ? <><Hourglass className="mx-auto size-10 text-gold" /><p className="text-[15px] font-semibold">مستنيين {who?.name} يوافق من موبايله على {egp(req.amount)}</p><p className="text-[13px] text-muted">الشاشة دي هتتحدث لوحدها أول ما يرد.</p>
-            <div className="grid grid-cols-2 gap-2"><Button variant="secondary" icon={<ShieldCheck />} onClick={() => (setReqId(null), setMgr(true))}>المدير يوافق بداله</Button><Button variant="ghost" icon={<X />} onClick={() => void db.update("staffRequests", req.id, { status: "cancelled" }).then(onClose)}>إلغاء الطلب</Button></div></> : null}
+            <div className="grid grid-cols-2 gap-2"><Button variant="secondary" icon={<ShieldCheck />} onClick={() => (setReqId(null), setMgr(true))}>يدخل رقمه السري هنا</Button><Button variant="ghost" icon={<X />} onClick={() => void db.update("staffRequests", req.id, { status: "cancelled" }).then(onClose)}>إلغاء الطلب</Button></div></> : null}
           {status === "approved" ? <><Check className="mx-auto size-10 text-ok" /><p className="text-[15px] font-semibold">{who?.name} وافق على {egp(req.amount)}</p><Button size="lg" loading={busy} onClick={() => void pay(req.id)}>اصرف وافتح الدرج</Button></> : null}
           {status === "declined" ? <><X className="mx-auto size-10 text-danger" /><p className="text-[15px] font-semibold">{who?.name} رفض السلفة</p><Button variant="secondary" onClick={onClose}>تمام</Button></> : null}
           {status === "used" ? <p className="text-[15px] font-semibold">اتصرفت.</p> : null}
         </div>
       ) : mgr ? (
         <div className="grid gap-3">
-          <p className="text-center text-[14px]">المدير بيوافق بالنيابة عن <b>{who?.name}</b> على <b>{egp(amount)}</b></p>
-          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. اللائحة مش بتسمح بالسلفة دي، حتى بموافقة المدير.</p> : null}
-          <p className="text-center text-[13.5px] font-semibold">رقم المدير السري</p>
-          <PinPad onComplete={managerPin} error={err} size="md" />
+          <p className="text-center text-[14px]"><b>{who?.name}</b> بيوافق على سلفة <b>{egp(amount)}</b></p>
+          {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. الحد مش بيسمح بالسلفة دي.</p> : null}
+          <p className="text-center text-[13.5px] font-semibold">الرقم السري بتاع {who?.name}</p>
+          <PinPad onComplete={employeePin} error={err} size="md" disabled={!!rule?.problem} />
           <Button variant="ghost" onClick={() => setMgr(false)}>رجوع</Button>
         </div>
       ) : (
@@ -105,7 +104,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}</p> : rule?.left != null ? <p className="text-[13px] text-muted">المتاح له الشهر ده: {egp(rule.left)}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             <Button icon={<Smartphone />} disabled={!ready || !!rule?.problem} loading={busy} onClick={() => void sendToEmployee()}>يوافق من موبايله</Button>
-            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready || !!rule?.problem} onClick={() => setMgr(true)}>المدير يوافق بداله</Button>
+            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready || !!rule?.problem} onClick={() => setMgr(true)}>رقمه السري هنا</Button>
           </div>
         </div>
       )}

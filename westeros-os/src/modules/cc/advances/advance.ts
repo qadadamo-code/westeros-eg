@@ -41,16 +41,19 @@ export async function advanceRules(db: Db, memberId: string, amount: Units, toda
   const finId = fileOf(file ?? null).finEmployeeId;
   const fin = finId ? await db.get("finDocs", finId).catch(() => null) : null;
   const salary = fin && fin.kind === EMPLOYEE ? (() => { const e = employeeOf(fin); return e.salary + e.allowances; })() : 0;
+  // Saqr 2026-12-18: الحد المعرّف في ملف الموظف أولاً، وإلا نسبة اللائحة من المرتب
+  const own = fin && fin.kind === EMPLOYEE ? (employeeOf(fin).advanceLimit ?? 0) : 0;
   const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
   if (p.advanceDays.length && !p.advanceDays.includes(wd)) return { problem: `السلف بتتصرف يوم ${daysText(p.advanceDays)} بس`, left: null, salary };
-  if (!(salary > 0 && p.advancePct > 0)) return { problem: null, left: null, salary };
+  if (!own && !(salary > 0 && p.advancePct > 0)) return { problem: null, left: null, salary };
   const month = today.slice(0, 7);
   const taken = (await db.list("staffRequests", { where: { kind: ADVANCE, memberId, status: ["approved", "used"] } }))
     .filter((r) => r.createdAt.slice(0, 7) === month)
     .reduce((a, r) => a + r.amount, 0);
-  const limit = Math.floor((salary * p.advancePct) / 100);
+  const limit = own > 0 ? own : Math.floor((salary * p.advancePct) / 100);
   const left = Math.max(0, limit - taken) as Units;
-  return { problem: taken + amount > limit ? `حد السلف في الشهر ${p.advancePct}% من المرتب. الباقي له ${formatMoney(left, { lang: "ar" })}` : null, left, salary };
+  const what = own > 0 ? `حد السلف في الشهر من ملف الموظف ${formatMoney(own as Units, { lang: "ar" })}` : `حد السلف في الشهر ${p.advancePct}% من المرتب`;
+  return { problem: taken + amount > limit ? `${what}. الباقي له ${formatMoney(left, { lang: "ar" })}` : null, left, salary };
 }
 
 /** the cashier asks the employee (his phone shows it with a ring); an earlier open ask for him goes away */

@@ -327,22 +327,22 @@ function SalaryEdit({ fin }: { fin: FinDoc }) {
   const db = useDb();
   const { toast } = useToast();
   const e0 = employeeOf(fin);
-  const [v, setV] = useState({ salary: toText(e0.salary), allowances: toText(e0.allowances), insEmployee: toText(e0.insEmployee), insEmployer: toText(e0.insEmployer), tax: toText(e0.tax) });
+  const [v, setV] = useState({ salary: toText(e0.salary), allowances: toText(e0.allowances), insEmployee: toText(e0.insEmployee), insEmployer: toText(e0.insEmployer), tax: toText(e0.tax), advanceLimit: toText(e0.advanceLimit ?? 0) });
   const [busy, setBusy] = useState(false);
-  const dirty = (Object.keys(v) as (keyof typeof v)[]).some((k) => fromText(v[k]) !== e0[k]);
+  const dirty = (Object.keys(v) as (keyof typeof v)[]).some((k) => fromText(v[k]) !== (e0[k] ?? 0));
   const box = (k: keyof typeof v, label: string) => <Input label={label} dir="ltr" inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />;
   const save = async () => {
     setBusy(true);
     try {
       const { accountId: _a, ...rest } = e0; void _a;
-      await saveEmployee(db, fin, { name: fin.name, branchId: fin.branchId ?? null, active: fin.status === "active", data: { ...rest, salary: fromText(v.salary), allowances: fromText(v.allowances), insEmployee: fromText(v.insEmployee), insEmployer: fromText(v.insEmployer), tax: fromText(v.tax) } });
+      await saveEmployee(db, fin, { name: fin.name, branchId: fin.branchId ?? null, active: fin.status === "active", data: { ...rest, salary: fromText(v.salary), allowances: fromText(v.allowances), insEmployee: fromText(v.insEmployee), insEmployer: fromText(v.insEmployer), tax: fromText(v.tax), advanceLimit: fromText(v.advanceLimit) } });
       toast({ tone: "success", title: "اتحفظ الراتب", description: "هيبقى أساس كشف الرواتب الجاي" });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
     <div className="grid gap-3 pt-1">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}{box("advanceLimit", "حد السلف في الشهر")}
       </div>
       {dirty ? <div><Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ الراتب</Button></div> : null}
     </div>
