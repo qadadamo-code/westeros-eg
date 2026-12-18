@@ -12,7 +12,7 @@ import { Badge, Card, CardHeader, Input, RankList } from "@/ui";
 /** Route tabs (sub-pages of a module), RTL-aware, scrolls on phones. */
 export function RouteTabs({ items, label }: { items: { to: string; label: ReactNode; icon?: ReactNode; end?: boolean; count?: number | null }[]; label: string }) {
   return (
-    <nav aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 no-scrollbar md:mx-0 md:px-0">
+    <nav aria-label={label} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 no-scrollbar md:mx-0 md:flex-wrap md:gap-x-1 md:gap-y-0 md:overflow-visible md:px-0">
       {items.map((t) => (
         <NavLink
           key={t.to}

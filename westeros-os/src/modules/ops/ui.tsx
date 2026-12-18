@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 
 export function SubNav({ items, label }: { items: { to: string; label: ReactNode; end?: boolean; badge?: number | null; hidden?: boolean }[]; label: string }) {
   return (
-    <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 no-scrollbar md:mx-0 md:px-0" aria-label={label}>
+    <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label={label}>
       {items
         .filter((i) => !i.hidden)
         .map((i) => (

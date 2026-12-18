@@ -28,6 +28,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { NumCalc } from "./NumCalc";
 import { EnterNext } from "./EnterNext";
+import { WheelScroll } from "./WheelScroll";
 import { MobileMenu, Sidebar } from "./Sidebar";
 import { TopBar, useShellTitle } from "./TopBar";
 import { OpsShellExtras } from "@/modules/ops/shell";
@@ -164,6 +165,7 @@ function MainShell() {
       <ShortcutsDialog open={help} onClose={() => setHelp(false)} />
       <NumCalc />
       <EnterNext />
+      <WheelScroll />
       {/* طلبات التوريد: the message on opening for the employees they wait for */}
       {COST_CONTROL_ONLY ? <SupplyAlerts /> : null}
       {/* اللي ما اترحلش للحسابات وليش (Saqr 2026-12-14) */}

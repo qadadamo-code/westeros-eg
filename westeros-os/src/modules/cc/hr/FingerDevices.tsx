@@ -15,14 +15,16 @@ import { importPunches, registerDevice, rotateDeviceSecret, HrError } from "@/mo
 import { parseAttendanceCsv, type CsvPunch } from "@/modules/hr/lib/zkteco";
 import { useArea } from "../useAccess";
 
-type Link = "push" | "file" | "soon";
+type Link = "push" | "lan" | "file" | "soon";
 interface Kind { id: string; brand: string; title: string; link: Link; models: string[]; how: string }
 
 /** the terminals people actually buy in Egypt and the Gulf, grouped by how they link */
 export const DEVICE_KINDS: Kind[] = [
   { id: "zk-push", brand: "ZKTeco", title: "ZKTeco بخاصية Cloud Server (ADMS)", link: "push", how: "البصمة بتوصل للنظام أول بأول عن طريق الإنترنت",
     models: ["SpeedFace-V5L", "SpeedFace-V4L", "ProFace X", "MB160", "MB360", "MB460", "MB560-VL", "iFace 702", "iFace 880", "uFace 800", "uFace 302", "K40 Pro", "K50", "F18", "F22", "G4", "Horus E1", "xFace 600", "Inbio", "موديل تاني"] },
-  { id: "zk-file", brand: "ZKTeco", title: "ZKTeco قديم (من غير Cloud Server)", link: "file", how: "تنزّل ملف الحضور من برنامج ZKTime / ZKBio Time أو فلاشة وترفعه هنا",
+  { id: "zk-lan", brand: "ZKTeco", title: "ZKTeco على شبكة المطعم (من غير Cloud Server)", link: "lan", how: "برنامج محطة الطباعة على كمبيوتر المطعم بيسحب البصمات من الجهاز كل 3 دقايق ويرفعها لحاله",
+    models: ["K14 Pro", "K14", "K20", "K40", "X628", "U160", "iClock 360", "TX628", "MB20", "MB160", "موديل تاني"] },
+  { id: "zk-file", brand: "ZKTeco", title: "ZKTeco بالفلاشة أو ملف", link: "file", how: "تنزّل ملف الحضور من برنامج ZKTime / ZKBio Time أو فلاشة وترفعه هنا",
     models: ["K14", "K20", "X628", "U160", "iClock 360", "TX628", "MB20", "موديل تاني"] },
   { id: "zk-biotime", brand: "ZKTeco", title: "برنامج ZKBio Time / BioTime 8", link: "file", how: "صدّر تقرير البصمات Excel/CSV من البرنامج وارفعه هنا", models: ["BioTime 8", "ZKBio Time", "ZKTime 5"] },
   { id: "hik", brand: "Hikvision", title: "Hikvision (DS-K1T)", link: "soon", how: "الربط المباشر قريباً. لحد ما يجهز: ملف الحضور من برنامج iVMS-4200 أو Hik-Connect", models: ["DS-K1T341", "DS-K1T343", "DS-K1T671", "DS-K1T804", "موديل تاني"] },
@@ -31,15 +33,17 @@ export const DEVICE_KINDS: Kind[] = [
   { id: "dahua", brand: "Dahua", title: "Dahua (ASA / ASI)", link: "soon", how: "الربط المباشر قريباً. لحد ما يجهز: ملف الحضور من SmartPSS", models: ["ASA1222", "ASI7213", "ASA3213", "موديل تاني"] },
   { id: "other", brand: "أي جهاز", title: "أي جهاز تاني", link: "file", how: "أي جهاز برنامجه بيطلع ملف Excel/CSV فيه رقم الموظف والتاريخ والوقت", models: ["غير محدد"] },
 ];
-const LINK: Record<Link, { label: string; tone: "ok" | "info" | "neutral" }> = { push: { label: "مباشر", tone: "ok" }, file: { label: "بالملف", tone: "info" }, soon: { label: "قريباً مباشر", tone: "neutral" } };
+const LINK: Record<Link, { label: string; tone: "ok" | "info" | "neutral" }> = { push: { label: "مباشر", tone: "ok" }, lan: { label: "من الشبكة", tone: "ok" }, file: { label: "بالملف", tone: "info" }, soon: { label: "قريباً مباشر", tone: "neutral" } };
 const kindOf = (model: string) => DEVICE_KINDS.find((k) => model.startsWith(`${k.id}:`)) ?? DEVICE_KINDS[0];
 const modelName = (model: string) => (model.includes(":") ? model.split(":").slice(1).join(":") : model);
+/** a network terminal keeps its address as "lan:<ip>:<port>[:<comm key>]" */
+const lanOf = (d: AttendanceDevice) => d.allowedIps.find((a) => a.startsWith("lan:"))?.slice(4) ?? null;
 
 export default function FingerDevices() {
   const rights = useArea();
   const devices = useLive("attendanceDevices").data;
   const [pick, setPick] = useState<Kind | null>(null);
-  const [setup, setSetup] = useState<{ device: AttendanceDevice | null; serial: string; secret: string | null } | null>(null);
+  const [setup, setSetup] = useState<{ device: AttendanceDevice | null; serial: string; secret: string | null; lan?: boolean } | null>(null);
   const [file, setFile] = useState(false);
   const server = typeof location !== "undefined" ? location.hostname : "";
   const ready = useServerReady();
@@ -53,7 +57,7 @@ export default function FingerDevices() {
           ) : null}
           {devices.length ? (
             <ul className="grid gap-2.5 md:grid-cols-2">
-              {devices.map((d) => <DeviceRow key={d.id} d={d} readOnly={!rights.edit} onSetup={(secret) => setSetup({ device: d, serial: d.serial, secret })} />)}
+              {devices.map((d) => <DeviceRow key={d.id} d={d} readOnly={!rights.edit} onSetup={(secret) => setSetup({ device: d, serial: d.serial, secret, lan: !!lanOf(d) })} />)}
             </ul>
           ) : (
             <EmptyState compact icon={<Fingerprint />} title="لسه مفيش جهاز مربوط" body="اختار نوع جهازك من تحت" />
@@ -61,14 +65,14 @@ export default function FingerDevices() {
         </div>
       </Card>
       <Card>
-        <CardHeader icon={<Fingerprint />} title="اختار نوع جهازك" subtitle="«مباشر» = البصمة بتوصل لحظتها · «بالملف» = بترفع ملف الحضور من برنامج الجهاز" />
+        <CardHeader icon={<Fingerprint />} title="اختار نوع جهازك" subtitle="«مباشر» = البصمة بتوصل لحظتها · «من الشبكة» = كمبيوتر المطعم بيسحبها كل 3 دقايق · «بالملف» = بترفع ملف الحضور" />
         <ul className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
           {DEVICE_KINDS.map((k) => (
             <li key={k.id}>
-              <button type="button" disabled={!rights.edit} onClick={() => (k.link === "push" ? setPick(k) : setFile(true))}
+              <button type="button" disabled={!rights.edit} onClick={() => (k.link === "push" || k.link === "lan" ? setPick(k) : setFile(true))}
                 className="grid h-full w-full content-start gap-2 rounded-2xl border border-line bg-surface p-4 text-start transition hover:border-line-strong hover:bg-surface-2 disabled:opacity-60">
                 <span className="flex items-center gap-2">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brass/15 text-brass-text">{k.link === "push" ? <Wifi className="size-5" /> : <FileSpreadsheet className="size-5" />}</span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brass/15 text-brass-text">{k.link === "push" ? <Wifi className="size-5" /> : k.link === "lan" ? <Router className="size-5" /> : <FileSpreadsheet className="size-5" />}</span>
                   <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold text-muted">{k.brand}</span><span className="block text-[15px] font-bold leading-tight">{k.title}</span></span>
                   <Badge tone={LINK[k.link].tone} size="sm">{LINK[k.link].label}</Badge>
                 </span>
@@ -79,8 +83,8 @@ export default function FingerDevices() {
           ))}
         </ul>
       </Card>
-      {pick ? <AddDevice kind={pick} onClose={() => setPick(null)} onDone={(s) => { setPick(null); setSetup({ device: null, ...s }); }} /> : null}
-      {setup ? <SetupDialog server={server} serial={setup.serial} secret={setup.secret} onClose={() => setSetup(null)} /> : null}
+      {pick ? <AddDevice kind={pick} onClose={() => setPick(null)} onDone={(s) => { setPick(null); setSetup({ device: null, ...s, lan: pick.link === "lan" }); }} /> : null}
+      {setup ? (setup.lan ? <LanSetupDialog serial={setup.serial} onClose={() => setSetup(null)} /> : <SetupDialog server={server} serial={setup.serial} secret={setup.secret} onClose={() => setSetup(null)} />) : null}
       {file ? <FileImport onClose={() => setFile(false)} /> : null}
     </div>
   );
@@ -102,6 +106,8 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
   const branches = useLive("branches").data;
   const online = !!d.lastSeenAt && Date.now() - Date.parse(d.lastSeenAt) < 15 * 60_000;
   const k = kindOf(d.model);
+  const lan = lanOf(d);
+  const lanErr = lan && d.lastStamp?.startsWith("error: ") ? d.lastStamp.slice(7) : null;
   return (
     <li className={cn("grid gap-2 rounded-2xl border p-3", d.active ? "border-line" : "border-dashed border-line opacity-70")}>
       <div className="flex items-center gap-3">
@@ -109,15 +115,16 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{d.name}</p>
           <p className="truncate text-[12.5px] text-muted">{k.brand} {modelName(d.model)} · {branches.find((b) => b.id === d.branchId)?.name.ar ?? "—"}</p>
-          <p className="num truncate text-[12px] text-muted" dir="ltr">SN {d.serial}{d.allowedIps.length ? ` · IP ${d.allowedIps.join(", ")}` : ""}</p>
+          <p className="num truncate text-[12px] text-muted" dir="ltr">SN {d.serial}{lan ? ` · LAN ${lan.split(":").slice(0, 2).join(":")}` : d.allowedIps.length ? ` · IP ${d.allowedIps.join(", ")}` : ""}</p>
         </div>
         <Badge tone={!d.active ? "neutral" : online ? "ok" : "warn"} dot pulse={online}>{!d.active ? "موقوف" : online ? "متصل" : "مش متصل"}</Badge>
       </div>
-      <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><Clock3 className="size-3.5" />{d.lastSeenAt ? `آخر اتصال ${new Date(d.lastSeenAt).toLocaleString("ar-EG", { timeZone: hr.tz, dateStyle: "short", timeStyle: "short" })}` : "لسه ماتصلش. اتأكد من إعدادات الجهاز"}</p>
+      <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><Clock3 className="size-3.5" />{d.lastSeenAt ? `آخر اتصال ${new Date(d.lastSeenAt).toLocaleString("ar-EG", { timeZone: hr.tz, dateStyle: "short", timeStyle: "short" })}` : lan ? "لسه ماتسحبش. اتأكد إن برنامج محطة الطباعة شغال على كمبيوتر المطعم" : "لسه ماتصلش. اتأكد من إعدادات الجهاز"}</p>
+      {lanErr ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">آخر محاولة سحب ماوصلتش للجهاز: <span dir="ltr">{lanErr}</span></p> : null}
       {readOnly ? null : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" icon={<Globe />} onClick={() => onSetup(null)}>خطوات الإعداد</Button>
-          <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={async () => onSetup(await rotateDeviceSecret(db, d.id))}>مفتاح جديد</Button>
+          {lan ? null : <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={async () => onSetup(await rotateDeviceSecret(db, d.id))}>مفتاح جديد</Button>}
           <Button size="sm" variant="ghost" icon={<Power />} onClick={() => db.update("attendanceDevices", d.id, { active: !d.active })}>{d.active ? "وقّف" : "شغّل"}</Button>
         </div>
       )}
@@ -130,7 +137,9 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
   const hr = useHr();
   const { toast } = useToast();
   const branches = useLive("branches").data;
-  const [f, setF] = useState({ name: "", serial: "", model: kind.models[0], branchId: hr.session.branchId ?? "", ips: "" });
+  const [f, setF] = useState({ name: "", serial: "", model: kind.models[0], branchId: hr.session.branchId ?? "", ips: "", lanIp: "", lanPort: "4370", commKey: "" });
+  const lan = kind.link === "lan";
+  const okLan = !lan || (/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(f.lanIp.trim()) && f.lanIp.trim().split(".").every((x) => Number(x) <= 255) && Number(f.lanPort) > 0 && Number(f.lanPort) < 65536);
   const [busy, setBusy] = useState(false);
   const branchId = f.branchId || branches[0]?.id || "";
   const okSerial = /^[A-Za-z0-9_-]{4,40}$/.test(f.serial.trim());
@@ -141,7 +150,7 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
   const save = async () => {
     setBusy(true);
     try {
-      const r = await registerDevice(db, { branchId, name: f.name, serial: f.serial.trim(), model: `${kind.id}:${f.model}`, timezone: hr.tz, allowedIps: f.ips.split(/[\s,]+/).filter(Boolean) });
+      const r = await registerDevice(db, { branchId, name: f.name, serial: f.serial.trim(), model: `${kind.id}:${f.model}`, timezone: hr.tz, allowedIps: lan ? [`lan:${f.lanIp.trim()}:${Number(f.lanPort) || 4370}${f.commKey.trim() ? `:${f.commKey.trim().replace(/\D/g, "")}` : ""}`] : f.ips.split(/[\s,]+/).filter(Boolean) });
       onDone({ serial: f.serial.trim(), secret: r.secret });
     } catch (e) {
       toast({ tone: "error", title: e instanceof HrError && e.code === "serial_taken" ? "الرقم التسلسلي ده متسجل قبل كده" : "الرقم التسلسلي مش صح" });
@@ -149,18 +158,43 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
   };
   return (
     <Dialog open onClose={onClose} size="md" title={`ربط ${kind.title}`} description="الرقم التسلسلي مكتوب على ضهر الجهاز، أو من القائمة ← معلومات النظام ← معلومات الجهاز (Serial Number)"
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button icon={<CheckCircle2 />} loading={busy} disabled={!okSerial || !branchId} onClick={save}>اربط الجهاز</Button></div>}>
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button icon={<CheckCircle2 />} loading={busy} disabled={!okSerial || !okLan || !branchId} onClick={save}>اربط الجهاز</Button></div>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Select label="الموديل" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} options={kind.models.map((m) => ({ value: m, label: m }))} />
         <Select label="الفرع" value={branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} options={branches.map((b) => ({ value: b.id, label: b.name.ar }))} />
         <Input label="اسم الجهاز" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="بصمة باب العاملين" />
         <Input label="الرقم التسلسلي (SN)" dir="ltr" value={f.serial} onChange={(e) => setF({ ...f, serial: e.target.value })} placeholder="CQZ7231460021" />
+        {lan ? (
+          <>
+            <Input label="IP الجهاز على شبكة المطعم" dir="ltr" inputMode="decimal" value={f.lanIp} onChange={(e) => setF({ ...f, lanIp: e.target.value })} placeholder="192.168.1.201"
+              hint="من الجهاز: القائمة ← الاتصال ← Ethernet ← IP Address" />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="البورت" dir="ltr" inputMode="numeric" value={f.lanPort} onChange={(e) => setF({ ...f, lanPort: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="4370" />
+              <Input label="Comm Key (لو موجود)" dir="ltr" inputMode="numeric" value={f.commKey} onChange={(e) => setF({ ...f, commKey: e.target.value.replace(/\D/g, "").slice(0, 9) })} placeholder="0" />
+            </div>
+          </>
+        ) : (
         <div className="grid gap-1.5 sm:col-span-2">
           <Input label="IP الإنترنت بتاع الفرع" dir="ltr" value={f.ips} onChange={(e) => setF({ ...f, ips: e.target.value })} placeholder="41.33.xx.xx"
             hint="الجهاز العادي مابيبعتش مفتاح، فالنظام بيقبل بصماته من إنترنت الفرع بس. لازم يكون IP ثابت من شركة الإنترنت" />
           <Button size="sm" variant="outline" className="w-fit" icon={<Wifi />} onClick={myIp}>أنا في الفرع دلوقتي: هات الـ IP</Button>
         </div>
+        )}
       </div>
+    </Dialog>
+  );
+}
+
+function LanSetupDialog({ serial, onClose }: { serial: string; onClose: () => void }) {
+  return (
+    <Dialog open onClose={onClose} size="md" title="تشغيل سحب البصمات من الشبكة" description={`الجهاز SN ${serial}`} footer={<div className="flex justify-end"><Button onClick={onClose}>تمام</Button></div>}>
+      <ol className="grid list-decimal gap-3 ps-5 text-[14.5px] leading-relaxed">
+        <li>جهاز البصمة يكون موصل بكابل على راوتر المطعم (نفس شبكة كمبيوتر المطعم)، وعنوانه ثابت (القائمة ← الاتصال ← Ethernet ← DHCP: OFF)</li>
+        <li>على كمبيوتر المطعم: نزّل <b>برنامج محطة الطباعة</b> الجديد (زر «تنزيل برنامج المحطة» في شاشة محطة الطباعة) وشغّله مرة واحدة (بيحل محل القديم لحاله، والربط بيفضل زي ما هو)</li>
+        <li>خلي الكمبيوتر شغال: البرنامج بيسحب البصمات كل 3 دقايق، ولو الكمبيوتر اتقفل بيسحب كل اللي فاتها أول ما يشتغل</li>
+        <li>في ملف كل موظف: «رقم البصمة» لازم يكون نفس رقمه على الجهاز (User ID)</li>
+      </ol>
+      <p className="mt-3 text-[13px] text-muted">بعد أول سحب الجهاز هيبان «متصل» هنا، والبصمات هتظهر في الحضور والتأخير.</p>
     </Dialog>
   );
 }
