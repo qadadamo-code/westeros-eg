@@ -194,7 +194,7 @@ export default function CallCenterPage() {
 
       <CustomerDialog open={askCust} onClose={() => setAskCust(false)} kind={mode} channelName={channel?.name ?? null}
         initial={{ customerId: cust?.customer?.id ?? null, delivery: cust?.delivery ?? null, deliveryFee: cust?.deliveryFee ?? 0, pickupAt: cust?.pickupAt ?? null }} onDone={onCustomer} />
-      <ModifierSheet item={sheet} groups={menu.groups} mods={mods} guests={1} seat={null} course={1} edit={editLine ? editOf(editLine) : null} onClose={() => { setSheet(null); setEditKey(null); }}
+      <ModifierSheet item={sheet} groups={menu.groups} mods={mods} channelId={channel?.id ?? null} guests={1} seat={null} course={1} edit={editLine ? editOf(editLine) : null} onClose={() => { setSheet(null); setEditKey(null); }}
         onAdd={(c) => {
           if (sheet && editLine) setLines((ls) => ls.map((x) => (x.key === editLine.key ? { ...x, modifiers: c.modifiers, qty: c.qty, notes: c.notes } : x)));
           else if (sheet) add(sheet, c.modifiers, c.qty, c.notes);

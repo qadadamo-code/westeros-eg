@@ -1404,6 +1404,7 @@ export default function Register() {
         item={modItem}
         groups={menu.groups}
         mods={channelMods}
+        channelId={channel?.id ?? null}
         quickNotes={quickNotes}
         guests={guests}
         seat={null}

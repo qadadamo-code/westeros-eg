@@ -1,5 +1,6 @@
 /** Modifiers, notes and qty for one item before it goes on the ticket. */
 import { groupNeed } from "../requiredOptions";
+import { offModsOf } from "@/data/channels";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Check, CircleAlert } from "lucide-react";
@@ -22,8 +23,10 @@ export interface ModifierChoice {
 }
 
 
-export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, seat: seat0, course: course0, edit, quickNotes, onClose, onAdd }: {
+export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, seat: seat0, course: course0, edit, quickNotes, channelId, onClose, onAdd }: {
   item: MenuItem | null;
+  /** the order's sales channel: options hidden for this item on that channel are left out */
+  channelId?: string | null;
   /** quick-note buttons: the notes cashiers type most (Mohammed 2026-11-23), not a fixed list */
   quickNotes?: string[];
   /** a line already on the ticket: the sheet opens with its options, qty and notes, and saves over it */
@@ -40,8 +43,8 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
   const reduced = useReduced();
   // خيارات مخفية عن الصنف ده (Saqr 2026-12-04 23:05): مجموعة كبيرة مربوطة بالصنف، والخيارات اللي مش لازمة متخفية عنه بس
   const mfgLists = listsOf(useLive("mfgSettings").data[0]);
-  const offForItem = item ? mfgLists.itemOffMods?.[item.id] : undefined;
-  const mods = useMemo(() => { const off = new Set(offForItem ?? []); return off.size ? modsIn.filter((m) => !off.has(m.id)) : modsIn; }, [modsIn, offForItem]);
+  const offList = mfgLists.itemOffMods;
+  const mods = useMemo(() => { const off = offModsOf(offList, item?.id, channelId); return off.size ? modsIn.filter((m) => !off.has(m.id)) : modsIn; }, [modsIn, offList, item?.id, channelId]);
   const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && (mods.some((m) => m.groupId === g.id) || !modsIn.some((m) => m.groupId === g.id))) : []), [item, groups, mods, modsIn]);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [qty, setQty] = useState(1);

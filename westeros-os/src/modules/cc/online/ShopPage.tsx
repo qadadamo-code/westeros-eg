@@ -6,6 +6,7 @@
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { offModsOf } from "@/data/channels";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
@@ -306,7 +307,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         </div>
       ) : null}
 
-      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? shop.lists.itemOffMods?.[sheet.id] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
+      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
 
       <Dialog open={whereOpen} onClose={() => setWhereOpen(false)} size="lg" title={t("هتستلم إزاي؟", "How do you want it?")}

@@ -21,7 +21,7 @@ import { AreaGate, useArea } from "../useAccess";
 import { Confirm } from "../finance/ui";
 import { GroupDialog } from "./GroupDialog";
 import { ItemDialog } from "./ItemDialog";
-import { channelsOf, soldOn } from "@/data/channels";
+import { channelsOf, itemChKey, soldOn } from "@/data/channels";
 import { SideOptions } from "./SideOptions";
 import { OptionGroups } from "./OptionGroups";
 import { groupsOf } from "./bonbell";
@@ -447,6 +447,21 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
     else delete all[item.id];
     await db.update("mfgSettings", mfgRow.id, { lists: { ...mfgLists, itemOffMods: all } });
   };
+  // الخيار (الحجم) يظهر على قنوات معينة بس، زي موقع الأونلاين أو طلبات (Saqr 2026-12-18)
+  const chOff = (c: { id: string }) => new Set(mfgLists.itemOffMods?.[itemChKey(item.id, c.id)] ?? []);
+  const flipCh = async (m: Modifier, c: { id: string }) => {
+    if (!mfgRow) return;
+    const key = itemChKey(item.id, c.id);
+    const next = chOff(c);
+    if (next.has(m.id)) next.delete(m.id);
+    else next.add(m.id);
+    const all = { ...(mfgLists.itemOffMods ?? {}) };
+    if (next.size) all[key] = [...next];
+    else delete all[key];
+    await db.update("mfgSettings", mfgRow.id, { lists: { ...mfgLists, itemOffMods: all } });
+  };
+  const itemChannels = channels.filter((c) => soldOn(item, c));
+  const [place, setPlace] = useState<Modifier | null>(null);
   const [group, setGroup] = useState<ModifierGroup | "new" | null>(null);
   const [drop, setDrop] = useState<ModifierGroup | null>(null);
   const [dropItem, setDropItem] = useState(false);
@@ -555,11 +570,12 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
                   <tbody>
                     {opts.map((m) => {
                       const hidden = offMods.has(m.id);
+                      const offCh = hidden ? [] : itemChannels.filter((c) => chOff(c).has(m.id));
                       return (
                         <tr key={m.id} className={cn("border-t border-line/60", (!m.available || hidden) && "text-faint", !m.available && "line-through")}>
-                          <td className="py-1.5">{m.name.ar}{m.name.en && m.name.en !== m.name.ar ? <span className="block text-[11.5px] text-muted" dir="ltr">{m.name.en}</span> : null}{hidden ? <span className="block text-[11.5px] text-danger">مخفي عن الصنف ده</span> : null}</td>
+                          <td className="py-1.5">{m.name.ar}{m.name.en && m.name.en !== m.name.ar ? <span className="block text-[11.5px] text-muted" dir="ltr">{m.name.en}</span> : null}{hidden ? <span className="block text-[11.5px] text-danger">مخفي عن الصنف ده</span> : offCh.length ? <span className="block text-[11.5px] text-warn">مش ظاهر في: {offCh.map((c) => c.name).join("، ")}</span> : null}</td>
                           <td className="num py-1.5 text-end font-semibold">{m.price ? `+${egp(m.price)}` : "0"}</td>
-                          {manage ? <td className="w-9 py-1.5 text-end"><IconButton size="sm" label={hidden ? "اظهر للصنف ده" : "اخفي عن الصنف ده"} onClick={() => void flipMod(m)}>{hidden ? <EyeOff /> : <Eye />}</IconButton></td> : null}
+                          {manage ? <td className="w-9 py-1.5 text-end"><IconButton size="sm" label="يظهر فين" onClick={() => setPlace(m)}>{hidden ? <EyeOff /> : <Eye className={offCh.length ? "text-warn" : undefined} />}</IconButton></td> : null}
                         </tr>
                       );
                     })}
@@ -571,6 +587,25 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
         </div>
         {!gs.length ? <EmptyState compact icon={<BookOpen />} title="الصنف مالوش خيارات" body={manage ? "اربط مجموعة بالصنف من خيارات إضافية ← مجموعة خيارات." : undefined} /> : null}
       </div>
+      {place ? (() => {
+        const m = mods.find((x) => x.id === place.id) ?? place;
+        const shown = !offMods.has(m.id);
+        return (
+          <Dialog open onClose={() => setPlace(null)} title={`«${m.name.ar}» يظهر فين`} description={`مع صنف «${item.name.ar}» بس. الخيار نفسه بيفضل زي ما هو في باقي الأصناف.`}>
+            <div className="grid gap-2">
+              <Switch boxed label="يظهر مع الصنف ده" description={shown ? undefined : "مخفي في كل القنوات"} checked={shown} onChange={() => void flipMod(m)} />
+              {shown && itemChannels.length ? (
+                <>
+                  <p className="mt-1 text-[13px] font-bold text-muted">قنوات البيع (منها موقع الطلب أونلاين)</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {itemChannels.map((c) => <Switch key={c.id} boxed label={c.name} checked={!chOff(c).has(m.id)} onChange={() => void flipCh(m, c)} />)}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </Dialog>
+        );
+      })() : null}
       {group ? <GroupDialog key={group === "new" ? "new" : group.id} item={item} group={group === "new" ? null : group} mods={mods} onClose={() => setGroup(null)} /> : null}
       <Confirm open={!!drop} onClose={() => setDrop(null)} onConfirm={() => drop && removeGroup(drop)} loading={busy} danger title="حذف المجموعة؟" confirmLabel="حذف"
         description={drop ? `هتتشال "${drop.name.ar}" وخياراتها من الصنف ده. الطلبات القديمة بتفضل زي ما هي.` : undefined} />

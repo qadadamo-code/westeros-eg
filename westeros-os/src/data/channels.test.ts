@@ -33,3 +33,14 @@ describe("channel markup (شركات التوصيل والتطبيقات)", () =
     expect(priced({ level: 1, markupPct: 5 })).toBe(true);
   });
 });
+
+import { itemChKey, offModsOf } from "./channels";
+import { describe as d2, expect as e2, it as i2 } from "vitest";
+d2("offModsOf", () => {
+  i2("joins the item-wide hidden options with the ones hidden on one channel", () => {
+    const off = { a: ["m1"], [itemChKey("a", "online")]: ["m2"], [itemChKey("a", "talabat")]: ["m3"] };
+    e2([...offModsOf(off, "a", "online")].sort()).toEqual(["m1", "m2"]);
+    e2([...offModsOf(off, "a", null)]).toEqual(["m1"]);
+    e2(offModsOf(off, "b", "online").size).toBe(0);
+  });
+});

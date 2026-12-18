@@ -98,3 +98,11 @@ export function soldPatch(item: Pick<MenuItem, "offChannels" | "hiddenOn">, ch: 
   const off = (item.offChannels ?? []).filter((x) => x !== ch.id);
   return on ? { offChannels: off, hiddenOn: (item.hiddenOn ?? []).filter((k) => k !== ch.kind) } : { offChannels: [...off, ch.id], hiddenOn: item.hiddenOn ?? [] };
 }
+
+/** خيار (حجم/إضافة) مخفي عن صنف على قناة بيع واحدة بس (Saqr 2026-12-18): بيتخزن في itemOffMods بمفتاح «صنف@قناة»
+ *  جنب المفتاح العادي «صنف» (مخفي في كل القنوات)، فالشاشات القديمة بتتجاهله وموقع الأونلاين بيقراه من غير تحديث للسيرفر */
+export const itemChKey = (itemId: string, channelId: string) => `${itemId}@${channelId}`;
+export function offModsOf(off: Record<string, string[]> | undefined, itemId: string | null | undefined, channelId?: string | null): Set<string> {
+  if (!off || !itemId) return new Set();
+  return new Set([...(off[itemId] ?? []), ...(channelId ? off[itemChKey(itemId, channelId)] ?? [] : [])]);
+}

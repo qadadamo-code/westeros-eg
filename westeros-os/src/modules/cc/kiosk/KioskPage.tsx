@@ -274,7 +274,7 @@ function KioskScreen() {
         </main>
       )}
 
-      <ModifierSheet item={sheet} groups={menu.groups} mods={mods} guests={1} seat={null} course={1} onClose={() => setSheet(null)}
+      <ModifierSheet item={sheet} groups={menu.groups} mods={mods} channelId={channel?.id ?? null} guests={1} seat={null} course={1} onClose={() => setSheet(null)}
         onAdd={(c) => { const it = sheet; setSheet(null); if (it) add(it, c); }} />
       <ExitDialog open={exit} length={k.exitPin.length || 6} onClose={() => setExit(false)} onPin={tryExit} />
     </div>
