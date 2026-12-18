@@ -21,6 +21,8 @@ import { setShiftVisit, shiftGate } from "./shiftLock";
 import type { Role } from "./roles";
 
 const PIN_KEY = "sufra-os.pinSession";
+/** the member who still has to finish the first login on this device (own password + PIN) */
+export const SETUP_KEY = "westeros.mustSetup";
 /** set while the screen is covered by the PIN lock; survives a reload so a refresh cannot skip the PIN */
 const REST_KEY = "sufra-os.screenLock";
 const DEVICE_KEY = "sufra-os.device";
@@ -160,7 +162,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveRaw(EMAIL_KEY, "");
       saveRaw(REST_KEY, "");
       saveJSON(PIN_KEY, { membershipId: r.membership_id, restaurantId: r.restaurant_id });
-      rememberPin(r.restaurant_id, r.membership_id, r.name ?? "", pin);
+      // first login with the national id (Saqr 2026-12-18): the app now makes them pick their own password and PIN
+      if (r.setup) saveRaw(SETUP_KEY, r.membership_id);
+      else rememberPin(r.restaurant_id, r.membership_id, r.name ?? "", pin);
       markWelcome();
       await boot();
       return { ok: true };

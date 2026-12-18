@@ -567,9 +567,15 @@ export class SupabaseAdapter implements Repo {
       if (error) throw error;
     },
     linkDevice: async (phone, pin) => {
-      const { data, error } = await this.client.rpc("link_device", { p_phone: phone, p_pin: pin });
+      // link_device_v2 (0140) also takes the own password or the first-login id; before it exists, the PIN path
+      let { data, error } = await this.client.rpc("link_device_v2", { p_phone: phone, p_secret: pin });
+      if (error && (error.code === "PGRST202" || /link_device_v2/.test(error.message) && !/link_locked/.test(error.message))) ({ data, error } = await this.client.rpc("link_device", { p_phone: phone, p_pin: pin }));
       if (error) throw /link_locked/.test(error.message) ? Object.assign(new Error("link_locked"), { code: "link_locked" }) : error;
-      return data as { ok: boolean; reason?: "email"; email?: string; password?: string; restaurant_id?: string; membership_id?: string; name?: string };
+      return data as { ok: boolean; reason?: "email"; email?: string; password?: string; restaurant_id?: string; membership_id?: string; name?: string; setup?: boolean };
+    },
+    finishFirstLogin: async (restaurantId, membershipId, password, pin) => {
+      const { error } = await this.client.rpc("finish_first_login", { p_restaurant_id: restaurantId, p_membership_id: membershipId, p_password: password, p_pin: pin });
+      if (error) throw Object.assign(new Error(error.message), { code: /pin_taken/.test(error.message) ? "pin_taken" : /password_short/.test(error.message) ? "password_short" : error.code });
     },
     changeMyPin: async (restaurantId, membershipId, oldPin, newPin) => {
       const { error } = await this.client.rpc("change_my_pin", { p_restaurant_id: restaurantId, p_membership_id: membershipId, p_old: oldPin, p_new: newPin });

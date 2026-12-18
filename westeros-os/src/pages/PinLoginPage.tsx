@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Fingerprint, Mail, Smartphone, WifiOff } from "lucide-react";
+import { Fingerprint, KeyRound, Mail, Smartphone, WifiOff } from "lucide-react";
 import { bioRecords, bioSupported, bioUnlock, dropBio } from "@/auth/biometric";
 import { useSession } from "@/auth/session";
 import { useRepo } from "@/data/hooks";
@@ -212,7 +212,9 @@ export function PinLoginPage() {
 function LinkDevice({ bare }: { bare?: boolean }) {
   const s = useSession();
   const [phone, setPhone] = useState("");
-  const [step, setStep] = useState<"phone" | "pin">("phone");
+  const [step, setStep] = useState<"phone" | "pin" | "secret">("phone");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailOf, setEmailOf] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
@@ -224,7 +226,7 @@ function LinkDevice({ bare }: { bare?: boolean }) {
       const r = await s.linkDevice(phone, pin);
       if (r.ok) return true;
       if (r.reason === "email") setEmailOf(r.email ?? "");
-      else setError("رقم الموبايل أو الـPIN غلط. اتأكد إن رقمك متسجل في بياناتك عند الإدارة.");
+      else setError(step === "secret" ? "رقم الموبايل أو كلمة السر / رقم البطاقة غلط. رقم البطاقة بيشتغل أول مرة بس." : "رقم الموبايل أو الـPIN غلط. اتأكد إن رقمك متسجل في بياناتك عند الإدارة.");
     } catch (e) {
       if ((e as { code?: string }).code === "link_locked") setLocked(true);
       else setError("معرفناش نوصل للسيرفر. اتأكد من النت وجرّب تاني.");
@@ -246,7 +248,7 @@ function LinkDevice({ bare }: { bare?: boolean }) {
     <section className={bare ? "flex w-full max-w-sm flex-col items-center" : "mt-6 flex w-full max-w-sm flex-col items-center"}>
       {!bare ? <h1 className="text-center text-[30px] leading-tight sm:text-[36px]">أول دخول على الجهاز ده</h1> : null}
       <p className="mt-2 mb-6 text-center text-[15px] text-muted">
-        {step === "phone" ? "اكتب رقم موبايلك المتسجل في بياناتك. ده أول مرة بس." : "اكتب الـPIN بتاعك. بعد كده الجهاز هيطلب الـPIN بس أو البصمة."}
+        {step === "phone" ? "اكتب رقم موبايلك المتسجل في بياناتك. ده أول مرة بس." : step === "secret" ? "أول مرة: اكتب رقم البطاقة أو الجواز اللي في ملفك. بعد كده: كلمة السر بتاعتك." : "اكتب الـPIN بتاعك. بعد كده الجهاز هيطلب الـPIN بس أو البصمة."}
       </p>
       {step === "phone" ? (
         <form
@@ -262,10 +264,27 @@ function LinkDevice({ bare }: { bare?: boolean }) {
           <Input label="رقم الموبايل" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" maxLength={18} icon={<Smartphone />} size="lg" value={phone} onChange={(e) => setPhone(e.target.value)} error={error} placeholder="01xxxxxxxxx" />
           <Button type="submit" size="lg" block disabled={!phoneOk}>التالي</Button>
         </form>
+      ) : step === "secret" ? (
+        <form
+          className="grid w-full gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (secret.trim().length < 4 || busy) return;
+            setBusy(true);
+            await tryPin(secret.trim());
+            setBusy(false);
+          }}
+        >
+          <p className="-mt-3 mb-1 text-center text-[13.5px] font-semibold num" dir="ltr">{phone}</p>
+          <Input label="رقم البطاقة (أول مرة) أو كلمة السر" type="password" autoComplete="current-password" dir="ltr" icon={<KeyRound />} size="lg" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} />
+          <Button type="submit" size="lg" block loading={busy} disabled={secret.trim().length < 4}>دخول</Button>
+          <button type="button" onClick={() => { setStep("pin"); setError(null); }} className="mt-2 text-[14px] font-semibold text-muted hover:text-ink">الدخول بالـPIN</button>
+        </form>
       ) : (
         <>
           <p className="-mt-3 mb-4 text-[13.5px] font-semibold num" dir="ltr">{phone}</p>
           <PinPad onComplete={tryPin} error={error} />
+          <button type="button" onClick={() => { setStep("secret"); setError(null); }} className="mt-5 text-[14px] font-semibold text-primary hover:underline">أول مرة؟ ادخل برقم البطاقة، أو بكلمة السر</button>
           <button type="button" onClick={() => { setStep("phone"); setError(null); }} className="mt-6 text-[14px] font-semibold text-muted hover:text-ink">تغيير رقم الموبايل</button>
         </>
       )}
