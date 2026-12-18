@@ -91,6 +91,21 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
     setDriverId(initial.driverId ?? "");
     setPickupIn(initial.pickupAt ? Math.max(5, Math.round((Date.parse(initial.pickupAt) - Date.now()) / 60_000)) : 20);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // العملاء بيتحملوا بعد ما الشاشة تتفتح: أول مرة كانت بتفتح فاضية وبيانات زبون الشيك ما بتظهرش لحد ما تتقفل وتتفتح تاني (Saqr 2026-12-18)
+  useEffect(() => {
+    if (!open || !initial.customerId || picked || phone || name) return;
+    const c = customers.find((x) => x.id === initial.customerId);
+    if (!c) return;
+    setPicked(c);
+    setPhone(c.phone);
+    setName(c.name);
+    if (!initial.delivery) {
+      const a = c.addresses[0];
+      setAddress(a?.address ?? ""); setArea(a?.area ?? ""); setNotes(a?.notes ?? "");
+      if (a) { setZoneId(a.zoneId ?? zoneByArea(zones, a.area ?? "")?.id ?? ""); setLoc(a.lat != null && a.lng != null ? `${a.lat}, ${a.lng}` : ""); if (!initial.deliveryFee && a.fee) { setFee(String(a.fee / 100_000)); setKeepFee(true); } }
+    }
+    setAddrIdx(c.addresses.findIndex((a) => a.address === (initial.delivery?.address ?? c.addresses[0]?.address)));
+  }, [open, customers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const digits = latinDigits(phone).replace(/\D/g, "");
   // البحث عن الزبون بالموبايل أو بالاسم (Saqr 2026-11-29)
