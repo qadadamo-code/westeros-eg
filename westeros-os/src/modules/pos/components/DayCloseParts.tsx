@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CalendarCheck, Lock, Printer, Undo2 } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useLive, useRepo } from "@/data/hooks";
 import type { StaffRequest } from "@/data/types";
 import { formatMoney } from "@/lib/money";
 import { formatStamp } from "@/lib/receipt/model";
@@ -14,7 +14,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { closeDay, DayCloseError, openChecksOf } from "../dayClose";
-import { KitchenReviewDialog, useKitchenReview } from "@/modules/kitchen/ReviewAlerts";
+import { notifyKitchenReview, useKitchenReview } from "@/modules/kitchen/ReviewAlerts";
 import { addDay, fixedRange } from "@/lib/workDay";
 import { dayCloseOf, isDeviceOf, openDayStart, useDayCloses, type DayCloseData } from "../workDays";
 import { deviceCode } from "../sale";
@@ -91,6 +91,8 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const [ask, setAsk] = useState<null | { open: number; total: number; shorts: { name: string; amount: number; z: number | null }[]; companies?: { name: string; count: number; total: number; debt: number; max: number; level: "ok" | "near" | "over" }[] }>(null);
   const [busy, setBusy] = useState(false);
   const kitchen = useKitchenReview(!!branchId);
+  const repo = useRepo();
+  const members = useLive("memberships").data;
   // إلغاء آخر إقفال (Saqr 2026-12-16: يوم اتقفل بالغلط يرجع مفتوح زي ما كان)
   const [undo, setUndo] = useState<StaffRequest | null>(null);
   const [menu, setMenu] = useState(false);
@@ -109,7 +111,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
       setBusy(false);
     }
   };
-  const [kr, setKr] = useState(false);
   const [view, setView] = useState<DayCloseData | null>(null);
   // يقدر يقفل باسم اليوم اللي قبله لو ما اتقفلش
   const prevDay = addDay(openDay.day, -1);
@@ -149,8 +150,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
   const go = async () => {
     if (!branchId) return;
     if (openShifts.length) return toast({ tone: "error", title: "اقفل وردية الجهاز ده الأول", description: `${openShifts.length} وردية مفتوحة على ${device}` });
-    // Saqr 2026-12-16: تقرير طلبات المطبخ المحتاجة مراجعة بيظهر للمدير هنا، بعد الرقم السري والصلاحية
-    if (kitchen?.groups.length) return setKr(true);
+    // Saqr 2026-12-18: تقرير طلبات المطبخ المحتاجة مراجعة ما بيظهرش للكاشير؛ بيوصل للمدير على جهازه (إشعار وصوت) بعد الإقفال
     await proceed();
   };
   const proceed = async () => {
@@ -188,6 +188,7 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
           await safeFlow({ dir: "toSafe", amount: m.amount, device: m.p.row, shift: null, source: "dayclose", day: dayCloseOf(row).day, counted: m.p.counted, kept: m.kept as Units, note: "", kick: i === 0, approver: { id: who.id, name: who.name } });
         else toast({ tone: "warn", title: "الترحيل للخزينة ما اتسجلش", description: "تقدر تسجله من زرار «ترحيل للخزينة» في الوردية الجاية أو من شاشة حركة الصناديق." });
       }
+      if (kitchen?.groups.length && restaurant) void notifyKitchenReview(repo, restaurant.id, members, lists, kitchen).catch(() => undefined);
       setView(dayCloseOf(row));
       toast({ tone: "success", title: `اتقفل يوم ${dayLabel(dayCloseOf(row).day)} للجهاز ${device}`, description: "يوم الجهاز الجديد بدأ من دلوقتي." });
     } catch (e) {
@@ -229,7 +230,6 @@ function useDayCloseFlow(branchId: string | null, categoryName: (id: string) => 
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setUndo(null)}>رجوع</Button><Button variant="danger" loading={busy} onClick={() => void doUndo()}>ألغِ الإقفال</Button></div>}>
         <p className="text-[13px] text-muted">لو اترحّل كاش للخزينة مع الإقفال ده، الترحيل بيفضل زي ما هو.</p>
       </Dialog>
-      {kr ? <KitchenReviewDialog report={kitchen} onClose={() => setKr(false)} onContinue={() => { setKr(false); void proceed(); }} /> : null}
       <Dialog open={!!ask} onClose={() => (busy ? undefined : setAsk(null))} size="sm" title={`إقفال يوم ${dayLabel(closeAs)} للجهاز ${device}؟`}
         description={`فواتير الجهاز ${device} من ${formatStamp(closeFrom)} لحد دلوقتي بتتحسب على يوم ${dayLabel(closeAs)}، ويومه الجديد بيبدأ من لحظة الإقفال. الأجهزة التانية ليها إقفالها.`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>رجوع</Button><Button variant="danger" loading={busy} icon={<CalendarCheck className="size-4" />} onClick={() => void confirm()}>اقفل اليوم</Button></div>}>

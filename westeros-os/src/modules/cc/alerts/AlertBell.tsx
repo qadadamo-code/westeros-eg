@@ -14,6 +14,7 @@ import { useSession } from "@/auth/session";
 import { cn } from "@/lib/cn";
 import { Button, Dialog, IconButton, Popover } from "@/ui";
 import { LEVEL, useCenterAlerts, type CenterAlert } from "./useCenter";
+import { ring } from "../hall/alert";
 
 const KEY = "westeros.alertsSeen";
 const FIRST = "westeros.alertsFirst";
@@ -230,10 +231,15 @@ export function CenterPopup() {
   const c = useAlertCenter();
   const nav = useNavigate();
   const pop = useMemo(() => (c ? c.all.filter((a) => a.popup && c.seen[`pop:${a.id}`] !== a.sig) : []), [c]);
+  // Saqr 2026-12-18: تنبيه جديد بيطلع بصوت (زي تقرير مراجعة المطبخ للمدير)
+  const popKey = pop.map((a) => `${a.id}:${a.sig}`).join("|");
+  useEffect(() => {
+    if (popKey) ring("bell", 2);
+  }, [popKey]);
   if (!c || !pop.length) return null;
   const ack = () => c.mark(pop.map((a) => ({ ...a, id: `pop:${a.id}` })));
   return (
-    <Dialog open onClose={ack} size="sm" title="⚠️ تنبيهات المخزن" footer={<Button className="w-full" icon={<Check />} onClick={ack}>شفتها</Button>}>
+    <Dialog open onClose={ack} size="sm" title={pop.every((a) => a.group === "المخزن" || a.group === "المخازن") ? "⚠️ تنبيهات المخزن" : "⚠️ تنبيهات مهمة"} footer={<Button className="w-full" icon={<Check />} onClick={ack}>شفتها</Button>}>
       <ul className="grid gap-1">
         {pop.map((a) => <Row key={a.id} a={a} unread at={c.firstAt(a)} onOpen={() => { ack(); nav(hrefOf(a)); }} />)}
       </ul>

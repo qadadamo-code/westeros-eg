@@ -8,7 +8,10 @@ import { useNavigate } from "react-router-dom";
 import { ChefHat, ClipboardCheck } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
-import type { Order, OrderItem } from "@/data/types";
+import type { Membership, Order, OrderItem } from "@/data/types";
+import type { Repo } from "@/data/repo";
+import { memberCan } from "@/modules/cc/perms";
+import { notifyMembers } from "@/modules/cc/hall/staffPush";
 import { saveRaw } from "@/lib/storage";
 import { Button, Dialog } from "@/ui";
 import { businessDayOf, hm, todayCairo } from "./review";
@@ -67,4 +70,17 @@ export function KitchenReviewDialog({ report, onClose, onContinue }: { report: K
       </div>
     </Dialog>
   );
+}
+
+/** Saqr 2026-12-18: بعد إقفال اليوم التقرير بيروح للمدير (صلاحية مراجعة المطبخ) على جهازه كإشعار، مش للكاشير */
+export async function notifyKitchenReview(repo: Repo, restaurantId: string, members: Membership[], lists: Parameters<typeof memberCan>[1], report: KitchenReview) {
+  const ids = members.filter((m) => m.active !== false && memberCan(m, lists, "kitchen.review")).map((m) => m.id);
+  if (!ids.length) return;
+  const n = report.groups.length;
+  await notifyMembers(repo, restaurantId, ids, {
+    title: `🍳 ${n} طلب في المطبخ محتاج مراجعة`,
+    body: `اتقفل اليوم وفيه طلبات ما اتعملتش جاهز: ${report.groups.slice(0, 4).map((g) => `#${g.order.number}`).join("، ")}`,
+    url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/kitchen?view=review`,
+    tag: `kitchen-review-${report.key.slice(0, 40)}`,
+  });
 }
