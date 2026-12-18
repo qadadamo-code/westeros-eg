@@ -1,5 +1,6 @@
 /**
- * «الأكيل الهربان» (Saqr 2026-12-15 19:11): متاهة من فوق، شخصية كرتونية بتاكل بطاطس وبرجر، كل ما تاكل بتتخن وتتقل،
+ * «الأكيل الهربان» (Saqr 2026-12-15 19:11): متاهة من فوق، شخصية كرتونية بتاكل بروكلي وبرجر. البروكلي (كان بطاطس، Saqr 2026-12-18)
+ * بيزود النقط بس ومش بيتخّن، والبرجر بيزود النقط والوزن والحجم وبيبطّأ،
  * والكابتن أبو عضلات بيجري وراها عشان ياخدها الجيم. كل ما المتاهة تخلص بتترص من جديد والكابتن بيسرع. لو مسكها خسرت.
  * الحركة بالسحب على الشاشة أو بالأسهم.
  */
@@ -59,7 +60,7 @@ type Mover = { from: P; to: P; f: number; dir: Dir };
 const mover = (p: P): Mover => ({ from: p, to: p, f: 1, dir: { dc: 0, dr: 0 } });
 const pos = (m: Mover) => ({ x: (m.from.c + (m.to.c - m.from.c) * m.f + 0.5) * T, y: (m.from.r + (m.to.r - m.from.r) * m.f + 0.5) * T });
 
-const FRIES_BACK = 7; // ثواني لحد ما البطاطس ترجع
+const FRIES_BACK = 7; // ثواني لحد ما البروكلي يرجع
 
 export function MazeGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => void; logo?: string | null }) {
   const [hud, setHud] = useState({ score: 0, round: 1, size: 0 });
@@ -84,13 +85,13 @@ export function MazeGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => v
         g.food[here.r][here.c] = 0;
         if (v === 1) g.back.push({ c: here.c, r: here.r, at: t + FRIES_BACK });
         g.score += v === 2 ? 5 : 1;
-        g.size += v === 2 ? 1 : 0.12;
+        g.size += v === 2 ? 1 : 0; // البروكلي نقط بس، البرجر بيتخّن ويبطّأ
         g.chomp = 0.25;
         if (v === 2) navigator.vibrate?.(30);
         if (!g.food.some((row) => row.some(Boolean))) (g.food = freshFood()), (g.back = []), (g.round += 1), (g.coachWait = 1.2);
         setHud({ score: g.score, round: g.round, size: Math.round(g.size) });
       }
-      // البطاطس بترجع تطلع بعد ثواني (مش تحت اللاعب)
+      // البروكلي بيرجع يطلع بعد ثواني (مش تحت اللاعب)
       if (g.back.length && g.back[0].at <= t) {
         const b = g.back[0];
         if (b.c !== here.c || b.r !== here.r) (g.food[b.r][b.c] = 1), g.back.shift();
@@ -133,7 +134,7 @@ export function MazeGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => v
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#fff";
         ctx.font = `${v === 2 ? 20 : 12}px ${EMOJI_FONT}`;
-        ctx.fillText(v === 2 ? "🍔" : "🍟", (c + 0.5) * T, (r + 0.5) * T + (v === 2 ? Math.sin(t * 4 + c) * 1.5 : 0));
+        ctx.fillText(v === 2 ? "🍔" : "🥦", (c + 0.5) * T, (r + 0.5) * T + (v === 2 ? Math.sin(t * 4 + c) * 1.5 : 0));
       }
     drawEater(ctx, pos(g.me), g.me.dir, g.size, g.chomp > 0 ? (g.chomp -= dt) : 0, t, g.over);
     drawCoach(ctx, pos(g.coach), t, g.coachWait > 0);
@@ -182,7 +183,7 @@ export function MazeGame({ onEnd, logo: logoSrc }: { onEnd: (score: number) => v
         <Pad label="▼" on={() => turn(DIRS[2])} />
         <Pad label="▶" on={() => turn(DIRS[0])} />
       </div>
-      <p className="text-center text-[12.5px] text-white/55">اسحب بصباعك أو استخدم الأسهم: 🍟 +1 (بترجع بعد شوي)، 🍔 +5. كل ما تاكل بتتخن وتبطّأ، والكابتن بيسرع</p>
+      <p className="text-center text-[12.5px] text-white/55">اسحب بصباعك أو استخدم الأسهم: 🥦 +1 ومش بيتخّنك (بيرجع بعد شوي)، 🍔 +5 بس بيتخّنك وبيبطّأك، والكابتن بيسرع</p>
     </div>
   );
 }
