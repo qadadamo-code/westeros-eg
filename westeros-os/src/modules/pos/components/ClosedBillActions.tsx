@@ -55,20 +55,28 @@ export function EditPayDialog({ open, onClose, sale, payments, onDone }: { open:
     try {
       const changes: { from: string; to: string; amount: number }[] = [];
       const moves: { amount: number; from: { method: PaymentMethod; payMethodId?: string | null }; to: { method: PaymentMethod; payMethodId?: string | null } }[] = [];
-      for (const p of captured) {
-        const o = chosen(p);
-        if (o.method === p.method && (o.payMethodId ?? null) === (p.payMethodId ?? null)) continue;
-        await db.update("payments", p.id, { method: o.method, payMethodId: o.payMethodId, ...(o.method !== "cash" ? { tendered: null, change: null } : {}) });
-        changes.push({ from: optOf(opts, p).label, to: o.label, amount: p.amount });
-        moves.push({ amount: p.amount, from: { method: p.method, payMethodId: p.payMethodId ?? null }, to: { method: o.method, payMethodId: o.payMethodId } });
-      }
-      // the receipt's tenders (the shift, the X/Z report and the accounts read them): the same order as the payments
-      const tenders = sale.payments.map((t, i) => {
-        const p = captured[i] && captured[i].amount === t.amount ? captured[i] : captured.find((x) => x.amount === t.amount);
-        if (!p) return t;
-        const o = chosen(p);
-        return { ...t, method: o.method, payMethodId: o.payMethodId, label: o.label };
+      const same = (a: { method: PaymentMethod; payMethodId?: string | null }, b: { method: PaymentMethod; payMethodId?: string | null }) => a.method === b.method && (a.payMethodId ?? null) === (b.payMethodId ?? null);
+      // each payment row ↔ its tender on the receipt (same order, else same amount)
+      const used = new Set<number>();
+      const tenderIx = captured.map((p, i) => {
+        let k = sale.payments[i] && !used.has(i) && sale.payments[i].amount === p.amount ? i : sale.payments.findIndex((t, j) => !used.has(j) && t.amount === p.amount);
+        if (k >= 0) used.add(k); else k = -1;
+        return k;
       });
+      const tenders = sale.payments.map((t) => ({ ...t }));
+      for (const [i, p] of captured.entries()) {
+        const o = chosen(p);
+        const k = tenderIx[i];
+        const t = k >= 0 ? tenders[k] : null;
+        // the receipt is what the shift, the X/Z report and the accounts read: compare against it too, so a half-done
+        // edit (payment row changed, receipt refused, Saqr 2026-12-18) is finished by saving again
+        const was = t ? { method: t.method as PaymentMethod, payMethodId: (t as { payMethodId?: string | null }).payMethodId ?? null } : { method: p.method, payMethodId: p.payMethodId ?? null };
+        if (!same(o, p)) await db.update("payments", p.id, { method: o.method, payMethodId: o.payMethodId, ...(o.method !== "cash" ? { tendered: null, change: null } : {}) });
+        if (t) tenders[k] = { ...t, method: o.method, payMethodId: o.payMethodId, label: o.label };
+        if (same(o, was) && same(o, p)) continue;
+        changes.push({ from: optOf(opts, was).label, to: o.label, amount: p.amount });
+        if (!same(o, was)) moves.push({ amount: p.amount, from: was, to: { method: o.method, payMethodId: o.payMethodId } });
+      }
       const r = changes.length ? await db.update("receipts", sale.id, { payments: tenders }) : sale;
       if (changes.length) void db.audit("payment.method_change", "receipts", sale.id, { receipt: sale.receiptNo, changes }).catch(() => undefined);
       // الحسابات (Saqr 2026-12-06): قيد تصحيح لو الوردية اترحّلت خلاص
