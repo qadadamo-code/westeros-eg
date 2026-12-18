@@ -145,7 +145,8 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
           ) : null}
         </Fragment>
       ))}
-      {model.tendered != null ? (
+      {/* only when the cashier really took more cash than due (Saqr 2026-12-18: a driver hand-over showed a «paid cash» nobody typed) */}
+      {model.tendered != null && (model.change ?? 0) > 0 ? (
         <div className="row">
           <span>
             <Bi v={{ ar: "المدفوع كاش", en: "Cash tendered" }} lang={lang} inline />
@@ -153,7 +154,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
           {M(model.tendered)}
         </div>
       ) : null}
-      {model.change != null ? (
+      {model.change != null && model.change > 0 ? (
         <div className="row" style={{ fontWeight: 700 }}>
           <span>
             <Bi v={{ ar: "الباقي", en: "Change" }} lang={lang} inline />
