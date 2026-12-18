@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
-  Minus, Pencil, Phone, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, Wallet, X, CreditCard, Banknote, RotateCcw,
+  Minus, Pencil, Phone, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
@@ -21,13 +21,14 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
-import { egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
+import { dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, addrOk, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
 } from "./shopKit";
 
 type Mode = "delivery" | "takeaway";
+type Dine = { branchId: string | null; table: string };
 type T = (ar: string, en: string) => string;
 type Line = { key: string; item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string };
 type LiveLine = Line & { gone: boolean };
@@ -49,9 +50,15 @@ export default function ShopPage() {
 
   if (shop === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!shop) return <Center title="الصفحة مش موجودة" body={err ? "اتأكد من اللينك وجرّب تاني" : "اتأكد من اللينك"} />;
-  if (!shop.online.on || (!shop.online.delivery && !shop.online.takeaway))
+  // QR الترابيزة (Saqr 2026-12-18): ?dine=<branch>&t=<table>
+  const q = typeof location !== "undefined" ? new URLSearchParams(location.search) : null;
+  const d = dineOf(shop.online);
+  const dine = q?.has("dine") ? { branchId: q.get("dine") || d.branchId || null, table: (q.get("t") ?? "").slice(0, 20) } : null;
+  if (dine && (!shop.online.on || !d.on || shop.online.takeaway === false))
+    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب من الترابيزة مش متاح دلوقتي، اطلب من الكاشير" phone={shop.restaurant.phone} />;
+  if (!dine && (!shop.online.on || (!shop.online.delivery && !shop.online.takeaway)))
     return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.restaurant.phone} />;
-  return <Store_ shop={shop} slug={slug} onDone={(id) => nav(`/r/${slug}/o/${id}`)} />;
+  return <Store_ shop={shop} slug={slug} dine={dine} onDone={(id) => nav(`/r/${slug}/o/${id}`)} />;
 }
 
 function Center({ title, body, phone }: { title: string; body: string; phone?: string | null }) {
@@ -117,7 +124,7 @@ function locate(onDone: (p: LatLng | null) => void) {
   );
 }
 
-function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id: string) => void }) {
+function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: Dine | null; onDone: (id: string) => void }) {
   const repo = useRepo();
   const nav = useNavigate();
   const o = shop.online;
@@ -136,20 +143,22 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
   const setAddrs = (list: Addr[]) => { setAddrsS(list); saveAddrs(slug, list); };
   const [me, setMe] = useState(() => loadMe());
   const hello = useHello(slug, me.phone);
-  const [mode, setMode] = useState<Mode>(o.delivery ? "delivery" : "takeaway");
+  const [mode, setModeS] = useState<Mode>(dine ? "takeaway" : o.delivery ? "delivery" : "takeaway");
+  const setMode = (m: Mode) => { if (!dine) setModeS(m); };
   const [addrId, setAddrId] = useState(addrs[0]?.id ?? "");
   const addr = addrs.find((a) => a.id === addrId) ?? null;
   const [here, setHere] = useState<LatLng | null>(null);
   const [hereZone, setHereZone] = useState<string>("");
   const zone = shop.zones.find((z) => z.id === (addr?.zoneId || hereZone)) ?? null;
-  const [pickBranch, setPickBranch] = useState<string>(o.branchId ?? main ?? tills[0]?.id ?? "");
+  const [pickBranch, setPickBranchS] = useState<string>((dine && shop.branches.some((b) => b.id === dine.branchId) ? dine.branchId : null) ?? o.branchId ?? main ?? tills[0]?.id ?? "");
+  const setPickBranch = (id: string) => { if (!dine) setPickBranchS(id); };
   const branchId = mode === "delivery" ? zone?.branchId ?? o.branchId ?? main ?? null : pickBranch || main || null;
   const branch = shop.branches.find((b) => b.id === branchId) ?? null;
   const menu = useMemo(() => shopMenu(shop, mode, branchId), [shop, mode, branchId]);
 
   // no saved address: the customer's location (only when the browser already allows it, no prompt) picks the area → its branch's menu
   useEffect(() => {
-    if (addrs.length || !o.delivery) return;
+    if (addrs.length || !o.delivery || dine) return;
     const perm = (navigator as Navigator & { permissions?: { query: (q: { name: string }) => Promise<{ state: string }> } }).permissions;
     perm?.query({ name: "geolocation" }).then((s) => s.state === "granted" && locate((p) => p && found(p))).catch(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -222,7 +231,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
     return () => ro.disconnect();
   }, []);
 
-  const whereLine = mode === "delivery"
+  const whereLine = dine ? `${t("طلب من جوا المطعم", "Ordering at the restaurant")}${dine.table ? ` · ${t("ترابيزة", "Table")} ${dine.table}` : ""}` : mode === "delivery"
     ? addr ? `${addrTitle(addr, lang)} · ${nm(zone?.name)}` : zone ? `${t("حوالين موقعك", "Near you")} · ${nm(zone.name)}` : t("اختار عنوان التوصيل", "Choose delivery address")
     : `${t("استلام من", "Pickup from")} ${nm(branch?.name)}`;
 
@@ -246,10 +255,11 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
 
       <div ref={barRef} className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto max-w-3xl px-4 pt-2">
-          <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-2.5 rounded-2xl border border-line bg-surface-2 px-3 py-2 text-start" data-where>
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brass/20 text-brass">{mode === "delivery" ? <MapPin className="size-4" /> : <Store className="size-4" />}</span>
+          <button type="button" onClick={() => (dine ? undefined : setWhereOpen(true))} className="flex w-full items-center gap-2.5 rounded-2xl border border-line bg-surface-2 px-3 py-2 text-start" data-where>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brass/20 text-brass">{dine ? <UtensilsCrossed className="size-4" /> : mode === "delivery" ? <MapPin className="size-4" /> : <Store className="size-4" />}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-bold">{whereLine}</span>
+              {dine && branch ? <span className="block truncate text-[11.5px] text-muted">{t("فرع", "Branch")} {nm(branch.name)} · {t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")}</span> : null}
               {mode === "delivery" && branch ? <span className="block truncate text-[11.5px] text-muted">{t("من فرع", "From")} {nm(branch.name)}{zone?.etaMax ? ` · ${zone.etaMin}-${zone.etaMax} ${t("دقيقة", "min")}` : ""}</span> : null}
             </span>
             {lang === "en" ? <ChevronRight className="size-4 text-muted" /> : <ChevronLeft className="size-4 text-muted" />}
@@ -271,7 +281,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
 
       {tab === "home" ? (
         <MenuView top={barH} shop={shop} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
-          banner={!addr && !zone && mode === "delivery" && o.delivery ? (
+          banner={!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
             <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 p-3 text-start">
               <LocateFixed className="size-5 shrink-0 text-brass" />
               <span className="flex-1 text-[13.5px] font-semibold">{t("حدد عنوانك عشان نعرضلك منيو أقرب فرع ووقت التوصيل", "Set your address to see the nearest branch's menu and delivery time")}</span>
@@ -308,7 +318,7 @@ function Store_({ shop, slug, onDone }: { shop: Shop; slug: string; onDone: (id:
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} />
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} />
     </div>
   );
 }
@@ -696,6 +706,7 @@ function Checkout(p: {
   pickBranch: string; setPickBranch: (id: string) => void; branchId: string | null; lines: LiveLine[]; setCart: (f: (c: Line[]) => Line[]) => void; sub: number; menu: Menu; onPick: (i: MenuItem) => void;
   here: LatLng | null; onHere: (p: LatLng) => void; me: { name: string; phone: string };
   onPlace: (input: Parameters<typeof placeOnline>[2], me: { name: string; phone: string }) => Promise<void>;
+  dine: Dine | null;
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
   const o = shop.online;
@@ -725,10 +736,12 @@ function Checkout(p: {
   const slots = useMemo(() => laterSlots(branch), [branch, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const openNow = isOpenNow(branch);
   useEffect(() => { if (step === "confirm" && !openNow && when === "now" && slots[0] && o.later !== false) setWhen(slots[0]); }, [step, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pay = payOf(o, branchId);
+  const dine = p.dine;
+  const dinePay = dineOf(o).pay;
+  const pay = dine ? (dinePay.cash || dinePay.card || (dinePay.wallet && dinePay.walletNo) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
   const payOpts: { v: PayPick; label: string; sub: string; Icon: typeof Banknote }[] = [
-    ...(pay.cash ? [{ v: "cash" as const, label: t("كاش عند الاستلام", "Cash on delivery"), sub: mode === "delivery" ? t("للمندوب", "To the driver") : t("في الفرع", "At the branch"), Icon: Banknote }] : []),
-    ...(pay.card ? [{ v: "card" as const, label: t("كارت عند الاستلام", "Card on delivery"), sub: mode === "delivery" ? t("مكنة مع المندوب", "Driver brings a card machine") : t("في الفرع", "At the branch"), Icon: CreditCard }] : []),
+    ...(pay.cash ? [{ v: "cash" as const, label: dine ? t("كاش عند الكاشير", "Cash at the cashier") : t("كاش عند الاستلام", "Cash on delivery"), sub: dine ? t("ادفع لما تستلم طلبك", "Pay when you get your order") : mode === "delivery" ? t("للمندوب", "To the driver") : t("في الفرع", "At the branch"), Icon: Banknote }] : []),
+    ...(pay.card ? [{ v: "card" as const, label: dine ? t("كارت عند الكاشير", "Card at the cashier") : t("كارت عند الاستلام", "Card on delivery"), sub: dine ? t("مكنة الفيزا عند الكاشير", "Card machine at the cashier") : mode === "delivery" ? t("مكنة مع المندوب", "Driver brings a card machine") : t("في الفرع", "At the branch"), Icon: CreditCard }] : []),
     ...(pay.wallet && pay.walletNo ? [{ v: "wallet" as const, label: t("تحويل محفظة / إنستاباي", "Wallet / InstaPay transfer"), sub: pay.walletNo, Icon: Wallet }] : []),
   ];
   const [payment, setPayment] = useState<PayPick>("cash");
@@ -750,10 +763,10 @@ function Checkout(p: {
     if (!lines.length || short || gone.length) return;
     if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
     if (!whereOk) return setStep("where");
-    if (!openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
+    if (!dine && !openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
     const bits = [
-      when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
-      payment === "wallet" ? `💳 دفع بتحويل على ${pay.walletNo} (الزبون هيبعت صورة التحويل)` : "",
+      !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
+      payment === "wallet" ? `💳 دفع بتحويل على ${pay.walletNo} (الزبون هيبعت صورة التحويل)` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -763,7 +776,7 @@ function Checkout(p: {
         mode, customer: { name: name.trim(), phone: phone.trim() }, branchId,
         address: at && addr ? { zoneId: addr.zoneId, address: at.address, notes: at.notes } : null,
         lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
-        note: bits.join(" · ").slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee,
+        note: (dine ? dineNote(dine.table, bits.join(" · ")) : bits.join(" · ")).slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee,
       }, { name: name.trim(), phone: phone.trim() });
     } catch (e) {
       setError(placeError(e));
@@ -774,13 +787,13 @@ function Checkout(p: {
 
   const Back = lang === "en" ? ArrowLeft : ArrowRight;
   const title = step === "cart" ? t("سلتك", "Your cart") : step === "where" ? t("هتستلم إزاي؟", "Delivery or pickup?") : t("تأكيد الطلب", "Confirm order");
-  const steps = ["cart", "where", "confirm"] as const;
+  const steps = (dine ? ["cart", "confirm"] : ["cart", "where", "confirm"]) as readonly ("cart" | "where" | "confirm")[];
   const at = step ? steps.indexOf(step) : 0;
   const footer = step === "cart" ? (
     <div className="grid w-full gap-2" dir={dir}>
       {gone.length ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">{t("شيل الأصناف اللي بالأحمر، مش متاحة في الفرع ده", "Remove the items in red, they're not available at this branch")}</p> : null}
       {short ? <p className="text-[13px] font-semibold text-danger">{t("أقل طلب", "Minimum order")} {money(minOrder)}</p> : null}
-      <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk ? "confirm" : "where")} data-next>
+      <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
         {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
       </Button>
     </div>
@@ -793,7 +806,7 @@ function Checkout(p: {
     <div className="grid w-full gap-2" dir={dir}>
       {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
       <div className="flex gap-2">
-        <Button variant="ghost" icon={<Back />} onClick={() => setStep("where")}>{t("رجوع", "Back")}</Button>
+        <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
         <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length} data-place>
           {t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
         </Button>
@@ -804,7 +817,7 @@ function Checkout(p: {
   return (
     <Dialog open={!!step} onClose={() => setStep(null)} size="lg" title={title} footer={footer}>
       <div className="grid gap-4" dir={dir}>
-        <ol className="grid grid-cols-3 gap-1.5" aria-label={t("الخطوات", "Steps")}>
+        <ol className={cn("grid gap-1.5", dine ? "grid-cols-2" : "grid-cols-3")} aria-label={t("الخطوات", "Steps")}>
           {steps.map((s, i) => <li key={s} className={cn("h-1.5 rounded-full", i <= at ? "bg-brass" : "bg-surface-2")} />)}
         </ol>
 
@@ -852,14 +865,22 @@ function Checkout(p: {
 
         {step === "confirm" ? (
           <>
-            <button type="button" onClick={() => setStep("where")} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-2 p-3 text-start">
+            {dine ? (
+              <div className="flex items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 p-3">
+                <UtensilsCrossed className="size-5 shrink-0 text-brass" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{t("طلب من جوا المطعم", "Ordering at the restaurant")}{dine.table ? ` · ${t("ترابيزة", "Table")} ${dine.table}` : ""}</span>
+                  <span className="block truncate text-[12.5px] text-muted">{nm(branch?.name)} · {t("الكاشير بيأكد طلبك ويبعته للمطبخ", "The cashier confirms it and sends it to the kitchen")}</span>
+                </span>
+              </div>
+            ) : <button type="button" onClick={() => setStep("where")} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-2 p-3 text-start">
               {mode === "delivery" ? <MapPin className="size-5 shrink-0 text-brass" /> : <Store className="size-5 shrink-0 text-brass" />}
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{mode === "delivery" ? `${t("توصيل لـ", "Deliver to")} ${addr ? addrTitle(addr, lang) : ""} · ${nm(zone?.name)}` : `${t("استلام من", "Pickup at")} ${nm(branch?.name)}`}</span>
                 <span className="block truncate text-[12.5px] text-muted">{mode === "delivery" && addr ? addrText(addr).address : nm(branch?.address)}</span>
               </span>
               <Pencil className="size-4 text-muted" />
-            </button>
+            </button>}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? t("مطلوب", "Required") : undefined} />
@@ -867,7 +888,7 @@ function Checkout(p: {
             </div>
             <HelloCard h={hello} t={t} lang={lang} money={money} slug={p.slug} />
 
-            {o.later !== false ? (
+            {o.later !== false && !dine ? (
               <div className="grid gap-2">
                 <span className="text-[13px] font-semibold text-ink-2">{t("إمتى؟", "When?")}</span>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup">
@@ -901,7 +922,8 @@ function Checkout(p: {
               ))}
               {payment === "wallet" ? (
                 <div className="grid gap-2 rounded-2xl bg-surface-2 p-3 text-[13px]">
-                  <p>{t("حوّل الإجمالي على الرقم ده، وبعد ما تأكد الطلب ابعت صورة التحويل واتساب للمطعم.", "Transfer the total to this number, then send the transfer screenshot to us on WhatsApp after placing the order.")}</p>
+                  <p>{dine ? t("حوّل الإجمالي على الرقم ده، وورّي صورة إشعار التحويل للكاشير أو ابعتها واتساب للمطعم. الكاشير بيتأكد من التحويل قبل ما يقبل الطلب.", "Transfer the total to this number and show the transfer receipt to the cashier (or send it on WhatsApp). The cashier checks it before accepting.")
+                    : t("حوّل الإجمالي على الرقم ده، وبعد ما تأكد الطلب ابعت صورة التحويل واتساب للمطعم.", "Transfer the total to this number, then send the transfer screenshot to us on WhatsApp after placing the order.")}</p>
                   <button type="button" onClick={copyNo} className="inline-flex h-9 w-fit items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold" dir="ltr"><Copy className="size-4" />{pay.walletNo}</button>
                 </div>
               ) : null}

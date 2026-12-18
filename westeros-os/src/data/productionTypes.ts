@@ -288,6 +288,35 @@ export interface OnlineSetup {
   later?: boolean;
   /** أصناف «ضيف معاها» في السلة؛ فاضي = النظام بيختار */
   upsellIds?: string[];
+  /** الطلب من جوا المطعم (Saqr 2026-12-18): QR على كل ترابيزة، الطلب بيوصل لزرار «المحلي» في الكاشير */
+  dine?: OnlineDine;
+  /** بوابة الدفع أونلاين (Saqr 2026-12-18): جاهزة للربط وقت التعاقد؛ المفاتيح السرية على السيرفر بس، مش هنا */
+  gateway?: OnlineGateway;
+}
+export interface OnlineGateway {
+  /** يظهر للزباين؛ بيتفتح بس بعد ما الربط يتأكد */
+  on: boolean;
+  provider: "paymob" | "kashier" | "fawry" | "geidea";
+  methods: ("card" | "wallet" | "applepay" | "kiosk")[];
+  /** تجربة أو حقيقي */
+  mode: "test" | "live";
+  /** رقم التاجر / المعرّف العام (مش سري) */
+  merchantId: string;
+  /** اتربطت المفاتيح على السيرفر واتجربت */
+  linked: boolean;
+  /** يظهر في الطلب المحلي كمان */
+  dine: boolean;
+}
+export interface OnlineDine {
+  on: boolean;
+  /** الفرع اللي الـQR بتاعه (كل فرع ليه ترابيزاته) */
+  branchId: string | null;
+  /** أسماء الترابيزات اللي بيتطبعلها QR */
+  tables: string[];
+  /** قناة البيع اللي الطلب بيتفتح عليها؛ null = قناة الصالة */
+  channelId: string | null;
+  /** طرق الدفع للطلب المحلي: كاش/كارت عند الكاشير، تحويل بصورة الإشعار */
+  pay: OnlinePay;
 }
 export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string }
 

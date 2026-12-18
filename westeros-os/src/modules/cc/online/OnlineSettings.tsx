@@ -13,6 +13,7 @@ import { Head } from "../Help";
 import { listsOf } from "../lib";
 import { onlineOf, shopUrl } from "./setup";
 import { payOf } from "./shopKit";
+import { DineCard, GatewayCard } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
 
 export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
@@ -93,8 +94,12 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
             </div>
           );
         }) : null}
-        <p className="text-[12.5px] text-muted">الدفع أونلاين بالكارت محتاج ربط بشركة دفع (Paymob أو Kashier)، وهيتفعّل أول ما تشترك.</p>
+        <p className="text-[12.5px] text-muted">الدفع أونلاين بالكارت محتاج ربط بشركة دفع، وإعداداتها تحت في «بوابة الدفع أونلاين».</p>
       </Card>
+
+      <GatewayCard o={o} readOnly={readOnly} put={put} />
+
+      <DineCard o={o} readOnly={readOnly} put={put} />
 
       <Card className="grid gap-3 p-4">
         <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />

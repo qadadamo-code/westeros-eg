@@ -37,3 +37,13 @@ describe("online ordering", () => {
     expect(firstOrderDiscount({ ...DEFAULT_ONLINE, firstOrder: { on: true, kind: "amount", value: 20 } })?.kind).toBe("amount");
   });
 });
+
+import { dineInfo, dineNote } from "./setup";
+describe("الطلب المحلي من الترابيزة", () => {
+  it("marks the note and reads the table back", () => {
+    expect(dineInfo(dineNote("5", "💳 كارت عند الكاشير · من غير بصل"))).toEqual({ table: "5", rest: "💳 كارت عند الكاشير · من غير بصل" });
+    expect(dineInfo(dineNote("", ""))).toEqual({ table: "", rest: "" });
+    expect(dineInfo(dineNote("A 12", ""))).toEqual({ table: "A 12", rest: "" });
+    expect(dineInfo("⏰ مطلوب الساعة 9")).toBeNull();
+  });
+});

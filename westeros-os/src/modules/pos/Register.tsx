@@ -1313,6 +1313,7 @@ export default function Register() {
           {L("كارت هدية", "Gift card")}
         </Button>}
         {/* طلبات لينك الطلب أونلاين (التسويق 2026-12-11) */}
+        {captain ? null : <OnlineInbox kind="dine" onOpen={(id) => (id === activeId ? undefined : leave(() => setActiveId(id)))} />}
         {captain ? null : <OnlineInbox onOpen={(id) => (id === activeId ? undefined : leave(() => setActiveId(id)))} />}
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />

@@ -6,7 +6,7 @@
  */
 import type { Repo } from "@/data/repo";
 import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
-import type { MfgLists, OnlineSetup } from "@/data/productionTypes";
+import type { MfgLists, OnlineDine, OnlineSetup } from "@/data/productionTypes";
 import { channelsOf, soldOn, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { rowFromDb } from "@/data/supabase/SupabaseAdapter";
 import type { Units } from "@/lib/money";
@@ -32,6 +32,25 @@ export const onlineOf = (lists: Pick<MfgLists, "online"> | null | undefined): On
   ...(lists?.online ?? {}),
   firstOrder: { ...DEFAULT_ONLINE.firstOrder, ...(lists?.online?.firstOrder ?? {}) },
 });
+
+export const DEFAULT_DINE: OnlineDine = { on: false, branchId: null, tables: [], channelId: null, pay: { cash: true, card: true, wallet: false, walletNo: "" } };
+export const dineOf = (o: Pick<OnlineSetup, "dine">): OnlineDine => ({ ...DEFAULT_DINE, ...(o.dine ?? {}), pay: { ...DEFAULT_DINE.pay, ...(o.dine?.pay ?? {}) } });
+
+/**
+ * الطلب المحلي goes up as a pickup order of the table's branch, marked at the start of its note (the server has no
+ * dine-in kind yet): «🍽 محلي · طاولة 5 · …». The cashier's «المحلي» button reads the mark back.
+ */
+export const DINE_MARK = "🍽 محلي";
+export const dineNote = (table: string, rest: string) => [`${DINE_MARK}${table ? ` · طاولة ${table}` : ""}`, rest].filter(Boolean).join(" · ");
+export function dineInfo(note: string | null | undefined): { table: string; rest: string } | null {
+  const n = note ?? "";
+  if (!n.startsWith(DINE_MARK)) return null;
+  const m = /^🍽 محلي(?: · طاولة ([^·]+?))?(?: · (.*))?$/s.exec(n.trim());
+  return { table: (m?.[1] ?? "").trim(), rest: (m?.[2] ?? "").trim() };
+}
+/** the QR link of one table */
+export const dineUrl = (slug: string, branchId: string | null, table: string, origin?: string) =>
+  `${shopUrl(slug, origin)}?dine=${encodeURIComponent(branchId ?? "")}&t=${encodeURIComponent(table)}`;
 
 /** the ordering link of a restaurant */
 export const shopUrl = (slug: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${import.meta.env.BASE_URL ?? "/"}r/${slug}`;

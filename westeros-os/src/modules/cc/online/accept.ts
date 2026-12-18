@@ -9,7 +9,7 @@ import type { SalesChannelDef } from "@/data/channels";
 import { major, type Units } from "@/lib/money";
 import { nowIso } from "@/lib/time";
 import { addLine, loadTicket, openTicket, sendToKitchen, setBillDiscount, setTicketMeta } from "@/modules/pos/ops";
-import { unitPrice, zoneFeeFor } from "./setup";
+import { dineInfo, unitPrice, zoneFeeFor } from "./setup";
 
 export interface AcceptMenu {
   cats: MenuCategory[];
@@ -72,8 +72,11 @@ export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptM
     const z = await db.get("deliveryZones", addr.zoneId);
     fee = z ? zoneFeeFor(z, sub) : oo.address?.fee ?? 0;
   }
+  // الطلب المحلي من الترابيزة: بيتفتح صالة على الترابيزة لو اسمها متعرف في الفرع
+  const dine = dineInfo(oo.note);
+  const table = dine?.table ? (await db.list("tables", oo.branchId ? { where: { branchId: oo.branchId } } : {})).find((x) => x.label.trim() === dine.table) ?? null : null;
   const { check, order } = await openTicket(db, {
-    mode: oo.mode, pickup: oo.mode === "takeaway", tableIds: [], guests: 1, customerId: customer.id, deliveryFee: fee, delivery: addr,
+    mode: dine ? "dine_in" : oo.mode, pickup: !dine && oo.mode === "takeaway", tableIds: table ? [table.id] : [], guests: 1, customerId: customer.id, deliveryFee: fee, delivery: addr,
     pickupAt: null, source: "online", channelId: ctx.channel?.id ?? null, driverId: null,
   });
   for (const l of lines) await addLine(db, { orderId: order.id, checkId: check.id, items: [], tableId: null }, { item: l.item, modifiers: l.modifiers, qty: l.qty, notes: l.notes, seat: null, course: 1, separate: true }, ctx.menu.cats, ctx.menu.all);
@@ -82,11 +85,11 @@ export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptM
   const t = await loadTicket(db, check.id);
   if (t) {
     const note = [
-      `أونلاين ${oo.code}`,
-      oo.payment === "card" ? "الدفع: كارت عند الاستلام" : "الدفع: كاش عند الاستلام",
+      dine ? `محلي ${oo.code}${dine.table ? ` · ترابيزة ${dine.table}` : ""}` : `أونلاين ${oo.code}`,
+      dine ? (/تحويل/.test(dine.rest) ? "" : oo.payment === "card" ? "الدفع: كارت عند الكاشير" : "الدفع: كاش عند الكاشير") : oo.payment === "card" ? "الدفع: كارت عند الاستلام" : "الدفع: كاش عند الاستلام",
       oo.coupon ? `كوبون: ${oo.coupon}` : "",
       missed ? `${missed} صنف/اختيار مش متاح اتشال` : "",
-      oo.note,
+      dine ? dine.rest : oo.note,
     ].filter(Boolean).join(" · ");
     await setTicketMeta(db, t, { note });
     await sendToKitchen(db, t, undefined, { background: true });
