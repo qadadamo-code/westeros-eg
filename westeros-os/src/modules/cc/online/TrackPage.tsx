@@ -1,7 +1,10 @@
 /** متابعة الطلب أونلاين /r/:slug/o/:id: مستني المطعم يقبل → اتقبل (رقم الطلب) → بيتحضر → جاهز → مع المندوب → وصل. */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bell, Bike, Check, ChefHat, Clock, Gift, Phone, ShoppingBag, Store, X } from "lucide-react";
+import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, Phone, Receipt, ShoppingBag, Store, X } from "lucide-react";
+import { loadJSON } from "@/lib/storage";
+import { formatMoney, type Units } from "@/lib/money";
+import { pickupUrl } from "../hall/setup";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { EmptyState, Spinner } from "@/ui";
@@ -26,7 +29,15 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
     return () => { on = false; clearInterval(t); };
   }, [repo, slug, orderId]);
 
-  if (s === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
+  // طلب من الترابيزة (Saqr 2026-12-18): svc = نظام الصالة، pk = شاشة الاستدعاء شغالة
+  const q = new URLSearchParams(location.search);
+  const svc = q.get("svc") as "self" | "semi" | "full" | null;
+  const pk = q.get("pk") === "1";
+  const toPickup = svc === "self" && pk && !!s?.orderId && s.stage !== "new" && s.status === "accepted";
+  useEffect(() => { if (toPickup && s?.orderId) location.replace(pickupUrl(s.orderId)); }, [toPickup, s?.orderId]);
+  const bill = svc ? loadJSON<{ id: string; total: number; names: string }[]>(`westeros.online.hist.${slug}`, []).find((h) => h.id === orderId) : undefined;
+
+  if (s === undefined || toPickup) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!s) return <div className="grid min-h-dvh place-items-center bg-bg p-6" dir="rtl"><EmptyState icon={<ShoppingBag />} title="الطلب مش موجود" body="اتأكد من اللينك" /></div>;
 
   const canFollow = repo.kind !== "local" && s.id === orderId && ["new", "accepted", "preparing"].includes(s.stage);
@@ -44,12 +55,12 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
   }
   const delivery = s.mode === "delivery";
   const steps: { stage: OnlineStage[]; label: string; icon: typeof Check }[] = [
-    { stage: ["new"], label: "مستني المطعم يأكد", icon: Clock },
-    { stage: ["accepted"], label: "المطعم أكد طلبك", icon: Check },
+    { stage: ["new"], label: svc === "full" ? "الجرسون جاي يأكد طلبك" : svc ? "الكاشير بيراجع طلبك" : "مستني المطعم يأكد", icon: svc === "full" ? Hand : Clock },
+    { stage: ["accepted"], label: svc ? "طلبك اتأكد واتبعت للمطبخ" : "المطعم أكد طلبك", icon: Check },
     { stage: ["preparing"], label: "بيتحضر", icon: ChefHat },
-    { stage: ["ready"], label: delivery ? "جاهز ومستني المندوب" : "جاهز، تعالى استلمه", icon: ShoppingBag },
+    { stage: ["ready"], label: delivery ? "جاهز ومستني المندوب" : svc === "semi" || svc === "full" ? "جاهز، الجرسون جايبه لترابيزتك" : "جاهز، تعالى استلمه", icon: ShoppingBag },
     ...(delivery ? [{ stage: ["on_way"] as OnlineStage[], label: "مع المندوب في الطريق", icon: Bike }] : []),
-    { stage: ["done"], label: delivery ? "وصل، بالهنا والشفا" : "اتسلم، بالهنا والشفا", icon: Store },
+    { stage: ["done"], label: delivery || svc === "semi" || svc === "full" ? "وصل، بالهنا والشفا" : "اتسلم، بالهنا والشفا", icon: Store },
   ];
   const stopped = s.stage === "rejected" || s.stage === "cancelled" || s.stage === "void";
   const at = Math.max(0, steps.findIndex((x) => x.stage.includes(s.stage)));
@@ -86,6 +97,15 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
             })}
           </ol>
         )}
+
+        {svc && !stopped && s.stage !== "new" && bill ? (
+          <section className="grid gap-2 rounded-3xl border border-line bg-surface p-5">
+            <h2 className="flex items-center gap-2 text-[16px] font-black"><Receipt className="size-5 text-brass" />فاتورتك</h2>
+            <p className="text-[14.5px] leading-relaxed">{bill.names}</p>
+            <p className="flex justify-between border-t border-line pt-2 text-[16px] font-black"><span>الإجمالي</span><span className="num">{formatMoney(bill.total as Units, { lang: "ar" })}</span></p>
+            <p className="rounded-2xl bg-brass/15 p-3 text-center text-[15px] font-bold">{svc === "self" ? "استنى رقم طلبك يتنادى واستلمه من الكاشير" : "انتظر طلبك، الجرسون هيجيبهولك على ترابيزتك"}</p>
+          </section>
+        ) : null}
 
         {canFollow ? (
           <section className="grid gap-2 rounded-2xl border border-line bg-surface p-4 text-sm">

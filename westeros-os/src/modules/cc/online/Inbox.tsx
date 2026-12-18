@@ -18,19 +18,22 @@ import { modsAtLevel } from "../menu/sideOptions";
 import { ring, unlockAudio } from "../hall/alert";
 import { acceptOnline, isTransfer, rejectOnline, type AcceptMenu } from "./accept";
 import { dineInfo, dineOf, onlineOf } from "./setup";
+import { hallOf } from "../hall/setup";
 
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
 const REASONS = ["الصنف خلص", "المنطقة بعيدة", "زحمة جداً دلوقتي", "المطعم قافل"];
 const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? "دلوقتي" : `من ${m} دقيقة`; };
 
 /** kind "dine" = «المحلي»: orders from the table QR (Saqr 2026-12-18); "online" = delivery / pickup from the link */
-export function OnlineInbox({ onOpen, kind = "online" }: { onOpen?: (checkId: string) => void; kind?: "online" | "dine" }) {
+/** place: in خدمة كاملة the table orders go to the waiters' devices (the waiter confirms at the table), else to the cashier (Saqr 2026-12-18) */
+export function OnlineInbox({ onOpen, kind = "online", place = "cashier" }: { onOpen?: (checkId: string) => void; kind?: "online" | "dine"; place?: "cashier" | "waiter" }) {
   const { branchId } = useSession();
   const { toast } = useToast();
   const mfg = useLive("mfgSettings").data[0];
   const setup = onlineOf(listsOf(mfg));
   const rows = useLive("onlineOrders", { where: { status: "new" }, orderBy: [{ field: "createdAt" }] }).data;
-  const mine = useMemo(() => rows.filter((r) => (!branchId || !r.branchId || r.branchId === branchId) && !!dineInfo(r.note) === (kind === "dine")), [rows, branchId, kind]);
+  const offHere = kind === "dine" && (place === "waiter") !== (hallOf(listsOf(mfg), branchId).system === "full");
+  const mine = useMemo(() => (offHere ? [] : rows.filter((r) => (!branchId || !r.branchId || r.branchId === branchId) && !!dineInfo(r.note) === (kind === "dine"))), [rows, branchId, kind, offHere]);
   const [open, setOpen] = useState(false);
   // a new order rings (and opens the list when nothing else is open)
   const seen = useRef<Set<string> | null>(null);
@@ -49,6 +52,7 @@ export function OnlineInbox({ onOpen, kind = "online" }: { onOpen?: (checkId: st
   useEffect(() => { const u = () => unlockAudio(); window.addEventListener("pointerdown", u, { once: true }); return () => window.removeEventListener("pointerdown", u); }, []);
 
   const dineOn = setup.on && dineOf(setup).on && (!dineOf(setup).branchId || !branchId || dineOf(setup).branchId === branchId);
+  if (offHere) return null;
   if (kind === "dine" ? !dineOn && !mine.length : !setup.on && !mine.length) return null;
   return (
     <>

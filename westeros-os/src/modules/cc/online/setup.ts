@@ -79,6 +79,8 @@ export interface OnlineStatus {
   mode: OnlineOrder["mode"];
   createdAt: string;
   number: number | null;
+  /** the till order once accepted (0138): the self-service customer moves on to its pickup screen */
+  orderId?: string | null;
   stage: OnlineStage;
   branch: { name: { ar: string; en: string }; phone: string | null; address: { ar: string; en: string } } | null;
 }
@@ -238,7 +240,7 @@ export async function onlineStatus(repo: Repo, slug: string, id: string): Promis
       : items.length && items.every((i) => done(i.status)) ? "ready"
       : items.some((i) => i.status !== "new") ? "preparing" : "accepted";
   }
-  return { id: oo.id, code: oo.code, status: oo.status, reason: oo.reason, mode: oo.mode, createdAt: oo.createdAt, number, stage, branch: b ? { name: b.name, phone: b.phone, address: b.address } : null };
+  return { id: oo.id, code: oo.code, status: oo.status, reason: oo.reason, mode: oo.mode, createdAt: oo.createdAt, number, orderId: oo.orderId, stage, branch: b ? { name: b.name, phone: b.phone, address: b.address } : null };
 }
 
 /* ── the menu the page shows: same rules as the cashier for the channel ── */

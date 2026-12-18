@@ -317,6 +317,11 @@ export interface OnlineDine {
   channelId: string | null;
   /** طرق الدفع للطلب المحلي: كاش/كارت عند الكاشير، تحويل بصورة الإشعار */
   pay: OnlinePay;
+  /** نسخة من نظام الصالة للفرع (اعدادات التشغيل > الصالة) علشان صفحة الزبون تشوفها (Saqr 2026-12-18):
+   *  ذاتية/شبه ذاتية = كود واحد لكل الترابيزات والكاشير بيقبل، كاملة = كود لكل ترابيزة والجرسون بيأكد من جهازه */
+  system?: HallSystem;
+  /** شاشة استدعاء الزبون (QR الاستلام) شغالة في الصالة */
+  pickup?: boolean;
 }
 /** wallet = تحويل: رقم المحفظة، لينك إنستاباي، رقم/لينك فودافون كاش (Saqr 2026-12-18): الزبون لازم يرفق صورة الوصل قبل التأكيد */
 export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string; instaLink?: string; vfNo?: string; vfLink?: string }

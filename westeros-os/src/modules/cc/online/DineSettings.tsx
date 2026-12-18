@@ -5,16 +5,19 @@
  *   «بوابة الدفع أونلاين»: اختيار الشركة والطرق جاهز للتعاقد؛ المفاتيح السرية بتتحط على السيرفر بس، والزبون مش بيشوف
  *   الدفع أونلاين إلا لما الربط يتأكد ويتفتح.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, Printer, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
 import type { OnlineDine, OnlineGateway, OnlinePay, OnlineSetup } from "@/data/productionTypes";
 import { Badge, Button, Card, Input, Segmented, Select, Switch } from "@/ui";
+import { cn } from "@/lib/cn";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { Head } from "../Help";
 import { dineOf, dineUrl } from "./setup";
+import { listsOf } from "../lib";
+import { HALL_LABEL, hallOf } from "../hall/setup";
 
 export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boolean; put: (p: Partial<OnlineSetup>) => Promise<void> }) {
   const { restaurant, branches } = useSession();
@@ -26,6 +29,14 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
   const set = (p: Partial<OnlineDine>) => put({ dine: { ...d, ...p } });
   const floor = allTables.filter((t) => t.branchId === branchId && t.label.trim()).map((t) => t.label.trim()).sort((a, b) => a.localeCompare(b, "ar", { numeric: true }));
   const [count, setCount] = useState("");
+  // نظام الصالة بتاع الفرع بيحدد شكل الـQR ومين بيأكد الطلب؛ بيتنسخ هنا علشان صفحة الزبون تقراه (Saqr 2026-12-18)
+  const hall = hallOf(listsOf(useLive("mfgSettings").data[0]), branchId);
+  const full = hall.system === "full";
+  useEffect(() => {
+    if (readOnly || !d.on) return;
+    if (d.system !== hall.system || !!d.pickup !== hall.qr.on) void set({ system: hall.system, pickup: hall.qr.on });
+  }, [readOnly, d.on, d.system, d.pickup, hall.system, hall.qr.on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [copies, setCopies] = useState("10");
   const grid = useRef<HTMLDivElement>(null);
   const channels = channelsOf(settings).filter((c) => c.kind === "dine_in");
   const slug = restaurant?.slug ?? "";
@@ -48,9 +59,36 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
           <div className="grid gap-2">
             <span className="text-[13px] font-bold">الدفع</span>
             <PayDine value={d.pay} readOnly={readOnly} onChange={(pay) => void set({ pay })} />
-            <p className="text-[12.5px] text-muted">التحويل: الزبون بيحوّل على الرقم ويورّي صورة الإشعار للكاشير أو يبعتها واتساب، والكاشير يتأكد قبل ما يقبل.</p>
+            
           </div>
-          <div className="grid gap-2">
+          <div className="grid gap-1 rounded-2xl bg-surface-2 p-3 text-[13px]">
+            <p className="font-bold">نظام الصالة في الفرع: {HALL_LABEL[hall.system]} <span className="font-normal text-muted">(بيتغير من اعدادات التشغيل ← الصالة)</span></p>
+            <p className="text-muted">{full ? "QR لكل ترابيزة. الزبون بيطلب ويكبس «نادي الجرسون»، والطلب بيرن على أجهزة الويتر، والجرسون بيأكده من جهازه فيتبعت للمطبخ."
+              : hall.system === "semi" ? "QR واحد لكل الترابيزات. الكاشير بيقبل الطلب، والزبون بيشوف فاتورته و«انتظر طلبك» والويتر بيجيبله الأكل."
+              : `QR واحد لكل الترابيزات. الكاشير بيقبل الطلب، والزبون ${hall.qr.on ? "بيتنقل لشاشة استدعاء الطلب لحد ما يجهز" : "بيشوف فاتورته ورقم طلبه ويستلم من الكاشير"}.`}</p>
+          </div>
+          {!full && slug ? (
+            <div className="grid gap-2">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <span className="text-[13px] font-bold">QR واحد لكل الترابيزات</span>
+                <div className="flex items-end gap-2">
+                  <Input className="w-24" label="عدد النسخ" inputMode="numeric" dir="ltr" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, "").slice(0, 3))} />
+                  <Button size="sm" icon={<Printer />} onClick={print}>اطبع</Button>
+                </div>
+              </div>
+              <div ref={grid} className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                {Array.from({ length: Math.max(1, Math.min(60, Number(copies) || 1)) }, (_, i) => (
+                  <a key={i} className={cn("c grid justify-items-center gap-1 rounded-2xl border border-line bg-white p-2 text-black", i > 0 && "hidden print-only")} href={dineUrl(slug, branchId, "")} target="_blank" rel="noreferrer">
+                    <QrSvg value={dineUrl(slug, branchId, "")} fg="#000" className="size-24" />
+                    <div className="t text-[15px] font-black">امسح واطلب</div>
+                    <div className="s text-[11px]">اطلب، ادفع، واستلم برقم طلبك</div>
+                  </a>
+                ))}
+              </div>
+              <p className="text-[12px] text-muted">دوس على الـQR عشان تجرب الطلب بنفسك.</p>
+            </div>
+          ) : null}
+          {full ? <div className="grid gap-2">
             <span className="text-[13px] font-bold">الترابيزات <span className="num text-muted">({d.tables.length})</span></span>
             <Input label="أسماء الترابيزات (افصل بفاصلة)" defaultValue={d.tables.join("، ")} key={d.tables.join("|")} disabled={readOnly}
               onBlur={(e) => { const tables = [...new Set(e.target.value.split(/[,،\n]+/).map((x) => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 200); if (tables.join("|") !== d.tables.join("|")) void set({ tables }); }} />
@@ -59,8 +97,8 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
               <Input className="w-28" label="أو عددها" inputMode="numeric" dir="ltr" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, "").slice(0, 3))} />
               <Button size="sm" variant="outline" disabled={readOnly || !Number(count)} onClick={() => { void set({ tables: Array.from({ length: Math.min(200, Number(count)) }, (_, i) => String(i + 1)) }); setCount(""); }}>اعمل من 1 لـ {count || "…"}</Button>
             </div>
-          </div>
-          {d.tables.length && slug ? (
+          </div> : null}
+          {full && d.tables.length && slug ? (
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2"><span className="text-[13px] font-bold">QR كل ترابيزة</span><Button size="sm" icon={<Printer />} onClick={print}>اطبع الكل</Button></div>
               <div ref={grid} className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">

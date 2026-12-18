@@ -60,7 +60,9 @@ export default function ShopPage() {
     return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب من الترابيزة مش متاح دلوقتي، اطلب من الكاشير" phone={shop.restaurant.phone} />;
   if (!dine && (!shop.online.on || (!shop.online.delivery && !shop.online.takeaway)))
     return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.restaurant.phone} />;
-  return <Store_ shop={shop} slug={slug} dine={dine} onDone={(id) => nav(`/r/${slug}/o/${id}`)} />;
+  // after the order: the follow page knows the hall system (self → pickup screen, semi → bill + «انتظر طلبك», full → waiter confirms)
+  const svc = dine ? `?svc=${d.system ?? "full"}${d.pickup ? "&pk=1" : ""}` : "";
+  return <Store_ shop={shop} slug={slug} dine={dine} onDone={(id) => nav(`/r/${slug}/o/${id}${svc}`)} />;
 }
 
 function Center({ title, body, phone }: { title: string; body: string; phone?: string | null }) {
@@ -829,7 +831,7 @@ function Checkout(p: {
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
         <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || needReceipt || receiptBusy} data-place>
-          {t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
+          {dine && (dineOf(o).system ?? "full") === "full" ? t("نادي الجرسون يأكد طلبك", "Call the waiter to confirm") : t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
         </Button>
       </div>
     </div>

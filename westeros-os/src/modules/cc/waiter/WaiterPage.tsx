@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { PageHeader } from "@/shell/PageHeader";
 import { Badge, Button, Dialog, EmptyState, Money, useToast } from "@/ui";
 import { HALL_LABEL } from "@/modules/cc/hall/setup";
+import { OnlineInbox } from "@/modules/cc/online/Inbox";
 import { AlertToggle, CallServiceDialog, TableGrid, age, handOver, minsLeft, placeOf, useCallAlarm, useHall } from "@/modules/cc/hall/staffUi";
 
 const STAGE: Record<string, { label: string; tone: "warn" | "info" | "ok" | "neutral" }> = {
@@ -65,6 +66,7 @@ export default function WaiterPage() {
         subtitle={HALL_LABEL[h.hall.system]}
         actions={
           <div className="flex flex-wrap gap-2">
+            <OnlineInbox kind="dine" place="waiter" />
             <AlertToggle kind="waiter" />
             <Button variant="outline" icon={<Megaphone />} onClick={() => setServiceFor(null)}>نادي الخدمات</Button>
           </div>
