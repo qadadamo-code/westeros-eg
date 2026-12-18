@@ -13,7 +13,7 @@ import { Head } from "../Help";
 import { listsOf } from "../lib";
 import { onlineOf, shopUrl } from "./setup";
 import { payOf } from "./shopKit";
-import { DineCard, GatewayCard } from "./DineSettings";
+import { DineCard, GatewayCard, TransferFields } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
 
 export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
@@ -141,9 +141,9 @@ function PayRow({ label, value, readOnly, onChange }: { label?: string; value: O
       <div className="grid gap-2 sm:grid-cols-3">
         <Switch boxed label="كاش عند الاستلام" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
         <Switch boxed label="كارت عند الاستلام" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch boxed label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
+        <Switch boxed label="تحويل (إنستاباي / فودافون كاش)" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
       </div>
-      {value.wallet ? <div className="grid sm:grid-cols-2"><Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /></div> : null}
+      {value.wallet ? <TransferFields value={value} readOnly={readOnly} onChange={onChange} /> : null}
     </div>
   );
 }

@@ -3,7 +3,8 @@
  * بأصنافه وبيانات الزبون؛ «اقبل» بيفتحه طلب عادي ويبعته للمطبخ، «ارفض» بسبب الزبون بيشوفه في صفحة المتابعة.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bike, Check, Globe, Phone, Store, UtensilsCrossed, X } from "lucide-react";
+import { Bike, Check, Globe, Phone, Receipt, Store, UtensilsCrossed, Wallet, X } from "lucide-react";
+import { waPhone } from "@/modules/payments/reconcile";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf, onInBranch, soldOn, priced, channelPrice } from "@/data/channels";
@@ -15,7 +16,7 @@ import { useMenu, useSettings } from "@/modules/pos/usePos";
 import { listsOf } from "../lib";
 import { modsAtLevel } from "../menu/sideOptions";
 import { ring, unlockAudio } from "../hall/alert";
-import { acceptOnline, rejectOnline, type AcceptMenu } from "./accept";
+import { acceptOnline, isTransfer, rejectOnline, type AcceptMenu } from "./accept";
 import { dineInfo, dineOf, onlineOf } from "./setup";
 
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -69,6 +70,10 @@ function InboxDialog({ mine, kind, setup, onClose, onOpen }: { mine: OnlineOrder
   const menu = useMenu();
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<OnlineOrder | null>(null);
+  // الدفع بالتحويل: القبول بيتفتح بعد ما الكاشير يفتح الوصل (Saqr 2026-12-18)
+  const [seenReceipt, setSeenReceipt] = useState<Set<string>>(() => new Set());
+  const markSeen = (id: string) => setSeenReceipt((s) => new Set(s).add(id));
+  const [receiptOf, setReceiptOf] = useState<OnlineOrder | null>(null);
   const [reason, setReason] = useState("");
 
   const channelFor = (mode: OnlineOrder["mode"] | "dine_in") => {
@@ -138,14 +143,26 @@ function InboxDialog({ mine, kind, setup, onClose, onOpen }: { mine: OnlineOrder
                 {oo.note || oo.coupon || oo.payment === "card" ? (
                   <p className="text-[13px]">{[oo.payment === "card" && !dineInfo(oo.note) ? "💳 كارت عند الاستلام" : "", oo.coupon ? `🎟️ كوبون ${oo.coupon} (طبّقه من عرض/كوبون)` : "", (dineInfo(oo.note)?.rest ?? oo.note) ? `📝 ${dineInfo(oo.note)?.rest ?? oo.note}` : ""].filter(Boolean).join(" · ")}</p>
                 ) : null}
+                {isTransfer(oo) ? (
+                  <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border p-2 text-[13px]", seenReceipt.has(oo.id) ? "border-ok/40 bg-ok/5" : "border-warn/50 bg-warn-soft")}>
+                    <Wallet className="size-4 shrink-0" />
+                    <span className="flex-1 font-semibold">{oo.receipt ? (seenReceipt.has(oo.id) ? "شفت وصل التحويل" : "الدفع تحويل: افتح الوصل واتأكد من المبلغ قبل القبول") : "الدفع تحويل والوصل لسه ما وصلش: اطلبه من الزبون واتساب"}</span>
+                    {oo.receipt ? <Button size="sm" variant={seenReceipt.has(oo.id) ? "outline" : "primary"} icon={<Receipt className="size-4" />} onClick={() => setReceiptOf(oo)}>وصل التحويل</Button>
+                      : <a href={`https://wa.me/${waPhone(oo.customer.phone)}?text=${encodeURIComponent(`طلبك ${oo.code}: ابعتلنا صورة وصل التحويل لو سمحت`)}`} target="_blank" rel="noreferrer" onClick={() => markSeen(oo.id)} className="inline-flex h-8 items-center rounded-full border border-line bg-surface px-3 font-bold">اطلبه واتساب</a>}
+                  </div>
+                ) : null}
                 <div className="flex gap-2">
-                  <Button className="flex-1" icon={<Check className="size-4" />} loading={busy === oo.id} onClick={() => accept(oo)} data-accept>اقبل وابعت للمطبخ</Button>
+                  <Button className="flex-1" icon={<Check className="size-4" />} loading={busy === oo.id} disabled={isTransfer(oo) && !seenReceipt.has(oo.id)} onClick={() => accept(oo)} data-accept>{isTransfer(oo) ? "الوصل تمام، اقبل وابعت للمطبخ" : "اقبل وابعت للمطبخ"}</Button>
                   <Button variant="outline" icon={<X className="size-4" />} disabled={!!busy} onClick={() => (setRejecting(oo), setReason(""))}>ارفض</Button>
                 </div>
               </li>
             ))}
           </ul>
         )}
+      </Dialog>
+      <Dialog open={!!receiptOf} onClose={() => setReceiptOf(null)} size="lg" title={`وصل التحويل · طلب ${receiptOf?.code ?? ""}`} description={receiptOf ? `المطلوب تقريبًا ${money(receiptOf.totalEst)}. اتأكد إن المبلغ وصل حسابك.` : undefined}
+        footer={receiptOf ? <div className="flex w-full gap-2"><Button className="flex-1" icon={<Check className="size-4" />} onClick={() => { markSeen(receiptOf.id); setReceiptOf(null); }}>المبلغ وصل، تمام</Button><Button variant="outline" onClick={() => { const r = receiptOf; setReceiptOf(null); setRejecting(r); setReason("التحويل مش واصل"); }}>مش واصل</Button></div> : null}>
+        {receiptOf?.receipt ? <img src={receiptOf.receipt} alt="وصل التحويل" className="mx-auto max-h-[65vh] w-auto rounded-xl object-contain" /> : null}
       </Dialog>
       <Dialog open={!!rejecting} onClose={() => setRejecting(null)} title={`رفض طلب ${rejecting?.code ?? ""}`} description="السبب بيظهر للزبون"
         footer={<Button variant="danger" onClick={reject} disabled={!reason.trim()} loading={!!busy}>ارفض الطلب</Button>}>

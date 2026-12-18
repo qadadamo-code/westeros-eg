@@ -6,7 +6,7 @@
  */
 import type { Repo } from "@/data/repo";
 import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
-import type { MfgLists, OnlineDine, OnlineSetup } from "@/data/productionTypes";
+import type { MfgLists, OnlineDine, OnlinePay, OnlineSetup } from "@/data/productionTypes";
 import { channelsOf, soldOn, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { rowFromDb } from "@/data/supabase/SupabaseAdapter";
 import type { Units } from "@/lib/money";
@@ -93,7 +93,13 @@ export interface PlaceInput {
   payment: "cash" | "card";
   coupon: string;
   total: number;
+  /** صورة وصل التحويل (JPEG data URL): بتتبعت لوحدها بعد الطلب (guest_online_receipt) */
+  receipt?: string;
 }
+
+/** فيه طريقة تحويل متعرفة (رقم محفظة أو إنستاباي أو فودافون كاش) */
+export const hasTransfer = (p: OnlinePay | null | undefined) => !!p?.wallet && !!(p.walletNo?.trim() || p.instaLink?.trim() || p.vfNo?.trim() || p.vfLink?.trim());
+export const RECEIPT_MAX = 400_000;
 
 type Rpc = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
 async function rpc<T>(repo: Repo, fn: string, args: Record<string, unknown>): Promise<T> {
@@ -181,8 +187,15 @@ export const egPhone = (p: string): string | null => {
 
 const code5 = () => Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, "X");
 
-export async function placeOnline(repo: Repo, slug: string, input: PlaceInput): Promise<{ id: string; code: string }> {
-  if (repo.kind !== "local") return rpc(repo, "guest_online_place", { p_slug: slug, p_order: input });
+export async function placeOnline(repo: Repo, slug: string, input: PlaceInput): Promise<{ id: string; code: string; receiptSaved?: boolean }> {
+  if (repo.kind !== "local") {
+    const { receipt, ...order } = input;
+    const r = await rpc<{ id: string; code: string }>(repo, "guest_online_place", { p_slug: slug, p_order: order });
+    // the receipt goes on its own; before the server update (0138) it can't be stored and the cashier asks for it on WhatsApp
+    let receiptSaved = false;
+    if (receipt) receiptSaved = await rpc<boolean>(repo, "guest_online_receipt", { p_slug: slug, p_id: r.id, p_image: receipt }).catch(() => false);
+    return { ...r, receiptSaved };
+  }
   const shop = await fetchShop(repo, slug);
   if (!shop) throw new Error("not_found");
   if (!shop.online.on) throw new Error("ordering_disabled");
@@ -202,9 +215,9 @@ export async function placeOnline(repo: Repo, slug: string, input: PlaceInput): 
     address: zone && input.address ? { zoneId: zone.id, area: zone.name.ar, address: input.address.address.trim().slice(0, 200), notes: input.address.notes.slice(0, 200), fee: zone.fee } : null,
     lines: input.lines.map((l) => ({ itemId: l.itemId, qty: Math.max(1, Math.min(50, l.qty)), mods: l.mods, notes: l.notes.slice(0, 200) })),
     note: input.note.slice(0, 300), payment: input.payment, coupon: input.coupon.trim().toUpperCase().slice(0, 40), totalEst: Math.max(0, Math.round(input.total)) as Units,
-    orderId: null, checkId: null, reason: "", handledBy: null, handledAt: null,
+    orderId: null, checkId: null, reason: "", handledBy: null, handledAt: null, receipt: (input.receipt ?? "").slice(0, RECEIPT_MAX),
   } as never);
-  return { id: (row as OnlineOrder).id, code };
+  return { id: (row as OnlineOrder).id, code, receiptSaved: !!input.receipt };
 }
 
 export async function onlineStatus(repo: Repo, slug: string, id: string): Promise<OnlineStatus | null> {

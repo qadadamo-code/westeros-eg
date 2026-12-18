@@ -1443,6 +1443,8 @@ export interface OnlineOrder extends TenantRow {
   reason: string;
   handledBy: string | null;
   handledAt: string | null;
+  /** صورة وصل التحويل (data URL) اللي الزبون رفعها، للدفع بالتحويل (0138) */
+  receipt?: string;
 }
 
 export interface PrintJob extends TenantRow {

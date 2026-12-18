@@ -87,9 +87,9 @@ function PayDine({ value, readOnly, onChange }: { value: OnlinePay; readOnly: bo
       <div className="grid gap-2 sm:grid-cols-3">
         <Switch boxed label="كاش عند الكاشير" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
         <Switch boxed label="كارت عند الكاشير" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch boxed label="تحويل محفظة / إنستاباي" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
+        <Switch boxed label="تحويل (إنستاباي / فودافون كاش)" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
       </div>
-      {value.wallet ? <div className="grid sm:grid-cols-2"><Input label="رقم التحويل (محفظة أو عنوان إنستاباي)" dir="ltr" defaultValue={value.walletNo ?? ""} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== (value.walletNo ?? "") && onChange({ ...value, walletNo: e.target.value.trim().slice(0, 60) })} /></div> : null}
+      {value.wallet ? <TransferFields value={value} readOnly={readOnly} onChange={onChange} /> : null}
     </div>
   );
 }
@@ -138,5 +138,25 @@ export function GatewayCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: bo
         <p className="mt-1 text-muted">المفاتيح دي سرية: بتتحط على السيرفر بس، ومش بتتبعت في واتساب.</p>
       </div>
     </Card>
+  );
+}
+
+/** بيانات التحويل اللي بتظهر للزبون: لينك إنستاباي بيفتح التطبيق، ورقم/لينك فودافون كاش (Saqr 2026-12-18) */
+export function TransferFields({ value, readOnly, onChange }: { value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
+  const field = (k: "walletNo" | "instaLink" | "vfNo" | "vfLink", label: string, hint?: string) => (
+    <Input label={label} hint={hint} dir="ltr" defaultValue={value[k] ?? ""} disabled={readOnly}
+      onBlur={(e) => { const v = e.target.value.trim().slice(0, 200); if (v !== (value[k] ?? "")) onChange({ ...value, [k]: v }); }} />
+  );
+  return (
+    <div className="grid gap-3 rounded-2xl border border-line p-3">
+      <p className="text-[13px] font-bold text-muted">بيانات التحويل (اكتب اللي عندك بس)</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("instaLink", "لينك إنستاباي", "من تطبيق إنستاباي ← شارك لينك الدفع")}
+        {field("walletNo", "رقم أو عنوان إنستاباي / محفظة")}
+        {field("vfLink", "لينك فودافون كاش (لو موجود)")}
+        {field("vfNo", "رقم فودافون كاش")}
+      </div>
+      <p className="text-[12px] text-muted">الزبون بيدوس على اللينك فيفتح التطبيق، وبيرفع صورة الوصل قبل ما يأكد الطلب. الكاشير بيشوف الوصل قبل ما يقبل.</p>
+    </div>
   );
 }

@@ -318,7 +318,8 @@ export interface OnlineDine {
   /** طرق الدفع للطلب المحلي: كاش/كارت عند الكاشير، تحويل بصورة الإشعار */
   pay: OnlinePay;
 }
-export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string }
+/** wallet = تحويل: رقم المحفظة، لينك إنستاباي، رقم/لينك فودافون كاش (Saqr 2026-12-18): الزبون لازم يرفق صورة الوصل قبل التأكيد */
+export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string; instaLink?: string; vfNo?: string; vfLink?: string }
 
 export interface MfgLists {
   /** المخازن (Saqr 2026-12-12): رف كل صنف في كل مخزن (locationId → itemId → "رف 1")، علشان الجرد يمشي بالترتيب */

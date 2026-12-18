@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { offModsOf } from "@/data/channels";
+import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
@@ -22,7 +23,7 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
-import { dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
+import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, addrOk, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
@@ -739,11 +740,11 @@ function Checkout(p: {
   useEffect(() => { if (step === "confirm" && !openNow && when === "now" && slots[0] && o.later !== false) setWhen(slots[0]); }, [step, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const dine = p.dine;
   const dinePay = dineOf(o).pay;
-  const pay = dine ? (dinePay.cash || dinePay.card || (dinePay.wallet && dinePay.walletNo) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
+  const pay = dine ? (dinePay.cash || dinePay.card || hasTransfer(dinePay) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
   const payOpts: { v: PayPick; label: string; sub: string; Icon: typeof Banknote }[] = [
     ...(pay.cash ? [{ v: "cash" as const, label: dine ? t("كاش عند الكاشير", "Cash at the cashier") : t("كاش عند الاستلام", "Cash on delivery"), sub: dine ? t("ادفع لما تستلم طلبك", "Pay when you get your order") : mode === "delivery" ? t("للمندوب", "To the driver") : t("في الفرع", "At the branch"), Icon: Banknote }] : []),
     ...(pay.card ? [{ v: "card" as const, label: dine ? t("كارت عند الكاشير", "Card at the cashier") : t("كارت عند الاستلام", "Card on delivery"), sub: dine ? t("مكنة الفيزا عند الكاشير", "Card machine at the cashier") : mode === "delivery" ? t("مكنة مع المندوب", "Driver brings a card machine") : t("في الفرع", "At the branch"), Icon: CreditCard }] : []),
-    ...(pay.wallet && pay.walletNo ? [{ v: "wallet" as const, label: t("تحويل محفظة / إنستاباي", "Wallet / InstaPay transfer"), sub: pay.walletNo, Icon: Wallet }] : []),
+    ...(hasTransfer(pay) ? [{ v: "wallet" as const, label: t("تحويل (إنستاباي / محفظة)", "Transfer (InstaPay / wallet)"), sub: [pay.instaLink || pay.walletNo ? "InstaPay" : "", pay.vfNo || pay.vfLink ? "Vodafone Cash" : "", pay.walletNo && !pay.instaLink ? pay.walletNo : ""].filter(Boolean).join(" · "), Icon: Wallet }] : []),
   ];
   const [payment, setPayment] = useState<PayPick>("cash");
   useEffect(() => { if (!payOpts.some((x) => x.v === payment) && payOpts[0]) setPayment(payOpts[0].v); }, [branchId, step]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -756,7 +757,25 @@ function Checkout(p: {
   const hello = useHello(p.slug, phone);
   useEffect(() => { if (hello?.known && hello.firstName && !name.trim()) setName(hello.firstName); }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps
   const whereOk = mode === "delivery" ? !!addr && addrOk(addr) && !!zone : !!branch && !gone.length;
-  const copyNo = async () => { try { await navigator.clipboard.writeText(pay.walletNo ?? ""); } catch { /* the number is on screen */ } };
+  const copyNo = async (no?: string) => { try { await navigator.clipboard.writeText(no ?? ""); } catch { /* the number is on screen */ } };
+  // صورة وصل التحويل: لازم تترفع قبل تأكيد الطلب (Saqr 2026-12-18)
+  const [receipt, setReceipt] = useState("");
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const pickReceipt = async (f: File | undefined) => {
+    if (!f) return;
+    setReceiptBusy(true);
+    try {
+      let url = await fileToDataUrl(f, 1200, 0.62);
+      if (url.length > RECEIPT_MAX) url = await fileToDataUrl(f, 900, 0.5);
+      setReceipt(url.length <= RECEIPT_MAX ? url : "");
+      if (url.length > RECEIPT_MAX) setError(t("الصورة كبيرة، جرّب صورة تانية", "The image is too large, try another one"));
+    } catch {
+      setError(t("مش قادرين نقرا الصورة، جرّب تاني", "Couldn't read the image, try again"));
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+  const needReceipt = payment === "wallet" && !receipt;
 
   const send = async () => {
     setTried(true);
@@ -765,9 +784,10 @@ function Checkout(p: {
     if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
     if (!whereOk) return setStep("where");
     if (!dine && !openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
+    if (needReceipt) return setError(t("ارفع صورة وصل التحويل الأول", "Attach the transfer receipt first"));
     const bits = [
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
-      payment === "wallet" ? `💳 دفع بتحويل على ${pay.walletNo} (الزبون هيبعت صورة التحويل)` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
+      payment === "wallet" ? "💳 دفع بتحويل (الزبون رفع صورة الوصل)" : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -777,7 +797,7 @@ function Checkout(p: {
         mode, customer: { name: name.trim(), phone: phone.trim() }, branchId,
         address: at && addr ? { zoneId: addr.zoneId, address: at.address, notes: at.notes } : null,
         lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
-        note: (dine ? dineNote(dine.table, bits.join(" · ")) : bits.join(" · ")).slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee,
+        note: (dine ? dineNote(dine.table, bits.join(" · ")) : bits.join(" · ")).slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee, receipt: payment === "wallet" ? receipt : undefined,
       }, { name: name.trim(), phone: phone.trim() });
     } catch (e) {
       setError(placeError(e));
@@ -808,7 +828,7 @@ function Checkout(p: {
       {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
-        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length} data-place>
+        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || needReceipt || receiptBusy} data-place>
           {t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
         </Button>
       </div>
@@ -922,10 +942,24 @@ function Checkout(p: {
                 </button>
               ))}
               {payment === "wallet" ? (
-                <div className="grid gap-2 rounded-2xl bg-surface-2 p-3 text-[13px]">
-                  <p>{dine ? t("حوّل الإجمالي على الرقم ده، وورّي صورة إشعار التحويل للكاشير أو ابعتها واتساب للمطعم. الكاشير بيتأكد من التحويل قبل ما يقبل الطلب.", "Transfer the total to this number and show the transfer receipt to the cashier (or send it on WhatsApp). The cashier checks it before accepting.")
-                    : t("حوّل الإجمالي على الرقم ده، وبعد ما تأكد الطلب ابعت صورة التحويل واتساب للمطعم.", "Transfer the total to this number, then send the transfer screenshot to us on WhatsApp after placing the order.")}</p>
-                  <button type="button" onClick={copyNo} className="inline-flex h-9 w-fit items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold" dir="ltr"><Copy className="size-4" />{pay.walletNo}</button>
+                <div className="grid gap-2.5 rounded-2xl bg-surface-2 p-3 text-[13px]">
+                  <p className="font-semibold">{t("1) حوّل الإجمالي", "1) Transfer the total")} <span className="num">{money(sub + fee)}</span></p>
+                  <div className="flex flex-wrap gap-2">
+                    {pay.instaLink ? <a href={pay.instaLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brass px-4 font-bold text-black"><Wallet className="size-4" />{t("ادفع بإنستاباي", "Pay with InstaPay")}</a> : null}
+                    {pay.vfLink ? <a href={pay.vfLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#e60000] px-4 font-bold text-white"><Wallet className="size-4" />{t("ادفع فودافون كاش", "Pay with Vodafone Cash")}</a> : null}
+                    {pay.walletNo ? <button type="button" onClick={() => void copyNo(pay.walletNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("إنستاباي / محفظة", "InstaPay / wallet")}: <span className="num" dir="ltr">{pay.walletNo}</span></button> : null}
+                    {pay.vfNo ? <button type="button" onClick={() => void copyNo(pay.vfNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("فودافون كاش", "Vodafone Cash")}: <span className="num" dir="ltr">{pay.vfNo}</span></button> : null}
+                  </div>
+                  <p className="font-semibold">{t("2) ارفع صورة وصل التحويل", "2) Attach the transfer receipt")}</p>
+                  <label className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed p-3", receipt ? "border-ok bg-ok/5" : tried ? "border-danger" : "border-line-strong")}>
+                    {receipt ? <img src={receipt} alt="" className="size-16 rounded-lg object-cover" /> : <span className="grid size-16 place-items-center rounded-lg bg-surface"><Receipt className="size-6 text-muted" /></span>}
+                    <span className="flex-1">
+                      <span className="block font-bold">{receiptBusy ? t("بنجهّز الصورة...", "Preparing...") : receipt ? t("الوصل اترفع ✓", "Receipt attached ✓") : t("اختار صورة الوصل", "Choose the receipt photo")}</span>
+                      <span className="block text-[12px] text-muted">{receipt ? t("اضغط لو عايز تغيّرها", "Tap to change it") : t("سكرين شوت من التطبيق أو صورة الإشعار", "A screenshot from the app or the SMS")}</span>
+                    </span>
+                    <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void pickReceipt(e.target.files?.[0]); e.target.value = ""; }} />
+                  </label>
+                  <p className="text-[12px] text-muted">{t("الكاشير بيشوف الوصل ويتأكد من المبلغ قبل ما الطلب يدخل المطبخ.", "The cashier checks the receipt and amount before the order goes to the kitchen.")}</p>
                 </div>
               ) : null}
               <p className="text-[12px] text-muted">{t("الدفع أونلاين بالكارت هيتفعّل قريب.", "Online card payment is coming soon.")}</p>

@@ -51,6 +51,9 @@ export function spotOf(notes: string | null | undefined): { lat: number; lng: nu
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
+/** طلب دفعه بتحويل (إنستاباي / محفظة / فودافون كاش): الكاشير لازم يشوف الوصل قبل القبول */
+export const isTransfer = (oo: Pick<OnlineOrder, "note" | "receipt">) => !!oo.receipt || /💳 دفع بتحويل/.test(oo.note);
+
 export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: SalesChannelDef | null; setup: OnlineSetup; staffId: string | null }) {
   const { lines, missed } = rebuildLines(oo, ctx.menu);
   if (!lines.length) throw new Error("ولا صنف من الطلب متاح دلوقتي");
@@ -86,7 +89,7 @@ export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptM
   if (t) {
     const note = [
       dine ? `محلي ${oo.code}${dine.table ? ` · ترابيزة ${dine.table}` : ""}` : `أونلاين ${oo.code}`,
-      dine ? (/تحويل/.test(dine.rest) ? "" : oo.payment === "card" ? "الدفع: كارت عند الكاشير" : "الدفع: كاش عند الكاشير") : oo.payment === "card" ? "الدفع: كارت عند الاستلام" : "الدفع: كاش عند الاستلام",
+      isTransfer(oo) ? "الدفع: تحويل (الوصل اتراجع)" : dine ? (oo.payment === "card" ? "الدفع: كارت عند الكاشير" : "الدفع: كاش عند الكاشير") : oo.payment === "card" ? "الدفع: كارت عند الاستلام" : "الدفع: كاش عند الاستلام",
       oo.coupon ? `كوبون: ${oo.coupon}` : "",
       missed ? `${missed} صنف/اختيار مش متاح اتشال` : "",
       dine ? dine.rest : oo.note,
