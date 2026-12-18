@@ -34,6 +34,7 @@ const Attendance = lazy(() => import("./AttendanceTab"));
 const Lateness = lazy(() => import("./Lateness"));
 const PolicyPage = lazy(() => import("./Policy"));
 const Punch = lazy(() => import("./Punch"));
+const FingerDevices = lazy(() => import("./FingerDevices"));
 const Points = lazy(() => import("./Points"));
 const Targets = lazy(() => import("./Targets"));
 
@@ -80,6 +81,7 @@ export default function HrPage() {
           <Route path="points" element={gate("hr.evaluations", <Points />)} />
           <Route path="targets" element={gate("hr.evaluations", <Targets />)} />
           <Route path="punch" element={gate("hr.attendance", <Punch />)} />
+          <Route path="fingerprint" element={gate("hr.attendance", <FingerDevices />)} />
           <Route path="policy" element={gate("hr.settings", <PolicyPage />)} />
           <Route path="requests" element={gate("hr.requests", <Requests />)} />
           <Route path="evaluations" element={gate("hr.evaluations", <Evaluations />)} />
