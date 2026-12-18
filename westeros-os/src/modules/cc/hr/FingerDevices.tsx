@@ -15,6 +15,7 @@ import { importPunches, registerDevice, rotateDeviceSecret, HrError } from "@/mo
 import { parseAttendanceCsv, type CsvPunch } from "@/modules/hr/lib/zkteco";
 import { useArea } from "../useAccess";
 import { StationSetup } from "../print/StationSetup";
+import { listStations, stationAlive, type StationRow } from "../print/station";
 
 type Link = "push" | "lan" | "file" | "soon";
 interface Kind { id: string; brand: string; title: string; link: Link; models: string[]; how: string }
@@ -44,7 +45,7 @@ export default function FingerDevices() {
   const rights = useArea();
   const devices = useLive("attendanceDevices").data;
   const [pick, setPick] = useState<Kind | null>(null);
-  const [setup, setSetup] = useState<{ device: AttendanceDevice | null; serial: string; secret: string | null; lan?: boolean } | null>(null);
+  const [setup, setSetup] = useState<{ device: AttendanceDevice | null; serial: string; secret: string | null; lan?: boolean; branchId?: string | null } | null>(null);
   const [file, setFile] = useState(false);
   const server = typeof location !== "undefined" ? location.hostname : "";
   const ready = useServerReady();
@@ -58,7 +59,7 @@ export default function FingerDevices() {
           ) : null}
           {devices.length ? (
             <ul className="grid gap-2.5 md:grid-cols-2">
-              {devices.map((d) => <DeviceRow key={d.id} d={d} readOnly={!rights.edit} onSetup={(secret) => setSetup({ device: d, serial: d.serial, secret, lan: !!lanOf(d) })} />)}
+              {devices.map((d) => <DeviceRow key={d.id} d={d} readOnly={!rights.edit} onSetup={(secret) => setSetup({ device: d, serial: d.serial, secret, lan: !!lanOf(d), branchId: d.branchId })} />)}
             </ul>
           ) : (
             <EmptyState compact icon={<Fingerprint />} title="لسه مفيش جهاز مربوط" body="اختار نوع جهازك من تحت" />
@@ -67,8 +68,10 @@ export default function FingerDevices() {
       </Card>
       {devices.some((d) => lanOf(d)) ? (
         <Card>
-          <CardHeader icon={<Monitor />} title="برنامج المحطة على كمبيوتر المطعم" subtitle="هو اللي بيسحب البصمات من الأجهزة اللي على شبكة المطعم كل 3 دقايق (ونفس البرنامج بيطبع لو عندك طابعات)" />
-          <div className="px-5 pb-5"><StationSetup /></div>
+          <CardHeader icon={<Monitor />} title="محطة البصمة على كمبيوتر الفرع" subtitle="هي اللي بتسحب البصمات من أجهزة الفرع اللي على شبكة المطعم كل 3 دقايق (ونفس البرنامج بيطبع لو عندك طابعات)" />
+          <div className="grid gap-3 px-5 pb-5">
+            {[...new Set(devices.filter((d) => lanOf(d) && d.active).map((d) => d.branchId ?? ""))].map((b) => <BranchStation key={b} branchId={b || null} />)}
+          </div>
         </Card>
       ) : null}
       <Card>
@@ -91,7 +94,7 @@ export default function FingerDevices() {
         </ul>
       </Card>
       {pick ? <AddDevice kind={pick} onClose={() => setPick(null)} onDone={(s) => { setPick(null); setSetup({ device: null, ...s, lan: pick.link === "lan" }); }} /> : null}
-      {setup ? (setup.lan ? <LanSetupDialog serial={setup.serial} onClose={() => setSetup(null)} /> : <SetupDialog server={server} serial={setup.serial} secret={setup.secret} onClose={() => setSetup(null)} />) : null}
+      {setup ? (setup.lan ? <LanSetupDialog serial={setup.serial} branchId={setup.branchId ?? null} onClose={() => setSetup(null)} /> : <SetupDialog server={server} serial={setup.serial} secret={setup.secret} onClose={() => setSetup(null)} />) : null}
       {file ? <FileImport onClose={() => setFile(false)} /> : null}
     </div>
   );
@@ -115,6 +118,14 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
   const k = kindOf(d.model);
   const lan = lanOf(d);
   const lanErr = lan && d.lastStamp?.startsWith("error: ") ? d.lastStamp.slice(7) : null;
+  // موظفين الجهاز = موظفين فرعه + اللي شغالين في كل الفروع (Saqr 2026-12-18)
+  const members = useLive("memberships").data;
+  const profiles = useLive("staffProfiles").data;
+  const staff = useMemo(() => {
+    const on = members.filter((m) => m.active && m.role !== "owner" && (!m.branchIds.length || !d.branchId || m.branchIds.includes(d.branchId)));
+    const finger = new Set(profiles.filter((p) => p.deviceUserId && !p.terminatedAt).map((p) => p.membershipId));
+    return { all: on.length, finger: on.filter((m) => finger.has(m.id)).length, branch: on.filter((m) => m.branchIds.length).length };
+  }, [members, profiles, d.branchId]);
   return (
     <li className={cn("grid gap-2 rounded-2xl border p-3", d.active ? "border-line" : "border-dashed border-line opacity-70")}>
       <div className="flex items-center gap-3">
@@ -127,6 +138,7 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
         <Badge tone={!d.active ? "neutral" : online ? "ok" : "warn"} dot pulse={online}>{!d.active ? "موقوف" : online ? "متصل" : "مش متصل"}</Badge>
       </div>
       <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><Clock3 className="size-3.5" />{d.lastSeenAt ? `آخر اتصال ${new Date(d.lastSeenAt).toLocaleString("ar-EG", { timeZone: hr.tz, dateStyle: "short", timeStyle: "short" })}` : lan ? "لسه ماتسحبش. اتأكد إن برنامج محطة الطباعة شغال على كمبيوتر المطعم" : "لسه ماتصلش. اتأكد من إعدادات الجهاز"}</p>
+      <p className="text-[12.5px] text-muted">الموظفين: <b className="num text-ink-2">{staff.all}</b> ({staff.branch} من الفرع + {staff.all - staff.branch} شغالين في كل الفروع) · <b className="num text-ink-2">{staff.finger}</b> ليهم رقم بصمة</p>
       {lanErr ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">آخر محاولة سحب ماوصلتش للجهاز: <span dir="ltr">{lanErr}</span></p> : null}
       {readOnly ? null : (
         <div className="flex flex-wrap gap-2">
@@ -139,7 +151,7 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
   );
 }
 
-function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void; onDone: (s: { serial: string; secret: string }) => void }) {
+function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void; onDone: (s: { serial: string; secret: string; branchId: string | null }) => void }) {
   const db = useDb();
   const hr = useHr();
   const { toast } = useToast();
@@ -158,7 +170,7 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
     setBusy(true);
     try {
       const r = await registerDevice(db, { branchId, name: f.name, serial: f.serial.trim(), model: `${kind.id}:${f.model}`, timezone: hr.tz, allowedIps: lan ? [`lan:${f.lanIp.trim()}:${Number(f.lanPort) || 4370}${f.commKey.trim() ? `:${f.commKey.trim().replace(/\D/g, "")}` : ""}`] : f.ips.split(/[\s,]+/).filter(Boolean) });
-      onDone({ serial: f.serial.trim(), secret: r.secret });
+      onDone({ serial: f.serial.trim(), secret: r.secret, branchId: branchId || null });
     } catch (e) {
       toast({ tone: "error", title: e instanceof HrError && e.code === "serial_taken" ? "الرقم التسلسلي ده متسجل قبل كده" : "الرقم التسلسلي مش صح" });
     } finally { setBusy(false); }
@@ -181,8 +193,8 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
             </div>
             <div className="grid gap-2 rounded-2xl border border-line bg-surface-2 p-3 sm:col-span-2">
               <p className="text-[13.5px] font-bold">برنامج المحطة على كمبيوتر المطعم</p>
-              <p className="text-[12.5px] text-muted">الجهاز ده مابيبعتش البصمات لوحده، فبرنامج المحطة على كمبيوتر المطعم (نفس شبكة الجهاز) هو اللي بيسحبها كل 3 دقايق. لو البرنامج متنزل قبل كده للطباعة، نزّله تاني بس وشغّله مرة عشان يتحدث.</p>
-              <StationSetup />
+              <p className="text-[12.5px] text-muted">الجهاز ده مابيبعتش البصمات لوحده، فبرنامج المحطة على كمبيوتر الفرع (نفس شبكة الجهاز) هو اللي بيسحبها كل 3 دقايق.</p>
+              <BranchStation branchId={branchId || null} bare />
             </div>
           </>
         ) : (
@@ -197,12 +209,12 @@ function AddDevice({ kind, onClose, onDone }: { kind: Kind; onClose: () => void;
   );
 }
 
-function LanSetupDialog({ serial, onClose }: { serial: string; onClose: () => void }) {
+function LanSetupDialog({ serial, branchId, onClose }: { serial: string; branchId: string | null; onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} size="md" title="تشغيل سحب البصمات من الشبكة" description={`الجهاز SN ${serial}`} footer={<div className="flex justify-end"><Button onClick={onClose}>تمام</Button></div>}>
       <ol className="grid list-decimal gap-3 ps-5 text-[14.5px] leading-relaxed">
         <li>جهاز البصمة يكون موصل بكابل على راوتر المطعم (نفس شبكة كمبيوتر المطعم)، وعنوانه ثابت (القائمة ← الاتصال ← Ethernet ← DHCP: OFF)</li>
-        <li>على كمبيوتر المطعم: نزّل <b>برنامج المحطة</b> من هنا وشغّله مرة واحدة (لو كان متنزل للطباعة بيتحدث لوحده والربط بيفضل زي ما هو)<div className="mt-2"><StationSetup /></div></li>
+        <li>محطة البصمة على كمبيوتر الفرع<div className="mt-2"><BranchStation branchId={branchId} bare /></div></li>
         <li>خلي الكمبيوتر شغال: البرنامج بيسحب البصمات كل 3 دقايق، ولو الكمبيوتر اتقفل بيسحب كل اللي فاتها أول ما يشتغل</li>
         <li>في ملف كل موظف: «رقم البصمة» لازم يكون نفس رقمه على الجهاز (User ID)</li>
       </ol>
@@ -276,5 +288,51 @@ function FileImport({ onClose }: { onClose: () => void }) {
         ) : null}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * محطة البصمة of one branch (Saqr 2026-12-18): when the branch already has a working station (the print one) it just
+ * shows it connected, no download. With none, or only a stopped one, it offers the program; linked from here it is
+ * named «محطة البصمة - الفرع». Only the Windows program reads LAN terminals.
+ */
+function BranchStation({ branchId, bare = false }: { branchId: string | null; bare?: boolean }) {
+  const db = useDb();
+  const branches = useLive("branches").data;
+  const [rows, setRows] = useState<StationRow[] | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    let on = true;
+    const load = () => void listStations(db).then((r) => on && setRows(r));
+    load();
+    const t = setInterval(load, 15_000);
+    return () => { on = false; clearInterval(t); };
+  }, [db]);
+  const name = branches.find((b) => b.id === branchId)?.name.ar ?? "";
+  const mine = (rows ?? []).filter((r) => !branchId || !r.branchId || r.branchId === branchId);
+  const win = mine.filter((r) => r.os !== "android");
+  const live = win.filter(stationAlive);
+  const androidOnly = mine.length > 0 && !win.length;
+  const when = (r: StationRow) => (r.lastSeen ? new Date(r.lastSeen).toLocaleString("ar-EG", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "ما اشتغلتش لسه");
+  return (
+    <div className={cn("grid gap-2", bare ? "" : "rounded-2xl border border-line p-3")}>
+      {bare ? null : <p className="text-[14px] font-bold">{name ? `فرع ${name}` : "الفرع"}</p>}
+      {rows === null ? <Badge>بيدور على محطة الفرع…</Badge>
+        : live.length ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="ok" dot pulse icon={<CheckCircle2 className="size-3.5" />}>المحطة متصلة وشغالة: {live.map((r) => r.name || "محطة").join("، ")}</Badge>
+            <span className="text-[12.5px] text-muted">مش محتاج تنزّل حاجة</span>
+          </div>
+        ) : win.length ? (
+          <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">محطة الفرع ({win.map((r) => r.name || "محطة").join("، ")}) مش شغالة دلوقتي، آخر ظهور {when(win[0])}. شغّل الكمبيوتر بتاعها، ولو ما رجعتش نزّل البرنامج تاني عليه.</p>
+        ) : androidOnly ? (
+          <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">محطة الفرع على تابلت أندرويد، وده ما بيسحبش البصمة. نزّل برنامج المحطة على كمبيوتر ويندوز على نفس شبكة جهاز البصمة.</p>
+        ) : (
+          <p className="text-[13px] text-ink-2">مفيش محطة في الفرع ده. نزّل البرنامج على كمبيوتر ويندوز على نفس شبكة جهاز البصمة، وافتح شاشة المحطة من نفس الكمبيوتر: هتتسجل باسم «محطة البصمة{name ? ` - ${name}` : ""}» (لو مفيش طابعات في الفرع ده).</p>
+        )}
+      {rows !== null && !live.length ? <StationSetup finger /> : rows !== null ? (
+        more ? <StationSetup finger /> : <button type="button" onClick={() => setMore(true)} className="w-fit text-[12.5px] text-muted underline">تنزيل البرنامج على كمبيوتر تاني</button>
+      ) : null}
+    </div>
   );
 }

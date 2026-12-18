@@ -14,7 +14,7 @@ export const APK_FILE = "westeros-station.apk";
 const TERMUX = "https://f-droid.org/packages/com.termux/";
 const TERMUX_BOOT = "https://f-droid.org/packages/com.termux.boot/";
 
-export function StationSetup({ showOpen = true, autoLink = false }: { showOpen?: boolean; /** جهاز المحطة بيربط نفسه لوحده (Saqr 2026-12-09) */ autoLink?: boolean }) {
+export function StationSetup({ showOpen = true, autoLink = false, finger = false }: { showOpen?: boolean; /** جهاز المحطة بيربط نفسه لوحده (Saqr 2026-12-09) */ autoLink?: boolean; /** من أجهزة البصمة: المحطة بتتسجل باسم «محطة البصمة» (Saqr 2026-12-18) */ finger?: boolean }) {
   const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
   const { toast } = useToast();
   const [os, setOs] = useState<"windows" | "android">(isAndroid ? "android" : "windows");
@@ -24,7 +24,7 @@ export function StationSetup({ showOpen = true, autoLink = false }: { showOpen?:
   const tab = (k: "windows" | "android", label: string, icon: React.ReactNode) => (
     <button type="button" onClick={() => setOs(k)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold ${os === k ? "bg-ink text-bg" : "hover:bg-surface"}`}>{icon}{label}</button>
   );
-  const open = showOpen ? <a href={`${base}print-station`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-4 py-2 font-semibold hover:bg-surface"><ExternalLink className="size-4" />فتح شاشة المحطة</a> : null;
+  const open = showOpen ? <a href={`${base}print-station${finger ? "?as=finger" : ""}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-4 py-2 font-semibold hover:bg-surface"><ExternalLink className="size-4" />فتح شاشة المحطة</a> : null;
   return (
     <div className="grid gap-2 text-[13.5px]" data-station-setup>
       <div className="flex w-fit gap-1 rounded-xl border border-line p-1">
@@ -96,7 +96,9 @@ export function StationLink() {
     setBusy(true);
     try {
       const os = info?.os ?? (/android/i.test(navigator.userAgent) ? "android" : "windows");
-      await linkStation(db, branchId, `${os === "android" ? "أندرويد" : "ويندوز"}${branchName ? ` - ${branchName}` : ""}`, os);
+      // opened from أجهزة البصمة: a branch with no printers names it after the fingerprint terminal (Saqr 2026-12-18)
+      const finger = typeof location !== "undefined" && new URLSearchParams(location.search).get("as") === "finger";
+      await linkStation(db, branchId, `${finger ? "محطة البصمة" : os === "android" ? "أندرويد" : "ويندوز"}${branchName ? ` - ${branchName}` : ""}`, os);
       toast({ title: "اتربطت المحطة، وشغالة في الخلفية", tone: "success" });
       refresh();
     } catch (e) {
