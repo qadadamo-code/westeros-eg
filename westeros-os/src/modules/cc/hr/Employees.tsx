@@ -18,7 +18,7 @@ import { EmployeesTable } from "./EmployeesTable";
 import { PhotoApprovals } from "./PhotoApprovals";
 import { cleanEndedStaffAccounts } from "../finance/endedStaff";
 import { dupGroups, lookAlikes } from "./dups";
-import { orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
+import { NAV_KEY, orderStaff, ReorderDialog, SORTS, useStaffSort, type StaffSort } from "./staffOrder";
 import { Confirm } from "../finance/ui";
 import type { Membership } from "@/data/types";
 import { dmy, err, SearchBox, Sel } from "./ui";
@@ -60,6 +60,8 @@ export default function Employees() {
     const s = q.trim();
     return !s || m.name.includes(s) || (m.phone ?? "").includes(s) || f.employeeNo.includes(s) || (hrx.profileBy.get(m.id)?.nationalId ?? "").includes(s);
   }), sort, { hireOf: (id) => hrx.profileBy.get(id)?.hireDate, codeOf: (id) => hrx.fileOfMember(id).employeeNo, manual: hrx.settings.staffOrder ?? [] }), [hrx, q, dept, job, status, branch, sort]);
+  // التالي/السابق في ملف الموظف (Saqr 2026-12-19) بيمشي على نفس ترتيب وفلتر القايمة اللي فتح منها
+  useEffect(() => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(rows.map((m) => m.id))); } catch { /* private mode */ } }, [rows]);
   const exportRows = () => rows.map((m) => { const f = hrx.fileOfMember(m.id); const p = hrx.profileBy.get(m.id); return [f.employeeNo, m.name, hrx.deptOf(m.id)?.name ?? "", hrx.jobOf(m.id)?.name ?? p?.position.ar ?? "", hrx.name(f.managerId), hrx.workplace(m), m.phone ?? f.phone, p?.nationalId ?? "", p?.hireDate ?? "", EMP_STATUS[m.active ? f.empStatus : "ended"].label]; });
   const counts = useMemo(() => {
     const emp = hrx.visible.filter((m) => hrx.isEmployee(m.id));

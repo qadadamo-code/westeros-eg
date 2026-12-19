@@ -1,7 +1,7 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { AlarmClock, KeyRound, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { AlarmClock, KeyRound, ArrowLeft, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
 import { FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
 import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
@@ -22,6 +22,8 @@ import { ACTION_LABEL, EMP_STATUS, K, activeOpts, dataOf, leaveUsedOf, evalBand,
 import { linkFinEmployee, makeEmployee, saveDoc, saveFile } from "./ops";
 import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
+import { NAV_KEY, orderStaff, useStaffSort } from "./staffOrder";
+import { cn } from "@/lib/cn";
 import { CustomInputs, dmy, err, money, Sel, useRemove } from "./ui";
 import { StaffBuyCard } from "../staffbuy/StaffBuyCard";
 import { DrawsCard, DrawsList } from "../advances/DrawsTab";
@@ -54,7 +56,10 @@ export default function EmployeeFile() {
   const annualLeft = annual ? annual.days - (leaveUsedOf(hrx, m.id, hrx.today.slice(0, 4)).get("annual") ?? 0) : null;
   return (
     <div className="grid gap-4">
-      <Link to="/hr/employees" className="inline-flex w-max items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link to="/hr/employees" className="inline-flex w-max flex-1 items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
+        <EmpNav hrx={hrx} memberId={m.id} />
+      </div>
       <HeroCard photo={p?.photoUrl} name={m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${f.employeeNo}` : "ملف الموظف"}
         line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.workplace(m)].filter(Boolean).join(" · ")}
         chips={<>
@@ -345,6 +350,41 @@ function SalaryEdit({ fin }: { fin: FinDoc }) {
         {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}
       </div>
       {dirty ? <div><Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ الراتب</Button></div> : null}
+    </div>
+  );
+}
+
+/** التنقل بين ملفات الموظفين على نفس الشاشة (Saqr 2026-12-19): السابق والتالي واسم الموظف تحت كل واحد. الترتيب هو
+ *  ترتيب قايمة الموظفين اللي اتفتح منها الملف (بفلترها)، وإلا الموظفين الحاليين بالترتيب المختار */
+function EmpNav({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
+  const nav = useNavigate();
+  const [sort] = useStaffSort();
+  const ids = useMemo(() => {
+    const seen = new Set(hrx.visible.map((x) => x.id));
+    try {
+      const saved = (JSON.parse(sessionStorage.getItem(NAV_KEY) ?? "[]") as string[]).filter((id) => seen.has(id));
+      if (saved.includes(memberId)) return saved;
+    } catch { /* no saved list */ }
+    const cur = hrx.visible.filter((x) => hrx.isEmployee(x.id) && x.active && hrx.fileOfMember(x.id).empStatus !== "ended");
+    const list = cur.some((x) => x.id === memberId) ? cur : hrx.visible.filter((x) => hrx.isEmployee(x.id));
+    return orderStaff(list, sort, { hireOf: (id) => hrx.profileBy.get(id)?.hireDate, codeOf: (id) => hrx.fileOfMember(id).employeeNo, manual: hrx.settings.staffOrder ?? [] }).map((x) => x.id);
+  }, [hrx, memberId, sort]);
+  const i = ids.indexOf(memberId);
+  if (i < 0 || ids.length < 2) return null;
+  const prev = i > 0 ? ids[i - 1] : null;
+  const next = i < ids.length - 1 ? ids[i + 1] : null;
+  const Btn = ({ id, label, icon, end }: { id: string | null; label: string; icon: ReactNode; end?: boolean }) => (
+    <button type="button" disabled={!id} onClick={() => { if (!id) return; nav(`/hr/e/${id}`); window.scrollTo({ top: 0 }); }}
+      className={cn("grid min-w-[112px] max-w-[46vw] gap-0.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-center shadow-sf-sm transition-colors hover:border-primary disabled:opacity-40 disabled:hover:border-line sm:max-w-[200px]")}>
+      <span className={cn("inline-flex items-center justify-center gap-1 text-[13px] font-semibold", end && "flex-row-reverse")}>{icon}{label}</span>
+      <span className="truncate text-[12px] text-muted">{id ? hrx.name(id) : "—"}</span>
+    </button>
+  );
+  return (
+    <div className="flex items-center gap-2">
+      <Btn id={prev} label="السابق" icon={<ArrowRight className="size-4" />} />
+      <span className="num text-[12px] text-muted">{i + 1}/{ids.length}</span>
+      <Btn id={next} label="التالي" icon={<ArrowLeft className="size-4" />} end />
     </div>
   );
 }

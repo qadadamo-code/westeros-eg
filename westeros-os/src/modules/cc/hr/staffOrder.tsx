@@ -20,6 +20,8 @@ export const SORTS: { value: StaffSort; label: string }[] = [
   { value: "manual", label: "ترتيب يدوي" },
 ];
 const KEY = "westeros.staffSort";
+/** آخر قايمة موظفين اتفتحت (بترتيبها وفلترها) عشان التالي/السابق في الملف */
+export const NAV_KEY = "westeros.empNav";
 export function useStaffSort() {
   const [sort, set] = useState<StaffSort>(() => (loadRaw(KEY) as StaffSort | null) ?? "seniority");
   return [sort, (v: StaffSort) => { set(v); saveRaw(KEY, v); }] as const;

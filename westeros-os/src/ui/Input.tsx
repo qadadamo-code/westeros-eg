@@ -1,4 +1,4 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useId, useRef, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 export const FIELD =
@@ -27,11 +27,42 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   end?: ReactNode;
   size?: "md" | "lg";
   wrapClassName?: string;
+  /** خانة نسبة مئوية: بتقبل رقم من 0 لـ 100 بس (سالب لو min أقل من صفر). لو مش متحدد، أي خانة اسمها فيه ٪ أو % أو «نسبة» */
+  percent?: boolean | { min?: number; max?: number };
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, hint, error, icon, end, size = "md", className, wrapClassName, id, ...rest }, ref) {
+/* خانات النسبة (Saqr 2026-12-19): أي خانة نسبة مئوية في النظام ما تقبلش أرقام كبيرة */
+const PCT_LABEL = /[٪%]|نسبة/;
+const toLatin = (v: string) => v.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٫،]/g, ".");
+export function pctOk(v: string, min = 0, max = 100): boolean {
+  const t = toLatin(v.trim());
+  if (t === "" || (min < 0 && t === "-")) return true;
+  if (min >= 0 && t.startsWith("-")) return false;
+  if (!/^-?\d{0,3}(\.\d{0,2})?$/.test(t)) return false;
+  const n = Number(t);
+  return !Number.isFinite(n) || (n >= min && n <= max);
+}
+
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, hint, error, icon, end, size = "md", className, wrapClassName, id, percent, ...rest }, ref) {
   const auto = useId();
   const fid = id ?? auto;
+  const pct = percent === undefined ? typeof label === "string" && PCT_LABEL.test(label) : percent;
+  const lim = typeof pct === "object" ? pct : {};
+  const min = lim.min ?? (typeof label === "string" && label.includes("سالب") ? -100 : 0);
+  const max = lim.max ?? 100;
+  const last = useRef<string | null>(null);
+  const guard = pct
+    ? {
+        inputMode: rest.inputMode ?? ("decimal" as const),
+        onFocusCapture: (e: FocusEvent<HTMLInputElement>) => { last.current = e.currentTarget.value; },
+        // قيمة غلط (أكبر من 100 أو حروف) بترجع زي ما كانت قبل ما الشاشة تشوفها
+        onInputCapture: (e: FormEvent<HTMLInputElement>) => {
+          const el = e.currentTarget;
+          if (pctOk(el.value, min, max)) last.current = el.value;
+          else el.value = last.current ?? "";
+        },
+      }
+    : {};
   return (
     <Field label={label} hint={hint} error={error} htmlFor={fid} className={wrapClassName}>
       <div className="relative">
@@ -42,6 +73,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ l
           aria-invalid={error ? true : undefined}
           className={cn(FIELD, size === "lg" ? "h-13 text-[16px]" : "h-11 text-[15px]", icon ? "ps-11" : "ps-3.5", end ? "pe-12" : "pe-3.5", className)}
           {...rest}
+          {...guard}
         />
         {end ? <span className="absolute inset-y-0 end-1 grid place-items-center">{end}</span> : null}
       </div>
