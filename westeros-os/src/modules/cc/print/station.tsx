@@ -277,13 +277,14 @@ export interface StationRow {
   name: string;
   os: string | null;
   lastSeen: string | null;
+  createdAt?: string | null;
 }
 export async function listStations(db: Db): Promise<StationRow[]> {
   const client = clientOf(db);
   if (!client) return [];
-  const { data, error } = await client.from("print_stations").select("id, branch_id, name, os, last_seen").eq("restaurant_id", db.restaurantId);
+  const { data, error } = await client.from("print_stations").select("id, branch_id, name, os, last_seen, created_at").eq("restaurant_id", db.restaurantId);
   if (error) return [];
-  return (data as { id: string; branch_id: string | null; name: string; os: string | null; last_seen: string | null }[]).map((r) => ({ id: r.id, branchId: r.branch_id, name: r.name, os: r.os, lastSeen: r.last_seen }));
+  return (data as { id: string; branch_id: string | null; name: string; os: string | null; last_seen: string | null; created_at?: string | null }[]).map((r) => ({ id: r.id, branchId: r.branch_id, name: r.name, os: r.os, lastSeen: r.last_seen, createdAt: r.created_at ?? null }));
 }
 export async function removeStation(db: Db, id: string) {
   const client = clientOf(db);

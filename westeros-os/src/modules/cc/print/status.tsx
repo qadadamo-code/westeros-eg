@@ -47,6 +47,7 @@ export function usePrintHealth() {
   const linking = useRef(false);
   const on = !!setup.stationOn;
   // الجهاز المتحدد كمحطة بيتربط حتى لو المحطة لسه مقفولة، وأول ما يتربط بتتفعل لوحدها (Saqr 2026-12-09 19:41)
+  const lastRelink = useRef(0);
   const explicitHost = !!setup.stationHostId && me.id === setup.stationHostId;
   useEffect(() => {
     if (!on && !explicitHost) return;
@@ -62,14 +63,20 @@ export function usePrintHealth() {
       const isHost = setup.stationHostId ? me.id === setup.stationHostId : me.data?.deviceKind === "main";
       if (mineS && !mineS.some(stationAlive) && isHost && me.data && !linking.current) {
         const info = await helperInfo();
-        if (info?.ok && (!info.linked || !mineS.length)) {
+        // the program says «linked» but no station of the branch is alive: its key is dead (its row was removed, Saqr
+        // 2026-12-18 «unknown station»), so link it again; at most once every 3 minutes
+        const dead = !!info?.ok && info.linked && mineS.length > 0 && Date.now() - lastRelink.current > 180_000;
+        if (info?.ok && (!info.linked || !mineS.length || dead)) {
+          lastRelink.current = Date.now();
           linking.current = true;
           // المحطة بتتنقل: بعد ما الجديدة تتربط، القديمة في نفس الفرع بتتشال فما تطبعش تاني (ولا يحصل تكرار)
           const ok = await linkStation(db, branchId, me.data.name || "الكاشير الرئيسي", info.os ?? "windows").then(() => true, () => false);
           if (ok && !on && mfg) await db.update("mfgSettings", mfg.id, { lists: withPrintAll(listsOf(mfg), branches.map((b) => b.id), { stationOn: true }) }).catch(() => undefined);
           if (ok) {
             const now = await listStations(db).catch(() => [] as StationRow[]);
-            for (const x of now) if (x.branchId === branchId && x.name !== (me.data.name || "الكاشير الرئيسي")) await removeStation(db, x.id).catch(() => undefined);
+            // only rows that are dead: not printing now and linked more than 3 minutes ago (a station linked a moment ago
+            // from another screen is never removed under its program)
+            for (const x of now) if (x.branchId === branchId && !stationAlive(x) && x.createdAt && Date.now() - Date.parse(x.createdAt) > 180_000) await removeStation(db, x.id).catch(() => undefined);
           }
           linking.current = false;
         }

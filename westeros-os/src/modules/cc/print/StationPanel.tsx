@@ -34,8 +34,11 @@ export function StationPanel({ branchId, readOnly }: { branchId: string; readOnl
           <StationLink />
           {setup.stationOn ? (
             <div className="flex flex-wrap gap-2 pt-1">
-              {setup.printers.filter((p) => p.ip && p.kind !== "label").map((p) => (
-                <Button key={p.id} size="sm" variant="outline" icon={<Printer />} onClick={() => void queuePrint(db, { printer: p, kind: "test", payload: {} }, staff?.id ?? null, setup)}>تجربة {p.name}</Button>
+              {/* one button per real printer (Saqr 2026-12-18 «ايه كل دول»: several devices point at the same printer), with its address */}
+              {setup.printers.filter((p, i, all) => p.ip && p.kind !== "label" && all.findIndex((x) => x.ip === p.ip && x.kind !== "label") === i).map((p) => (
+                <Button key={p.id} size="sm" variant="outline" icon={<Printer />} onClick={() => void queuePrint(db, { printer: p, kind: "test", payload: {} }, staff?.id ?? null, setup)}>
+                  تجربة {p.name} <span className="num text-[11.5px] text-muted" dir="ltr">{p.ip}</span>
+                </Button>
               ))}
             </div>
           ) : null}
