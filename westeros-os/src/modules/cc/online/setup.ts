@@ -351,3 +351,32 @@ export async function onlineHello(repo: Repo, slug: string, phone: string): Prom
   const nx = tiers.find((t) => t.minPoints > lifetime);
   return { known: true, firstName: (c.name ?? "").trim().split(/\s+/)[0], points, lifetime, pointValue: (lp as unknown as { pointValue?: number })?.pointValue ?? 25000, tier, next: nx ? { tier: nx, missing: nx.minPoints - lifetime } : null };
 }
+
+/* ── الأونلاين قناة بيع لحالها (Saqr 2026-12-19): قناة «أونلاين» لكل نوع شغال، مخفية من قايمة الكاشير، بتاخد مستوى
+ *    السعر والضريبة والخدمة من القناة اللي كان الموقع شغال عليها، فالأسعار ما بتتغيرش، والأصناف بتتحكم فيها من كارت
+ *    الصنف وجدول الأسعار من غير ما تأثر على توصيل/استلام الكاشير ── */
+export const ONLINE_CH: Record<"delivery" | "takeaway", { id: string; name: string }> = {
+  delivery: { id: "online_delivery", name: "أونلاين توصيل" },
+  takeaway: { id: "online_takeaway", name: "أونلاين استلام" },
+};
+export const isOnlineCh = (id: string | null | undefined) => id === ONLINE_CH.delivery.id || id === ONLINE_CH.takeaway.id;
+
+export function onlineChannelsPlan(channels: SalesChannelDef[], o: Pick<OnlineSetup, "delivery" | "takeaway" | "deliveryChannelId" | "takeawayChannelId">) {
+  const next = [...channels];
+  const moved: { from: string | null; to: string }[] = [];
+  const patch: Partial<OnlineSetup> = {};
+  for (const mode of ["delivery", "takeaway"] as const) {
+    if (!(mode === "delivery" ? o.delivery : o.takeaway)) continue;
+    const cur = mode === "delivery" ? o.deliveryChannelId : o.takeawayChannelId;
+    if (isOnlineCh(cur)) continue;
+    const def = ONLINE_CH[mode];
+    const base = channels.find((c) => c.id === cur) ?? channels.find((c) => c.kind === mode && c.visible) ?? channels.find((c) => c.kind === mode) ?? null;
+    if (!next.some((c) => c.id === def.id)) {
+      next.push({ id: def.id, name: def.name, kind: mode, level: base?.level ?? 1, tax: base?.tax ?? false, service: base?.service ?? false, visible: false, ...(base?.markupPct ? { markupPct: base.markupPct } : {}), ...(base?.offBranches?.length ? { offBranches: base.offBranches } : {}) });
+    }
+    moved.push({ from: base?.id ?? null, to: def.id });
+    if (mode === "delivery") patch.deliveryChannelId = def.id;
+    else patch.takeawayChannelId = def.id;
+  }
+  return { next, moved, patch, changed: moved.length > 0 };
+}

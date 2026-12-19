@@ -6,12 +6,13 @@ import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
 import type { OnlineSetup } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
-import { Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Button, Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
 import { listsOf } from "../lib";
-import { onlineOf, shopUrl } from "./setup";
+import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl } from "./setup";
+import { itemChKey } from "@/data/channels";
 import { payOf } from "./shopKit";
 import { DineCard, GatewayCard, SmsCard, TransferFields } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
@@ -41,6 +42,39 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   const channels = channelsOf(settings);
   const chOpts = (kind: "delivery" | "takeaway") => [{ value: "", label: "أول قناة من النوع ده" }, ...channels.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }))];
   const tills = branches.filter((b) => !b.isCentral);
+  const allItems = useLive("menuItems").data;
+  const [splitting, setSplitting] = useState(false);
+  const plan = onlineChannelsPlan(channels, o);
+  /** الأونلاين قناة بيع لحالها (Saqr 2026-12-19): الأصناف والخيارات المقفولة على القناة القديمة بتتقفل على الجديدة كمان، فالمنيو على اللينك ما بيتغيرش */
+  const split = async () => {
+    if (readOnly || !settings || !mfg || !plan.changed) return;
+    setSplitting(true);
+    try {
+      await db.update("settings", settings.id, { salesChannels: plan.next });
+      for (const m of plan.moved) {
+        if (!m.from) continue;
+        for (const it of allItems) {
+          const off = it.offChannels ?? [];
+          if (off.includes(m.from) && !off.includes(m.to)) await db.update("menuItems", it.id, { offChannels: [...off, m.to] });
+        }
+      }
+      const lists = listsOf(mfg);
+      const offMods = { ...(lists.itemOffMods ?? {}) };
+      for (const m of plan.moved) {
+        if (!m.from) continue;
+        for (const [k, v] of Object.entries(lists.itemOffMods ?? {})) {
+          const [itemId, ch] = k.split("@");
+          if (ch === m.from && !offMods[itemChKey(itemId, m.to)]) offMods[itemChKey(itemId, m.to)] = v;
+        }
+      }
+      await db.update("mfgSettings", mfg.id, { lists: { ...lists, itemOffMods: offMods, online: { ...o, ...plan.patch } } });
+      toast({ tone: "success", title: "الأونلاين صار قناة بيع لحاله", description: "تحكم بالأصناف من كارت الصنف أو جدول الأسعار في المنيو" });
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSplitting(false);
+    }
+  };
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { toast({ tone: "warn", title: "انسخ اللينك يدوي" }); }
   };
@@ -77,7 +111,15 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           {o.takeaway ? <Select label="قناة البيع لطلبات الاستلام" value={o.takeawayChannelId ?? ""} options={chOpts("takeaway")} disabled={readOnly} onChange={(e) => void put({ takeawayChannelId: e.target.value || null })} /> : null}
           {tills.length > 1 ? <Select label="الفرع اللي بيستقبل الطلبات" value={o.branchId ?? ""} options={[{ value: "", label: "الفرع الرئيسي" }, ...tills.map((b) => ({ value: b.id, label: b.name.ar }))]} disabled={readOnly} onChange={(e) => void put({ branchId: e.target.value || null })} /> : null}
         </div>
-        <p className="text-[12.5px] text-muted">علشان طلبات اللينك تظهر لوحدها في التقارير، اعمل قناة بيع اسمها «أونلاين» (من الحسابات ← قنوات البيع) واختارها هنا. منطقة التوصيل المربوطة بفرع بتروح لفرعها. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
+        {plan.changed ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-primary-soft px-3 py-2.5">
+            <p className="min-w-0 flex-1 text-[13px]">الموقع شغال على نفس قناة الكاشير. خليه قناة بيع لحاله عشان تتحكم بالأصناف اللي تظهر أونلاين من غير ما تأثر على الكاشير (الأسعار بتضل زي ما هي).</p>
+            {!readOnly ? <Button size="sm" disabled={splitting} onClick={() => void split()}>{splitting ? "لحظة…" : "خلي الأونلاين قناة لحاله"}</Button> : null}
+          </div>
+        ) : (o.delivery && isOnlineCh(o.deliveryChannelId)) || (o.takeaway && isOnlineCh(o.takeawayChannelId)) ? (
+          <p className="text-[12.5px] text-ok">✓ الأونلاين قناة بيع لحاله: من المنيو افتح كارت الصنف ← «قنوات البيع المفعل فيها» أو جدول الأسعار، وشيل «أونلاين» عن الصنف اللي ما بدك يظهر.</p>
+        ) : null}
+        <p className="text-[12.5px] text-muted">منطقة التوصيل المربوطة بفرع بتروح لفرعها. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
       </Card>
 
       <Card className="grid gap-3 p-4">
