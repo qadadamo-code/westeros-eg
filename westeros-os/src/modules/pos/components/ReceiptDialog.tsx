@@ -1,7 +1,8 @@
 /** Receipt preview with paper switch (58/80 mm, A4) and print. */
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Printer, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Printer, Share2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { nodeToCanvas } from "@/modules/cc/print/render";
 import type { InvoiceDesign } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { printNode, ReceiptView, type ReceiptModel } from "@/lib/receipt";
@@ -33,7 +34,7 @@ export function useReceiptPrint() {
   };
 }
 
-export function ReceiptDialog({ open, onClose, model, title, etaError, actions }: { open: boolean; onClose: () => void; model: ReceiptModel | null; title?: string; etaError?: string | null; actions?: ReactNode }) {
+export function ReceiptDialog({ open, onClose, model, title, etaError, actions, share }: { open: boolean; onClose: () => void; model: ReceiptModel | null; title?: string; etaError?: string | null; actions?: ReactNode; /** زر «شارك واتساب» (الشيك المبدئي) */ share?: boolean }) {
   const { L } = useT();
   const reduced = useReduced();
   const [paper, setPaper] = useState<InvoiceDesign["paper"]>("80");
@@ -65,6 +66,7 @@ export function ReceiptDialog({ open, onClose, model, title, etaError, actions }
       footer={
         <>
           {actions}
+          {share && m ? <ShareImageButton model={m} name={title ?? L("الإيصال", "Receipt")} /> : null}
           <Button size="lg" icon={<Printer className="size-5" />} onClick={print} disabled={!canPrint} title={canPrint ? undefined : L("الطباعة من الكاشير بس", "Cashier only")} data-autofocus>
             {canPrint ? L("اطبع", "Print") : L("الطباعة من الكاشير", "Cashier prints")}
           </Button>
@@ -104,4 +106,42 @@ export function ReceiptDialog({ open, onClose, model, title, etaError, actions }
       </div>
     </Dialog>
   );
+}
+
+/** مشاركة صورة الشيك على واتساب (Saqr 2026-12-19): الموبايل والتابلت بيفتحوا قايمة المشاركة (واتساب منها)، والكمبيوتر
+ *  بينسخ الصورة ويفتح واتساب ويب عشان الكاشير يلصقها، ولو النسخ مش متاح بتنزل الصورة */
+function ShareImageButton({ model, name }: { model: ReceiptModel; name: string }) {
+  const { L } = useT();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const c = await nodeToCanvas(<ReceiptView model={model} />, model.design.paper === "a4" ? 1240 : 1000);
+      const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("image"))), "image/png"));
+      const file = new File([blob], `${name}.png`, { type: "image/png" });
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (nav.canShare?.({ files: [file] })) {
+        try { await nav.share({ files: [file], title: name }); } catch (e) { if ((e as Error).name !== "AbortError") throw e; }
+        return;
+      }
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        window.open("https://web.whatsapp.com/", "_blank", "noopener");
+        toast({ tone: "success", title: L("الصورة اتنسخت", "Image copied"), description: L("افتح محادثة الزبون في واتساب والصقها (Ctrl+V)", "Open the chat in WhatsApp and paste it (Ctrl+V)"), duration: 6000 });
+      } catch {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        toast({ title: L("الصورة نزلت على الجهاز", "Image downloaded"), description: L("ابعتها من واتساب كصورة", "Send it from WhatsApp as a photo") });
+      }
+    } catch {
+      toast({ tone: "error", title: L("تعذر تجهيز الصورة", "Couldn't make the image") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Button size="lg" variant="secondary" icon={<Share2 className="size-5" />} loading={busy} onClick={() => void go()}>{L("شارك واتساب", "Share on WhatsApp")}</Button>;
 }

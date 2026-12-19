@@ -250,7 +250,7 @@ export default function Register() {
   const [shares, setShares] = useState<{ amounts: Units[]; labels: string[] } | null>(null);
   const [closedDel, setClosedDel] = useState<{ customerId: string | null; delivery: DeliveryInfo | null; deliveryFee: number; pickupAt: null; driverId: string | null; channelName: string | null } | null>(null);
   const [closedDelOpen, setClosedDelOpen] = useState(false);
-  const [receipt, setReceipt] = useState<{ model: ReceiptModel; etaError: string | null; title?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ model: ReceiptModel; etaError: string | null; title?: string; share?: boolean } | null>(null);
   const pendingItem = useRef<{ item: MenuItem; choice: ModifierChoice | null } | null>(null);
   const pendingMoves = useRef<{ itemId: string; qty: number }[]>([]);
   const afterShift = useRef<(() => void) | null>(null);
@@ -1101,7 +1101,7 @@ export default function Register() {
       await run(() => db.update("checks", check.id, { status: "bill_requested" }));
       for (const tid of check.tableIds) await db.update("tables", tid, { status: "bill" });
     }
-    setReceipt({ model: m, etaError: null, title: L("شيك مبدئي", "Pre-bill") });
+    setReceipt({ model: m, etaError: null, title: L("شيك مبدئي", "Pre-bill"), share: true });
   };
 
   /* ── keyboard + palette ── */
@@ -1654,6 +1654,7 @@ export default function Register() {
         }}
         model={receipt?.model ?? null}
         title={receipt?.title}
+        share={receipt?.share}
         etaError={receipt?.etaError}
         actions={
           closed && check?.status !== "paid" ? (
