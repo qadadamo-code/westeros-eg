@@ -243,6 +243,28 @@ export async function onlineStatus(repo: Repo, slug: string, id: string): Promis
   return { id: oo.id, code: oo.code, status: oo.status, reason: oo.reason, mode: oo.mode, createdAt: oo.createdAt, number, orderId: oo.orderId, stage, branch: b ? { name: b.name, phone: b.phone, address: b.address } : null };
 }
 
+/**
+ * تقييم طلب الأونلاين (Saqr 2026-12-19): مرة واحدة، وبيدّي نقاط للزبون العضو (إعدادات الطلب أونلاين ← نقاط التقييم).
+ * Cloud: guest_online_rate (0141, goes up after closing time; until then «not_ready»).
+ */
+export async function rateOnline(repo: Repo, slug: string, id: string, stars: number, comment: string): Promise<{ points: number; already: boolean }> {
+  if (repo.kind !== "local") {
+    try {
+      return await rpc<{ points: number; already: boolean }>(repo, "guest_online_rate", { p_slug: slug, p_online_id: id, p_stars: stars, p_comment: comment.slice(0, 500) });
+    } catch (e) {
+      if (/guest_online_rate|function|schema cache/i.test(String((e as Error)?.message))) throw new Error("not_ready");
+      throw e;
+    }
+  }
+  const oo = await repo.get("onlineOrders", id);
+  if (!oo?.orderId) throw new Error("not_found");
+  const o = await repo.get("orders", oo.orderId);
+  if (!o) throw new Error("not_found");
+  if ((await repo.list("guestFeedback")).some((f) => f.orderId === o.id)) return { points: 0, already: true };
+  await repo.insert("guestFeedback", { restaurantId: oo.restaurantId, branchId: o.branchId, checkId: o.checkId, orderId: o.id, tableId: null, stars: Math.max(1, Math.min(5, stars)), tags: ["online"], comment: comment.slice(0, 500) } as never);
+  return { points: 0, already: false };
+}
+
 /* ── the menu the page shows: same rules as the cashier for the channel ── */
 
 export function shopChannel(shop: Pick<Shop, "settings" | "online">, mode: "delivery" | "takeaway"): SalesChannelDef | null {

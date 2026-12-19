@@ -51,6 +51,8 @@ export default function ShopPage() {
     return () => { on = false; };
   }, [repo, slug]);
   useShopTheme(shop?.restaurant.brandColor);
+  // صفحة متابعة الطلب بتلبس نفس اللون
+  useEffect(() => { if (shop) saveJSON(`westeros.online.brand.${slug}`, { color: shop.restaurant.brandColor, ratePoints: shop.online.ratePoints ?? 10 }); }, [shop, slug]);
 
   if (shop === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!shop) return <Center title="الصفحة مش موجودة" body={err ? "اتأكد من اللينك وجرّب تاني" : "اتأكد من اللينك"} />;

@@ -85,6 +85,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
           <Input label="جملة الترحيب" defaultValue={o.welcome} disabled={readOnly} onBlur={(e) => e.target.value.trim() !== o.welcome && void put({ welcome: e.target.value.trim() })} />
+          <Input label="نقاط تقييم الطلب (للزبون العضو، 0 = مفيش)" inputMode="numeric" dir="ltr" defaultValue={String(o.ratePoints ?? 10)} disabled={readOnly} onBlur={(e) => void put({ ratePoints: Math.max(0, Math.min(1000, Math.floor(Number(e.target.value) || 0))) })} />
           <Switch boxed label="الزبون يقدر يطلب لمعاد بعدين" description="في مواعيد شغل الفرع بس" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
         </div>
       </Card>
