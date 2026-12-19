@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, BadgePercent, BookOpen, CircleDollarSign, RefreshCw, Scale, Undo2, XCircle } from "lucide-react";
 import type { Shift } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
+import { closesForDevice, dayCloseOf } from "@/modules/pos/workDays";
 import { Badge, Button, Card, EmptyState, Segmented, Select, Table, type Column } from "@/ui";
 import { ExportButton } from "../ui";
 import type { ZReportU } from "@/modules/pos/sale";
@@ -41,6 +42,7 @@ export default function PosAudit() {
   const checks = useLive("checks").data;
   const items = useLive("orderItems", { where: { status: "void" } }).data;
   const receipts = useLive("receipts", { where: { kind: "RC" } }).data;
+  const dayCloses = useLive("staffRequests", { where: { kind: "dayclose" } }).data;
   const who = (id: string | null) => (id ? members.find((m) => m.id === id)?.name ?? "—" : "—");
   // فلتر اسم الجهاز وصاحب الوردية (Saqr 2026-12-14)
   const regs = useDevices();
@@ -84,7 +86,9 @@ export default function PosAudit() {
   const closed = rows.filter((r) => r.z);
   const sum = (g: (z: ZReportU) => number) => closed.reduce((s, r) => s + g(r.z!), 0);
   const diff = sum((z) => z.cash.difference ?? 0);
-  const waiting = closed.filter((r) => !r.docId && cairoDay(r.s.openedAt) >= POS_FROM).length;
+  // مستنية الترحيل بجد = يومها اتقفل وهي لسه ما اترحلتش. وردية في اليوم المفتوح بتترحل مع إقفال اليوم، فمش تنبيه (Saqr 2026-12-19)
+  const dayClosed = (s: Row["s"]) => !!s.closedAt && closesForDevice(dayCloses.filter((r) => r.branchId === s.branchId), s.device).some((r) => dayCloseOf(r).toAt >= s.closedAt!);
+  const waiting = closed.filter((r) => !r.docId && cairoDay(r.s.openedAt) >= POS_FROM && dayClosed(r.s)).length;
 
   const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> } };
 
@@ -98,7 +102,7 @@ export default function PosAudit() {
     { key: "diff", header: "عجز / زيادة", align: "end", cell: (r) => { const d = r.z?.cash.difference ?? 0; return r.z ? <span className={`num font-semibold ${d < 0 ? "text-danger" : d > 0 ? "text-ok" : "text-muted"}`} dir="ltr">{fmt(d, "—")}</span> : "—"; } },
     { key: "st", header: "الحسابات", cell: (r) => r.s.status === "open" ? <Badge size="sm" tone="primary">مفتوحة</Badge>
       : r.entryId ? <Link to={`/finance/journal?entry=${r.entryId}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline"><BookOpen className="size-3.5" />اترحلت</Link>
-      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : <Badge size="sm" tone="warn">مستنية إقفال اليوم</Badge> },
+      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : dayClosed(r.s) ? <Badge size="sm" tone="warn">مستنية الترحيل</Badge> : <Badge size="sm" tone="neutral">بتترحل مع إقفال اليوم</Badge> },
   ];
   const ccols: Column<Check>[] = [
     { key: "k", header: "النوع", cell: (c) => <Badge size="sm" tone={KIND[c.kind].tone}>{KIND[c.kind].label}</Badge> },
