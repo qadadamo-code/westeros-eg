@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Crown, Gift, LogOut, Share2, Sparkles, Ticket, Wallet } from "lucide-react";
+import { ArrowLeft, Check, Copy, Crown, Gift, LogOut, Share2, Sparkles, Ticket, Wallet } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { useT } from "@/i18n/i18n";
 import { formatMoney } from "@/lib/money";
@@ -19,7 +19,10 @@ import { GuestToggles } from "@/modules/guest/ui/bits";
 import { FeedbackCard } from "@/modules/guest/ui/AfterMeal";
 import { useGuestService } from "@/modules/guest/ui/context";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
-import { PromoPublic, PromoError, type LoyaltyCard } from "./api";
+import { PromoPublic, PromoError, type LoyaltyCard, type PointsCodes } from "./api";
+import { useShopTheme } from "@/modules/cc/online/shopTheme";
+
+const normalizePhoneDigits = (p: string) => p.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
 
 const KEY = (slug: string) => `sufra-guest.card.${slug}`;
 
@@ -35,18 +38,24 @@ export default function LoyaltyCardPage() {
 
   useEffect(() => {
     svc.venue(restaurantSlug).then((v) => v && setVenue({ name: loc(v.name), color: v.brandColor }), () => undefined);
-    const saved = loadJSON<{ customerId: string; phone: string } | null>(KEY(restaurantSlug), null);
+    const saved = loadJSON<{ customerId: string; phone: string; proof?: string } | null>(KEY(restaurantSlug), null);
     if (!saved) return setCard(null);
-    api.cardById(restaurantSlug, saved.customerId, saved.phone).then((c) => setCard(c), () => setCard(null));
+    // on the cloud the card is read again with the saved proof (the number of a past order), so the guest stays signed in
+    const again = repo.kind !== "local" && saved.proof ? api.loyaltyCard(restaurantSlug, saved.phone, saved.proof) : api.cardById(restaurantSlug, saved.customerId, saved.phone);
+    again.then((c) => setCard(c), () => setCard(null));
   }, [api, svc, restaurantSlug]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.title = `${venue?.name ?? "Westeros"} · ${L("كارت الولاء", "Loyalty card")}`;
   }, [venue, L]);
 
-  const signedIn = (c: LoyaltyCard) => {
-    saveJSON(KEY(restaurantSlug), { customerId: c.customer.id, phone: c.customer.phone });
+  const [proof, setProof] = useState(() => loadJSON<{ proof?: string } | null>(KEY(restaurantSlug), null)?.proof ?? "");
+  const signedIn = (c: LoyaltyCard, pr?: string) => {
+    const keep = pr ?? proof;
+    saveJSON(KEY(restaurantSlug), { customerId: c.customer.id, phone: c.customer.phone, proof: keep });
+    setProof(keep);
     setCard(c);
   };
+  useShopTheme(venue?.color);
 
   return (
     <div className="min-h-dvh bg-bg pb-16">
@@ -62,7 +71,7 @@ export default function LoyaltyCardPage() {
         {card === undefined ? (
           <div className="grid h-64 place-items-center"><Spinner /></div>
         ) : card ? (
-          <CardView card={card} slug={restaurantSlug} venue={venue} onSignOut={() => (saveJSON(KEY(restaurantSlug), null), setCard(null))} />
+          <CardView card={card} slug={restaurantSlug} venue={venue} api={api} proof={proof} onSignOut={() => (saveJSON(KEY(restaurantSlug), null), setCard(null))} />
         ) : (
           <SignIn slug={restaurantSlug} api={api} onCard={signedIn} />
         )}
@@ -73,7 +82,7 @@ export default function LoyaltyCardPage() {
   );
 }
 
-function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard: (c: LoyaltyCard) => void }) {
+function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard: (c: LoyaltyCard, proof?: string) => void }) {
   const { L } = useT();
   const { toast } = useToast();
   const [mode, setMode] = useState<"in" | "join">("in");
@@ -86,10 +95,11 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
     try {
       if (mode === "join") {
         const j = await api.join(slug, { name: f.name, phone: f.phone, whatsapp: f.whatsapp, referralCode: f.ref || null });
-        const c = await api.cardById(slug, j.customerId, j.phone);
-        if (c) onCard(c);
+        const pr = normalizePhoneDigits(f.phone).slice(-4);
+        const c = (await api.cardById(slug, j.customerId, j.phone)) ?? (await api.loyaltyCard(slug, j.phone, pr).catch(() => null));
+        if (c) onCard(c, pr);
         toast({ title: j.welcome ? L(`أهلًا بيك! ${j.welcome} نقطة هدية 🎉`, `Welcome! ${j.welcome} bonus points 🎉`) : L("أهلًا بيك في النادي", "Welcome to the club"), description: j.refereeCode ? L(`كود هدية صاحبك: ${j.refereeCode}`, `Your friend's gift code: ${j.refereeCode}`) : undefined, tone: "success" });
-      } else onCard(await api.loyaltyCard(slug, f.phone, f.proof));
+      } else onCard(await api.loyaltyCard(slug, f.phone, f.proof), f.proof);
     } catch (e) {
       const c = e instanceof PromoError ? e.code : "";
       setErr(
@@ -135,7 +145,7 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
   );
 }
 
-function CardView({ card, slug, venue, onSignOut }: { card: LoyaltyCard; slug: string; venue: { name: string; color: string } | null; onSignOut: () => void }) {
+function CardView({ card, slug, venue, api, proof, onSignOut }: { card: LoyaltyCard; slug: string; venue: { name: string; color: string } | null; api: PromoPublic; proof: string; onSignOut: () => void }) {
   const { L, lang, loc } = useT();
   const tier = card.tier;
   const color = tier?.color ?? venue?.color ?? "#0d5a53";
@@ -193,6 +203,8 @@ function CardView({ card, slug, venue, onSignOut }: { card: LoyaltyCard; slug: s
         );
       })}
 
+      <PointsToCode card={card} slug={slug} api={api} proof={proof} />
+
       <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
         <p className="inline-flex items-center gap-2 font-bold"><Gift className="size-5 text-brass" />{L("بدّل نقاطك", "Redeem your points")}</p>
         <ul className="grid gap-2">
@@ -206,7 +218,7 @@ function CardView({ card, slug, venue, onSignOut }: { card: LoyaltyCard; slug: s
             );
           })}
         </ul>
-        <p className="text-[12.5px] text-muted">{L("قول للكاشير أو الجرسون ورّيه الـ QR — أو استخدم نقاطك وانت بتطلب أونلاين.", "Tell the cashier or waiter and show the QR — or use your points when ordering online.")}</p>
+        <p className="text-[12.5px] text-muted">{L("قول للكاشير أو الجرسون ورّيه الـ QR، أو حوّل نقاطك لكود فوق واكتبه وانت بتطلب أونلاين.", "Show the QR to the cashier, or turn your points into a code above and enter it when ordering online.")}</p>
       </section>
 
       {card.codes.filter((c) => !c.usedAt).length ? (
@@ -255,5 +267,79 @@ function CardView({ card, slug, venue, onSignOut }: { card: LoyaltyCard; slug: s
       {card.program.terms[lang] ? <p className="px-1 text-[12px] text-muted">{loc(card.program.terms)}</p> : null}
       <Button variant="ghost" icon={<LogOut className="size-4" />} onClick={onSignOut}>{L("خروج من الكارت", "Sign out of the card")}</Button>
     </>
+  );
+}
+
+/** «حوّل نقاطك لبروموكود» (Saqr 2026-12-19): مفيش دفع بالنقاط؛ الكود بيتكتب في خانة الكوبون وقت الطلب أونلاين أو عند الكاشير */
+function PointsToCode({ card, slug, api, proof }: { card: LoyaltyCard; slug: string; api: PromoPublic; proof: string }) {
+  const { L, lang } = useT();
+  const min = Math.max(1, card.program.minRedeem || 1);
+  const [pts, setPts] = useState(card.points);
+  const [n, setN] = useState(String(Math.max(min, card.points)));
+  const [codes, setCodes] = useState<PointsCodes["codes"]>([]);
+  const [made, setMade] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!proof) return;
+    api.pointsCode(slug, card.customer.phone, proof, 0).then((r) => { setCodes(r.codes); setPts(r.points); }, () => undefined);
+  }, [api, slug, card.customer.phone, proof]);
+  const want = Math.floor(Number(n) || 0);
+  const value = want * card.program.pointValue;
+  const go = async () => {
+    setErr(null);
+    if (want < min) return setErr(L(`أقل عدد ${min} نقطة`, `At least ${min} points`));
+    if (want > pts) return setErr(L("نقاطك مش كفاية", "Not enough points"));
+    setBusy(true);
+    try {
+      const r = await api.pointsCode(slug, card.customer.phone, proof, want);
+      setCodes(r.codes);
+      setPts(r.points);
+      setMade(r.code);
+      setN(String(Math.max(min, r.points)));
+    } catch (e) {
+      const c = e instanceof PromoError ? e.code : "";
+      setErr(c === "not_ready" ? L("الخدمة دي هتشتغل خلال ساعات، جرّب بعدين", "This goes live within hours, try again later")
+        : c.includes("below_min") ? L(`أقل عدد ${min} نقطة`, `At least ${min} points`)
+        : c.includes("insufficient") ? L("نقاطك مش كفاية", "Not enough points")
+        : c.includes("bad_proof") ? L("سجّل خروج وادخل تاني برقم آخر طلب", "Sign out and in again with your last order number")
+        : c.includes("loyalty_off") ? L("نادي الولاء متوقف دلوقتي", "The loyalty club is paused")
+        : L("حصلت مشكلة، جرّب تاني", "Something went wrong, try again"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async (code: string) => { try { await navigator.clipboard.writeText(code); setCopied(code); setTimeout(() => setCopied(""), 1500); } catch { /* the code is on screen */ } };
+  const orderLink = `${import.meta.env.BASE_URL ?? "/"}r/${slug}`;
+  return (
+    <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
+      <p className="inline-flex items-center gap-2 font-bold"><Ticket className="size-5 text-brass-text" />{L("حوّل نقاطك لبروموكود", "Turn points into a promo code")}</p>
+      <p className="text-[13px] text-muted">{L("اختار عدد النقاط، هتاخد كود خصم بقيمتها تكتبه في خانة الكوبون وانت بتطلب. الكود لمرة واحدة وصالح ٩٠ يوم.", "Pick how many points; you get a discount code worth them to enter in the coupon box. One use, valid 90 days.")}</p>
+      {proof ? (
+        <>
+          <div className="flex items-end gap-2">
+            <Input label={L(`عدد النقاط (عندك ${pts})`, `Points (you have ${pts})`)} inputMode="numeric" dir="ltr" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, "").slice(0, 7))} className="flex-1" />
+            <Button onClick={go} loading={busy} disabled={pts < min}>{L("اعمل الكود", "Get code")}</Button>
+          </div>
+          <p className="text-[13px]">{L("قيمة الكود:", "Code value:")} <b className="num">{formatMoney(Math.max(0, value), { lang })}</b>{pts < min ? <span className="text-muted"> · {L(`محتاج ${min} نقطة على الأقل`, `needs at least ${min} points`)}</span> : null}</p>
+          {err ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger" role="alert">{err}</p> : null}
+        </>
+      ) : <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px]">{L("سجّل خروج وادخل تاني برقم آخر طلب عشان تقدر تعمل كود.", "Sign out and in again with your last order number to make a code.")}</p>}
+      {codes.length ? (
+        <ul className="grid gap-2">
+          {codes.map((c) => (
+            <li key={c.code} className={`flex items-center gap-3 rounded-2xl border border-dashed px-3 py-2.5 ${c.code === made ? "border-ok bg-ok-soft" : "border-brass bg-brass-soft"}`}>
+              <span className="min-w-0 flex-1">
+                <span className="num block text-[17px] font-black tracking-wider" dir="ltr">{c.code}</span>
+                <span className="block text-[12px] text-muted">{formatMoney(c.value, { lang })} · {c.points} {L("نقطة", "pts")}{c.expiresAt ? ` · ${L("لحد", "until")} ${dayLabel(c.expiresAt, lang)}` : ""}</span>
+              </span>
+              <Button size="sm" variant="secondary" icon={copied === c.code ? <Check /> : <Copy />} onClick={() => void copy(c.code)}>{copied === c.code ? L("اتنسخ", "Copied") : L("انسخ", "Copy")}</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {codes.length ? <Link to={orderLink} className="inline-flex h-11 items-center justify-center rounded-2xl bg-brass px-4 font-bold text-brass-ink">{L("اطلب دلوقتي واكتب الكود", "Order now and enter the code")}</Link> : null}
+    </section>
   );
 }
