@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/money";
 import { METHOD_LABEL } from "@/lib/receipt/model";
 import { Button, Dialog, Select, useToast } from "@/ui";
 import { activePayMethods, tenderOf } from "@/modules/cc/finance/payMethods";
-import { returnable } from "../sale";
+import { modGroupsOf, modKey, modMax, modsBack, parseModKey, returnable } from "../sale";
 import { useSession } from "@/auth/session";
 import { dayCloseOf, useDayCloses } from "../workDays";
 
@@ -134,15 +134,33 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
   const [fee, setFee] = useState(true);
   const opts = useMethodOpts();
   const left = useMemo(() => returnable(sale, returns), [sale, returns]);
+  const back = useMemo(() => modsBack(sale, returns), [sale, returns]);
   const [picks, setPicks] = useState<Record<string, number>>({});
   const first = payments.find((p) => p.status === "captured");
   const [optId, setOptId] = useState("");
   const opt = opts.find((o) => o.id === optId) ?? (first ? optOf(opts, first) : opts[0]);
   const [reason, setReason] = useState("");
-  const chosen = Object.entries(picks).filter(([, q]) => q > 0).map(([lineId, qty]) => ({ lineId, qty }));
+  const chosen = Object.entries(picks).map(([lineId, qty]) => {
+    const mk = parseModKey(lineId);
+    if (!mk) return { lineId, qty };
+    const l = sale.bill.lines.find((x) => x.id === mk.lineId);
+    const g = l ? modGroupsOf(l)[mk.g] : undefined;
+    return { lineId, qty: l && g ? Math.min(qty, modMax(left.get(l.id) ?? 0, picks[l.id] ?? 0, g.per, back.get(l.id)?.[mk.g] ?? 0)) : 0 };
+  }).filter((p) => p.qty > 0);
+  // تقريبي: قيمة الوحدة بعد الخصم والضريبة، والإضافة بنسبتها من سعر الوحدة
+  const ratio = (l: (typeof sale.bill.lines)[number]) => (l.unitPrice * l.qty > 0 ? l.total / (l.unitPrice * l.qty) : 0);
   const estimate = chosen.reduce((a, p) => {
-    const l = sale.bill.lines.find((x) => x.id === p.lineId)!;
-    return a + Math.round((l.total * p.qty) / l.qty);
+    const mk = parseModKey(p.lineId);
+    if (mk) {
+      const l = sale.bill.lines.find((x) => x.id === mk.lineId);
+      const g = l ? modGroupsOf(l)[mk.g] : undefined;
+      return l && g ? a + Math.round(g.price * p.qty * ratio(l)) : a;
+    }
+    const l = sale.bill.lines.find((x) => x.id === p.lineId);
+    if (!l) return a;
+    const x = back.get(l.id) ?? [];
+    const ded = modGroupsOf(l).reduce((s, g, i) => s + Math.min(p.qty * g.per, x[i] ?? 0) * g.price, 0);
+    return a + Math.round((l.total * p.qty) / l.qty - ded * ratio(l));
   }, 0) + (feeLeft && fee && chosen.length ? sale.bill.deliveryFee + sale.bill.deliveryVat : 0);
   return (
     <Dialog open={open} onClose={onClose} size="lg" title={`إرجاع · ${sale.receiptNo}`} description="بيطلع إيصال مرتجع مربوط بالفاتورة الأصلية، والفاتورة الأصلية بتفضل في السجل"
@@ -156,7 +174,7 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
           {sale.bill.lines.map((l) => {
             const max = left.get(l.id) ?? 0;
             const q = picks[l.id] ?? 0;
-            return (
+            return [
               <li key={l.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2", q ? "border-danger/40 bg-danger-soft/40" : "border-line", !max && "opacity-50")}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{loc(l.name)}</span>
@@ -167,8 +185,27 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
                   <span className="w-10 text-center">{q}/{max}</span>
                   <button type="button" className="size-9 rounded-lg border border-line disabled:opacity-40" disabled={q >= max} onClick={() => setPicks((p) => ({ ...p, [l.id]: q + 1 }))} aria-label="+">+</button>
                 </span>
-              </li>
-            );
+              </li>,
+              ...modGroupsOf(l).map((g, gi) => {
+                const key = modKey(l.id, gi);
+                const mq = picks[key] ?? 0;
+                const mmax = modMax(max, q, g.per, back.get(l.id)?.[gi] ?? 0);
+                if (!mmax && !mq && !(back.get(l.id)?.[gi])) return null;
+                return (
+                  <li key={key} className={cn("ms-6 flex items-center gap-3 rounded-xl border border-dashed px-3 py-1.5", mq ? "border-danger/40 bg-danger-soft/40" : "border-line", !mmax && !mq && "opacity-50")}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-semibold">＋ {loc(g.name)}</span>
+                      <span className="num block text-[12px] text-muted">{L("إضافة", "Add-on")} · {formatMoney(g.price, { lang })}{back.get(l.id)?.[gi] ? ` · ${L("اترجع", "returned")} ${back.get(l.id)?.[gi]}` : ""}</span>
+                    </span>
+                    <span className="num flex items-center gap-1">
+                      <button type="button" className="size-9 rounded-lg border border-line disabled:opacity-40" disabled={!mq} onClick={() => setPicks((p) => ({ ...p, [key]: mq - 1 }))} aria-label="-">−</button>
+                      <span className="w-10 text-center">{Math.min(mq, mmax)}/{mmax}</span>
+                      <button type="button" className="size-9 rounded-lg border border-line disabled:opacity-40" disabled={mq >= mmax} onClick={() => setPicks((p) => ({ ...p, [key]: mq + 1 }))} aria-label="+">+</button>
+                    </span>
+                  </li>
+                );
+              }),
+            ];
           })}
         </ul>
         {feeLeft ? (

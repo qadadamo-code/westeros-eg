@@ -19,3 +19,23 @@ describe("returnBill", () => {
     expect(fromAmount(returnBill(sale, { tax } as unknown as Settings, [{ lineId: "a", qty: 1 }]).payable)).toBe(18500);
   });
 });
+
+import { modKey, modMax, modsBack } from "./sale";
+// Saqr 2026-12-19: إرجاع إضافة ليها سعر لوحدها، ومن غير ما ترجع مرتين لو الصنف اترجع بعدين
+describe("add-on returns", () => {
+  const burger = { ...line("a", 20000), qty: 2, gross: 40000, net: 40000, total: 40000, modifiers: [{ ar: "جبنة", en: "Cheese" }, { ar: "بدون بصل", en: "No onion" }], modPrices: [3000, 0] };
+  const s2: ReceiptBill = { ...sale, lines: [burger], gross: 40000, net: 40000, deliveryFee: 0, total: 40000, payable: 40000 };
+  const S = { tax } as unknown as Settings;
+  it("refunds one priced add-on alone", () => {
+    expect(fromAmount(returnBill(s2, S, [{ lineId: modKey("a", 0), qty: 1 }]).payable)).toBe(3000);
+  });
+  it("a later full return of the item deducts the add-on already refunded", () => {
+    const r1 = { bill: { ...s2, lines: [{ ...burger, id: modKey("a", 0), qty: 1 }] }, createdAt: "2026-12-19T10:00:00Z", seq: 1 };
+    const back = modsBack({ bill: s2 }, [r1] as never);
+    expect(back.get("a")).toEqual([1]);
+    expect(fromAmount(returnBill(s2, S, [{ lineId: "a", qty: 2 }], { back }).payable)).toBe(37000);
+    expect(modMax(2, 0, 1, 1)).toBe(1);
+    expect(modMax(2, 1, 1, 1)).toBe(1);
+    expect(modMax(2, 2, 1, 1)).toBe(0);
+  });
+});

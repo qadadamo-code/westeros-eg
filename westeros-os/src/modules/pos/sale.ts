@@ -20,7 +20,7 @@ import { COST_CONTROL_ONLY } from "@/costControl";
 import { setTableStatus } from "@/data/ops";
 import { priceItems, toTaxProfile } from "@/data/pricing";
 import type { DeliveryMethod } from "@/data/financeTypes";
-import type { CashMoveKind, Check, LedgerEntry, Order, Payment, PaymentMethod, Receipt, ReceiptBill, Settings, Shift } from "@/data/types";
+import type { CashMoveKind, Check, LedgerEntry, Localized, Order, Payment, PaymentMethod, Receipt, ReceiptBill, ReceiptBillLine, Settings, Shift } from "@/data/types";
 import { methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import type { MethodCount } from "./methodCount";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
@@ -271,18 +271,82 @@ export async function closeCheck(db: Db, checkId: string, opts: { shift: Shift |
  * Return (refund) some or all lines of a sale. Priced as its own bill at the original prices (each line keeps its share of
  * the original discount), issued as an RC receipt referencing the sale, posted with `postReturn`.
  */
-export function returnBill(sale: ReceiptBill, settings: Settings, picks: { lineId: string; qty: number }[], opts: { order?: Pick<Order, "channelId" | "mode"> | null; delivery?: boolean } = {}): Bill {
+/* ── إرجاع الإضافات لحالها (Saqr 2026-12-19): الإضافة اللي ليها سعر بتترجع زي الصنف. سطر المرتجع بتاعها مفتاحه
+ *    «سطر#mرقم» ومن غير صنف. لو الإضافة اترجعت والصنف نفسه اترجع بعدين، قيمة الإضافة بتتخصم من سطر الصنف فما بترجعش مرتين ── */
+export const modKey = (lineId: string, g: number) => `${lineId}#m${g}`;
+export const isModKey = (id: string) => id.includes("#m");
+export const parseModKey = (id: string): { lineId: string; g: number } | null => {
+  const i = id.lastIndexOf("#m");
+  return i < 0 ? null : { lineId: id.slice(0, i), g: Number(id.slice(i + 2)) };
+};
+/** الإضافات اللي ليها سعر على السطر، متجمعة بالاسم والسعر: per = كام واحدة في كل وحدة من الصنف */
+export function modGroupsOf(l: Pick<ReceiptBillLine, "modifiers" | "modPrices">): { name: Localized; price: Units; per: number }[] {
+  const out: { name: Localized; price: Units; per: number }[] = [];
+  l.modifiers.forEach((m, j) => {
+    const price = (l.modPrices?.[j] ?? 0) as Units;
+    if (price <= 0) return;
+    const g = out.find((x) => x.name.ar === m.ar && x.name.en === m.en && x.price === price);
+    if (g) g.per += 1;
+    else out.push({ name: m, price, per: 1 });
+  });
+  return out;
+}
+/** كام وحدة من كل إضافة اترجعت لوحدها والصنف بتاعها لسه ما اترجعش (بالترتيب: الأصناف قبل الإضافات في كل مرتجع) */
+export function modsBack(sale: Pick<Receipt, "bill">, returns: Pick<Receipt, "bill" | "createdAt" | "seq">[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  const sorted = [...returns].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || (a.seq ?? 0) - (b.seq ?? 0));
+  for (const r of sorted) {
+    for (const rl of r.bill.lines) {
+      if (isModKey(rl.id)) continue;
+      const l = sale.bill.lines.find((x) => x.id === rl.id);
+      const x = out.get(rl.id);
+      if (!l || !x) continue;
+      modGroupsOf(l).forEach((g, i) => (x[i] = Math.max(0, x[i] - Math.min(rl.qty * g.per, x[i]))));
+    }
+    for (const rl of r.bill.lines) {
+      const k = parseModKey(rl.id);
+      if (!k) continue;
+      const l = sale.bill.lines.find((x) => x.id === k.lineId);
+      if (!l) continue;
+      const x = out.get(k.lineId) ?? modGroupsOf(l).map(() => 0);
+      x[k.g] = (x[k.g] ?? 0) + rl.qty;
+      out.set(k.lineId, x);
+    }
+  }
+  return out;
+}
+/** أقصى عدد يترجع من إضافة: (وحدات الصنف الباقية بعد اللي متختار دلوقتي) × عددها في الوحدة − اللي اترجع منها لوحده */
+export function modMax(left: number, linePick: number, per: number, back: number): number {
+  const after = Math.max(0, back - Math.min(linePick * per, back));
+  return Math.max(0, (left - linePick) * per - after);
+}
+
+export function returnBill(sale: ReceiptBill, settings: Settings, picks: { lineId: string; qty: number }[], opts: { order?: Pick<Order, "channelId" | "mode"> | null; delivery?: boolean; back?: Map<string, number[]> } = {}): Bill {
+  const back = opts.back ?? new Map<string, number[]>();
+  const rate = (l: ReceiptBillLine) => (l.unitPrice * l.qty > 0 ? l.discountTotal / (l.unitPrice * l.qty) : 0);
   const lines = picks
     .map((p) => {
+      if (p.qty <= 0) return null;
+      const mk = parseModKey(p.lineId);
+      if (mk) {
+        const l = sale.lines.find((x) => x.id === mk.lineId);
+        const g = l ? modGroupsOf(l)[mk.g] : undefined;
+        if (!l || !g) return null;
+        const disc = toPiastre(Math.round(rate(l) * g.price * p.qty));
+        return { id: p.lineId, qty: p.qty, unitPrice: toAmount(g.price), category: l.category, vatExempt: l.vatExempt, ...(disc ? { discount: toAmount(disc) } : {}) };
+      }
       const l = sale.lines.find((x) => x.id === p.lineId);
-      if (!l || p.qty <= 0) return null;
+      if (!l) return null;
       const q = Math.min(p.qty, l.qty);
-      const disc = toPiastre(Math.round((l.discountTotal * q) / l.qty));
+      const x = back.get(l.id) ?? [];
+      const ded = modGroupsOf(l).reduce((a, g, i) => a + Math.min(q * g.per, x[i] ?? 0) * g.price, 0);
+      const disc = toPiastre(Math.round(ded + rate(l) * (l.unitPrice * q - ded)));
       return { id: l.id, qty: q, unitPrice: toAmount(l.unitPrice), category: l.category, vatExempt: l.vatExempt, ...(disc ? { discount: toAmount(disc) } : {}) };
     })
     .filter((x): x is NonNullable<typeof x> => !!x);
   if (!lines.length) throw new Error("nothing to return");
-  const all = sale.lines.every((l) => picks.find((p) => p.lineId === l.id && p.qty >= l.qty));
+  const anyBack = [...back.values()].some((x) => x.some((n) => n > 0));
+  const all = !anyBack && sale.lines.every((l) => picks.find((p) => p.lineId === l.id && p.qty >= l.qty));
   // المرتجع بنفس ضرايب ورسوم الفاتورة الأصلية (Saqr 2026-12-11 21:47): كان بيتحسب بضريبة الإعدادات العامة، فطلع
   // ضريبة 14% على التوصيل (394.90 بدل 390) في قناة الضريبة فيها مقفولة. دلوقتي ضريبة القناة، والضريبة/الخدمة بتتحسب
   // بس لو كانت في الفاتورة الأصلية
@@ -300,9 +364,18 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
   const [settings] = await db.list("settings");
   const [order] = await db.list("orders", { where: { checkId: sale.checkId }, limit: 1 }).catch(() => [] as Order[]);
   // رسوم التوصيل بترجع مرة واحدة بس
-  const feeBack = (await db.list("receipts", { where: { checkId: sale.checkId } })).some((r) => r.kind === "RC" && r.bill.deliveryFee > 0);
-  const bill = returnBill(sale.bill, settings, picks, { order: order ?? null, delivery: feeBack ? false : opts.delivery });
-  const lineMeta = sale.bill.lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, modifiers: l.modifiers.map((n) => ({ groupId: "", modifierId: "", name: n, price: 0 })), notes: l.notes }));
+  const prior = (await db.list("receipts", { where: { checkId: sale.checkId } })).filter((r) => r.kind === "RC");
+  const feeBack = prior.some((r) => r.bill.deliveryFee > 0);
+  const bill = returnBill(sale.bill, settings, picks, { order: order ?? null, delivery: feeBack ? false : opts.delivery, back: modsBack(sale, prior) });
+  const lineMeta = [
+    ...sale.bill.lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, modifiers: l.modifiers.map((n) => ({ groupId: "", modifierId: "", name: n, price: 0 })), notes: l.notes })),
+    ...picks.flatMap((p) => {
+      const mk = parseModKey(p.lineId);
+      const l = mk ? sale.bill.lines.find((x) => x.id === mk.lineId) : undefined;
+      const g = l && mk ? modGroupsOf(l)[mk.g] : undefined;
+      return l && g ? [{ id: p.lineId, itemId: null, name: { ar: `إضافة: ${g.name.ar} (${l.name.ar})`, en: `Add-on: ${g.name.en || g.name.ar} (${l.name.en || l.name.ar})` }, modifiers: [], notes: "" }] : [];
+    }),
+  ];
   const frozen = freezeBill(bill, lineMeta);
   const tenders = [{ method, amount: frozen.payable, tip: 0, ...(opts.payMethodId ? { payMethodId: opts.payMethodId, label: opts.label ?? null } : {}) }];
   const { receipt, etaError, zatca } = await issueDocument(db, {
@@ -319,7 +392,7 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
   );
   await db.audit("payment.refund", "receipts", receipt.id, { of: sale.receiptNo, total: frozen.payable, method, reason: opts.reason, lines: picks }, opts.approvedBy);
   // مرتجع والطلب لسه في المطبخ أو ما اتسلمش (Saqr 2026-12-06): الصنف اللي اترجع كله بيتلغي، فطابعة المطبخ بتطلع ورقة «إلغاء»
-  const ids = picks.filter((p) => p.qty > 0).map((p) => p.lineId);
+  const ids = picks.filter((p) => p.qty > 0 && !isModKey(p.lineId)).map((p) => p.lineId);
   if (ids.length) {
     const its = await db.list("orderItems", { where: { id: ids } }).catch(() => []);
     // كلهم مع بعض علشان المطبخ يطلع ورقة واحدة للطلب (Saqr 2026-12-16)
@@ -334,7 +407,7 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
 /** What is still returnable on a sale (qty per line, after earlier returns). */
 export function returnable(sale: Receipt, returns: Receipt[]): Map<string, number> {
   const m = new Map(sale.bill.lines.map((l) => [l.id, l.qty]));
-  for (const r of returns) for (const l of r.bill.lines) m.set(l.id, Math.max(0, (m.get(l.id) ?? 0) - l.qty));
+  for (const r of returns) for (const l of r.bill.lines) if (m.has(l.id)) m.set(l.id, Math.max(0, (m.get(l.id) ?? 0) - l.qty));
   return m;
 }
 
