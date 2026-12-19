@@ -21,6 +21,7 @@ import { useGuestService } from "@/modules/guest/ui/context";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { PromoPublic, PromoError, type LoyaltyCard, type PointsCodes } from "./api";
 import { useShopTheme } from "@/modules/cc/online/shopTheme";
+import { onlineHello, type OnlineHello } from "@/modules/cc/online/setup";
 
 const normalizePhoneDigits = (p: string) => p.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
 
@@ -94,6 +95,9 @@ export default function LoyaltyCardPage() {
 
 function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard: (c: LoyaltyCard, proof?: string) => void }) {
   const { L } = useT();
+  const repo = useRepo();
+  // رقم الموبايل لوحده بيورّي الاسم والنقاط بس (قراءة)؛ تحويل النقاط لكود محتاج رقم آخر طلب (Saqr 2026-12-19)
+  const [peek, setPeek] = useState<OnlineHello | null>(null);
   const { toast } = useToast();
   const [mode, setMode] = useState<"in" | "join">("in");
   const me = loadJSON<{ name?: string; phone?: string }>("westeros.online.me", {});
@@ -110,6 +114,11 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
         const c = (await api.cardById(slug, j.customerId, j.phone)) ?? (await api.loyaltyCard(slug, j.phone, pr).catch(() => null));
         if (c) onCard(c, pr);
         toast({ title: j.welcome ? L(`أهلًا بيك! ${j.welcome} نقطة هدية 🎉`, `Welcome! ${j.welcome} bonus points 🎉`) : L("أهلًا بيك في النادي", "Welcome to the club"), description: j.refereeCode ? L(`كود هدية صاحبك: ${j.refereeCode}`, `Your friend's gift code: ${j.refereeCode}`) : undefined, tone: "success" });
+      } else if (!f.proof.trim()) {
+        if (normalizePhoneDigits(f.phone).length < 10) throw new PromoError("bad_phone");
+        const h = await onlineHello(repo, slug, f.phone);
+        if (!h || !h.known) throw new PromoError("not_member");
+        setPeek(h);
       } else onCard(await api.loyaltyCard(slug, f.phone, f.proof), f.proof);
     } catch (e) {
       const c = e instanceof PromoError ? e.code : "";
@@ -125,6 +134,7 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
       setBusy(false);
     }
   };
+  if (peek && mode === "in") return <PeekCard h={peek} proof={f.proof} setProof={(v) => setF({ ...f, proof: v })} busy={busy} err={err} onOpen={go} onBack={() => (setPeek(null), setErr(null))} />;
   return (
     <section className="grid gap-4 rounded-[26px] border border-line bg-surface p-5 shadow-sf">
       <div className="flex items-center gap-3">
@@ -137,7 +147,7 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
       {mode === "join" ? <Input label={L("الاسم", "Name")} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /> : null}
       <Input label={L("الموبايل", "Mobile")} dir="ltr" inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
       {mode === "in" ? (
-        <Input label={L("رقم آخر طلب", "Last order number")} dir="ltr" inputMode="numeric" value={f.proof} onChange={(e) => setF({ ...f, proof: e.target.value })} hint={L("مكتوب على الإيصال أو صفحة تتبع الطلب (#57). لو ماطلبتش قبل كده: آخر ٤ أرقام من موبايلك", "On your receipt or order tracking page (#57). Never ordered? The last 4 digits of your phone")} />
+        <Input label={L("رقم آخر طلب (اختياري)", "Last order number (optional)")} dir="ltr" inputMode="numeric" value={f.proof} onChange={(e) => setF({ ...f, proof: e.target.value })} hint={L("الموبايل لوحده بيورّيك نقاطك. رقم آخر طلب (على الإيصال، مثلاً 57) بيفتح الكارت كامل وتحويل النقاط لكود. لو ماطلبتش قبل كده: آخر ٤ أرقام من موبايلك", "Your mobile alone shows your points. The last order number (on the receipt, e.g. 57) opens the full card and points-to-code. Never ordered? The last 4 digits of your phone")} />
       ) : (
         <>
           <Input label={L("كود ترشيح صاحبك (اختياري)", "Friend's referral code (optional)")} dir="ltr" value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} placeholder="SUF-XXXXX" />
@@ -152,6 +162,40 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
         {mode === "in" ? L("مش عضو؟ سجّل دلوقتي", "Not a member? Join now") : L("عضو بالفعل؟ افتح كارتك", "Already a member? Open your card")}
       </button>
       <p className="text-[12px] text-faint">{L("بنسجّل موافقتك على الرسايل حسب قانون حماية البيانات الشخصية (١٥١ لسنة ٢٠٢٠).", "We record your messaging consent under Egypt's personal data protection law (151/2020).")}</p>
+    </section>
+  );
+}
+
+function PeekCard({ h, proof, setProof, busy, err, onOpen, onBack }: { h: OnlineHello; proof: string; setProof: (v: string) => void; busy: boolean; err: string | null; onOpen: () => void; onBack: () => void }) {
+  const { L, loc } = useT();
+  const pts = h.points ?? 0;
+  return (
+    <section className="grid gap-4 rounded-[26px] border border-line bg-surface p-5 shadow-sf">
+      <div className="flex items-center gap-3">
+        <span className="grid size-12 place-items-center rounded-2xl bg-brass-soft text-brass"><Crown className="size-6" /></span>
+        <div className="min-w-0">
+          <h1 className="truncate text-[22px] leading-tight">{L(`أهلاً ${h.firstName ?? ""}`, `Hi ${h.firstName ?? ""}`)}</h1>
+          {h.tier ? <p className="text-[13.5px] font-semibold" style={{ color: h.tier.color }}>{loc(h.tier.name)}</p> : null}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-surface-2 p-3 text-center">
+          <p className="text-[12.5px] text-muted">{L("نقاطك", "Your points")}</p>
+          <p className="text-[28px] font-bold tabular-nums">{pts}</p>
+        </div>
+        <div className="rounded-2xl bg-surface-2 p-3 text-center">
+          <p className="text-[12.5px] text-muted">{L("قيمتها", "Worth")}</p>
+          <p className="text-[20px] font-bold"><Money value={pts * (h.pointValue ?? 0)} /></p>
+        </div>
+      </div>
+      {h.next ? <p className="text-[13px] text-muted">{L(`فاضلك ${h.next.missing} نقطة وتوصل ${loc(h.next.tier.name)}`, `${h.next.missing} points to ${loc(h.next.tier.name)}`)}</p> : null}
+      <div className="grid gap-2 rounded-2xl border border-dashed border-line-strong p-3">
+        <p className="text-[13.5px] font-semibold">{L("عايز تحوّل نقاطك لكود؟", "Turn your points into a code?")}</p>
+        <Input label={L("رقم آخر طلب", "Last order number")} dir="ltr" inputMode="numeric" value={proof} onChange={(e) => setProof(e.target.value)} hint={L("للأمان: مكتوب على الإيصال أو صفحة تتبع الطلب. لو ماطلبتش قبل كده: آخر ٤ أرقام من موبايلك", "For safety: on your receipt or tracking page. Never ordered? The last 4 digits of your phone")} />
+        {err ? <p className="text-[13px] font-semibold text-danger">{err}</p> : null}
+        <Button block loading={busy} disabled={!proof.trim()} onClick={onOpen}>{L("افتح الكارت كامل", "Open full card")}</Button>
+      </div>
+      <button type="button" className="text-[13.5px] font-semibold text-primary" onClick={onBack}>{L("رقم تاني", "Another number")}</button>
     </section>
   );
 }
