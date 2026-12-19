@@ -20,7 +20,7 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 4;
+    static final int VERSION = 5;
     private static Station inst;
     private final SharedPreferences prefs;
     private volatile JSONObject cfg;
@@ -141,7 +141,9 @@ final class Station {
                         for (int d = 0; data != null && d < data.length(); d++) {
                             JSONObject c = data.getJSONObject(d);
                             byte[] bytes = c.has("gz") && !c.isNull("gz") ? gunzip(Base64.decode(c.getString("gz"), Base64.DEFAULT)) : Base64.decode(c.getString("b64"), Base64.DEFAULT);
-                            sendPrinter(c.getString("ip"), c.optInt("port", 9100), bytes);
+                            // a printer that drops the connection («Broken pipe») gets one more try (Saqr 2026-12-18)
+                            try { sendPrinter(c.getString("ip"), c.optInt("port", 9100), bytes); }
+                            catch (IOException first) { sleep(400); sendPrinter(c.getString("ip"), c.optInt("port", 9100), bytes); }
                         }
                     printed++;
                     log("اتطبع " + j.optString("kind"));
@@ -162,10 +164,17 @@ final class Station {
     // ---------- fingerprint terminals on the restaurant network (Saqr 2026-12-18) ----------
     // Every 3 minutes: ask Westeros which ZKTeco terminals this branch reads over the network (TCP 4370), read each
     // one's log and send the new punches with the station key. Same job as the Windows program.
+    // البصمة مباشرة (Saqr 2026-12-18 «اعملها»): every 10 s a cheap «how many punches» check on each terminal; when the
+    // number changes the new punches are read and sent at once. The full read still runs every 3 minutes as before.
+    private final Map<String, Integer> lastCount = new HashMap<>();
+    private final Map<String, Long> lastFull = new HashMap<>();
+    private JSONArray fingerDevs = null;
+    private long devsAt = 0;
+
     private void fingerForever() {
-        sleep(20000);
+        sleep(15000);
         while (true) {
-            long wait = 180000;
+            long wait = 10000;
             try { if (cfg != null) wait = fingerOnce(); } catch (Throwable t) { log("البصمة: " + t.getMessage()); }
             sleep(wait);
         }
@@ -173,18 +182,33 @@ final class Station {
 
     private long fingerOnce() throws Exception {
         String token = cfg.getString("token");
-        Object r;
-        try { r = rpc("attendance_station_devices", new JSONObject().put("p_token", token)); }
-        catch (Exception e) { logOnce("البصمة: " + e.getMessage()); return 1800000; }
-        JSONArray devs = r instanceof JSONArray ? (JSONArray) r : new JSONArray();
-        for (int i = 0; i < devs.length(); i++) {
-            JSONObject d = devs.optJSONObject(i);
+        long now = System.currentTimeMillis();
+        if (fingerDevs == null || now - devsAt > 180000) {
+            Object r;
+            try { r = rpc("attendance_station_devices", new JSONObject().put("p_token", token)); }
+            catch (Exception e) { logOnce("البصمة: " + e.getMessage()); fingerDevs = null; return 60000; }
+            fingerDevs = r instanceof JSONArray ? (JSONArray) r : new JSONArray();
+            devsAt = now;
+        }
+        if (fingerDevs.length() == 0) return 60000;
+        for (int i = 0; i < fingerDevs.length(); i++) {
+            JSONObject d = fingerDevs.optJSONObject(i);
             if (d == null || d.optString("serial").isEmpty() || d.optString("lan").isEmpty()) continue;
             String serial = d.getString("serial");
             String[] parts = d.getString("lan").split(":");
             int port = 4370; long key = 0;
             try { if (parts.length > 1 && !parts[1].isEmpty()) port = Integer.parseInt(parts[1]); } catch (Exception ignored) {}
             try { if (parts.length > 2 && !parts[2].isEmpty()) key = Long.parseLong(parts[2]); } catch (Exception ignored) {}
+            boolean full = !lastFull.containsKey(serial) || now - lastFull.get(serial) > 180000;
+            if (!full) {
+                try {
+                    int n = Zk.count(parts[0], port, key);
+                    Integer was = lastCount.get(serial);
+                    // a terminal that doesn't tell its count (-1) is read on the 3-minute round only
+                    if (n >= 0 && (was == null || n != was)) full = true;
+                } catch (Exception e) { full = true; }
+            }
+            if (!full) continue;
             try {
                 List<Zk.Punch> rows = Zk.attendance(parts[0], port, key);
                 String since = d.isNull("since") ? "" : d.optString("since");
@@ -199,14 +223,19 @@ final class Station {
                     Object n = rpc("attendance_station_push", new JSONObject().put("p_token", token).put("p_serial", serial).put("p_rows", part).put("p_error", JSONObject.NULL));
                     try { sent += Integer.parseInt(String.valueOf(n)); } catch (Exception ignored) {}
                 }
-                log("البصمة " + serial + ": " + rows.size() + " على الجهاز، " + sent + " جديد");
+                lastCount.put(serial, rows.size());
+                lastFull.put(serial, now);
+                // the next «since» comes from the server with the device list: ask again soon so a new punch isn't resent
+                if (sent > 0) devsAt = 0;
+                if (sent > 0 || !lastLog.startsWith("البصمة " + serial)) log("البصمة " + serial + ": " + rows.size() + " على الجهاز، " + sent + " جديد");
             } catch (Exception e) {
                 String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                log("البصمة " + serial + ": " + err);
+                lastFull.put(serial, now);
+                logOnce("البصمة " + serial + ": " + err);
                 try { rpc("attendance_station_push", new JSONObject().put("p_token", token).put("p_serial", serial).put("p_rows", new JSONArray()).put("p_error", err)); } catch (Exception ignored) {}
             }
         }
-        return 180000;
+        return 10000;
     }
 
     /** the watchdog: the poll thread got stuck (no turn for 2 minutes), so start a fresh one */

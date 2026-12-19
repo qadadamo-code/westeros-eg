@@ -104,6 +104,22 @@ final class Zk {
         return String.format(Locale.US, "%04d-%02d-%02d %02d:%02d:%02d", t + 2000, mon, day, hour, min, sec);
     }
 
+    /** how many punches the terminal holds (a cheap check every few seconds: a new punch changes it) */
+    static int count(String ip, int port, long key) throws IOException {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(ip.trim(), port > 0 ? port : 4370), 4000);
+            s.setSoTimeout(6000);
+            Zk zk = new Zk(new BufferedInputStream(s.getInputStream()), s.getOutputStream());
+            int r = zk.send(1000, null);
+            if (r == 2005) r = zk.send(1102, commKey(key, zk.session));
+            if (r != 2000) throw new IOException("جهاز البصمة رفض الاتصال (" + r + "). راجع الـComm Key");
+            int n = -1;
+            if (zk.send(50, null) == 2000 && zk.lastData.length >= 36) n = le(zk.lastData).getInt(32);
+            try { zk.send(1001, null); } catch (IOException ignored) {}
+            return n;
+        }
+    }
+
     /** every punch stored on the terminal */
     static List<Punch> attendance(String ip, int port, long key) throws IOException {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
