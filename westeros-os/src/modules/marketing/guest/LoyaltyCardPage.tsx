@@ -39,7 +39,17 @@ export default function LoyaltyCardPage() {
   useEffect(() => {
     svc.venue(restaurantSlug).then((v) => v && setVenue({ name: loc(v.name), color: v.brandColor }), () => undefined);
     const saved = loadJSON<{ customerId: string; phone: string; proof?: string } | null>(KEY(restaurantSlug), null);
-    if (!saved) return setCard(null);
+    if (!saved) {
+      // زبون الموقع: موبايله ورقم آخر طلب أونلاين محفوظين على جهازه، فالكارت بيفتح على طول (Saqr 2026-12-19)
+      const known = loadJSON<{ phone?: string; number?: string } | null>(`westeros.online.proof.${restaurantSlug}`, null);
+      if (!known?.phone || !known.number) return setCard(null);
+      api.loyaltyCard(restaurantSlug, known.phone, known.number).then((c) => {
+        saveJSON(KEY(restaurantSlug), { customerId: c.customer.id, phone: c.customer.phone, proof: known.number });
+        setProof(known.number!);
+        setCard(c);
+      }, () => setCard(null));
+      return;
+    }
     // on the cloud the card is read again with the saved proof (the number of a past order), so the guest stays signed in
     const again = repo.kind !== "local" && saved.proof ? api.loyaltyCard(restaurantSlug, saved.phone, saved.proof) : api.cardById(restaurantSlug, saved.customerId, saved.phone);
     again.then((c) => setCard(c), () => setCard(null));
@@ -86,7 +96,8 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
   const { L } = useT();
   const { toast } = useToast();
   const [mode, setMode] = useState<"in" | "join">("in");
-  const [f, setF] = useState({ name: "", phone: "", proof: "", ref: "", whatsapp: true });
+  const me = loadJSON<{ name?: string; phone?: string }>("westeros.online.me", {});
+  const [f, setF] = useState({ name: me.name ?? "", phone: me.phone ?? "", proof: "", ref: "", whatsapp: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const go = async () => {
@@ -126,7 +137,7 @@ function SignIn({ slug, api, onCard }: { slug: string; api: PromoPublic; onCard:
       {mode === "join" ? <Input label={L("الاسم", "Name")} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /> : null}
       <Input label={L("الموبايل", "Mobile")} dir="ltr" inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
       {mode === "in" ? (
-        <Input label={L("رقم آخر طلب", "Last order number")} dir="ltr" inputMode="numeric" value={f.proof} onChange={(e) => setF({ ...f, proof: e.target.value })} hint={L("مكتوب على الإيصال (#57). لو ماطلبتش قبل كده: آخر ٤ أرقام من موبايلك (تجريبي)", "Printed on the receipt (#57). Never ordered? The last 4 digits of your phone (demo)")} />
+        <Input label={L("رقم آخر طلب", "Last order number")} dir="ltr" inputMode="numeric" value={f.proof} onChange={(e) => setF({ ...f, proof: e.target.value })} hint={L("مكتوب على الإيصال أو صفحة تتبع الطلب (#57). لو ماطلبتش قبل كده: آخر ٤ أرقام من موبايلك", "On your receipt or order tracking page (#57). Never ordered? The last 4 digits of your phone")} />
       ) : (
         <>
           <Input label={L("كود ترشيح صاحبك (اختياري)", "Friend's referral code (optional)")} dir="ltr" value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} placeholder="SUF-XXXXX" />

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, MapPin, Navigation, Phone, Receipt, ShoppingBag, Star, Store, X } from "lucide-react";
 import { loadJSON, saveJSON } from "@/lib/storage";
+import { ME_KEY } from "./shopKit";
 import { formatMoney, type Units } from "@/lib/money";
 import { pickupUrl } from "../hall/setup";
 import { useRepo } from "@/data/hooks";
@@ -41,6 +42,11 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
   const pk = q.get("pk") === "1";
   const toPickup = svc === "self" && pk && !!s?.orderId && s.stage !== "new" && s.status === "accepted";
   useEffect(() => { if (toPickup && s?.orderId) location.replace(pickupUrl(s.orderId)); }, [toPickup, s?.orderId]);
+  // رقم الطلب بيتحفظ مع موبايل الزبون، فصفحة «نقاطي» بتفتح الكارت لوحدها من غير ما يكتب رقم الطلب (Saqr 2026-12-19)
+  useEffect(() => {
+    const phone = loadJSON<{ phone?: string }>(ME_KEY, {}).phone;
+    if (s?.number && phone) saveJSON(`westeros.online.proof.${slug}`, { phone, number: String(s.number) });
+  }, [s?.number, slug]);
   const bill = svc ? loadJSON<{ id: string; total: number; names: string }[]>(`westeros.online.hist.${slug}`, []).find((h) => h.id === orderId) : undefined;
 
   if (s === undefined || toPickup) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
