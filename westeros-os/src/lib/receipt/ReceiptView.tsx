@@ -73,6 +73,17 @@ function Qr({ text, mm, label = "ETA QR" }: { text: string; mm: number; label?: 
   );
 }
 
+/** الإضافات المتكررة بتتجمع: نفس الاسم والسعر = سطر واحد بكميته */
+function modGroups(l: { modifiers: Localized[]; modPrices?: Units[] }): { m: Localized; price: Units; qty: number }[] {
+  const out: { m: Localized; price: Units; qty: number }[] = [];
+  l.modifiers.forEach((m, j) => {
+    const price = (l.modPrices?.[j] ?? 0) as Units;
+    const g = out.find((x) => x.m.ar === m.ar && x.m.en === m.en && x.price === price);
+    if (g) g.qty += 1; else out.push({ m, price, qty: 1 });
+  });
+  return out;
+}
+
 export function ReceiptView({ model, className, style }: { model: ReceiptModel; className?: string; style?: React.CSSProperties }) {
   const { design, language: lang } = model;
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -299,7 +310,9 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                     <div style={{ fontWeight: 600 }}>
                       <Bi v={l.name} lang={lang} inline />
                     </div>
-                    {l.modifiers.length ? <div className="muted" style={{ fontSize: ".88em" }}>+ {l.modifiers.map((m, j) => `${lang === "en" ? m.en : m.ar}${l.modPrices?.[j] ? ` ${formatMoney(l.modPrices[j], { lang: moneyLang, bare: true })}` : ""}`).join("، ")}</div> : null}
+                    {modGroups(l).map((g, j) => (
+                      <div key={j} className="muted" style={{ fontSize: ".88em" }}>+ {g.price || g.qty > 1 ? <bdi className="n">{g.qty > 1 || g.price ? `${g.qty} × ` : ""}{g.price ? formatMoney(g.price, { lang: moneyLang, bare: true }) : ""}</bdi> : null} {lang === "en" ? g.m.en : g.m.ar}</div>
+                    ))}
                     {l.notes ? <div className="muted" style={{ fontSize: ".88em", fontStyle: "italic" }}>{l.notes}</div> : null}
                   </td>
                   <td className="n" style={{ textAlign: "center" }}>
@@ -345,11 +358,10 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                 </span>
                 {M(l.amount)}
               </div>
-              {l.modifiers.map((m, j) => (
+              {/* الإضافة: الكمية والسعر يمين بعد «+» وبعدهم الاسم (Saqr 2026-12-19) */}
+              {modGroups(l).map((g, j) => (
                 <div className="sub" key={j}>
-                  + <Bi v={m} lang={lang} inline />
-                  {/* الإضافة اللي ليها قيمة بيظهر سعرها جنبها (Saqr 2026-12-10) */}
-                  {l.modPrices?.[j] ? <span className="n"> {formatMoney(l.modPrices[j], { lang: moneyLang, bare: true })}</span> : null}
+                  + {g.price || g.qty > 1 ? <bdi className="n">{`${g.qty} × `}{g.price ? formatMoney(g.price, { lang: moneyLang, bare: true }) : ""}</bdi> : null} <Bi v={g.m} lang={lang} inline />
                 </div>
               ))}
               {l.notes ? (
