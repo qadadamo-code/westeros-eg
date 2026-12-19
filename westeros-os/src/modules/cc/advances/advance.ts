@@ -10,8 +10,8 @@ import type { Shift, StaffRequest } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { nowIso } from "@/lib/time";
 import { cashMove } from "@/modules/pos/sale";
-import { employeeOf, EMPLOYEE } from "../finance/payroll";
-import { K, fileOf, payOf, settingsOf } from "../hr/model";
+import { K, payOf, settingsOf } from "../hr/model";
+import { drawState, periodWord } from "./draws";
 import { daysText } from "../hr/policy";
 
 export const ADVANCE = "advance" as const;
@@ -33,27 +33,19 @@ export interface AdvanceData {
 export const advanceOf = (r: Pick<StaffRequest, "data">) => r.data as unknown as AdvanceData;
 export const advanceReason = (name: string) => `سلفة موظف · ${name}`;
 
-/** what the bylaws allow this employee now: problem text (or null), and how much is left this month */
+/** what the bylaws allow this employee now: problem text (or null), and how much is left this period (Saqr 2026-12-19: أسبوع أو شهر، وحد المسحوبات الكلي) */
 export async function advanceRules(db: Db, memberId: string, amount: Units, today: string): Promise<{ problem: string | null; left: Units | null; salary: number }> {
   const [settingsRow] = await db.list("hrDocs", { where: { kind: K.settings }, limit: 1 }).catch(() => []);
   const p = payOf(settingsOf(settingsRow ?? null));
-  const [file] = await db.list("hrDocs", { where: { kind: K.file, memberId }, limit: 1 }).catch(() => []);
-  const finId = fileOf(file ?? null).finEmployeeId;
-  const fin = finId ? await db.get("finDocs", finId).catch(() => null) : null;
-  const salary = fin && fin.kind === EMPLOYEE ? (() => { const e = employeeOf(fin); return e.salary + e.allowances; })() : 0;
-  // Saqr 2026-12-18: الحد المعرّف في ملف الموظف أولاً، وإلا نسبة اللائحة من المرتب
-  const own = fin && fin.kind === EMPLOYEE ? (employeeOf(fin).advanceLimit ?? 0) : 0;
   const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
-  if (p.advanceDays.length && !p.advanceDays.includes(wd)) return { problem: `السلف بتتصرف يوم ${daysText(p.advanceDays)} بس`, left: null, salary };
-  if (!own && !(salary > 0 && p.advancePct > 0)) return { problem: null, left: null, salary };
-  const month = today.slice(0, 7);
-  const taken = (await db.list("staffRequests", { where: { kind: ADVANCE, memberId, status: ["approved", "used"] } }))
-    .filter((r) => r.createdAt.slice(0, 7) === month)
-    .reduce((a, r) => a + r.amount, 0);
-  const limit = own > 0 ? own : Math.floor((salary * p.advancePct) / 100);
-  const left = Math.max(0, limit - taken) as Units;
-  const what = own > 0 ? `حد السلف في الشهر من ملف الموظف ${formatMoney(own as Units, { lang: "ar" })}` : `حد السلف في الشهر ${p.advancePct}% من المرتب`;
-  return { problem: taken + amount > limit ? `${what}. الباقي له ${formatMoney(left, { lang: "ar" })}` : null, left, salary };
+  const s = await drawState(db, memberId, today);
+  if (p.advanceDays.length && !p.advanceDays.includes(wd)) return { problem: `السلف بتتصرف يوم ${daysText(p.advanceDays)} بس`, left: null, salary: s.salary };
+  const w = periodWord(s.period);
+  const m = (u: number) => formatMoney(u as Units, { lang: "ar" });
+  let problem: string | null = null;
+  if (s.adv.limit != null && s.adv.taken + amount > s.adv.limit) problem = `${s.advFrom === "file" ? `حد السلف في ${w} من ملف الموظف ${m(s.adv.limit)}` : `حد السلف في ${w} ${p.advancePct}% من المرتب`}. الباقي له ${m(s.adv.left ?? 0)}`;
+  else if (s.all.limit != null && s.all.taken + amount > s.all.limit) problem = `حد المسحوبات (سلف + مشتريات) في ${w} ${m(s.all.limit)}، اتسحب منه ${m(s.all.taken)}. الباقي له ${m(s.all.left ?? 0)}`;
+  return { problem, left: s.advLeft, salary: s.salary };
 }
 
 /** the cashier asks the employee (his phone shows it with a ring); an earlier open ask for him goes away */

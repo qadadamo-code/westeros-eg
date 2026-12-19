@@ -170,6 +170,12 @@ export interface PayRules {
   advancePct: number;
   /** أيام طلب السلفة (0 = الأحد … 4 = الخميس … 6 = السبت) */
   advanceDays: number[];
+  /** فترة حدود السلف والمشتريات (Saqr 2026-12-19): أسبوع (السبت للجمعة) أو شهر */
+  drawPeriod: "week" | "month";
+  /** حد المسحوبات الكلي (سلف + مشتريات) في الفترة: نسبة من الراتب (0 = مفيش) */
+  drawPct: number;
+  /** أو مبلغ ثابت بالجنيه (0 = مفيش)؛ الثابت يغلب النسبة */
+  drawFixed: number;
   /** طلب الإجازة قبلها بكام يوم */
   leaveNoticeDays: number;
   /** الإجازة من غير موافقة = خصم كام يوم من الرصيد */
@@ -177,7 +183,7 @@ export interface PayRules {
   /** الاستقالة قبل نهاية الشغل بكام يوم */
   resignNoticeDays: number;
 }
-export const DEFAULT_PAY: PayRules = { payFrom: 5, payTo: 7, reviewHours: 72, advancePct: 25, advanceDays: [4], leaveNoticeDays: 2, unapprovedLeaveDays: 2, resignNoticeDays: 14 };
+export const DEFAULT_PAY: PayRules = { payFrom: 5, payTo: 7, reviewHours: 72, advancePct: 25, advanceDays: [4], drawPeriod: "month", drawPct: 0, drawFixed: 0, leaveNoticeDays: 2, unapprovedLeaveDays: 2, resignNoticeDays: 14 };
 export const payOf = (s: Pick<HrSettings, "pay">): PayRules => ({ ...DEFAULT_PAY, ...(s.pay ?? {}) });
 
 export interface PolicyArticle { id: string; title: string; body: string }

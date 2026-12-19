@@ -1,5 +1,6 @@
 /** الموارد البشرية: everything that writes. Each function takes the db and what the screens already loaded (Hrx). */
 import { daysText, notice, policyOf } from "./policy";
+import { periodStart, periodWord } from "../advances/draws";
 import type { Db } from "@/data/hooks";
 import type { HrDoc } from "@/data/hrDocTypes";
 import type { FinDoc } from "@/data/financeTypes";
@@ -113,10 +114,10 @@ export function requestRuleProblem(hrx: Hrx, memberId: string, type: RequestType
     if (p.advanceDays.length && !p.advanceDays.includes(wd)) return `طلب السلفة يوم ${daysText(p.advanceDays)} بس`;
     const salary = hrx.salaryOf(memberId);
     if (salary > 0 && p.advancePct > 0) {
-      const month = hrx.today.slice(0, 7);
-      const taken = hrx.by(K.request).filter((r) => r.memberId === memberId && (r.status === "pending" || r.status === "approved") && (r.date ?? "").slice(0, 7) === month && dataOf<RequestData>(r).typeId === type.id).reduce((a, r) => a + (dataOf<RequestData>(r).amount || 0), 0);
+      const from = periodStart(hrx.today, p.drawPeriod);
+      const taken = hrx.by(K.request).filter((r) => r.memberId === memberId && (r.status === "pending" || r.status === "approved") && (r.date ?? "") >= from && (r.date ?? "") <= hrx.today && dataOf<RequestData>(r).typeId === type.id).reduce((a, r) => a + (dataOf<RequestData>(r).amount || 0), 0);
       const limit = Math.floor((salary * p.advancePct) / 100);
-      if (taken + d.amount > limit) return `مجموع السلف في الشهر ما يزيدش عن ${p.advancePct}% من الراتب. المتاح لك دلوقتي ${toText(Math.max(0, limit - taken))} ج.م`;
+      if (taken + d.amount > limit) return `مجموع السلف في ${periodWord(p.drawPeriod)} ما يزيدش عن ${p.advancePct}% من الراتب. المتاح لك دلوقتي ${toText(Math.max(0, limit - taken))} ج.م`;
     }
   }
   if (type.leaveTypeId && type.leaveTypeId !== "sick" && d.from && p.leaveNoticeDays > 0) {

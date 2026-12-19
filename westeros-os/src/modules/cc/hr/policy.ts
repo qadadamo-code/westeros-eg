@@ -110,7 +110,8 @@ export function latenessLines(partial: MonthRules, graceMin: number, monthDays: 
 export function payLines(p: PayRules): string[] {
   return [
     `- صرف المرتبات من يوم ${p.payFrom} لـ يوم ${p.payTo} في الشهر الجديد، ومراجعة المرتب خلال ${p.reviewHours} ساعة من صرفه.`,
-    `- السلفة يوم ${daysText(p.advanceDays)} بس، ومجموع السلف في الشهر ما يزيدش عن ${n(p.advancePct)}% من الراتب.`,
+    `- السلفة يوم ${daysText(p.advanceDays)} بس، ومجموع السلف في ${p.drawPeriod === "week" ? "الأسبوع (من السبت للجمعة)" : "الشهر"} ما يزيدش عن ${n(p.advancePct)}% من الراتب.`,
+    ...(p.drawFixed > 0 || p.drawPct > 0 ? [`- مجموع المسحوبات (سلف + مشتريات على حساب الموظف) في ${p.drawPeriod === "week" ? "الأسبوع" : "الشهر"} ما يزيدش عن ${p.drawFixed > 0 ? `${n(p.drawFixed)} جنيه` : `${n(p.drawPct)}% من الراتب`}، إلا لو ملف الموظف فيه حد خاص بيه.`] : []),
     `- طلب الإجازة عن طريق المشرف المباشر قبلها بـ ${p.leaveNoticeDays} يوم على الأقل. الإجازة من غير موافقة = خصم ${p.unapprovedLeaveDays} يوم من رصيد الإجازات.`,
     `- الاستقالة عن طريق مدير الفرع والموارد البشرية قبل آخر يوم شغل بـ ${p.resignNoticeDays} يوم. اللي يبطل يجي من غير استقالة مالوش يطالب بمستحقاته.`,
   ];

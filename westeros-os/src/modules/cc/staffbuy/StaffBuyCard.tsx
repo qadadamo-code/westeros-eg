@@ -9,6 +9,7 @@ import { Button, Card, CardHeader, Input, Switch, useToast } from "@/ui";
 import { useMenu } from "@/modules/pos/usePos";
 import type { FileData } from "../hr/model";
 import { saveFile } from "../hr/ops";
+import { payOf } from "../hr/model";
 import type { Hrx } from "../hr/useHrx";
 import { rulesOf, type BuyRules } from "./model";
 import { saveProfile } from "./ops";
@@ -49,7 +50,7 @@ export function StaffBuyCard({ hrx, member, file, edit }: { hrx: Hrx; member: Me
           <>
             <div className="grid gap-3 sm:grid-cols-3">
               <Input label="خصم الموظف %" inputMode="decimal" dir="ltr" disabled={!edit} value={String(r.pct || "")} onChange={(e) => put({ pct: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })} />
-              <Input label="حد الشراء في الشهر (جنيه)" inputMode="decimal" dir="ltr" disabled={!edit} value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ""))} hint="فاضي = من غير حد" />
+              <Input label={`حد الشراء في ${payOf(hrx.settings).drawPeriod === "week" ? "الأسبوع" : "الشهر"} (جنيه)`} inputMode="decimal" dir="ltr" disabled={!edit} value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ""))} hint="فاضي = من غير حد" />
               <Input label="وجبة الوردية لحد (جنيه)" inputMode="decimal" dir="ltr" disabled={!edit} value={meal} onChange={(e) => setMeal(e.target.value.replace(/[^\d.]/g, ""))} hint="مجانية في اليوم لحد القيمة دي ومش عليها خصم. فاضي = مفيش" />
             </div>
             <Switch label="الخصم على كل الفئات" checked={r.allCats} disabled={!edit} onChange={(allCats) => put({ allCats })} />

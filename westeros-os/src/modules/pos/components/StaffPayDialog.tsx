@@ -20,6 +20,7 @@ import { cn } from "@/lib/cn";
 import { notifyMembers } from "@/modules/cc/hall/staffPush";
 import { limitLeft, mealLeft, samePhone, staffPrice, STATUS_LABEL, type BuyProfile } from "@/modules/cc/staffbuy/model";
 import { answerRequest, askEmployee, cancelRequest, markUsed, usedOf } from "@/modules/cc/staffbuy/ops";
+import { cairoDay, drawState, periodWord, type DrawState } from "@/modules/cc/advances/draws";
 import { setBillDiscount } from "../ops";
 import { takePayment } from "../sale";
 
@@ -44,6 +45,8 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
   const { staff, restaurant } = useSession();
   const { toast } = useToast();
   const [used, setUsed] = useState<{ today: StaffRequest[]; month: StaffRequest[] } | null>(null);
+  /** حد الشراء وحد المسحوبات الكلي في فترة اللائحة (Saqr 2026-12-19) */
+  const [draw, setDraw] = useState<DrawState | null>(null);
   const [reqId, setReqId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const liveReq = useLive("staffRequests", { where: { id: reqId ?? "-" } }, { enabled: !!reqId }).data.find((r) => r.id === reqId) ?? null;
@@ -66,13 +69,16 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
     setCompleting(false);
     done.current = null;
     setUsed(null);
+    setDraw(null);
     void usedOf(db, buyer.memberId).then(setUsed);
+    void drawState(db, buyer.memberId, cairoDay(new Date().toISOString())).then(setDraw).catch(() => undefined);
   }, [open, buyer?.memberId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const live = items.filter((i) => i.status !== "void");
   const cats = useMemo(() => new Map(menu.map((m) => [m.id, m.categoryId])), [menu]);
   const price = buyer && used ? staffPrice(live.map((i) => ({ catId: cats.get(i.itemId) ?? null, gross: lineUnitPrice(i) * i.qty - (i.discount || 0) })), buyer.profile, mealLeft(buyer.profile, used.today)) : null;
-  const left = buyer && used ? limitLeft(buyer.profile, used.month) : null;
+  const left = buyer && used ? (draw ? draw.buyLeft : limitLeft(buyer.profile, used.month)) : null;
+  const word = periodWord(draw?.period ?? "month");
   // what goes on his account now: the part the cashier typed, at most what is left of the bill
   const due = check ? Math.max(0, check.total - check.paid) : 0;
   const charge = part && part > 0 ? Math.min(part, due) : due;
@@ -254,9 +260,9 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
             {price.discount ? <div className="flex justify-between"><dt className="text-muted">خصم الموظف {buyer.profile.pct}%</dt><dd className="num">− {egp(price.discount)}</dd></div> : null}
             {charge !== price.total ? <div className="flex justify-between"><dt className="text-muted">بعد الخصم</dt><dd className="num">{egp(price.total)}</dd></div> : null}
             <div className="flex justify-between border-t border-line pt-1 text-[18px] font-bold"><dt>على حسابه</dt><dd className="num">{egp(req?.amount ?? charge)}</dd></div>
-            {left != null ? <div className="flex justify-between text-[13px]"><dt className="text-muted">فاضل من حده الشهري</dt><dd className="num">{egp(left)}</dd></div> : null}
+            {left != null ? <div className="flex justify-between text-[13px]"><dt className="text-muted">{draw?.all.limit != null ? `فاضل من مسحوباته في ${word}` : `فاضل من حده في ${word}`}</dt><dd className="num">{egp(left)}</dd></div> : null}
           </dl>
-          {overLimit ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger">الفاتورة أكبر من الفاضل من حده الشهري. يدفع الفرق كاش الأول أو يشيل أصناف.</p> : null}
+          {overLimit ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger">{`الفاتورة أكبر من الفاضل من حده في ${word}.`} يدفع الفرق كاش الأول أو يشيل أصناف.</p> : null}
           {completing ? (
             <p className="flex items-center gap-2 rounded-xl bg-ok-soft px-3 py-3 text-[14px] font-semibold text-ok"><Hourglass className="size-5 animate-pulse" /> {buyer.profile.name} وافق، جاري تقفيل الطلب والطباعة…</p>
           ) : waiting && ringFrom ? (

@@ -1,8 +1,8 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlarmClock, KeyRound, ArrowRight, Award, Building2, CalendarDays, FileText, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
-import { FileAdvances, FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
+import { AlarmClock, KeyRound, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
 import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
 import { useDb } from "@/data/hooks";
@@ -24,13 +24,14 @@ import { missingDocs } from "./Employees";
 import { useHrx, type Hrx } from "./useHrx";
 import { CustomInputs, dmy, err, money, Sel, useRemove } from "./ui";
 import { StaffBuyCard } from "../staffbuy/StaffBuyCard";
+import { DrawsCard, DrawsList } from "../advances/DrawsTab";
 import { saveProfile } from "../staffbuy/ops";
 import { rulesOf } from "../staffbuy/model";
 
 import { useSettled } from "@/pages/NotFound";
 import { PageFallback } from "@/shell/AppShell";
 
-type Tab = "info" | "time" | "leave" | "pay" | "points" | "custody" | "docs" | "record";
+type Tab = "info" | "time" | "leave" | "pay" | "draws" | "points" | "custody" | "docs" | "record";
 
 export default function EmployeeFile() {
   const { memberId = "" } = useParams();
@@ -70,8 +71,8 @@ export default function EmployeeFile() {
         </>} />
       {areaEdit ? <PhotoApprovals hrx={hrx} memberId={m.id} /> : null}
       {areaEdit ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[13px] text-muted shadow-sf-sm"><span className="flex-1">{hrx.isEmployee(m.id) ? "معتمد كموظف: المهام والشيفتات والحضور والرواتب بتتحسب عليه." : "مستخدم بس، لسه مش معتمد كموظف."}</span><EmployeeSwitch hrx={hrx} memberId={m.id} /></div> : null}
-      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب والمسحوبات", icon: <Wallet /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
-      {tab === "info" ? <Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "") + (m.name ?? "")} hrx={hrx} memberId={m.id} /> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /><FileAdvances hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <><CardImages key={`c${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} memberId={m.id} /><Docs hrx={hrx} memberId={m.id} /></> : <Record hrx={hrx} memberId={m.id} />}
+      <TabBar label="ملف الموظف" value={tab} onChange={setTab} items={[{ value: "info", label: "البيانات", icon: <UserRound /> }, { value: "time", label: "الحضور", icon: <AlarmClock /> }, { value: "leave", label: "الإجازات والطلبات", icon: <Inbox />, badge: pending || undefined }, { value: "pay", label: "الراتب", icon: <Wallet /> }, { value: "draws", label: "السلف والمشتريات", icon: <HandCoins /> }, { value: "points", label: "النقاط", icon: <Award /> }, { value: "custody", label: "العهدة", icon: <PackageCheck />, badge: custody || undefined }, { value: "docs", label: "المستندات", icon: <FileText />, badge: miss.length && hrx.isEmployee(m.id) ? <span className="rounded-full bg-warn-soft px-1.5 text-[11px] text-warn">{miss.length}</span> : undefined }, { value: "record", label: "السجل", icon: <History /> }]} />
+      {tab === "info" ? <Info key={m.id + (hrx.fileRows.get(m.id)?.updatedAt ?? "") + (m.name ?? "")} hrx={hrx} memberId={m.id} /> : tab === "time" ? <FileAttendance hrx={hrx} memberId={m.id} /> : tab === "leave" ? <FileLeaves hrx={hrx} memberId={m.id} /> : tab === "points" ? <FilePoints hrx={hrx} memberId={m.id} /> : tab === "custody" ? <FileCustody hrx={hrx} memberId={m.id} /> : tab === "pay" ? <><Pay hrx={hrx} memberId={m.id} /><FilePayrolls hrx={hrx} memberId={m.id} /></> : tab === "draws" ? <><DrawsCard key={`d${m.id}${f.finEmployeeId ? hrx.finById.get(f.finEmployeeId)?.updatedAt ?? "" : ""}`} hrx={hrx} memberId={m.id} file={f} edit={areaEdit} /><StaffBuyCard key={`b${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} member={m} file={f} edit={areaEdit} /><DrawsList hrx={hrx} memberId={m.id} /></> : tab === "docs" ? <><CardImages key={`c${m.id}${hrx.fileRows.get(m.id)?.updatedAt ?? ""}`} hrx={hrx} memberId={m.id} /><Docs hrx={hrx} memberId={m.id} /></> : <Record hrx={hrx} memberId={m.id} />}
     </div>
   );
 }
@@ -326,7 +327,7 @@ function SalaryEdit({ fin }: { fin: FinDoc }) {
   const db = useDb();
   const { toast } = useToast();
   const e0 = employeeOf(fin);
-  const [v, setV] = useState({ salary: toText(e0.salary), allowances: toText(e0.allowances), insEmployee: toText(e0.insEmployee), insEmployer: toText(e0.insEmployer), tax: toText(e0.tax), advanceLimit: toText(e0.advanceLimit ?? 0) });
+  const [v, setV] = useState({ salary: toText(e0.salary), allowances: toText(e0.allowances), insEmployee: toText(e0.insEmployee), insEmployer: toText(e0.insEmployer), tax: toText(e0.tax) });
   const [busy, setBusy] = useState(false);
   const dirty = (Object.keys(v) as (keyof typeof v)[]).some((k) => fromText(v[k]) !== (e0[k] ?? 0));
   const box = (k: keyof typeof v, label: string) => <Input label={label} dir="ltr" inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />;
@@ -334,14 +335,14 @@ function SalaryEdit({ fin }: { fin: FinDoc }) {
     setBusy(true);
     try {
       const { accountId: _a, ...rest } = e0; void _a;
-      await saveEmployee(db, fin, { name: fin.name, branchId: fin.branchId ?? null, active: fin.status === "active", data: { ...rest, salary: fromText(v.salary), allowances: fromText(v.allowances), insEmployee: fromText(v.insEmployee), insEmployer: fromText(v.insEmployer), tax: fromText(v.tax), advanceLimit: fromText(v.advanceLimit) } });
+      await saveEmployee(db, fin, { name: fin.name, branchId: fin.branchId ?? null, active: fin.status === "active", data: { ...rest, salary: fromText(v.salary), allowances: fromText(v.allowances), insEmployee: fromText(v.insEmployee), insEmployer: fromText(v.insEmployer), tax: fromText(v.tax) } });
       toast({ tone: "success", title: "اتحفظ الراتب", description: "هيبقى أساس كشف الرواتب الجاي" });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   return (
     <div className="grid gap-3 pt-1">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}{box("advanceLimit", "حد السلف في الشهر")}
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {box("salary", "الراتب الأساسي")}{box("allowances", "البدلات")}{box("insEmployee", "تأمينات على الموظف")}{box("insEmployer", "تأمينات على الشركة")}{box("tax", "الضريبة")}
       </div>
       {dirty ? <div><Button size="sm" icon={<Save />} loading={busy} onClick={() => void save()}>حفظ الراتب</Button></div> : null}
     </div>

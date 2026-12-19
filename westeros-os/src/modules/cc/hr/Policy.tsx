@@ -226,7 +226,7 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
       toast({ tone: "success", title: "اتحفظ", description: lines.length ? "الموظفين هيوصلهم تنبيه، واللائحة اتحدثت." : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); }
   };
-  const f = (k: keyof Omit<PayRules, "advanceDays">, label: string, hint?: string) => (
+  const f = (k: keyof Omit<PayRules, "advanceDays" | "drawPeriod">, label: string, hint?: string) => (
     <Input label={label} hint={hint} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(p[k])} onChange={(e) => setP({ ...p, [k]: num(e.target.value) })} />
   );
   return (
@@ -235,7 +235,20 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
         <CardHeader icon={<Wallet />} title="صرف المرتبات والسلف" />
         <div className="grid gap-3 px-5 pb-5">
           <div className="grid gap-3 sm:grid-cols-3">{f("payFrom", "الصرف من يوم")}{f("payTo", "لـ يوم")}{f("reviewHours", "المراجعة خلال (ساعة)")}</div>
-          {f("advancePct", "أقصى مجموع سلف في الشهر (% من الراتب)", "الموظف ما يقدرش يطلب أكتر من كده من صفحته")}
+          <div className="grid gap-2">
+            <p className="text-[13.5px] font-semibold">حدود السلف والمشتريات</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(["week", "month"] as const).map((k) => (
+                <button key={k} type="button" disabled={readOnly} onClick={() => setP({ ...p, drawPeriod: k })} className={`rounded-lg border px-3 py-1.5 text-[13px] ${p.drawPeriod === k ? "border-primary bg-primary/15 font-semibold" : "border-line text-muted"}`}>{k === "week" ? "أسبوعي (السبت للجمعة)" : "شهري"}</button>
+              ))}
+            </div>
+          </div>
+          {f("advancePct", `أقصى مجموع سلف في ${p.drawPeriod === "week" ? "الأسبوع" : "الشهر"} (% من الراتب)`, "لو ملف الموظف فيه حد سلف بمبلغ، بيمشي عليه هو")}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {f("drawPct", "حد المسحوبات الكلي (سلف + مشتريات) % من الراتب", "0 = مفيش")}
+            {f("drawFixed", "أو مبلغ ثابت (جنيه)", "لو اتكتب بيغلب النسبة. 0 = مفيش")}
+          </div>
+          <p className="text-[12.5px] text-muted">الكاشير بيوقف السلفة أو الشراء على حساب الموظف عند أول حد يخلص (حد السلف، حد الشراء، الحد الكلي). حدود كل موظف لوحده من ملفه &gt; «السلف والمشتريات».</p>
           <div className="grid gap-2">
             <p className="text-[13.5px] font-semibold">أيام طلب السلفة</p>
             <div className="flex flex-wrap gap-1.5">

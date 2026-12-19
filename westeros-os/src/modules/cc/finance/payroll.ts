@@ -23,6 +23,8 @@ export interface EmployeeData {
   accountId: string;
   /** حد السلف في الشهر لهذا الموظف (Saqr 2026-12-18)؛ 0 = حسب نسبة اللائحة */
   advanceLimit?: Units;
+  /** حد المسحوبات الكلي (سلف + مشتريات) في الفترة لهذا الموظف (Saqr 2026-12-19)؛ 0 = حسب اللائحة */
+  drawLimit?: Units;
 }
 export const employeeOf = (d: FinDoc): EmployeeData => ({ job: "", phone: "", nationalId: "", hired: "", salary: 0, allowances: 0, insEmployee: 0, insEmployer: 0, tax: 0, centreId: null, note: "", accountId: "", ...(d.data as Partial<EmployeeData>) });
 
