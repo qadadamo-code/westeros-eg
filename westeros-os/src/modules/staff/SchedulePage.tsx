@@ -12,6 +12,7 @@ import { addDays, dateRange, hm, weekStart, weekday } from "@/modules/hr/lib/tz"
 import { effectiveComp } from "@/modules/hr/lib/payroll";
 import { STATION, SWAP_STATUS, hmRange } from "@/modules/hr/labels";
 import { PersonPhoto, Section, useDateFmt } from "@/modules/hr/ui";
+import { useStationLabel } from "@/modules/hr/useStationLabel";
 
 const shiftHours = (s: Pick<RotaShift, "start" | "end" | "breakMin">) => {
   let d = hm(s.end) - hm(s.start);
@@ -22,6 +23,7 @@ const WEEKDAY_FACTOR = [0.95, 0.85, 0.85, 0.9, 1.25, 1.35, 1.1]; // Sun … Sat 
 
 export default function SchedulePage() {
   const { L, lang } = useT();
+  const stationName = useStationLabel();
   const db = useDb();
   const hr = useHr();
   const f = useDateFmt();
@@ -105,7 +107,7 @@ export default function SchedulePage() {
               title={s.published ? undefined : L("مسودة — مش منشور", "Draft — not published")}
             >
               <span className="tabular-nums block font-bold">{hmRange(s.start, s.end)}</span>
-              <span className="block truncate text-muted">{s.station ? (STATION[s.station]?.[lang] ?? s.station) : ""}{s.note ? ` · ${s.note}` : ""}</span>
+              <span className="block truncate text-muted">{s.station ? stationName(s.station, lang) : ""}{s.note ? ` · ${s.note}` : ""}</span>
             </button>
           ))}
           {!list.length && hr.canManage ? (

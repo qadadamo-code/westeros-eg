@@ -11,11 +11,12 @@ import { useHr, useNow } from "./useHr";
 import { HrError, punch } from "./ops";
 import { presence } from "./lib/attendance";
 import { addDays, dateRange, hm, weekStart } from "./lib/tz";
-import { STATION, minutesText, hmRange } from "./labels";
+import { minutesText, hmRange } from "./labels";
 import { PersonPhoto, Section, useDateFmt } from "./ui";
 import { AdvanceCard, AttendanceSummary, DayList, LeaveBalanceCards, LeaveRequestRow, PayslipList, useMonthAttendance } from "./components";
 import { AdvanceRequestDialog, LeaveRequestDialog, SwapRequestDialog } from "./forms";
 import { SlipPage } from "@/modules/staff/PayrollPage";
+import { useStationLabel } from "./useStationLabel";
 
 export default function MePage() {
   return (
@@ -64,6 +65,7 @@ function Home() {
 
 export function ClockCard() {
   const { L, lang } = useT();
+  const stationName = useStationLabel();
   const db = useDb();
   const hr = useHr();
   const f = useDateFmt();
@@ -117,7 +119,7 @@ export function ClockCard() {
           <p className="num mt-1 font-display text-[40px] font-semibold leading-none">{new Date(now).toLocaleTimeString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "numeric", minute: "2-digit", timeZone: hr.tz })}</p>
           <p className="mt-2 text-[14px]">
             {today ? (
-              <span className="tabular-nums">{L("ورديتك النهارده", "Today's shift")} <b>{hmRange(today.start, today.end)}</b>{today.station ? ` · ${STATION[today.station]?.[lang] ?? today.station}` : ""}</span>
+              <span className="tabular-nums">{L("ورديتك النهارده", "Today's shift")} <b>{hmRange(today.start, today.end)}</b>{stationName(today.station, lang) ? ` · ${stationName(today.station, lang)}` : ""}</span>
             ) : (
               <span className="text-muted">{L("مفيش وردية ليك النهارده", "No shift for you today")}</span>
             )}
@@ -152,6 +154,7 @@ export function ClockCard() {
 
 export function MyWeek() {
   const { L, lang } = useT();
+  const stationName = useStationLabel();
   const hr = useHr();
   const f = useDateFmt();
   const me = hr.session.staff!;
@@ -175,7 +178,7 @@ export function MyWeek() {
                 <span className="w-24 shrink-0 text-[13.5px] font-semibold">{f.day(d)}</span>
                 <span className="tabular-nums min-w-0 flex-1 text-[14.5px]">
                   {s.length ? s.map((x) => <b key={x.id} className="me-2">{hmRange(x.start, x.end)}</b>) : L("راحة", "Off")}
-                  {s[0]?.station ? <span className="text-[12.5px] text-muted"> · {STATION[s[0].station]?.[lang]}</span> : null}
+                  {stationName(s[0]?.station, lang) ? <span className="text-[12.5px] text-muted"> · {stationName(s[0]?.station, lang)}</span> : null}
                 </span>
                 {pending ? <Badge tone="warn" size="sm">{L("طلب تبديل", "Swap asked")}</Badge> : s.length && d >= hr.today ? (
                   <Button size="sm" variant="ghost" icon={<Repeat />} onClick={() => setSwap(s[0])}>{L("بدّل", "Swap")}</Button>
