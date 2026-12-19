@@ -13,6 +13,7 @@ import { uuid } from "@/lib/id";
 import { nowIso } from "@/lib/time";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { applyChange, runQuery } from "../query";
+import { openKV, type KV } from "../local/store";
 import type { AuthApi, AuthUser, ChangeEvent, GuestApi, HistoryApi, Insertable, Patch, Query, Repo, SyncStatus, Unsubscribe } from "../repo";
 import { TABLE_NAMES, type CollectionName, type Membership, type Restaurant, type RowOf } from "../types";
 
@@ -25,6 +26,12 @@ const REALTIME: CollectionName[] = ["orders", "orderItems", "serviceCalls", "tab
 /** never select pin_hash (column privilege is revoked anyway) */
 /** rows per request: the API never returns more than this in one answer */
 const PAGE = 1000;
+/**
+ * شاشات بتفتح على طول (Saqr 2026-12-19: جدول الموظفين كان بيحمّل كل ما يفتح البرنامج): آخر نتيجة للقوائم دي بتتحفظ
+ * على الجهاز (IndexedDB) لكل مستخدم لوحده، فبعد فتح البرنامج الشاشة بتبان فورًا، والقراءة الجديدة بتحدّثها في الخلفية.
+ */
+const WARM = new Set<CollectionName>(["hrDocs", "memberships", "staffProfiles", "finDocs", "branches", "mfgSettings", "settings"]);
+const WARM_DB = "westeros-warm";
 const MEMBERSHIP_COLS = "id,restaurant_id,user_id,name,role,branch_ids,phone,email,color,has_pin,active,last_seen_at,created_at,updated_at";
 
 export const toSnake = (k: string) => k.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
@@ -65,12 +72,22 @@ export class SupabaseAdapter implements Repo {
   private inflight = new Map<string, Promise<AnyRow[]>>();
   private flushing = false;
   private status: SyncStatus;
+  private warmKV: KV | null = null;
+  private warmUid: string | null = null;
+  private warmDirty = new Set<string>();
+  private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(url: string, anonKey: string) {
     this.client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
     // a reset link is read while the client starts, before the app listens: remember it
-    this.client.auth.onAuthStateChange((e) => {
+    this.client.auth.onAuthStateChange((e, session) => {
       if (e === "PASSWORD_RECOVERY") this.recovering = true;
+      // نتايج الجهاز لكل مستخدم لوحده: الخروج بيوقف الحفظ، والدخول بيبدأه لصاحب الجلسة الجديدة
+      if (e === "SIGNED_OUT") this.warmUid = null;
+      else if (session?.user.id && this.warmUid !== session.user.id && typeof indexedDB !== "undefined") {
+        this.warmKV ??= openKV(WARM_DB);
+        this.warmUid = session.user.id;
+      }
     });
     const online = typeof navigator === "undefined" ? true : navigator.onLine;
     this.status = { mode: "cloud", online, pending: this.outbox.length, peers: 0, lastSyncAt: null, error: null };
@@ -84,8 +101,48 @@ export class SupabaseAdapter implements Repo {
   }
 
   async ready() {
-    await this.client.auth.getSession();
+    const { data } = await this.client.auth.getSession();
     void this.flush();
+    await this.warmUp(data.session?.user.id ?? null);
+  }
+
+  /** يرجّع آخر نتايج محفوظة على الجهاز للمستخدم ده (بحد أقصى ثانية، عشان ما يأخرش الفتح) */
+  private async warmUp(uid: string | null) {
+    if (!uid || typeof indexedDB === "undefined") return;
+    try {
+      const kv = openKV(WARM_DB);
+      this.warmKV = kv;
+      this.warmUid = uid;
+      const all = await Promise.race([kv.loadAll(), new Promise<null>((r) => setTimeout(() => r(null), 1000))]);
+      if (!all) return;
+      for (const s of all) {
+        if (s.c !== uid) {
+          void kv.del(s.c, (s as unknown as { k: string }).k.slice(s.c.length + 1)).catch(() => undefined);
+          continue;
+        }
+        const v = s.row as { key: string; c: CollectionName; q: Query<AnyRow> | undefined; rows: AnyRow[] };
+        if (v?.key && WARM.has(v.c) && !this.results.has(v.key)) this.results.set(v.key, { c: v.c, q: v.q, rows: v.rows });
+      }
+    } catch {
+      /* no device storage: screens just load from the server */
+    }
+  }
+  private warmSave(key: string) {
+    if (!this.warmKV || !this.warmUid) return;
+    this.warmDirty.add(key);
+    if (this.warmTimer) return;
+    this.warmTimer = setTimeout(() => {
+      this.warmTimer = null;
+      const kv = this.warmKV;
+      const uid = this.warmUid;
+      if (!kv || !uid) return;
+      const rows = [...this.warmDirty].flatMap((k) => {
+        const r = this.results.get(k);
+        return r ? [{ c: uid, id: k, row: { key: k, c: r.c, q: r.q, rows: r.rows } }] : [];
+      });
+      this.warmDirty.clear();
+      if (rows.length) void kv.putMany(rows).catch(() => undefined);
+    }, 2000);
   }
 
   /* ───────── helpers ───────── */
@@ -104,8 +161,10 @@ export class SupabaseAdapter implements Repo {
   }
   private emit(e: ChangeEvent) {
     if (e.row && e.id !== "*" && !e.rollback) {
-      for (const r of this.results.values()) {
-        if (r.c === e.collection) r.rows = applyChange(r.rows, e.type, e.id, e.row as unknown as AnyRow, r.q);
+      for (const [k, r] of this.results) {
+        if (r.c !== e.collection) continue;
+        r.rows = applyChange(r.rows, e.type, e.id, e.row as unknown as AnyRow, r.q);
+        if (WARM.has(r.c)) this.warmSave(k);
       }
     } else if (e.rollback) {
       for (const [k, r] of this.results) if (r.c === e.collection) this.results.delete(k);
@@ -139,7 +198,10 @@ export class SupabaseAdapter implements Repo {
       (rows) => {
         this.inflight.delete(key);
         // a read that met no server (offline fallback) must not replace the remembered answer with a partial one
-        if (rows.fresh) this.results.set(key, { c, q: q as Query<AnyRow> | undefined, rows: rows.rows as unknown as AnyRow[] });
+        if (rows.fresh) {
+          this.results.set(key, { c, q: q as Query<AnyRow> | undefined, rows: rows.rows as unknown as AnyRow[] });
+          if (WARM.has(c)) this.warmSave(key);
+        }
         return rows.rows;
       },
       (e) => {
