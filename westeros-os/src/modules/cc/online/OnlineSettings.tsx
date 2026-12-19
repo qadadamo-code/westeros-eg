@@ -1,5 +1,5 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Copy, Globe, Share2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -13,7 +13,7 @@ import { Head } from "../Help";
 import { listsOf } from "../lib";
 import { onlineOf, shopUrl } from "./setup";
 import { payOf } from "./shopKit";
-import { DineCard, GatewayCard, TransferFields } from "./DineSettings";
+import { DineCard, GatewayCard, SmsCard, TransferFields } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
 
 export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
@@ -31,6 +31,12 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
     const lists = listsOf(mfg);
     await db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...o, ...p } } });
   };
+  // لوجو العلامة التجارية من ملف الشركة بيتنسخ هنا عشان الموقع (من غير دخول) يقدر يعرضه
+  const co = (listsOf(mfg) as { company?: import("@/data/types").CompanyProfile }).company;
+  const brandLogo = co?.brand?.logo || co?.brand?.logoPrint || null;
+  useEffect(() => {
+    if (!readOnly && mfg && brandLogo && o.logo !== brandLogo) void put({ logo: brandLogo });
+  }, [readOnly, mfg?.id, brandLogo, o.logo]); // eslint-disable-line react-hooks/exhaustive-deps
   const url = restaurant?.slug ? shopUrl(restaurant.slug) : "";
   const channels = channelsOf(settings);
   const chOpts = (kind: "delivery" | "takeaway") => [{ value: "", label: "أول قناة من النوع ده" }, ...channels.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }))];
@@ -100,6 +106,8 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       </Card>
 
       <GatewayCard o={o} readOnly={readOnly} put={put} />
+
+      <SmsCard o={o} readOnly={readOnly} put={put} />
 
       <DineCard o={o} readOnly={readOnly} put={put} />
 

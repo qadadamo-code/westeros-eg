@@ -278,6 +278,12 @@ export interface OnlineSetup {
   /** categories shown; empty = all */
   catIds: string[];
   payCard: boolean;
+  /** لوجو العلامة التجارية (منسوخ من ملف الشركة) عشان الموقع اللي من غير دخول يقدر يعرضه */
+  logo?: string | null;
+  /** صورة الغلاف فوق الموقع؛ فاضي = صورة أول صنف */
+  cover?: string | null;
+  /** شركة الرسائل (Saqr 2026-12-19): تسجيل الدخول برقم الموبايل وكود التحقق بيظهر بس لما تتفعّل */
+  sms?: OnlineSms;
   /** خصم أول طلب أونلاين للزبون الجديد */
   firstOrder: { on: boolean; kind: "pct" | "amount"; value: number };
   /** طرق الدفع على اللينك (Saqr 2026-12-17): كاش/كارت عند الاستلام، تحويل محفظة أو إنستاباي (للرقم ده) */
@@ -292,6 +298,18 @@ export interface OnlineSetup {
   dine?: OnlineDine;
   /** بوابة الدفع أونلاين (Saqr 2026-12-18): جاهزة للربط وقت التعاقد؛ المفاتيح السرية على السيرفر بس، مش هنا */
   gateway?: OnlineGateway;
+}
+export interface OnlineSms {
+  /** دخول الزبون بكود تحقق على الموبايل يظهر في الموقع؛ بيتفتح بس بعد ما الربط يتأكد */
+  on: boolean;
+  provider: "victorylink" | "cequens" | "smsmisr" | "twilio" | "whatsapp";
+  /** اسم المرسل اللي بيظهر للزبون (Sender ID) */
+  sender: string;
+  /** اتربطت المفاتيح على السيرفر واتجربت */
+  linked: boolean;
+  /** طول الكود وصلاحيته بالدقايق */
+  digits: 4 | 6;
+  ttl: number;
 }
 export interface OnlineGateway {
   /** يظهر للزباين؛ بيتفتح بس بعد ما الربط يتأكد */

@@ -6,11 +6,11 @@
  *   الدفع أونلاين إلا لما الربط يتأكد ويتفتح.
  */
 import { useEffect, useState } from "react";
-import { CreditCard, Printer, UtensilsCrossed } from "lucide-react";
+import { CreditCard, MessageSquareText, Printer, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
-import type { OnlineDine, OnlineGateway, OnlinePay, OnlineSetup } from "@/data/productionTypes";
+import type { OnlineDine, OnlineGateway, OnlinePay, OnlineSetup, OnlineSms } from "@/data/productionTypes";
 import { Badge, Button, Card, Input, Segmented, Select, Switch } from "@/ui";
 import { cn } from "@/lib/cn";
 import { useBrand } from "@/lib/brand";
@@ -208,6 +208,46 @@ export function GatewayCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: bo
       </div>
       <div className="rounded-2xl bg-surface-2 p-3 text-[12.5px]">
         <p className="font-bold">وقت التعاقد مع {prov.name} هنحتاج منهم:</p>
+        <ul className="mt-1 list-disc ps-5 text-muted">{prov.keys.map((k) => <li key={k}>{k}</li>)}</ul>
+        <p className="mt-1 text-muted">المفاتيح دي سرية: بتتحط على السيرفر بس، ومش بتتبعت في واتساب.</p>
+      </div>
+    </Card>
+  );
+}
+
+const SMS_DEFAULT: OnlineSms = { on: false, provider: "victorylink", sender: "", linked: false, digits: 4, ttl: 5 };
+const SMS_PROVIDERS: { id: OnlineSms["provider"]; name: string; keys: string[] }[] = [
+  { id: "victorylink", name: "Victory Link", keys: ["Username", "Password", "Sender ID (اسم المرسل المعتمد)"] },
+  { id: "cequens", name: "Cequens", keys: ["API Key", "Sender ID"] },
+  { id: "smsmisr", name: "SMS Misr", keys: ["Username", "Password", "Sender Token"] },
+  { id: "twilio", name: "Twilio", keys: ["Account SID", "Auth Token", "Verify Service SID"] },
+  { id: "whatsapp", name: "واتساب (رسائل Meta الرسمية)", keys: ["Phone Number ID", "Access Token", "قالب رسالة الكود (Authentication template)"] },
+];
+
+/** شركة الرسائل (Saqr 2026-12-19): دخول الزبون برقم الموبايل وكود تحقق. بيتجهز دلوقتي ويتفعّل بعد الاشتراك والربط */
+export function SmsCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boolean; put: (p: Partial<OnlineSetup>) => Promise<void> }) {
+  const s = { ...SMS_DEFAULT, ...(o.sms ?? {}) };
+  const set = (p: Partial<OnlineSms>) => put({ sms: { ...s, ...p } });
+  const prov = SMS_PROVIDERS.find((x) => x.id === s.provider) ?? SMS_PROVIDERS[0];
+  return (
+    <Card className="grid gap-3 p-4">
+      <Head icon={<MessageSquareText />} title="شركة الرسائل (كود التحقق)" help="الزبون يسجل دخول برقم موبايله، يوصله كود في رسالة، يكتبه ويدخل. جهّز الشركة واسم المرسل من دلوقتي. وقت الاشتراك بنحط المفاتيح السرية على السيرفر، نبعت رسالة تجربة، وبعدها زر التفعيل بيتفتح. لحد ما يتفعّل، تسجيل الدخول بالكود مش بيظهر في الموقع خالص." />
+      <div className="flex flex-wrap items-center gap-2">
+        {s.linked ? <Badge tone="ok" dot>اتربطت</Badge> : <Badge tone="warn" dot>لسه مش مربوطة (مستنية الاشتراك)</Badge>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Switch boxed label="الدخول بكود على الموبايل يظهر للزباين" checked={s.on && s.linked} disabled={readOnly || !s.linked} onChange={(on) => void set({ on })}
+          description={s.linked ? undefined : "مقفول لحد ما الربط يتأكد"} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Select label="شركة الرسائل" value={s.provider} options={SMS_PROVIDERS.map((p) => ({ value: p.id, label: p.name }))} disabled={readOnly} onChange={(e) => void set({ provider: e.target.value as OnlineSms["provider"] })} />
+        <Input label="اسم المرسل (Sender ID)" hint="الاسم اللي بيظهر للزبون بدل الرقم، بيتسجل عند الشركة" dir="ltr" defaultValue={s.sender} key={`sn-${s.provider}`} disabled={readOnly}
+          onBlur={(e) => { const v = e.target.value.trim().slice(0, 11); if (v !== s.sender) void set({ sender: v }); }} />
+        <Segmented label="طول الكود" value={String(s.digits)} onChange={(v) => void set({ digits: v === "6" ? 6 : 4 })} options={[{ value: "4", label: "4 أرقام" }, { value: "6", label: "6 أرقام" }]} />
+        <Segmented label="الكود صالح لمدة" value={String(s.ttl)} onChange={(v) => void set({ ttl: Number(v) })} options={[{ value: "3", label: "3 دقايق" }, { value: "5", label: "5 دقايق" }, { value: "10", label: "10 دقايق" }]} />
+      </div>
+      <div className="rounded-2xl bg-surface-2 p-3 text-[12.5px]">
+        <p className="font-bold">وقت الاشتراك مع {prov.name} هنحتاج منهم:</p>
         <ul className="mt-1 list-disc ps-5 text-muted">{prov.keys.map((k) => <li key={k}>{k}</li>)}</ul>
         <p className="mt-1 text-muted">المفاتيح دي سرية: بتتحط على السيرفر بس، ومش بتتبعت في واتساب.</p>
       </div>
