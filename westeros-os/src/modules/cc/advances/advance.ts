@@ -12,7 +12,7 @@ import { nowIso } from "@/lib/time";
 import { cashMove } from "@/modules/pos/sale";
 import { K, payOf, settingsOf } from "../hr/model";
 import { drawState, periodWord } from "./draws";
-import { daysText } from "../hr/policy";
+import { advanceDayOk, advanceWhenText } from "../hr/policy";
 
 export const ADVANCE = "advance" as const;
 
@@ -37,9 +37,8 @@ export const advanceReason = (name: string) => `سلفة موظف · ${name}`;
 export async function advanceRules(db: Db, memberId: string, amount: Units, today: string): Promise<{ problem: string | null; left: Units | null; salary: number }> {
   const [settingsRow] = await db.list("hrDocs", { where: { kind: K.settings }, limit: 1 }).catch(() => []);
   const p = payOf(settingsOf(settingsRow ?? null));
-  const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
   const s = await drawState(db, memberId, today);
-  if (p.advanceDays.length && !p.advanceDays.includes(wd)) return { problem: `السلف بتتصرف يوم ${daysText(p.advanceDays)} بس`, left: null, salary: s.salary };
+  if (!advanceDayOk(p, today)) return { problem: `السلف بتتصرف ${advanceWhenText(p)} بس`, left: null, salary: s.salary };
   const w = periodWord(s.period);
   const m = (u: number) => formatMoney(u as Units, { lang: "ar" });
   let problem: string | null = null;

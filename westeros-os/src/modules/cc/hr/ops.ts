@@ -1,5 +1,5 @@
 /** الموارد البشرية: everything that writes. Each function takes the db and what the screens already loaded (Hrx). */
-import { daysText, notice, policyOf } from "./policy";
+import { advanceDayOk, advanceWhenText, notice, policyOf } from "./policy";
 import { periodStart, periodWord } from "../advances/draws";
 import type { Db } from "@/data/hooks";
 import type { HrDoc } from "@/data/hrDocTypes";
@@ -110,8 +110,7 @@ export function requestRuleProblem(hrx: Hrx, memberId: string, type: RequestType
   if (memberId !== hrx.staff?.id) return null;
   const p = payOf(hrx.settings);
   if (type.id === "advance" || (type.money && /سلف/.test(type.name))) {
-    const wd = new Date(`${hrx.today}T12:00:00Z`).getUTCDay();
-    if (p.advanceDays.length && !p.advanceDays.includes(wd)) return `طلب السلفة يوم ${daysText(p.advanceDays)} بس`;
+    if (!advanceDayOk(p, hrx.today)) return `طلب السلفة ${advanceWhenText(p)} بس`;
     const salary = hrx.salaryOf(memberId);
     if (salary > 0 && p.advancePct > 0) {
       const from = periodStart(hrx.today, p.drawPeriod);

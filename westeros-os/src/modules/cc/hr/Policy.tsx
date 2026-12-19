@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardHeader, Input, Segmented, Textarea, useToast }
 import { useHr } from "@/modules/hr/useHr";
 import { useArea } from "../useAccess";
 import { payOf, type HrSettings, type PayRules, type PolicyArticle } from "./model";
-import { changedLines, daysText, payLines, policyOf, rulesArticle } from "./policy";
+import { advanceWhenText, changedLines, payLines, policyOf, rulesArticle } from "./policy";
 import { saveWithNotice } from "./ops";
 import { useHrx } from "./useHrx";
 import { err } from "./ui";
@@ -226,7 +226,7 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
       toast({ tone: "success", title: "اتحفظ", description: lines.length ? "الموظفين هيوصلهم تنبيه، واللائحة اتحدثت." : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر", description: err(e) }); } finally { setBusy(false); }
   };
-  const f = (k: keyof Omit<PayRules, "advanceDays" | "drawPeriod">, label: string, hint?: string) => (
+  const f = (k: keyof Omit<PayRules, "advanceDays" | "advanceDates" | "drawPeriod">, label: string, hint?: string) => (
     <Input label={label} hint={hint} dir="ltr" inputMode="decimal" disabled={readOnly} value={String(p[k])} onChange={(e) => setP({ ...p, [k]: num(e.target.value) })} />
   );
   return (
@@ -257,7 +257,14 @@ function PayCard({ readOnly }: { readOnly: boolean }) {
                 return <button key={d} type="button" disabled={readOnly} onClick={() => setP({ ...p, advanceDays: on ? p.advanceDays.filter((x) => x !== i) : [...p.advanceDays, i] })} className={`rounded-lg border px-3 py-1.5 text-[13px] ${on ? "border-primary bg-primary/15 font-semibold" : "border-line text-muted"}`}>{d}</button>;
               })}
             </div>
-            <p className="text-[12.5px] text-muted">دلوقتي: {daysText(p.advanceDays)}. مفيش يوم = أي يوم.</p>
+            <p className="text-[13.5px] font-semibold">أو تواريخ محددة في الشهر</p>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => {
+                const on = (p.advanceDates ?? []).includes(n);
+                return <button key={n} type="button" disabled={readOnly} onClick={() => setP({ ...p, advanceDates: on ? p.advanceDates.filter((x) => x !== n) : [...(p.advanceDates ?? []), n] })} className={`num size-9 rounded-lg border text-[13px] ${on ? "border-primary bg-primary/15 font-semibold" : "border-line text-muted"}`}>{n}</button>;
+              })}
+            </div>
+            <p className="text-[12.5px] text-muted">دلوقتي: السلفة {advanceWhenText(p)}. مفيش يوم ولا تاريخ = أي يوم.</p>
           </div>
         </div>
       </Card>

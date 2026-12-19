@@ -86,6 +86,18 @@ export const policyOf = (s: Pick<HrSettings, "policy">): Policy => ({ ...DEFAULT
 
 const DAY_NAMES = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
 const n = (x: number) => String(Math.round(x * 100) / 100);
+/** السلفة مسموحة النهارده؟ (أيام الأسبوع أو تواريخ الشهر؛ الاتنين فاضيين = أي يوم) */
+export function advanceDayOk(p: Pick<PayRules, "advanceDays" | "advanceDates">, today: string): boolean {
+  const days = p.advanceDays ?? [], dates = p.advanceDates ?? [];
+  if (!days.length && !dates.length) return true;
+  return days.includes(new Date(`${today}T12:00:00Z`).getUTCDay()) || dates.includes(Number(today.slice(8, 10)));
+}
+/** «يوم الخميس أو يوم 1 و15 في الشهر» */
+export function advanceWhenText(p: Pick<PayRules, "advanceDays" | "advanceDates">): string {
+  const days = p.advanceDays ?? [], dates = (p.advanceDates ?? []).slice().sort((a, b) => a - b);
+  const parts = [days.length ? `يوم ${daysText(days)}` : "", dates.length ? `يوم ${dates.join(" و")} في الشهر` : ""].filter(Boolean);
+  return parts.length ? parts.join(" أو ") : "أي يوم";
+}
 export const daysText = (d: number[]) => (d.length ? d.slice().sort().map((x) => DAY_NAMES[x] ?? "").join(" و") : "أي يوم");
 
 /** قواعد التأخير والإضافي كسطور (اللي بتظهر للموظف في اللائحة) */
@@ -110,7 +122,7 @@ export function latenessLines(partial: MonthRules, graceMin: number, monthDays: 
 export function payLines(p: PayRules): string[] {
   return [
     `- صرف المرتبات من يوم ${p.payFrom} لـ يوم ${p.payTo} في الشهر الجديد، ومراجعة المرتب خلال ${p.reviewHours} ساعة من صرفه.`,
-    `- السلفة يوم ${daysText(p.advanceDays)} بس، ومجموع السلف في ${p.drawPeriod === "week" ? "الأسبوع (من السبت للجمعة)" : "الشهر"} ما يزيدش عن ${n(p.advancePct)}% من الراتب.`,
+    `- السلفة ${advanceWhenText(p)} بس، ومجموع السلف في ${p.drawPeriod === "week" ? "الأسبوع (من السبت للجمعة)" : "الشهر"} ما يزيدش عن ${n(p.advancePct)}% من الراتب.`,
     ...(p.drawFixed > 0 || p.drawPct > 0 ? [`- مجموع المسحوبات (سلف + مشتريات على حساب الموظف) في ${p.drawPeriod === "week" ? "الأسبوع" : "الشهر"} ما يزيدش عن ${p.drawFixed > 0 ? `${n(p.drawFixed)} جنيه` : `${n(p.drawPct)}% من الراتب`}، إلا لو ملف الموظف فيه حد خاص بيه.`] : []),
     `- طلب الإجازة عن طريق المشرف المباشر قبلها بـ ${p.leaveNoticeDays} يوم على الأقل. الإجازة من غير موافقة = خصم ${p.unapprovedLeaveDays} يوم من رصيد الإجازات.`,
     `- الاستقالة عن طريق مدير الفرع والموارد البشرية قبل آخر يوم شغل بـ ${p.resignNoticeDays} يوم. اللي يبطل يجي من غير استقالة مالوش يطالب بمستحقاته.`,

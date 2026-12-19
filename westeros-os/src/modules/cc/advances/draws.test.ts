@@ -31,3 +31,15 @@ describe("draws", () => {
     expect(s.advLeft).toBe(100 * E);
   });
 });
+
+import { advanceDayOk, advanceWhenText } from "../hr/policy";
+describe("advance days", () => {
+  it("weekday or month date", () => {
+    const p = { advanceDays: [4], advanceDates: [1, 15] };
+    expect(advanceDayOk(p, "2026-12-15")).toBe(true); // date
+    expect(advanceDayOk(p, "2026-12-17")).toBe(true); // Thursday
+    expect(advanceDayOk(p, "2026-12-16")).toBe(false);
+    expect(advanceDayOk({ advanceDays: [], advanceDates: [] }, "2026-12-16")).toBe(true);
+    expect(advanceWhenText(p)).toContain("15");
+  });
+});
