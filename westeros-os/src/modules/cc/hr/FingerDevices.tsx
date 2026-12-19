@@ -54,8 +54,9 @@ export default function FingerDevices() {
       <Card>
         <CardHeader icon={<Router />} title="أجهزة البصمة المربوطة" subtitle="البصمة اللي بتوصل من الجهاز بتظهر في الحضور والتأخير على طول" />
         <div className="grid gap-3 px-5 pb-5">
-          {ready === false ? (
-            <p className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 text-[13.5px] font-semibold text-warn">الاستقبال المباشر من الأجهزة لسه مش متفعل على السيرفر. الإدارة بتجهزه، ولحد ما يتفعل تقدر ترفع ملف الحضور.</p>
+          {/* الأجهزة المربوطة «من الشبكة» (برنامج المحطة) ما بتحتاجش الاستقبال المباشر من الإنترنت، فالتنبيه بيظهر بس لجهاز مباشر (Saqr 2026-12-19) */}
+          {ready === false && devices.some((d) => d.active && !lanOf(d)) ? (
+            <p className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 text-[13.5px] font-semibold text-warn">الاستقبال المباشر من الإنترنت لسه مش متفعل على السيرفر. اربط الجهاز «من الشبكة» عن طريق برنامج المحطة، أو ارفع ملف الحضور لحد ما يتفعل.</p>
           ) : null}
           {devices.length ? (
             <ul className="grid gap-2.5 md:grid-cols-2">
