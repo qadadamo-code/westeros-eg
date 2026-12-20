@@ -138,8 +138,15 @@ export default function PassPage() {
     return () => clearInterval(t);
   }, [waitingCall]);
 
+  // طلبات التطبيقات بكودها، والمحلي/التيك أواي برقم البيجر لو متسجل (Saqr 2026-12-20)
+  const head = (t: Ticket): { big: string; tag: string | null; sub: string | null } => {
+    const ext = (t.order.externalRef ?? "").trim();
+    if (t.order.source === "aggregator" && ext) return { big: ext, tag: "كود", sub: `#${t.order.number}` };
+    if (t.order.pager) return { big: String(t.order.pager), tag: "بيجر", sub: `#${t.order.number}` };
+    return { big: `#${t.order.number}`, tag: null, sub: null };
+  };
   const where = (t: Ticket) => {
-    const pager = t.order.pager ? ` · بيجر ${t.order.pager}` : "";
+    const pager = "";
     if (t.kind === "delivery") return `توصيل${t.order.delivery?.area ? ` · ${t.order.delivery.area}` : ""}`;
     if (t.kind === "takeaway") return `تيك أواي${pager}`;
     const tb = t.order.tableIds.map((x) => data.tableLabel.get(x) ?? "?").join("+");
@@ -225,7 +232,13 @@ export default function PassPage() {
             return (
               <li key={t.key} className="flex flex-col rounded-[18px] border-2 border-ok bg-surface shadow-sf-sm">
                 <div className="flex items-center gap-2 rounded-t-[16px] bg-ok px-3 py-2 text-white">
-                  <span className="font-display text-[30px] font-bold leading-none" dir="ltr">#{t.order.number}</span>
+                  {(() => { const h = head(t); return (
+                    <span className="flex shrink-0 flex-col items-center leading-none">
+                      {h.tag ? <span className="text-[11px] font-bold opacity-90">{h.tag}</span> : null}
+                      <span className="font-display text-[30px] font-bold leading-none" dir="ltr">{h.big}</span>
+                      {h.sub ? <span className="num text-[11px] font-semibold opacity-90" dir="ltr">{h.sub}</span> : null}
+                    </span>
+                  ); })()}
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{typeOf(t)} · {where(t)}</span></span>
                 </div>
                 {!forDriver(t) && (t.kind !== "dine_in" || !hallStaff) ? (
@@ -275,7 +288,7 @@ export default function PassPage() {
             return (
               <li key={t.key} className={cn("grid gap-1 rounded-2xl border-2 bg-surface px-3 py-2", tm.level === "red" ? "border-danger" : tm.level === "amber" ? "border-warn" : "border-line")}>
                 <div className="flex items-center gap-2 [&_svg]:size-4">
-                  <b className="num text-[20px]" dir="ltr">#{t.order.number}</b>
+                  {(() => { const h = head(t); return <b className="num text-[20px]" dir="ltr">{h.tag ? <span className="text-[12px] font-semibold text-muted">{h.tag} </span> : null}{h.big}{h.sub ? <span className="text-[12px] font-semibold text-muted"> {h.sub}</span> : null}</b>; })()}
                   <span className="flex min-w-0 flex-1 items-center gap-1 text-[13px] font-semibold text-ink-2">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
                   <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
                 </div>
