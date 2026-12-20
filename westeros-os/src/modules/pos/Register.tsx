@@ -171,6 +171,27 @@ export default function Register() {
   const items = orders.length ? itemsLive.filter((i) => orders.some((o) => o.id === i.orderId)) : [];
   const paymentsLive = useLive("payments", { where: { checkId: activeId ?? "-" }, orderBy: [{ field: "createdAt" }] }, { enabled: !!activeId }).data;
   const payments = activeId ? paymentsLive.filter((p) => p.checkId === activeId) : [];
+  // العروض التلقائية بتنزل لحالها على الفاتورة (Saqr 2026-12-20 «العرض مش فعال عند الكاشير»): كانت بتتطبق بس لما الكاشير
+  // يفتح «العروض» ويضغط طبّق. دلوقتي أي تغيير في أصناف فاتورة مفتوحة من غير دفع بيعيد حساب العروض (مع الكوبونات والنقاط اللي عليها)
+  const autoPromos = useLive("promotions", { where: { active: true } }).data.filter((p) => p.kind === "auto" && (!p.channels?.length || p.channels.includes("pos")));
+  const promoSig = check && check.status === "open" && !payments.length && autoPromos.length
+    ? `${check.id}|${check.customerId ?? ""}|${orders[0]?.mode ?? ""}|${autoPromos.map((p) => `${p.id}:${p.updatedAt ?? ""}`).join(",")}|${items.filter((i) => i.status !== "void").map((i) => `${i.id}:${i.qty}:${i.unitPrice}`).join(",")}`
+    : "";
+  const promoSigRef = useRef("");
+  useEffect(() => {
+    if (!promoSig || promoSig === promoSigRef.current || !check) return;
+    const t = setTimeout(async () => {
+      promoSigRef.current = promoSig;
+      try {
+        const { applyToCheck, inputFromApplied } = await import("@/modules/marketing/ops");
+        const applied = await db.list("promoRedemptions", { where: { checkId: check.id, status: "applied" } });
+        await applyToCheck(db, check.id, inputFromApplied(applied));
+      } catch {
+        /* العرض مش بيوقف البيع */
+      }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [promoSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const tables = useLive("tables", { where: { active: true }, orderBy: [{ field: "label" }] }).data;
   const zones = useLive("zones", { orderBy: [{ field: "sort" }] }).data;
   // سرعة الكاشير (2026-12-12): العملاء اللي على الشيكات المفتوحة والطلب الحالي بس، مش كل العملاء

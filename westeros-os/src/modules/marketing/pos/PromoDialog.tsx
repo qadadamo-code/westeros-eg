@@ -228,6 +228,16 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
               <p className="text-[13px] text-muted">{L("مفيش عروض تنطبق على الشيك ده دلوقتي", "No offer applies to this check right now")}</p>
             )}
             {preview?.hints.length ? <p className="text-[12.5px] font-semibold text-brass-text">{L("زوّد", "Add")} {formatMoney(preview.hints[0].missing, { lang })} {L("وياخد", "to get")} «{loc(preview.hints[0].name)}»</p> : null}
+            {preview?.skipped?.filter((s) => !s.promotionId.startsWith("tier-")).length ? (
+              <ul className="grid gap-1 border-t border-line pt-2">
+                {preview.skipped.filter((s) => !s.promotionId.startsWith("tier-")).map((s) => (
+                  <li key={s.promotionId} className="flex flex-wrap items-center justify-between gap-x-2 text-[12.5px]">
+                    <span className="font-semibold text-ink-2">{loc(s.name)}</span>
+                    <span className="text-muted">{loc(REJECT_LABEL[s.reason])}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {preview?.rejected.filter((r) => r.reason === "not_stackable").length ? <p className="text-[12px] text-muted">{L("في عروض تانية مابتتجمعش — اخترنا الأوفر للزبون", "Some offers can't be combined — the best one for the guest was picked")}</p> : null}
           </section>
           {err ? <p className="text-[13px] font-semibold text-danger">{err === "insufficient" ? L("النقاط مش كفاية", "Not enough points") : err === "below_min" ? L(`أقل حاجة ${rules.minRedeem} نقطة`, `Minimum ${rules.minRedeem} points`) : err}</p> : null}

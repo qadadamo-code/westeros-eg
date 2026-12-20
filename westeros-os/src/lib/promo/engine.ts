@@ -229,6 +229,8 @@ export function evaluatePromotions(cart: PromoCart, promos: Promo[], ctx: PromoC
   const base = cart.lines.reduce((a, l) => a + Math.max(0, l.unitPrice * l.qty - l.discount), 0);
   const { unlocked, rejected } = resolveCodes(promos, ctx);
   const hints: PromoResult["hints"] = [];
+  // ليش العرض التلقائي مانزلش (Saqr 2026-12-20): بيظهر للكاشير في شاشة العروض
+  const skipped: NonNullable<PromoResult["skipped"]> = [];
 
   const candidates: Promo[] = [];
   for (const p of [...promos].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))) {
@@ -237,6 +239,7 @@ export function evaluatePromotions(cart: PromoCart, promos: Promo[], ctx: PromoC
     if (why) {
       if (p.kind === "coupon") rejected.push({ promotionId: p.id, code: unlocked.get(p.id) ?? null, reason: why });
       else if (why === "min_spend" && p.minSpend && !windowCheck(p, cart.at, cart.timezone)) hints.push({ promotionId: p.id, name: p.name, missing: p.minSpend - base });
+      if (p.kind !== "coupon" && why !== "inactive") skipped.push({ promotionId: p.id, name: p.name, reason: why });
       continue;
     }
     candidates.push(p);
@@ -271,12 +274,14 @@ export function evaluatePromotions(cart: PromoCart, promos: Promo[], ctx: PromoC
   }
   const appliedIds = new Set(best.applied.map((a) => a.promotionId));
   for (const f of best.fails) if (f.p.kind === "coupon") rejected.push({ promotionId: f.p.id, code: unlocked.get(f.p.id) ?? null, reason: f.reason });
+  else skipped.push({ promotionId: f.p.id, name: f.p.name, reason: f.reason });
   for (const p of candidates) {
     if (appliedIds.has(p.id) || best.fails.some((f) => f.p.id === p.id)) continue;
     // it could apply on its own, but lost to a better (or non-combinable) option
     const alone = run([p]);
     if (alone.applied.length) rejected.push({ promotionId: p.id, code: unlocked.get(p.id) ?? null, reason: "not_stackable" });
     else if (p.kind === "coupon") rejected.push({ promotionId: p.id, code: unlocked.get(p.id) ?? null, reason: alone.fails[0]?.reason ?? "no_items" });
+    else skipped.push({ promotionId: p.id, name: p.name, reason: alone.fails[0]?.reason ?? "no_items" });
   }
 
   return {
@@ -287,6 +292,7 @@ export function evaluatePromotions(cart: PromoCart, promos: Promo[], ctx: PromoC
     deliveryDiscount: best.delivery,
     base,
     hints: hints.filter((h) => h.missing > 0),
+    skipped,
   };
 }
 

@@ -155,6 +155,8 @@ export interface AppliedPromo {
 export interface PromoResult {
   applied: AppliedPromo[];
   rejected: { promotionId: string | null; code: string | null; reason: RejectReason }[];
+  /** automatic offers that did not apply, and why */
+  skipped?: { promotionId: string; name: Localized; reason: RejectReason }[];
   /** total promo discount per line (to add to the line's own discount) */
   lineDiscounts: Record<string, Units>;
   discount: Units;
