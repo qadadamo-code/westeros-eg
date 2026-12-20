@@ -147,7 +147,9 @@ export type Action =
   /** إقفال اليوم وإلغاء الإقفال (Saqr 2026-12-16): بصلاحية «إقفال اليوم» في الأدوار، وغير كده الرقم السري لمدير عنده الصلاحية دي */
   | { kind: "day.close" }
   /** استلام منتج مصنع بدون ستيكر (Saqr 2026-12-18): بصلاحية «اعتماد استلام بدون ستيكر» */
-  | { kind: "supply.noSticker" };
+  | { kind: "supply.noSticker" }
+  /** شاشة الإيصالات الإلكترونية ETA (Saqr 2026-12-20): بصلاحية «شاشة الإيصالات الإلكترونية (ETA)»، وغير كده الرقم السري لحد عنده الصلاحية */
+  | { kind: "eta.open" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -204,6 +206,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
     case "staff.buy":
     case "day.close":
     case "supply.noSticker":
+    case "eta.open":
       // the users-list permission decides (src/auth/approval.tsx); the owner always may
       return role === "owner" ? { ok: true } : need();
   }

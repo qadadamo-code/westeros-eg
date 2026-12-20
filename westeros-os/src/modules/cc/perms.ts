@@ -65,6 +65,7 @@ export const POS_PERMS = [
   { id: "pos.dayClose", label: "إقفال اليوم", help: "من شاشة الوردية يقفل يوم الشغل: بعد ما كل الورديات تتقفل، ويطبع التقرير النهائي لليوم. اليوم الجديد بيبدأ من لحظة الإقفال (Saqr 2026-12-05)." },
   { id: "reports.dayMail", label: "يستلم تقرير إقفال اليوم بالإيميل", help: "التقرير النهائي بعد إقفال اليوم بيتبعت على إيميل المستخدم ده (Saqr 2026-12-05)." },
   { id: "menu.deleteSold", label: "حذف صنف اتباع منه", help: "في المنيو يحذف الصنف حتى لو اتباع قبل كده: بيختفي من المنيو وأصناف البيع والكاشير، والفواتير والتقارير القديمة بتفضل باسمه. من غيرها الصنف اللي اتباع بيتخفى بس (Saqr 2026-12-05)." },
+  { id: "pos.eta", label: "شاشة الإيصالات الإلكترونية (ETA)", help: "يفتح شاشة ETA من الكاشير (إرسال الإيصالات للضرائب وإعادة المحاولة). من غيرها الشاشة بتطلب الرقم السري لحد عنده الصلاحية دي، مهما كان مستوى الدور (Saqr 2026-12-20)." },
   { id: "pos.kitchenCopy", label: "طباعة نسخة مكررة للمطبخ", help: "في نظام المطبخ بالطابعات: يطبع طلبية المطبخ تاني في أي وقت، حتى لو الفاتورة مقفولة (الورقة اتلفت أو ضاعت)، ومكتوب عليها «نسخة مكررة» ووقت إرسال الطلب الأصلي. ما بتغيرش أي حاجة في الطلب (Saqr 2026-12-20)." },
   { id: "pos.print", label: "طباعة الشيك والفاتورة", help: "في نظام الخدمة الكاملة: يطبع الشيك المبدئي والفاتورة. الويتر اللي بيدخل الطلبات من غيرها ما يقدرش يطبع (Saqr 2026-11-29)." },
 ] as const;
@@ -127,8 +128,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy"],
-  manager: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy"],
+  admin: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
+  manager: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
   chef: ["kitchen.interact"],
   kitchen: ["kitchen.interact"],
   cashier: ["pos.print", "pos.kitchenCopy"],

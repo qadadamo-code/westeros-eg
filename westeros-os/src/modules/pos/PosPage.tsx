@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { useApproval } from "@/auth/approval";
-import { ROLE_RANK } from "@/auth/roles";
 import { useSession } from "@/auth/session";
+import { useLive } from "@/data/hooks";
+import { listsOf } from "@/modules/cc/lib";
+import { memberCan } from "@/modules/cc/perms";
 import { PageFallback } from "@/shell/AppShell";
 import Register from "./Register";
 
@@ -32,12 +34,16 @@ function ManagerOnly({ what, children }: { what: string; children: ReactNode }) 
   const { staff } = useSession();
   const approve = useApproval();
   const nav = useNavigate();
-  const boss = !!staff && ROLE_RANK[staff.role] >= ROLE_RANK.manager;
+  // Saqr 2026-12-20: بصلاحية «شاشة الإيصالات الإلكترونية (ETA)» في الأدوار، مش بمستوى الدور
+  const q = useLive("mfgSettings");
+  const ready = !q.loading;
+  const boss = ready && memberCan(staff, listsOf(q.data[0] ?? null), "pos.eta");
   const [ok, setOk] = useState(boss);
   useEffect(() => {
+    if (!ready) return;
     if (boss) return setOk(true);
     let alive = true;
-    void approve({ kind: "shift.other" }, what).then((m) => {
+    void approve({ kind: "eta.open" }, what).then((m) => {
       if (!alive) return;
       if (m) setOk(true);
       else nav("/pos", { replace: true });
@@ -45,6 +51,6 @@ function ManagerOnly({ what, children }: { what: string; children: ReactNode }) 
     return () => {
       alive = false;
     };
-  }, [boss]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [boss, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   return ok ? <>{children}</> : <PageFallback />;
 }
