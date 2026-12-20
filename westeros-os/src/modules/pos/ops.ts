@@ -420,8 +420,8 @@ export async function discardTicket(db: Db, t: Ticket, reason?: string) {
   const at = nowIso();
   // حذف فاتورة ما دخلتش المطبخ: السبب بيتسجل بس، من غير موافقة (Saqr 2026-12-08)
   const live = t.items.filter((x) => x.status === "new");
-  if (reason?.trim() && live.length)
-    void db.audit("check.discard", "checks", t.check.id, { reason: reason.trim(), items: live.map((i) => ({ name: i.name.ar || i.name.en, qty: i.qty })) }).catch((e) => console.error("discard audit", e));
+  // رقم الطلب بيتسجل كمان (Saqr 2026-12-20 «ليش أوردر 39 مش مبين؟»): شاشة الطلبات بتعرض الرقم الناقص ومين حذفه وليش
+  void db.audit("check.discard", "checks", t.check.id, { reason: reason?.trim() ?? "", items: live.map((i) => ({ name: i.name.ar || i.name.en, qty: i.qty })), numbers: t.orders.map((o) => o.number), branchId: t.check.branchId }).catch((e) => console.error("discard audit", e));
   // ما دخلتش المطبخ ولا اتدفع فيها حاجة: مش فاتورة أصلاً (Saqr 2026-12-10). Removed with its orders, so no void bill and no
   // number in the orders list (the reason stays in the log); anything else keeps the old void record.
   const never = !t.items.some((i) => i.status !== "new") && !t.check.paid;

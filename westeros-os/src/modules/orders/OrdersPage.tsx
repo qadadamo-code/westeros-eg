@@ -192,6 +192,25 @@ export default function OrdersPage() {
   const activeKey = allActive.map((o) => `${o.id}:${o.status}:${o.checkId}`).join(",");
   const printMode = printOf(listsOf(useLive("mfgSettings").data[0]), branchId).kitchenPrint;
   useEffect(() => { if (allActive.length && can("pos.use")) void closePaidOrders(db, allActive, { printMode }).catch(() => undefined); }, [activeKey, printMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // أرقام ناقصة في اليوم (Saqr 2026-12-20 «ليش أوردر 39 مش مبين؟»): فاتورة اتحذفت قبل ما تدخل المطبخ بتتشال بطلبها، فرقمها
+  // بيفضل فاضي؛ هنا بنعرض الرقم ومين حذفه وامتى والسبب من السجل
+  const staffNames = useStaffNames();
+  const discards = useLive("auditLog", { where: { action: "check.discard" }, gte: { createdAt: range.from }, lte: { createdAt: range.to } }, { enabled: oneDay }).data;
+  const gaps = useMemo(() => {
+    if (!oneDay) return [] as { branchId: string; n: number; who: string | null; at: string | null; reason: string }[];
+    const by = new Map<string, Set<number>>();
+    for (const o of orders) (by.get(o.branchId) ?? by.set(o.branchId, new Set()).get(o.branchId)!).add(o.number);
+    const out: { branchId: string; n: number; who: string | null; at: string | null; reason: string }[] = [];
+    for (const [b, set] of by) {
+      const max = Math.max(...set);
+      for (let n = 1; n < max; n++) {
+        if (set.has(n)) continue;
+        const a = discards.find((d) => Array.isArray(d.data?.numbers) && (d.data.numbers as number[]).includes(n) && (!d.data.branchId || d.data.branchId === b));
+        out.push({ branchId: b, n, who: a?.actorId ?? null, at: a?.createdAt ?? null, reason: String(a?.data?.reason ?? "") });
+      }
+    }
+    return out.sort((x, y) => x.n - y.n);
+  }, [orders, discards, oneDay]);
   const shownIds = new Set(rows.map((o) => o.id));
   const hidden = allActive.filter((o) => !shownIds.has(o.id));
   const showActive = () => {
@@ -219,6 +238,21 @@ export default function OrdersPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 px-4 py-3 text-[14px]">
           <span className="flex-1 font-semibold">{L(`فيه ${hidden.length} طلبات شغالة مش ظاهرة في الفلتر الحالي (من أيام سابقة أو فلتر تاني)`, `${hidden.length} active orders are outside the current filter`)}</span>
           <Button size="sm" variant="brass" onClick={showActive}>{L("اعرضهم", "Show them")}</Button>
+        </div>
+      ) : null}
+      {gaps.length ? (
+        <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[13.5px]">
+          <span className="font-bold">{L("أرقام طلبات مش موجودة في اليوم ده", "Order numbers missing from this day")}</span>
+          {gaps.slice(0, 12).map((g) => (
+            <span key={`${g.branchId}:${g.n}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="num font-black">#{g.n}</span>
+              {g.at ? (
+                <span>{L("فاتورة اتحذفت قبل ما تدخل المطبخ", "Bill deleted before the kitchen")} · {(g.who && staffNames.get(g.who)?.name) || L("مستخدم", "a user")} · <span className="num">{clock(g.at, lang)}</span>{g.reason ? ` · ${g.reason}` : ""}</span>
+              ) : (
+                <span className="text-muted">{L("فاتورة اتفتحت واتحذفت قبل ما تدخل المطبخ (قبل ما نسجل الأرقام في السجل)، أو رقم اتحجز وما كمّلش", "A bill opened and deleted before the kitchen, or a number reserved and not used")}</span>
+              )}
+            </span>
+          ))}
         </div>
       ) : null}
       <div className={cn("grid gap-4 sm:grid-cols-2", seeTotals && "xl:grid-cols-4")}>
