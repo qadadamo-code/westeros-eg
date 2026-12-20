@@ -6,7 +6,7 @@ import type { Localized, OrderMode, Promotion } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major } from "@/lib/money";
 import { normalizeCode, referralCode, windowCheck, type PromoChannel, type PromoType } from "@/lib/promo";
-import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column , DateTimeInput, TimeSelect } from "@/ui";
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
 import { Help } from "@/modules/cc/Help";
 import { TargetPicker } from "./TargetPicker";
@@ -251,10 +251,10 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
           <div className="grid gap-2">
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("الوقت", "Schedule")}<Help>{L("من ولحد: أول وآخر يوم للعرض. الساعات: كل يوم في الوقت ده بس (هابي آور). الأيام: أيام الأسبوع. فاضي = طول الوقت.", "Dates, daily hours and weekdays. Empty = always.")}</Help></span>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Input type="datetime-local" label={L("من", "Starts")} value={d.window?.startsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, startsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
-              <Input type="datetime-local" label={L("لحد", "Ends")} value={d.window?.endsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
-              <Input type="time" label={L("كل يوم من الساعة", "Daily from")} value={d.window?.from ?? ""} onChange={(e) => set({ window: { ...d.window, from: e.target.value || null } })} hint={L("هابي آور", "Happy hour")} />
-              <Input type="time" label={L("للساعة", "to")} value={d.window?.to ?? ""} onChange={(e) => set({ window: { ...d.window, to: e.target.value || null } })} />
+              <DateTimeInput label={L("من", "Starts")} value={d.window?.startsAt} onChange={(v) => set({ window: { ...d.window, startsAt: v } })} />
+              <DateTimeInput label={L("لحد", "Ends")} edge="end" value={d.window?.endsAt} onChange={(v) => set({ window: { ...d.window, endsAt: v } })} />
+              <TimeSelect label={L("كل يوم من الساعة", "Daily from")} empty={L("طول اليوم", "All day")} value={d.window?.from} onChange={(v) => set({ window: { ...d.window, from: v } })} hint={L("هابي آور", "Happy hour")} />
+              <TimeSelect label={L("للساعة", "to")} empty={L("طول اليوم", "All day")} value={d.window?.to} onChange={(v) => set({ window: { ...d.window, to: v } })} />
             </div>
             <div className="flex flex-wrap gap-1.5">{DAYS.map((x, i) => chip(!!d.window?.days?.includes(i), x[lang], () => set({ window: { ...d.window, days: toggle((d.window?.days ?? []).map(String), String(i)).map(Number) } })))}</div>
           </div>

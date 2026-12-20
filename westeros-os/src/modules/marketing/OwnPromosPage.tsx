@@ -6,7 +6,7 @@ import type { BannerPlacement, PromoBanner, ReceiptPromoBlock } from "@/data/typ
 import { useT } from "@/i18n/i18n";
 import { buildReceiptModel, ReceiptView } from "@/lib/receipt";
 import { sampleBill } from "@/modules/settings/invoice/sample";
-import { Badge, Button, Dialog, EmptyState, IconButton, Input, Select, Switch, useToast } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, IconButton, Input, Select, Switch, useToast , DateTimeInput, TimeSelect } from "@/ui";
 import { BannerCard } from "./guest/PromoStrip";
 import { LocalizedInput, pct, Section } from "./ui";
 
@@ -113,10 +113,10 @@ export default function OwnPromosPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label={L("مربوط بعرض", "Linked offer")} value={edit.promotionId ?? ""} onChange={(e) => setEdit({ ...edit, promotionId: e.target.value || null })} options={[{ value: "", label: "—" }, ...promos.map((p) => ({ value: p.id, label: loc(p.name) }))]} />
               <Select label={L("لما يدوس يفتح صنف", "Tap opens item")} value={edit.itemId ?? ""} onChange={(e) => setEdit({ ...edit, itemId: e.target.value || null })} options={[{ value: "", label: "—" }, ...menu.map((m) => ({ value: m.id, label: loc(m.name) }))]} />
-              <Input type="datetime-local" label={L("يبدأ", "Starts")} value={edit.window?.startsAt?.slice(0, 16) ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: e.target.value ? new Date(e.target.value).toISOString() : null, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: edit.window?.to } })} />
-              <Input type="datetime-local" label={L("ينتهي", "Ends")} value={edit.window?.endsAt?.slice(0, 16) ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null, from: edit.window?.from, to: edit.window?.to } })} />
-              <Input type="time" label={L("كل يوم من", "Daily from")} value={edit.window?.from ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: e.target.value || null, to: edit.window?.to } })} />
-              <Input type="time" label={L("لحد", "to")} value={edit.window?.to ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: e.target.value || null } })} />
+              <DateTimeInput label={L("يبدأ", "Starts")} value={edit.window?.startsAt} onChange={(v) => setEdit({ ...edit, window: { startsAt: v, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: edit.window?.to } })} />
+              <DateTimeInput label={L("ينتهي", "Ends")} edge="end" value={edit.window?.endsAt} onChange={(v) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: v, from: edit.window?.from, to: edit.window?.to } })} />
+              <TimeSelect label={L("كل يوم من", "Daily from")} empty={L("طول اليوم", "All day")} value={edit.window?.from} onChange={(v) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: v, to: edit.window?.to } })} />
+              <TimeSelect label={L("لحد", "to")} empty={L("طول اليوم", "All day")} value={edit.window?.to} onChange={(v) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: v } })} />
             </div>
           </div>
         ) : null}
