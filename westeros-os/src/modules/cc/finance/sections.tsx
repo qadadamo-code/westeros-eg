@@ -61,7 +61,7 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/selling", label: "ملخص", icon: <LayoutDashboard />, area: "finance.sales" },
       { to: "/finance/day", label: "إقفال اليوم", icon: <CalendarCheck />, area: "finance.sales", simple: true },
       { to: "/finance/sales", label: "المبيعات اليومية والتسويات", icon: <ReceiptText />, area: "finance.sales", simple: true },
-      { to: "/finance/sales-invoice", label: "فاتورة مبيعات", icon: <FileSpreadsheet />, area: "finance.sales", hidden: true },
+      { to: "/finance/sales-invoice", label: "فاتورة مبيعات", icon: <FileSpreadsheet />, area: "finance.sales", simple: true },
       { to: "/finance/delivery-fees", label: "رسوم التوصيل الشهرية", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/partners", label: "تسويات شركات التوصيل والتطبيقات", icon: <HandCoins />, area: "finance.sales", simple: true },
       { to: "/finance/visa", label: "ماكينات الفيزا", icon: <CreditCard />, area: "finance.sales", simple: true },

@@ -9,23 +9,45 @@ import type { Units } from "@/lib/money";
 import { applyMoves, levelId } from "@/modules/inventory/stock";
 import { toBaseQty } from "../lib";
 import { cairoDay, JournalError } from "./journal";
-import { postSystem, type Actor } from "./journalOps";
+import { journalContext, postSystem, type Actor } from "./journalOps";
 import { partyAccount } from "./parties";
 import { EMPLOYEE, EMPLOYEE_LINK } from "./payroll";
+import { SUPPLIER, SUPPLIER_LINK } from "./purchases";
+import { CUSTOMER_LINK } from "./customerCredit";
 import { syncStock } from "./sync";
 
 export const STAFF_SALE = "staff-sale";
 export const STAFF_SALE_REF = "fin_staff_sale";
 
-export interface StaffSaleLine { itemId: string; locationId: string; /** in the item's line unit (كيلو، كرتونة…) */ qty: number; /** per line unit */ price: Units }
-export interface StaffSaleInput { employeeId: string; date: string; payment: "employee" | "cash"; moneyId: string | null; revenueId: string; lines: StaffSaleLine[]; note: string }
-export interface StaffSaleData extends StaffSaleInput { total: Units; cost: Units; entryId: string | null; by: string }
+/**
+ * Saqr 2026-12-20: نفس الفاتورة لأي مستفيد: موظف أو مورد أو زبون. الآجل بيتسجل على حساب المستفيد نفسه
+ * (سلف الموظف، حساب المورد بيقل اللي علينا له، حساب الزبون تحت العملاء).
+ */
+export type SaleParty = "employee" | "supplier" | "customer";
+export const PARTY_LABEL: Record<SaleParty, string> = { employee: "موظف", supplier: "مورد", customer: "زبون" };
+export interface StaffSaleLine { itemId: string; locationId: string; /** in the item's line unit (كيلو، كرتونة…) */ qty: number; /** per line unit */ price: Units; /** ضريبة القيمة المضافة، basis points */ vatBp?: number }
+export interface StaffSaleInput {
+  /** older invoices: employee only */ party?: SaleParty;
+  /** the employee (legacy name) or, with party, the supplier/customer id */ employeeId: string;
+  date: string; payment: "employee" | "credit" | "cash"; moneyId: string | null; revenueId: string; lines: StaffSaleLine[]; note: string;
+  discount?: Units; branchId?: string | null;
+}
+export interface StaffSaleData extends StaffSaleInput { total: Units; net?: Units; vat?: Units; cost: Units; entryId: string | null; by: string }
 export const staffSaleOf = (d: FinDoc) => d.data as unknown as StaffSaleData;
+export const partyOf = (v: Pick<StaffSaleInput, "party">): SaleParty => v.party ?? "employee";
+export const onAccount = (v: Pick<StaffSaleInput, "payment">) => v.payment !== "cash";
 
 export const saleTotal = (lines: Pick<StaffSaleLine, "qty" | "price">[]) => lines.reduce((s, l) => s + Math.round(l.qty * l.price), 0);
+export function saleTotals(lines: StaffSaleLine[], discount: Units = 0) {
+  const gross = saleTotal(lines);
+  const vat = lines.reduce((s, l) => s + Math.round((Math.round(l.qty * l.price) * (l.vatBp ?? 0)) / 10000), 0);
+  const net = gross - discount;
+  return { gross, discount, net, vat, total: net + vat };
+}
 
 export function staffSaleProblem(v: StaffSaleInput): string {
-  if (!v.employeeId) return "اختر الموظف (البيع للموظفين بس)";
+  const party = partyOf(v);
+  if (!v.employeeId) return party === "employee" && !v.party ? "اختر الموظف (البيع للموظفين بس)" : `اختر ال${PARTY_LABEL[party]}`;
   if (!v.date) return "اختر التاريخ";
   if (!v.lines.length) return "ضيف صنف";
   for (const l of v.lines) {
@@ -34,6 +56,7 @@ export function staffSaleProblem(v: StaffSaleInput): string {
     if (!(l.price > 0)) return "اكتب سعر البيع في كل سطر";
   }
   if (!v.revenueId) return "اختر حساب الإيراد";
+  if ((v.discount ?? 0) < 0 || (v.discount ?? 0) > saleTotal(v.lines)) return "الخصم أكبر من قيمة الفاتورة";
   if (v.payment === "cash" && !v.moneyId) return "اختر الخزينة أو البنك";
   return "";
 }
@@ -43,8 +66,18 @@ const momentOf = (date: string) => (date === cairoDay(new Date().toISOString()) 
 export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Promise<FinDoc> {
   const problem = staffSaleProblem(v);
   if (problem) throw new JournalError(problem);
-  const emp = await db.get("finDocs", v.employeeId);
-  if (!emp || emp.kind !== EMPLOYEE) throw new JournalError("الموظف غير موجود");
+  const party = partyOf(v);
+  let who: { id: string; name: string; branchId: string | null };
+  if (party === "customer") {
+    const c = await db.get("customers", v.employeeId);
+    if (!c) throw new JournalError("الزبون غير موجود");
+    who = { id: c.id, name: c.name || c.phone, branchId: null };
+  } else {
+    const d = await db.get("finDocs", v.employeeId);
+    if (!d || d.kind !== (party === "supplier" ? SUPPLIER : EMPLOYEE)) throw new JournalError(`ال${PARTY_LABEL[party]} غير موجود`);
+    who = { id: d.id, name: d.name, branchId: d.branchId ?? null };
+  }
+  const branchId = v.branchId ?? who.branchId;
   const items = new Map((await db.list("stockItems")).map((i) => [i.id, i]));
   const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l]));
   // nothing leaves a warehouse that does not hold it
@@ -61,19 +94,32 @@ export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Pr
     const have = (await db.get("stockLevels", k))?.qty ?? 0;
     if ((need.get(k) ?? 0) > have + 1e-6) throw new JournalError(`الكمية المتوفرة من ${item.name.ar} في ${loc.name.ar} أقل من المطلوب`);
   }
-  const total = saleTotal(v.lines);
+  const t = saleTotals(v.lines, v.discount ?? 0);
+  const total = t.total;
   const docs = await db.list("finDocs", { where: { kind: STAFF_SALE } });
   const code = String(Math.max(0, ...docs.map((d) => Number(d.code) || 0)) + 1);
-  const data: StaffSaleData = { ...v, moneyId: v.payment === "cash" ? v.moneyId : null, note: v.note.trim(), total, cost: 0, entryId: null, by: actor.name };
-  const doc = await db.insert("finDocs", { kind: STAFF_SALE, code, name: emp.name, branchId: emp.branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
-  const memo = `فاتورة مبيعات ${code} للموظف ${emp.name}`;
+  const data: StaffSaleData = { ...v, party, branchId, moneyId: v.payment === "cash" ? v.moneyId : null, note: v.note.trim(), total, net: t.net, vat: t.vat, cost: 0, entryId: null, by: actor.name };
+  const doc = await db.insert("finDocs", { kind: STAFF_SALE, code, name: who.name, branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
+  const memo = `فاتورة مبيعات ${code} لل${PARTY_LABEL[party]} ${who.name}`;
   const moves = await applyMoves(db, v.lines.map((l) => { const item = items.get(l.itemId)!, loc = locs.get(l.locationId)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "sale" as const, qty: -toBaseQty(l.qty, item), refType: STAFF_SALE_REF, refId: doc.id, groupId: doc.id, note: memo, at: momentOf(v.date) }; }), { items });
   await syncStock(db);
   const cost = moves.reduce((s, m) => s - m.value, 0);
-  const debit = v.payment === "cash" ? v.moneyId! : (await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: emp.id, name: emp.name, kind: "employee" })).id;
+  const acc = party === "customer" ? await partyAccount(db, { key: "customers", linkType: CUSTOMER_LINK, linkId: who.id, name: who.name, kind: "customer" })
+    : party === "supplier" ? await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: who.id, name: who.name, kind: "supplier" })
+      : await partyAccount(db, { key: "staff.advances", linkType: EMPLOYEE_LINK, linkId: who.id, name: who.name, kind: "employee" });
+  const j = await journalContext(db);
+  const vatId = t.vat ? j.accounts.find((a) => a.code === j.settings.links["vat.output"])?.id : undefined;
+  if (t.vat && !vatId) throw new JournalError("ربط الحسابات ناقص: حساب ضريبة المبيعات (vat.output)");
+  // نقدي: the party's account is debited and credited the total too, so the invoice shows in its statement
+  const lines = [
+    { account: acc.id, debit: total, credit: 0 },
+    { account: v.revenueId, debit: 0, credit: t.net, branchId },
+    ...(t.vat ? [{ account: vatId!, debit: 0, credit: t.vat, branchId }] : []),
+    ...(onAccount(v) ? [] : [{ account: acc.id, debit: 0, credit: total }, { account: v.moneyId!, debit: total, credit: 0 }]),
+  ];
   const e = await postSystem(db, {
-    date: v.date, memo, branchId: emp.branchId, kind: "auto", sourceType: STAFF_SALE, sourceId: doc.id, meta: { employeeId: emp.id, party: emp.name },
-    lines: [{ account: debit, debit: total, credit: 0 }, { account: v.revenueId, debit: 0, credit: total, branchId: emp.branchId }],
+    date: v.date, memo, branchId, kind: "auto", sourceType: STAFF_SALE, sourceId: doc.id, meta: { [party === "employee" ? "employeeId" : `${party}Id`]: who.id, party: who.name },
+    lines,
   });
   return db.update("finDocs", doc.id, { data: { ...data, cost, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
 }
