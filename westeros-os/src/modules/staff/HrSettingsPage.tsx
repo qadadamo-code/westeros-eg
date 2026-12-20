@@ -4,7 +4,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { ShiftTemplate } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major, UNITS_PER_MAJOR } from "@/lib/money";
-import { Button, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Button, Input, Segmented, Select, Switch, useToast, TimeField } from "@/ui";
 import { useHr } from "@/modules/hr/useHr";
 import { DEFAULT_HR, EG_TAX_BRACKETS_2026, type HrSettings } from "@/modules/hr/lib/settings";
 import { STATION } from "@/modules/hr/labels";
@@ -221,8 +221,8 @@ function TemplatesSection() {
             <input type="color" aria-label={L("اللون", "Colour")} value={t.color} onChange={(e) => upd(t, { color: e.target.value })} className="size-11 cursor-pointer rounded-xl border border-line bg-transparent" />
             <Input aria-label={L("الاسم", "Name")} value={t.name.ar} onChange={(e) => upd(t, { name: { ...t.name, ar: e.target.value } })} />
             <Input aria-label="Name (EN)" dir="ltr" value={t.name.en} onChange={(e) => upd(t, { name: { ...t.name, en: e.target.value } })} />
-            <Input aria-label={L("من", "From")} type="time" value={t.start} onChange={(e) => upd(t, { start: e.target.value })} />
-            <Input aria-label={L("لحد", "To")} type="time" value={t.end} onChange={(e) => upd(t, { end: e.target.value })} />
+            <TimeField aria-label={L("من", "From")} value={t.start} onChange={(e) => upd(t, { start: e.target.value })} />
+            <TimeField aria-label={L("لحد", "To")} value={t.end} onChange={(e) => upd(t, { end: e.target.value })} />
             <Input aria-label={L("بريك", "Break")} type="number" className="w-20" value={t.breakMin} onChange={(e) => upd(t, { breakMin: Number(e.target.value) || 0 })} />
             <Select aria-label={L("القسم", "Station")} value={t.station ?? ""} onChange={(e) => upd(t, { station: e.target.value || null })} options={[{ value: "", label: "—" }, ...Object.entries(STATION).map(([k, v]) => ({ value: k, label: v[lang] }))]} />
             <button type="button" className="grid size-11 place-items-center rounded-xl text-muted hover:bg-danger-soft hover:text-danger" aria-label={L("امسح", "Delete")} onClick={() => db.remove("shiftTemplates", t.id)}><Trash2 className="size-4" /></button>

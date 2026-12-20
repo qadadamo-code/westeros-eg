@@ -5,7 +5,7 @@ import type { RotaShift, ShiftTemplate } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
-import { Badge, Button, Dialog, EmptyState, IconButton, Input, Select, useToast } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, IconButton, Input, Select, useToast, TimeField } from "@/ui";
 import { useHr } from "@/modules/hr/useHr";
 import { copyWeek, decideSwap, publishWeek, saveShift, moveShift } from "@/modules/hr/ops";
 import { addDays, dateRange, hm, weekStart, weekday } from "@/modules/hr/lib/tz";
@@ -298,8 +298,8 @@ function ShiftDialog({ shift, templates, onClose }: { shift: Partial<RotaShift>;
         </div>
         <Select label={L("الموظف", "Staff")} value={s.membershipId ?? ""} onChange={(e) => set("membershipId", e.target.value || null)} options={[{ value: "", label: L("وردية مفتوحة", "Open shift") }, ...hr.active.map((m) => ({ value: m.id, label: m.name }))]} />
         <Input label={L("اليوم", "Day")} type="date" value={s.date ?? ""} onChange={(e) => set("date", e.target.value)} />
-        <Input label={L("من", "From")} type="time" value={s.start ?? ""} onChange={(e) => set("start", e.target.value)} />
-        <Input label={L("لحد", "To")} type="time" value={s.end ?? ""} onChange={(e) => set("end", e.target.value)} hint={s.start && s.end && hm(s.end) <= hm(s.start) ? L("بتعدّي نص الليل", "crosses midnight") : undefined} />
+        <TimeField label={L("من", "From")} value={s.start ?? ""} onChange={(e) => set("start", e.target.value)} />
+        <TimeField label={L("لحد", "To")} value={s.end ?? ""} onChange={(e) => set("end", e.target.value)} hint={s.start && s.end && hm(s.end) <= hm(s.start) ? L("بتعدّي نص الليل", "crosses midnight") : undefined} />
         <Input label={L("بريك (دقيقة)", "Break (min)")} type="number" min={0} value={s.breakMin ?? 0} onChange={(e) => set("breakMin", Number(e.target.value) || 0)} />
         <Select label={L("القسم", "Station")} value={s.station ?? ""} onChange={(e) => set("station", e.target.value || null)} options={[{ value: "", label: "—" }, ...Object.entries(STATION).map(([k, v]) => ({ value: k, label: v[lang] }))]} />
         <div className="sm:col-span-2">

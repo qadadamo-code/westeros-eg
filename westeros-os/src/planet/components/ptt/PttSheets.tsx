@@ -21,6 +21,7 @@ import { useT, tNow } from '@planet/i18n/client'
 import '@planet/i18n/parts/voice.ar.ptt'
 import { intlTag } from '@planet/lib/intlLocale'
 import { showPersonNow } from '@planet/lib/nameDisplay'
+import { TimeField } from "@/ui";
 
 const ROLE_AR: Record<string, string> = { get owner() { return tNow('vcPttSheets.owner') }, get mod() { return tNow('vcPttSheets.moderator') }, get member() { return tNow('vcPttSheets.member') }, get listen() { return tNow('vcPttSheets.listenOnly') } }
 const KEY_NAMES: Record<string, string> = { get Space() { return tNow('vcPttSheets.space') }, get ControlRight() { return tNow('vcPttSheets.rightCtrl') }, get ControlLeft() { return tNow('vcPttSheets.leftCtrl') }, get AltRight() { return tNow('vcPttSheets.rightAlt') }, get ShiftRight() { return tNow('vcPttSheets.rightShift') }, F8: 'F8', F9: 'F9', Backquote: '`' }
@@ -110,8 +111,8 @@ export function SettingsSheet({ open, onClose, prefs, setPrefs, channels, status
         <Toggle on={prefs.dnd.on} onChange={v => set('dnd', { ...prefs.dnd, on: v })} label={tr('vcPttSheets.dailyDoNotDisturb')} hint={tr('vcPttSheets.noAutoplayAndNo')} />
         {prefs.dnd.on && (
           <div className="flex items-center gap-2 px-2 text-[0.8125rem] font-bold text-slate-700 dark:text-slate-200">
-            {tr('portal.report.from')} <input type="time" value={prefs.dnd.from} onChange={e => set('dnd', { ...prefs.dnd, from: e.target.value })} aria-label={tr('vcPttSheets.doNotDisturbStart')} className="rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-800" />
-            {tr('portal.report.to')} <input type="time" value={prefs.dnd.to} onChange={e => set('dnd', { ...prefs.dnd, to: e.target.value })} aria-label={tr('vcPttSheets.doNotDisturbEnd')} className="rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-800" />
+            {tr('portal.report.from')} <TimeField value={prefs.dnd.from} onChange={e => set('dnd', { ...prefs.dnd, from: e.target.value })} aria-label={tr('vcPttSheets.doNotDisturbStart')} wrapClassName="inline-block w-32" />
+            {tr('portal.report.to')} <TimeField value={prefs.dnd.to} onChange={e => set('dnd', { ...prefs.dnd, to: e.target.value })} aria-label={tr('vcPttSheets.doNotDisturbEnd')} wrapClassName="inline-block w-32" />
           </div>
         )}
       </section>

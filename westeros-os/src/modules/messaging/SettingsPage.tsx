@@ -18,7 +18,7 @@ import { apiAuth } from "@/lib/notify/register";
 import { API_KEY_STORAGE, DEFAULT_MESSAGING, messagingSettingsOf, type BspProvider, type MessagingMode, type MessagingSettings } from "@/lib/notify/settings";
 import type { NotifyStage } from "@/modules/guest/notify/templates";
 import { PageHeader } from "@/shell/PageHeader";
-import { Badge, Button, Card, CardHeader, Input, Select, Switch, Textarea, useToast } from "@/ui";
+import { Badge, Button, Card, CardHeader, Input, Select, Switch, Textarea, useToast, TimeField } from "@/ui";
 import { SettingsNav } from "../settings/SettingsNav";
 import { useMessagingSettings } from "./useMessaging";
 
@@ -212,8 +212,8 @@ export default function MessagingSettingsPage() {
               </div>
               {!s.businessHours.useBranchHours ? (
                 <div className="grid grid-cols-2 gap-3">
-                  <Input type="time" label={L("بنفتح", "Open")} value={s.businessHours.open} onChange={(e) => set({ businessHours: { ...s.businessHours, open: e.target.value } })} disabled={!editable} />
-                  <Input type="time" label={L("بنقفل", "Close")} value={s.businessHours.close} onChange={(e) => set({ businessHours: { ...s.businessHours, close: e.target.value } })} disabled={!editable} />
+                  <TimeField label={L("بنفتح", "Open")} value={s.businessHours.open} onChange={(e) => set({ businessHours: { ...s.businessHours, open: e.target.value } })} disabled={!editable} />
+                  <TimeField label={L("بنقفل", "Close")} value={s.businessHours.close} onChange={(e) => set({ businessHours: { ...s.businessHours, close: e.target.value } })} disabled={!editable} />
                 </div>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -228,8 +228,8 @@ export default function MessagingSettingsPage() {
             <CardHeader icon={<MoonStar />} title={L("ساعات الهدوء وحدود التسويق", "Quiet hours & marketing limits")} />
             <div className="grid gap-3 px-5 pb-5 sm:grid-cols-4 sm:items-end">
               <div className="sm:col-span-4"><Switch label={L("ماتبعتش تسويق في ساعات الهدوء (بيتأجل)", "No marketing in quiet hours (postponed)")} checked={s.quietHours.enabled} disabled={!editable} onChange={(v) => set({ quietHours: { ...s.quietHours, enabled: v } })} /></div>
-              <Input type="time" label={L("من", "From")} value={s.quietHours.start} onChange={(e) => set({ quietHours: { ...s.quietHours, start: e.target.value } })} disabled={!editable} />
-              <Input type="time" label={L("لحد", "Until")} value={s.quietHours.end} onChange={(e) => set({ quietHours: { ...s.quietHours, end: e.target.value } })} disabled={!editable} />
+              <TimeField label={L("من", "From")} value={s.quietHours.start} onChange={(e) => set({ quietHours: { ...s.quietHours, start: e.target.value } })} disabled={!editable} />
+              <TimeField label={L("لحد", "Until")} value={s.quietHours.end} onChange={(e) => set({ quietHours: { ...s.quietHours, end: e.target.value } })} disabled={!editable} />
               <Input type="number" min={0} max={14} label={L("رسايل تسويق للزبون في الأسبوع", "Marketing per customer / week")} value={String(s.marketingCapPerWeek)} onChange={(e) => set({ marketingCapPerWeek: Math.max(0, Math.min(14, Number(e.target.value) || 0)) })} disabled={!editable} wrapClassName="sm:col-span-2" />
             </div>
           </Card>

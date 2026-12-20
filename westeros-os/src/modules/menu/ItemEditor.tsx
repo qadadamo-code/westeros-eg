@@ -6,7 +6,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { AvailabilityWindow, MenuItem, MenuTag, SalesChannel } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney } from "@/lib/money";
-import { Badge, Button, Dialog, Input, Select, Switch, Tabs, useToast } from "@/ui";
+import { Badge, Button, Dialog, Input, Select, Switch, Tabs, useToast, TimeField } from "@/ui";
 import { LocalizedInput, MoneyInput } from "@/modules/marketing/ui";
 import { costTone, margin, netPrice, priceForTarget } from "@/modules/inventory/costing";
 import { defaultModifierIds, menuItemCost } from "@/modules/inventory/menuCost";
@@ -173,9 +173,9 @@ export function ItemEditor({ item, categoryId, onClose }: { item: MenuItem | nul
                         <button key={di} type="button" aria-pressed={w.days.includes(di)} onClick={() => setWindow(i, { days: w.days.includes(di) ? w.days.filter((y) => y !== di) : [...w.days, di].sort() })} className={`grid size-9 place-items-center rounded-lg text-[13px] font-semibold ${w.days.includes(di) ? "bg-primary text-primary-ink" : "bg-surface-2"}`}>{x}</button>
                       ))}
                     </div>
-                    <input type="time" aria-label={L("من", "From")} value={w.from} onChange={(e) => setWindow(i, { from: e.target.value })} className="h-10 rounded-xl border border-line bg-surface px-2" />
+                    <TimeField aria-label={L("من", "From")} value={w.from} onChange={(e) => setWindow(i, { from: e.target.value })} wrapClassName="inline-block w-32" />
                     <span>–</span>
-                    <input type="time" aria-label={L("إلى", "To")} value={w.to} onChange={(e) => setWindow(i, { to: e.target.value })} className="h-10 rounded-xl border border-line bg-surface px-2" />
+                    <TimeField aria-label={L("إلى", "To")} value={w.to} onChange={(e) => setWindow(i, { to: e.target.value })} wrapClassName="inline-block w-32" />
                     <button type="button" aria-label={L("شيل", "Remove")} className="grid size-10 place-items-center rounded-xl text-danger hover:bg-danger-soft" onClick={() => set("schedule", (d.schedule ?? []).filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
                   </div>
                 ))}

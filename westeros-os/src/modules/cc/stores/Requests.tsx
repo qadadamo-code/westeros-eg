@@ -15,7 +15,7 @@ import { LabelDialog } from "@/modules/production/LabelDialog";
 import { useDb, useLive } from "@/data/hooks";
 import type { MfgBatch, StockRequest } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column, LocalDateTimeField, TimeField } from "@/ui";
 import { labelSizes, saveLabelSize, savedLabelSize } from "@/modules/production/Label";
 import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, REQUEST_STATUS, requestOpen, storeTypeName, toLine } from "../lib";
 import { isManagement, memberCan } from "../perms";
@@ -179,7 +179,7 @@ function RequestDialog({ cc, number, initial, onClose }: { cc: Cc; number: numbe
       footer={<div className="flex items-center justify-end gap-2">{!branch ? <span className="me-auto text-[13px] text-danger">مكان عملك مش متحدد. اطلب من الإدارة تحدده من المستخدمين.</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!valid} onClick={save}>إرسال الطلب</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="التاريخ والوقت" type="datetime-local" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
+          <LocalDateTimeField label="التاريخ والوقت" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
           <Input label="موعد التوريد" hint="تلقائي: بعد يوم من تاريخ الطلب" type="date" dir="ltr" value={due} onChange={(e) => setDueTyped(e.target.value || null)} />
           {pick ? (
             <Select label="اسم الفرع" value={chosen} onChange={(e) => setChosen(e.target.value)} options={cc.branches.length ? cc.branches.map((b) => ({ value: b.id, label: b.name.ar })) : [{ value: "", label: "لا يوجد فرع" }]} />
@@ -598,7 +598,7 @@ function AutoSupplyDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
           return (
             <li key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-3 py-2.5">
               <span className="min-w-0 flex-1"><Switch checked={c.on} onChange={(on) => setCfg((p) => ({ ...p, [b.id]: { ...c, on } }))} label={b.name.ar} /></span>
-              <Input aria-label={`ساعة ${b.name.ar}`} type="time" dir="ltr" wrapClassName="w-32" disabled={!c.on} value={c.time} onChange={(e) => setCfg((p) => ({ ...p, [b.id]: { ...c, time: e.target.value || "09:00" } }))} />
+              <TimeField aria-label={`ساعة ${b.name.ar}`} dir="ltr" wrapClassName="w-32" disabled={!c.on} value={c.time} onChange={(e) => setCfg((p) => ({ ...p, [b.id]: { ...c, time: e.target.value || "09:00" } }))} />
             </li>
           );
         })}

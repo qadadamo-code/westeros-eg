@@ -7,7 +7,7 @@ import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { major } from "@/lib/money";
 import { latinDigits } from "@/lib/arabic";
-import { Badge, Button, Card, EmptyState, Input, Money, Segmented, Select, Switch, useToast } from "@/ui";
+import { Badge, Button, Card, EmptyState, Input, Money, Segmented, Select, Switch, useToast, TimeField } from "@/ui";
 import { PageHeader } from "@/shell/PageHeader";
 import { SettingsNav } from "@/modules/settings/SettingsNav";
 import { areaKm2 } from "./geo";
@@ -168,8 +168,8 @@ function ZonesEditor() {
               <Switch checked={!!draft.hours} onChange={(v) => set({ hours: v ? { open: "12:00", close: "23:00" } : null })} label={L("مواعيد خاصة للمنطقة", "Zone-specific hours")} description={L("مقفول = طول ما الفرع فاتح", "Off = whenever the branch is open")} />
               {draft.hours ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <Input type="time" label={L("من", "From")} value={draft.hours.open} onChange={(e) => set({ hours: { ...draft.hours!, open: e.target.value } })} dir="ltr" />
-                  <Input type="time" label={L("لحد", "Until")} value={draft.hours.close} onChange={(e) => set({ hours: { ...draft.hours!, close: e.target.value } })} dir="ltr" />
+                  <TimeField label={L("من", "From")} value={draft.hours.open} onChange={(e) => set({ hours: { ...draft.hours!, open: e.target.value } })} dir="ltr" />
+                  <TimeField label={L("لحد", "Until")} value={draft.hours.close} onChange={(e) => set({ hours: { ...draft.hours!, close: e.target.value } })} dir="ltr" />
                 </div>
               ) : null}
               <Switch checked={draft.active} onChange={(v) => set({ active: v })} label={L("المنطقة شغالة", "Zone active")} />

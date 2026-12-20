@@ -6,7 +6,7 @@ import { ExternalLink, FolderPlus, MoveRight, Pencil, Plus, Store, Trash2 } from
 import { useSession } from "@/auth/session";
 import { useDb } from "@/data/hooks";
 import type { Branch } from "@/data/types";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column, TimeField } from "@/ui";
 import { ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { ensureBranchAccounts } from "../finance/treasuryOps";
@@ -194,8 +194,8 @@ function WeekHoursEditor({ value, onChange }: { value: WeekHours; onChange: (w: 
       {value.map((x, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2">
           <span className="w-16 text-[14px] font-semibold">{WEEK_DAYS[i]}</span>
-          <label className="flex items-center gap-1.5 text-[13px] text-muted">من<input type="time" dir="ltr" disabled={x.closed} value={x.open} onChange={(e) => set(i, { open: e.target.value })} className="num h-9 rounded-lg border border-line bg-surface px-2 text-[14px] text-ink disabled:opacity-40" /></label>
-          <label className="flex items-center gap-1.5 text-[13px] text-muted">إلى<input type="time" dir="ltr" disabled={x.closed} value={x.close} onChange={(e) => set(i, { close: e.target.value })} className="num h-9 rounded-lg border border-line bg-surface px-2 text-[14px] text-ink disabled:opacity-40" /></label>
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">من<TimeField dir="ltr" disabled={x.closed} value={x.open} onChange={(e) => set(i, { open: e.target.value })} wrapClassName="inline-block w-32" /></label>
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">إلى<TimeField dir="ltr" disabled={x.closed} value={x.close} onChange={(e) => set(i, { close: e.target.value })} wrapClassName="inline-block w-32" /></label>
           <label className="flex cursor-pointer items-center gap-1.5 text-[13px]"><input type="checkbox" className="size-4 accent-[var(--color-brand,#F8BB18)]" checked={x.closed} onChange={(e) => set(i, { closed: e.target.checked })} />إجازة</label>
         </div>
       ))}

@@ -9,7 +9,7 @@ import { BarChart3, Camera, ClipboardCheck, Image as ImageIcon, Plus, Trash2, Us
 import { useLive, useRepo } from "@/data/hooks";
 import type { HallSetup, PrintSetup, StaffTask } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, IconButton, Input, Segmented, Switch } from "@/ui";
+import { Badge, Button, Card, Dialog, IconButton, Input, Segmented, Switch, TimeField } from "@/ui";
 import { memberReport, modeOf, periodRange, type PeriodKey } from "./logic";
 import { whenOf } from "./MyTasks";
 import { photoUrl } from "./photo";
@@ -79,8 +79,8 @@ function Editor({ hall, save, readOnly, branchId }: Props) {
                 {mode === "at" ? <Times t={t} readOnly={readOnly} onChange={(at) => edit(t.id, { at })} /> : (
                   <div className="grid items-end gap-2 sm:grid-cols-3">
                     {mode === "every" ? <Input label="كل (دقيقة)" inputMode="numeric" defaultValue={String(t.everyMin)} disabled={readOnly} onBlur={(e) => { const v = Math.max(5, Math.round(Number(e.target.value) || 60)); if (v !== t.everyMin) edit(t.id, { everyMin: v }); }} /> : null}
-                    <Input label={mode === "shift" ? "الدوام من" : "من"} type="time" defaultValue={t.from ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.from ?? "") && edit(t.id, { from: e.target.value })} />
-                    <Input label="لحد" type="time" defaultValue={t.to ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.to ?? "") && edit(t.id, { to: e.target.value })} />
+                    <TimeField label={mode === "shift" ? "الدوام من" : "من"} defaultValue={t.from ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.from ?? "") && edit(t.id, { from: e.target.value })} />
+                    <TimeField label="لحد" defaultValue={t.to ?? ""} disabled={readOnly} onBlur={(e) => e.target.value !== (t.to ?? "") && edit(t.id, { to: e.target.value })} />
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[13px]">
@@ -139,7 +139,7 @@ function Times({ t, readOnly, onChange }: { t: StaffTask; readOnly: boolean; onC
       </div>
       {readOnly ? null : (
         <div className="flex items-end gap-2">
-          <Input label="ميعاد" type="time" value={v} onChange={(e) => setV(e.target.value)} />
+          <TimeField label="ميعاد" value={v} onChange={(e) => setV(e.target.value)} />
           <Button size="sm" variant="outline" icon={<Plus />} onClick={add} disabled={!v}>ضيف</Button>
         </div>
       )}
