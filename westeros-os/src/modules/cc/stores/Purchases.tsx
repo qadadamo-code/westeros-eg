@@ -13,7 +13,7 @@ import { CalendarClock, PackageCheck, Pencil, Play, Plus, ShoppingCart, Trash2 }
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { StockRequest } from "@/data/types";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column, LocalDateTimeField } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
 import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, REQUEST_STATUS, requestOpen } from "../lib";
 import { isManagement, memberCan } from "../perms";
 import { ReadOnly, StockLines, type QtyLine } from "../ui";
@@ -128,7 +128,7 @@ function PurchaseDialog({ cc, row, number, onClose }: { cc: Cc; row: StockReques
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!good.length || !due} onClick={save}>{row ? "حفظ" : "إرسال الطلب"}</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <LocalDateTimeField label="التاريخ والوقت" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
+          <Input label="التاريخ والوقت" type="datetime-local" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
           <Input label="مطلوب يوم" hint="تلقائي: بعد يوم من تاريخ الطلب" type="date" dir="ltr" value={due} onChange={(e) => setDueTyped(e.target.value || null)} />
           <ReadOnly label="اسم الموظف">{row?.keeperName || cc.staff?.name || "—"}</ReadOnly>
           <Input label="ملاحظات" value={note} onChange={(e) => setNote(e.target.value)} />

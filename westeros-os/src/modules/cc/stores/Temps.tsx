@@ -9,7 +9,7 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useScope } from "@/data/hooks";
 import type { StorageLocation } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, EmptyState, Input, useToast, TimeField } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, useToast } from "@/ui";
 import { listsOf } from "../lib";
 import { isManagement } from "../perms";
 import { useCc } from "../useCc";
@@ -196,8 +196,8 @@ function SetupDialog({ cold, rangeOf, times, onClose }: { cold: { l: StorageLoca
       footer={<div className="flex w-full gap-2"><Button icon={<Check />} onClick={() => void save()}>احفظ</Button><Button variant="ghost" icon={<X />} onClick={onClose}>إلغاء</Button></div>}>
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-[13px]"><span className="text-ink-3">قراية {SLOT[0]}</span><TimeField value={tm[0]} onChange={(e) => setTm([e.target.value, tm[1]])} /></label>
-          <label className="grid gap-1 text-[13px]"><span className="text-ink-3">قراية {SLOT[1]}</span><TimeField value={tm[1]} onChange={(e) => setTm([tm[0], e.target.value])} /></label>
+          <label className="grid gap-1 text-[13px]"><span className="text-ink-3">قراية {SLOT[0]}</span><Input type="time" value={tm[0]} onChange={(e) => setTm([e.target.value, tm[1]])} /></label>
+          <label className="grid gap-1 text-[13px]"><span className="text-ink-3">قراية {SLOT[1]}</span><Input type="time" value={tm[1]} onChange={(e) => setTm([tm[0], e.target.value])} /></label>
         </div>
         {cold.map(({ l, kind }) => (
           <div key={l.id} className="grid grid-cols-[1fr_5rem_5rem] items-center gap-2">

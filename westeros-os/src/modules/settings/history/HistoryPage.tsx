@@ -12,7 +12,7 @@ import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { ago, clock, dayLabel, startOfDay } from "@/lib/time";
 import { PageHeader } from "@/shell/PageHeader";
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Input, Spinner, useToast, LocalDateTimeField } from "@/ui";
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Input, Spinner, useToast } from "@/ui";
 import { SettingsNav } from "../SettingsNav";
 import { canRestore, userTypeOf } from "@/modules/cc/lib";
 import { changedFields, fieldsText, opLabel, recordName, standing, tableLabel, undoable } from "./describe";
@@ -181,7 +181,7 @@ export default function HistoryPage() {
             <CardHeader icon={<RotateCcw />} title={L("استرجاع كامل", "Full restore")} subtitle={L("يرجّع كل بيانات المطعم زي ما كانت في الوقت اللي تختاره (آخر 30 يوم)", "Puts all the restaurant's data back as it was at the moment you pick (last 30 days)")} />
             <div className="grid gap-4 px-5 pb-5">
               <div className="flex flex-wrap items-end gap-3">
-                <LocalDateTimeField label={L("ارجع لوقت", "Go back to")} value={when} max={localInput(new Date())} onChange={(e) => setWhen(e.target.value)} wrapClassName="w-full sm:w-72" dir="ltr" />
+                <Input type="datetime-local" label={L("ارجع لوقت", "Go back to")} value={when} max={localInput(new Date())} onChange={(e) => setWhen(e.target.value)} wrapClassName="w-full sm:w-72" dir="ltr" />
                 <div className="flex flex-wrap gap-2">
                   {quick.map(([label, d]) => (
                     <button key={label} type="button" onClick={() => setWhen(localInput(d))} className="h-11 rounded-xl border border-line px-3.5 text-[13.5px] font-semibold hover:bg-surface-2">

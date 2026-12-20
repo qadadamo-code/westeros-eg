@@ -10,7 +10,7 @@ import type { MoveKind, StockMove } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { applyMoves } from "@/modules/inventory/stock";
 import { ItemPicker } from "@/modules/production/ui";
-import { Badge, Button, Card, Dialog, EmptyState, Select, Table, useToast, type Column, LocalDateTimeField } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
 import { fmtAt, fromLocal, lineUnit, nowLocal, num, toBaseQty, toLine } from "../lib";
 import { ExportButton, ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
@@ -147,7 +147,7 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
       footer={<div className="flex items-center justify-end gap-2">{short ? <span className="me-auto text-[13px] text-danger">الكمية أكبر من المتوفر في المخزن</span> : misplaced ? <span className="me-auto text-[13px] text-danger">«{cc.itemById.get(misplaced.itemId)?.name.ar}» مربوط بمخزن تاني في الربط الخاص (الحسابات)</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <LocalDateTimeField label="التاريخ والوقت" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
+          <Input label="التاريخ والوقت" type="datetime-local" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
           <Select label="نوع الحركة" value={type} onChange={(e) => setType(e.target.value as MoveType)} options={(Object.keys(TYPE_LABEL) as MoveType[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
           <Select label={type === "transfer" ? "من مخزن" : "المخزن"} value={from} onChange={(e) => (setFrom(e.target.value), setLines([]))} options={cc.viewWarehouses.map((l) => ({ value: l.id, label: whName(cc, l) }))} />
           {type === "transfer" ? <Select label="الى مخزن" value={to} onChange={(e) => setTo(e.target.value)} options={[{ value: "", label: "اختر المخزن" }, ...cc.warehouses.filter((l) => l.id !== from).map((l) => ({ value: l.id, label: whName(cc, l) }))]} /> : null}

@@ -5,7 +5,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { AttendancePunch, PunchKind } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, StatTile, Table, useToast, TimeField } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, StatTile, Table, useToast } from "@/ui";
 import { useHr } from "@/modules/hr/useHr";
 import { addManualPunch, evaluateRange, importPunches, registerDevice, rotateDeviceSecret, saveProfile, voidPunch, HrError } from "@/modules/hr/ops";
 import { presence, summarize, type DayEval } from "@/modules/hr/lib/attendance";
@@ -196,7 +196,7 @@ function CorrectionDialog({ membershipId, date, onClose }: { membershipId: strin
       </ul>
       <div className="mt-4 grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
         <Select label={L("النوع", "Kind")} value={kind} onChange={(e) => setKind(e.target.value as PunchKind)} options={Object.entries(PUNCH_KIND).map(([k, v]) => ({ value: k, label: v[lang] }))} />
-        <TimeField step={5} label={L("الساعة", "Time")} value={time} onChange={(e) => setTime(e.target.value)} />
+        <Input label={L("الساعة", "Time")} type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         <Input label={L("السبب (إجباري)", "Reason (required)")} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("نسي يبصم — اتأكدت من الكاميرا", "Forgot to clock out — checked CCTV")} />
         <Button icon={<Plus />} disabled={!reason.trim()} onClick={add}>{L("أضف", "Add")}</Button>
       </div>

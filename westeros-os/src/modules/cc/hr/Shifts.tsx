@@ -6,7 +6,7 @@ import type { HrDoc } from "@/data/hrDocTypes";
 import type { RotaShift } from "@/data/types";
 import { useDb, useLive, useRepo } from "@/data/hooks";
 import { useSession } from "@/auth/session";
-import { Badge, Button, Card, CardHeader, IconButton, Input, Select, useToast, TimeField } from "@/ui";
+import { Badge, Button, Card, CardHeader, IconButton, Input, Select, useToast } from "@/ui";
 import { cn } from "@/lib/cn";
 import { useArea } from "../useAccess";
 import { ruleOf, type JobData } from "./model";
@@ -61,8 +61,8 @@ function JobShiftsCard({ hrx, edit }: { hrx: Hrx; edit: boolean }) {
                 {sh.map((s, i) => (
                   <div key={s.id} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1.4fr_1fr_1fr_0.8fr_auto]">
                     <Input label="اسم الشيفت" disabled={!edit} defaultValue={s.name} onBlur={(e) => e.target.value.trim() && e.target.value !== s.name && set(i, { name: e.target.value.trim() })} />
-                    <TimeField label="من" dir="ltr" disabled={!edit} defaultValue={s.start} onBlur={(e) => e.target.value && e.target.value !== s.start && set(i, { start: e.target.value })} />
-                    <TimeField label="لحد" dir="ltr" disabled={!edit} defaultValue={s.end} onBlur={(e) => e.target.value && e.target.value !== s.end && set(i, { end: e.target.value })} />
+                    <Input label="من" type="time" dir="ltr" disabled={!edit} defaultValue={s.start} onBlur={(e) => e.target.value && e.target.value !== s.start && set(i, { start: e.target.value })} />
+                    <Input label="لحد" type="time" dir="ltr" disabled={!edit} defaultValue={s.end} onBlur={(e) => e.target.value && e.target.value !== s.end && set(i, { end: e.target.value })} />
                     <Input label="العدد المطلوب" inputMode="numeric" dir="ltr" disabled={!edit} defaultValue={String(s.need)} onBlur={(e) => { const n = Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0); if (n !== s.need) set(i, { need: n }); }} />
                     {edit ? <IconButton label="شيل الشيفت" onClick={() => save(j, sh.filter((_, k) => k !== i))}><Trash2 /></IconButton> : <span />}
                   </div>

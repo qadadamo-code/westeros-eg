@@ -8,7 +8,7 @@ import { formatMoney, major, sumUnits } from "@/lib/money";
 import { EXTRA_KEYS, pointsFor, type LoyaltyExtras, type PointsBoost, type Reward, type StampCard, type Tier, type TierBasis } from "@/lib/promo";
 import { channelsOf } from "@/data/channels";
 import { listsOf } from "@/modules/cc/lib";
-import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast, TimeField } from "@/ui";
+import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
@@ -202,8 +202,8 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,0.6fr))_auto] sm:items-end">
                 <Input label="الاسم" value={b.name} onChange={(e) => setBoost(i, { name: e.target.value })} />
                 <NumberInput label="المضاعف" step={0.25} suffix="×" value={b.multiplier / 10_000} onChange={(n) => setBoost(i, { multiplier: Math.max(10_000, Math.round(n * 10_000)) })} />
-                <TimeField label="من الساعة" value={b.from} onChange={(e) => setBoost(i, { from: e.target.value })} />
-                <TimeField label="لحد الساعة" value={b.to} onChange={(e) => setBoost(i, { to: e.target.value })} />
+                <Input label="من الساعة" type="time" value={b.from} onChange={(e) => setBoost(i, { from: e.target.value })} />
+                <Input label="لحد الساعة" type="time" value={b.to} onChange={(e) => setBoost(i, { to: e.target.value })} />
                 <IconButton label="امسح" onClick={() => set({ boosts: boosts.filter((_, j) => j !== i) })}><Trash2 /></IconButton>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
