@@ -1,6 +1,7 @@
 /** Shift & drawer: open with a float, paid in/out, no-sale, X report, blind close → Z report with over/short. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { METHOD_LABEL } from "@/lib/receipt/model";
 import { motion } from "motion/react";
 import { AlertTriangle, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Banknote, FileBarChart2, Inbox, Lock, PackageOpen, Printer, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
@@ -188,6 +189,20 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
   const rcIds = [...new Set(receipts.map((r) => r.checkId))];
   const rcOrders = useLive("orders", { where: { checkId: rcIds.length ? rcIds : ["-"] } }, { enabled: rcIds.length > 0 }).data;
   const posSettings = useLive("settings").data[0] ?? null;
+  // المرتجعات في حركات الدرج برقم الطلب (Saqr 2026-12-20): مرتجع كاش لفاتورة فيزا بيبان «صرف كاش» والفيزا بتفضل زي ما هي
+  const rcList = useMemo(() => receipts.filter((r) => r.kind === "RC"), [receipts]);
+  const origIds = [...new Set(rcList.map((r) => r.refundOf).filter((x): x is string => !!x))];
+  const origRows = useLive("receipts", { where: { id: origIds.length ? origIds : ["-"] } }, { enabled: origIds.length > 0 }).data;
+  const refundRows = useMemo(() => rcList.map((r) => {
+    const t = r.payments[0];
+    const tl = (p?: { method: string; label?: string | null }) => (p ? (p.label ?? "").trim() || METHOD_LABEL[p.method as keyof typeof METHOD_LABEL]?.ar || p.method : "");
+    const orig = origRows.find((o) => o.id === r.refundOf);
+    const ot = orig?.payments.find((p) => p.amount > 0) ?? orig?.payments[0];
+    const differs = !!(t && ot && (t.method !== ot.method || ((t.payMethodId ?? null) !== (ot.payMethodId ?? null) && !!t.payMethodId && !!ot.payMethodId)));
+    const no = rcOrders.find((o) => o.checkId === r.checkId)?.number;
+    const amount = r.payments.reduce((a, p) => a + Math.abs(p.amount), 0);
+    return { id: r.id, at: r.issuedAt, by: r.issuedBy, cash: t?.method === "cash", amount, title: `${t?.method === "cash" ? "صرف كاش" : `مرتجع ${tl(t)}`}: مرتجع طلب ${no ? `#${no}` : r.receiptNo}`, note: differs ? `الفاتورة مدفوعة ${tl(ot)}، والمرتجع ${tl(t)}: الفرق اتصحح تلقائي` : "" };
+  }), [rcList, origRows, rcOrders]);
   const openPairs = useMemo(() => openChecks.map((c) => ({ check: c, order: openOrders.find((o) => o.checkId === c.id) ?? null })), [openChecks, openOrders]);
   const x = useMemo(() => {
     if (!shift) return null;
@@ -469,8 +484,19 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
                   </div>
                 }
               />
-              {moves.length ? (
+              {moves.length || refundRows.length ? (
                 <ul className="divide-y divide-line">
+                  {refundRows.map((m) => (
+                    <li key={m.id} className="flex items-center gap-3 px-5 py-3">
+                      <span className={cn("grid size-9 place-items-center rounded-xl", m.cash ? "bg-warn-soft text-warn" : "bg-surface-3 text-ink-2")}><ArrowUpFromLine className="size-4" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">{m.title}</span>
+                        {m.note ? <span className="block text-[12.5px] font-semibold text-primary">{m.note}</span> : null}
+                        <span className="block text-[12.5px] text-muted">{ago(m.at, lang)}{m.by ? ` · ${names.get(m.by)?.name ?? ""}` : ""}{m.cash ? "" : ` · ${L("مش من الدرج", "not from the drawer")}`}</span>
+                      </span>
+                      <span className={cn("num font-semibold", m.cash && "text-warn")}>{formatMoney(-m.amount, { lang, signed: true })}</span>
+                    </li>
+                  ))}
                   {moves.map((m) => (
                     <motion.li key={m.id} initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 px-5 py-3">
                       <span className={cn("grid size-9 place-items-center rounded-xl", m.kind === "in" ? "bg-ok-soft text-ok" : m.kind === "out" ? "bg-warn-soft text-warn" : "bg-surface-3 text-ink-2")}>
