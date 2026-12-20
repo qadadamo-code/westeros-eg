@@ -121,7 +121,7 @@ const Tree = memo(function Tree({ rows, className }: { rows: Row[]; className?: 
       pillClassName="nav-pill"
       accentClassName="bg-[var(--nav-from)]"
       activeIconClassName="text-[var(--nav-from)]"
-      rowClassName="h-10 font-bold"
+      rowClassName="min-h-10 py-1 font-bold"
       renderIcon={(it, on) => <IconWell Icon={iconOf.get(it.href)} tone={on ? "active" : "idle"} />}
     />
   );
@@ -169,11 +169,11 @@ function Group({ m, expanded, open, onToggle, onRows }: { m: ModuleDef; expanded
         aria-expanded={open}
         className={cn(
           "group relative flex w-full items-center gap-2.5 rounded-xl p-1.5 text-[0.8125rem] font-bold transition-colors duration-200",
-          open || live ? "bg-slate-100 text-slate-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800",
+          open || live ? "bg-slate-100 text-slate-900" : "text-slate-700 hover:bg-slate-50 hover:text-slate-900",
         )}
       >
         <IconWell Icon={m.icon as Icon} tone={open || live ? "open" : "idle"} />
-        <span className="nav-label flex-1 whitespace-nowrap text-start">{label}</span>
+        <span className="nav-label min-w-0 flex-1 break-words text-start leading-snug">{label}</span>
         {!open ? <NotifCount module={m} paths={rows.flatMap((r) => r.paths)} /> : null}
         <ChevronDown className={cn("size-3.5 shrink-0 text-slate-400 transition-transform duration-200", open ? "rotate-0 text-slate-500" : "rtl:-rotate-90 ltr:rotate-90")} />
       </button>
@@ -213,7 +213,7 @@ function PinsEditor({ pins, options, onChange, defaults }: { pins: string[]; opt
         return (
           <div key={h} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[0.75rem] font-bold text-slate-700">
             <I className="size-3.5 shrink-0 text-slate-400" />
-            <span className="min-w-0 flex-1 truncate">{o?.label || h}</span>
+            <span className="min-w-0 flex-1 break-words leading-snug">{o?.label || h}</span>
             <button type="button" disabled={i === 0} onClick={() => move(h, -1)} title="لأعلى" className="rounded px-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30">⇡</button>
             <button type="button" disabled={i === pins.length - 1} onClick={() => move(h, 1)} title="لأسفل" className="rounded px-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30">⇣</button>
             <button type="button" onClick={() => onChange(pins.filter((x) => x !== h))} title="ألغِ التثبيت" className="rounded px-1 text-rose-500 hover:bg-rose-50">✕</button>

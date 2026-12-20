@@ -32,9 +32,9 @@ export function SidebarBubbleToggle({ href, label: rowLabel, icon }: { href: str
   return (
     <span role="button" tabIndex={0} aria-label={label} aria-pressed={exists} title={label} data-sidebar-bubble
       onClick={act} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') act(e) }}
-      className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${exists
-        ? 'text-violet-600 opacity-100 dark:text-violet-300'
-        : 'text-slate-400 opacity-0 hover:bg-slate-200 hover:text-violet-600 group-hover:opacity-100 [@media(hover:none)]:opacity-60 dark:hover:bg-slate-700 dark:hover:text-violet-300'}`}>
+      className={`grid h-6 shrink-0 place-items-center overflow-hidden rounded-md transition-[opacity,width] focus-visible:w-6 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${exists
+        ? 'w-6 text-violet-600 opacity-100 dark:text-violet-300'
+        : /* ما بياخدش مكان من اسم القائمة غير لما الماوس يقف على الصف؛ على التاتش مخفي (Saqr 2026-12-20) */ 'w-0 text-slate-400 opacity-0 hover:bg-slate-200 hover:text-violet-600 group-hover:w-6 group-hover:opacity-100 [@media(hover:none)]:hidden dark:hover:bg-slate-700 dark:hover:text-violet-300'}`}>
       <PictureInPicture2 className="h-3.5 w-3.5" aria-hidden />
     </span>
   )

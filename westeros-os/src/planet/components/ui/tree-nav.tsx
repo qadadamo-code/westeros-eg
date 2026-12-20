@@ -207,7 +207,7 @@ export function TreeNav({
                   'focus-visible:ring-2 focus-visible:ring-slate-300 dark:focus-visible:ring-slate-600',
                   active
                     ? 'font-medium text-slate-900 dark:text-slate-100'
-                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+                    : 'text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100',
                 )}
               >
                 {renderIcon ? renderIcon(item, active) : item.icon && (
@@ -215,7 +215,7 @@ export function TreeNav({
                     {item.icon}
                   </span>
                 )}
-                <span className="flex-1 min-w-0 truncate text-start">{item.label}</span>
+                <span className="flex-1 min-w-0 break-words py-0.5 text-start leading-snug">{item.label}</span>
                 {item.badge}
               </Comp>
             </li>
