@@ -13,6 +13,7 @@ import { useCrm } from "@/modules/customers/useCrm";
 import { audienceDef, renderText, sendCampaign } from "./ops";
 import { describePromo } from "./PromotionsPage";
 import { MoneyInput, Section } from "./ui";
+import { isoToLocalInput, localInputToIso } from "@/lib/localInput";
 
 const TOKENS = ["{name}", "{code}", "{points}", "{link}", "{restaurant}"];
 const STARTERS: { ar: string; en: string }[] = [
@@ -174,7 +175,7 @@ export default function CampaignComposer() {
 
         <Section title={L("٥. الإرسال", "5. Send")} icon={<Send />}>
           <Segmented block label={L("امتى", "When")} value={when} onChange={setWhen} options={[{ value: "now", label: L("ابعت دلوقتي", "Send now"), icon: <Send /> }, { value: "later", label: L("جدولها", "Schedule"), icon: <CalendarClock /> }]} />
-          {when === "later" ? <Input className="mt-3" type="datetime-local" label={L("الميعاد", "Date & time")} value={c.scheduledAt?.slice(0, 16) ?? ""} onChange={(e) => setC({ ...c, scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /> : null}
+          {when === "later" ? <Input className="mt-3" type="datetime-local" label={L("الميعاد", "Date & time")} value={isoToLocalInput(c.scheduledAt)} onChange={(e) => setC({ ...c, scheduledAt: localInputToIso(e.target.value) })} /> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={async () => {
               const s = await persist({ status: "draft" });

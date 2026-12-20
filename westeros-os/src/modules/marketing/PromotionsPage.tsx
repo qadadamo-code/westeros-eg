@@ -10,6 +10,7 @@ import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Ta
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
 import { Help } from "@/modules/cc/Help";
 import { TargetPicker } from "./TargetPicker";
+import { isoToLocalInput, localInputToIso } from "@/lib/localInput";
 
 export const TYPE_LABEL: Record<PromoType, Localized> = {
   percent: { ar: "خصم ٪", en: "% off" },
@@ -251,8 +252,8 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
           <div className="grid gap-2">
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("الوقت", "Schedule")}<Help>{L("من ولحد: أول وآخر يوم للعرض. الساعات: كل يوم في الوقت ده بس (هابي آور). الأيام: أيام الأسبوع. فاضي = طول الوقت.", "Dates, daily hours and weekdays. Empty = always.")}</Help></span>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Input type="datetime-local" label={L("من", "Starts")} value={d.window?.startsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, startsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
-              <Input type="datetime-local" label={L("لحد", "Ends")} value={d.window?.endsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
+              <Input type="datetime-local" label={L("من", "Starts")} value={isoToLocalInput(d.window?.startsAt)} onChange={(e) => set({ window: { ...d.window, startsAt: localInputToIso(e.target.value) } })} />
+              <Input type="datetime-local" label={L("لحد", "Ends")} value={isoToLocalInput(d.window?.endsAt)} onChange={(e) => set({ window: { ...d.window, endsAt: localInputToIso(e.target.value) } })} />
               <Input type="time" label={L("كل يوم من الساعة", "Daily from")} value={d.window?.from ?? ""} onChange={(e) => set({ window: { ...d.window, from: e.target.value || null } })} hint={L("هابي آور", "Happy hour")} />
               <Input type="time" label={L("للساعة", "to")} value={d.window?.to ?? ""} onChange={(e) => set({ window: { ...d.window, to: e.target.value || null } })} />
             </div>

@@ -9,6 +9,7 @@ import { sampleBill } from "@/modules/settings/invoice/sample";
 import { Badge, Button, Dialog, EmptyState, IconButton, Input, Select, Switch, useToast } from "@/ui";
 import { BannerCard } from "./guest/PromoStrip";
 import { LocalizedInput, pct, Section } from "./ui";
+import { isoToLocalInput, localInputToIso } from "@/lib/localInput";
 
 const PLACEMENTS: { value: BannerPlacement; ar: string; en: string }[] = [
   { value: "menu_top", ar: "أول المنيو", en: "Menu top" },
@@ -113,8 +114,8 @@ export default function OwnPromosPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label={L("مربوط بعرض", "Linked offer")} value={edit.promotionId ?? ""} onChange={(e) => setEdit({ ...edit, promotionId: e.target.value || null })} options={[{ value: "", label: "—" }, ...promos.map((p) => ({ value: p.id, label: loc(p.name) }))]} />
               <Select label={L("لما يدوس يفتح صنف", "Tap opens item")} value={edit.itemId ?? ""} onChange={(e) => setEdit({ ...edit, itemId: e.target.value || null })} options={[{ value: "", label: "—" }, ...menu.map((m) => ({ value: m.id, label: loc(m.name) }))]} />
-              <Input type="datetime-local" label={L("يبدأ", "Starts")} value={edit.window?.startsAt?.slice(0, 16) ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: e.target.value ? new Date(e.target.value).toISOString() : null, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: edit.window?.to } })} />
-              <Input type="datetime-local" label={L("ينتهي", "Ends")} value={edit.window?.endsAt?.slice(0, 16) ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null, from: edit.window?.from, to: edit.window?.to } })} />
+              <Input type="datetime-local" label={L("يبدأ", "Starts")} value={isoToLocalInput(edit.window?.startsAt)} onChange={(e) => setEdit({ ...edit, window: { startsAt: localInputToIso(e.target.value), endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: edit.window?.to } })} />
+              <Input type="datetime-local" label={L("ينتهي", "Ends")} value={isoToLocalInput(edit.window?.endsAt)} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: localInputToIso(e.target.value), from: edit.window?.from, to: edit.window?.to } })} />
               <Input type="time" label={L("كل يوم من", "Daily from")} value={edit.window?.from ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: e.target.value || null, to: edit.window?.to } })} />
               <Input type="time" label={L("لحد", "to")} value={edit.window?.to ?? ""} onChange={(e) => setEdit({ ...edit, window: { startsAt: edit.window?.startsAt ?? null, endsAt: edit.window?.endsAt ?? null, from: edit.window?.from, to: e.target.value || null } })} />
             </div>

@@ -1,4 +1,4 @@
-import { forwardRef, useId, useRef, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useId, useRef, type ChangeEvent, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 export const FIELD =
@@ -63,6 +63,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ l
         },
       }
     : {};
+  // خانات التاريخ والوقت (Saqr 2026-12-20): وهو بيعدل جزء (اليوم أو الساعة) المتصفح بيبعت قيمة فاضية، فالشاشة كانت
+  // بتمسح الخانة وتلخبط. القيمة الناقصة بتتجاهل لحد ما تكمل، والخانة دايما من الشمال لليمين.
+  const dated = rest.type === "date" || rest.type === "time" || rest.type === "datetime-local" || rest.type === "month";
+  const dateGuard = dated
+    ? {
+        dir: rest.dir ?? "ltr",
+        onChange: rest.onChange ? (e: ChangeEvent<HTMLInputElement>) => { if (e.target.validity?.badInput) return; rest.onChange!(e); } : undefined,
+      }
+    : {};
   return (
     <Field label={label} hint={hint} error={error} htmlFor={fid} className={wrapClassName}>
       <div className="relative">
@@ -74,6 +83,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ l
           className={cn(FIELD, size === "lg" ? "h-13 text-[16px]" : "h-11 text-[15px]", icon ? "ps-11" : "ps-3.5", end ? "pe-12" : "pe-3.5", className)}
           {...rest}
           {...guard}
+          {...dateGuard}
         />
         {end ? <span className="absolute inset-y-0 end-1 grid place-items-center">{end}</span> : null}
       </div>

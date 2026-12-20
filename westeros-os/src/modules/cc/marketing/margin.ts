@@ -40,7 +40,9 @@ export function promoMargins(o: Offer, items: MarginItem[], costOf: (id: string)
   // خصم مبلغ على الشيك كله بيتوزع على الطلب كله، مش على كل صنف
   if (whole && o.type === "amount") return { rows: [], combo: null, whole };
   const on = whole ? items : items.filter((i) => t!.itemIds.includes(i.id) || t!.categoryIds.includes(i.categoryId));
-  const rows = on.map((i) => {
+  // نفس الصنف في أكتر من منيو (منيو لكل فرع) بيظهر مرة واحدة لو سعره وتكلفته واحدين (Saqr 2026-12-20)
+  const seen = new Set<string>();
+  const rows = on.filter((i) => { const k = `${i.name.trim()}|${i.price}|${costOf(i.id)}`; if (seen.has(k)) return false; seen.add(k); return true; }).map((i) => {
     const cost = costOf(i.id);
     const after = priceAfter(o, i.price);
     return { id: i.id, name: i.name, price: i.price, cost, after, marginBefore: pct(i.price, cost), marginAfter: after <= 0 ? null : pct(after, cost), profitAfter: cost == null ? null : after - cost };
