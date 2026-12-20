@@ -16,7 +16,7 @@ import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "../drawer";
-import { recordSafeMove, SAFE_LABEL, SAFE_UI, safeMoveOf, type SafeDir } from "../safeMoves";
+import { recordSafeMove, SAFE_UI, safeMoveOf, type SafeDir } from "../safeMoves";
 import { MoneyKeypad } from "./bits";
 
 const CSS = `
