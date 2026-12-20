@@ -18,7 +18,6 @@ import { useTheme } from "@/theme/theme";
 import { useSession } from "@/auth/session";
 import { Mark } from "./Logo";
 import { useBrand } from "@/lib/brand";
-import { NavBadge } from "./NavBadge";
 import { useAlertCount } from "@/modules/cc/alerts/AlertBell";
 import { useNav } from "./nav";
 import { RestaurantSwitcher } from "./Switchers";
@@ -65,17 +64,6 @@ function OneBadge({ pending, alerts }: { pending: number; alerts: number }) {
     <span title={tip} className={cn("num pointer-events-none absolute -end-1.5 -top-1.5 z-[1] grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.5625rem] font-extrabold leading-none text-white ring-2 ring-[var(--nav-surface)]", alerts ? "bg-[#e0245e]" : "bg-rose-500")}>
       {n > 99 ? "99+" : n}
       {alerts && pending ? <span className="absolute -start-0.5 -bottom-0.5 size-1.5 rounded-full bg-amber-400" /> : null}
-    </span>
-  );
-}
-
-/** مركز التنبيهات على القائمة (Mohammed 2026-12-15, like Planet CRM): how many unread alerts live under this row */
-function AlertPill({ paths, small }: { paths: string[]; small?: boolean }) {
-  const n = useAlertCount(paths);
-  if (!n) return null;
-  return (
-    <span title={`${n} إشعار`} className={cn("num grid place-items-center rounded-full bg-[#e0245e] font-extrabold text-white shadow-[0_2px_8px_-2px_rgba(224,36,94,.7)]", small ? "absolute start-0.5 top-0.5 h-4 min-w-4 px-1 text-[0.5625rem] ring-2 ring-[var(--nav-surface)]" : "h-[18px] min-w-[18px] px-1.5 text-[0.625rem]")}>
-      {n > 99 ? "99+" : n}
     </span>
   );
 }
@@ -135,9 +123,8 @@ function RailItem({ row }: { row: Row }) {
   const active = useContext(ActiveCtx) === row.href;
   return (
     <Link to={row.href} title={row.label} className="group relative flex justify-center rounded-xl p-1.5 transition-colors duration-200 hover:bg-slate-50">
-      <IconWell Icon={row.Icon} tone={active ? "active" : "idle"} />
-      {row.module ? <NavBadge module={row.module} className="absolute end-0.5 top-0.5 !h-4 !min-w-4 rounded-full !bg-rose-500 px-1 text-[0.5625rem] font-extrabold !text-white ring-2 ring-[var(--nav-surface)]" /> : null}
-      <AlertPill paths={row.paths} small />
+      {/* رقم واحد على الأيقونة حتى والقائمة مقفولة (Saqr 2026-12-20: كانوا رقمين) */}
+      <IconWell Icon={row.Icon} tone={active ? "active" : "idle"} badge={<NotifCount module={row.module} paths={row.paths} />} />
     </Link>
   );
 }
@@ -158,9 +145,7 @@ function Group({ m, expanded, open, onToggle, onRows }: { m: ModuleDef; expanded
   if (!expanded) {
     return (
       <Link to={m.nav!.path} title={label} className="group relative flex justify-center rounded-xl p-1.5 transition-colors duration-200 hover:bg-slate-50">
-        <IconWell Icon={m.icon as Icon} tone={live ? "active" : "idle"} />
-        <NavBadge module={m} className="absolute end-0.5 top-0.5 !h-4 !min-w-4 rounded-full !bg-rose-500 px-1 text-[0.5625rem] font-extrabold !text-white ring-2 ring-[var(--nav-surface)]" />
-        <AlertPill paths={rows.flatMap((r) => r.paths)} small />
+        <IconWell Icon={m.icon as Icon} tone={live ? "active" : "idle"} badge={<NotifCount module={m} paths={rows.flatMap((r) => r.paths)} />} />
       </Link>
     );
   }
