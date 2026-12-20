@@ -10,13 +10,14 @@ import type { StockItem } from "@/data/inventoryTypes";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Textarea, useToast } from "@/ui";
 import { fmtDay, lineUnit } from "../lib";
+import { explodeContext, explodeLine } from "@/modules/inventory/explode";
 import { EntryView } from "./Journal";
 import { EMPLOYEE } from "./payroll";
 import { useActor, useFinPerms } from "./perms";
 import { SUPPLIER } from "./purchases";
 import { onAccount, PARTY_LABEL, partyOf, postStaffSale, saleTotals, STAFF_SALE, staffSaleOf, staffSaleProblem, type SaleParty, type StaffSaleInput } from "./staffSale";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
-import { AccountSelect, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, today, useBalanceHint } from "./ui";
+import { AccountSelect, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
@@ -26,11 +27,22 @@ type Who = { id: string; name: string; sub: string };
 function useParties(): Record<SaleParty, Who[]> {
   const docs = useLive("finDocs").data;
   const customers = useLive("customers").data;
-  return useMemo(() => ({
-    employee: docs.filter((d) => d.kind === EMPLOYEE && d.status !== "stopped").map((d) => ({ id: d.id, name: d.name, sub: "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
+  const accounts = useLive("finAccounts").data;
+  return useMemo(() => {
+    // الموظف بيظهر مرة واحدة حتى لو ليه أكتر من سجل بنفس الاسم (Saqr 2026-12-20): السجل اللي ليه حساب أولى
+    const withAcc = new Set(accounts.filter((a) => a.linkType === "employee" && a.linkId).map((a) => a.linkId));
+    const byName = new Map<string, FinDoc>();
+    for (const d of docs) {
+      if (d.kind !== EMPLOYEE || d.status === "stopped") continue;
+      const k = d.name.replace(/\s+/g, " ").trim();
+      const had = byName.get(k);
+      if (!had || (!withAcc.has(had.id) && withAcc.has(d.id))) byName.set(k, d);
+    }
+    return {
+    employee: [...byName.values()].map((d) => ({ id: d.id, name: d.name, sub: "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
     supplier: docs.filter((d) => d.kind === SUPPLIER && d.status === "active").map((d) => ({ id: d.id, name: d.name, sub: "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
     customer: customers.map((c) => ({ id: c.id, name: c.name || c.phone, sub: c.name ? c.phone : "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
-  }), [docs, customers]);
+  }; }, [docs, customers, accounts]);
 }
 
 export default function SalesInvoice() {
@@ -74,7 +86,8 @@ export default function SalesInvoice() {
   );
 }
 
-type Row = { key: number; itemId: string; locationId: string; qty: string; price: string; vat: string };
+type Row = { key: number; menuId?: string; itemId: string; locationId: string; qty: string; price: string; vat: string };
+type Pick_ = { menu?: string; id: string; name: string; tag: string; sku?: string | null };
 let seq = 0;
 const blank = (p: Partial<Row> = {}): Row => ({ key: ++seq, itemId: "", locationId: "", qty: "1", price: "", vat: "", ...p });
 
@@ -88,6 +101,22 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
   const parties = useParties();
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i] as [string, StockItem])), [items]);
+  // أصناف البيع (Saqr 2026-12-20): من المنيو، وبتطلع من المخزن بالوصفة
+  const menu = useLive("menuItems").data;
+  const recipes = useLive("recipes").data;
+  const modifiers = useLive("modifiers").data;
+  const menuById = useMemo(() => new Map(menu.map((m) => [m.id, m])), [menu]);
+  const ctx = useMemo(() => explodeContext(menu, items, recipes, modifiers), [menu, items, recipes, modifiers]);
+  /** a menu item's cost by its recipe at the average cost of the branch's stock */
+  const menuCost = (menuId: string) => {
+    let c = 0;
+    for (const [itemId, qty] of explodeLine({ itemId: menuId, qty: 1, modifiers: [] }, ctx)) {
+      const lv = levels.filter((l) => l.itemId === itemId && (!d.branchId || l.branchId === d.branchId) && l.qty > 0);
+      const q = lv.reduce((s, l) => s + l.qty, 0), v = lv.reduce((s, l) => s + l.value, 0);
+      if (q > 0) c += (v / q) * qty; else { const it = itemById.get(itemId); if (it) c += it.lastCost * qty; }
+    }
+    return Math.round(c);
+  };
   const revenue = useMemo(() => fin.ix.ordered().filter((a) => a.type === "revenue" && a.postable && a.active), [fin.ix]);
   const [d, setD] = useState({ party: "customer" as SaleParty, partyId: "", date: today(), payment: "credit" as "credit" | "cash", moneyId: money[0]?.id ?? "", revenueId: revenue.find((a) => a.code.startsWith("42"))?.id ?? revenue[0]?.id ?? "", discount: "", note: "", branchId: fin.branchId ?? "" });
   const [rows, setRows] = useState<Row[]>([]);
@@ -106,10 +135,10 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
   const autoLoc = (it: StockItem, prev: string) => { const best = levels.filter((l) => l.itemId === it.id && l.qty > 0).sort((a, b) => b.qty - a.qty)[0]; return best?.locationId ?? prev; };
   const locOptions = useMemo(() => [{ value: "", label: "اختر المخزن" }, ...locs.filter((l) => l.active).map((l) => ({ value: l.id, label: l.name.ar }))], [locs]);
 
-  const input: StaffSaleInput = { party: d.party, employeeId: d.partyId, date: d.date, payment: d.payment, moneyId: d.payment === "cash" ? d.moneyId : null, revenueId: d.revenueId, note: d.note, discount: fromText(d.discount), branchId: d.branchId || null, lines: rows.filter((r) => r.itemId).map((r) => ({ itemId: r.itemId, locationId: r.locationId, qty: Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) })) };
+  const input: StaffSaleInput = { party: d.party, employeeId: d.partyId, date: d.date, payment: d.payment, moneyId: d.payment === "cash" ? d.moneyId : null, revenueId: d.revenueId, note: d.note, discount: fromText(d.discount), branchId: d.branchId || null, lines: rows.filter((r) => r.itemId || r.menuId).map((r) => ({ ...(r.menuId ? { menuId: r.menuId } : {}), itemId: r.itemId, locationId: r.locationId, qty: Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) })) };
   const t = saleTotals(input.lines, input.discount);
-  const cost = input.lines.reduce((s, l) => s + Math.round((unitCost(l.itemId, l.locationId) ?? 0) * l.qty), 0);
-  const problem = staffSaleProblem(input) || input.lines.map((l) => (l.qty > have(l.itemId, l.locationId) + 1e-6 ? `الكمية المتوفرة من ${itemById.get(l.itemId)?.name.ar ?? ""} في المخزن أقل من المطلوب` : "")).find(Boolean) || "";
+  const cost = input.lines.reduce((s, l) => s + Math.round((l.menuId ? menuCost(l.menuId) : unitCost(l.itemId, l.locationId) ?? 0) * l.qty), 0);
+  const problem = staffSaleProblem(input) || input.lines.map((l) => (!l.menuId && l.qty > have(l.itemId, l.locationId) + 1e-6 ? `الكمية المتوفرة من ${itemById.get(l.itemId)?.name.ar ?? ""} في المخزن أقل من المطلوب` : "")).find(Boolean) || "";
 
   // المستفيد: بحث بالاسم أو التليفون
   const [pq, setPq] = useState("");
@@ -132,13 +161,26 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
   const matches = useMemo(() => {
     const k = q.trim().toLowerCase();
     if (!k) return [];
-    return items.filter((i) => i.active !== false && (i.name.ar.toLowerCase().includes(k) || (i.name.en ?? "").toLowerCase().includes(k) || (i.sku ?? "").toLowerCase().includes(k))).slice(0, 8);
-  }, [items, q]);
+    const hit = (n: { ar: string; en?: string | null }, code?: string | null) => n.ar.toLowerCase().includes(k) || (n.en ?? "").toLowerCase().includes(k) || (code ?? "").toLowerCase().includes(k);
+    const m: Pick_[] = menu.filter((x) => x.active !== false && hit(x.name)).map((x) => ({ menu: x.id, id: x.id, name: x.name.ar, tag: "صنف بيع" }));
+    const s: Pick_[] = items.filter((i) => i.active !== false && hit(i.name, i.sku)).map((i) => ({ id: i.id, name: i.name.ar, tag: i.kind === "prep" ? "مصنع" : "خام", sku: i.sku }));
+    return [...m, ...s].slice(0, 12);
+  }, [items, menu, q]);
   const nav = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const focusCell = (key: number, col: string) => setTimeout(() => nav.current?.querySelector<HTMLElement>(`[data-cell="${key}-${col}"] input, [data-cell="${key}-${col}"] select`)?.focus(), 30);
+  const addMenu = (id: string) => {
+    const was = rows.find((r) => r.menuId === id);
+    setQ(""); setHi(0);
+    if (was) return focusCell(was.key, "qty");
+    const m = menuById.get(id);
+    const r = blank({ menuId: id, price: toText(m?.price) });
+    setRows((rs) => [...rs, r]);
+    focusCell(r.key, "qty");
+  };
+  const pick = (p: Pick_) => (p.menu ? addMenu(p.menu) : itemById.get(p.id) && addItem(itemById.get(p.id)!));
   const addItem = (it: StockItem) => {
-    const was = rows.find((r) => r.itemId === it.id);
+    const was = rows.find((r) => !r.menuId && r.itemId === it.id);
     setQ(""); setHi(0);
     if (was) return focusCell(was.key, "qty");
     const r = blank({ itemId: it.id, locationId: autoLoc(it, rows[rows.length - 1]?.locationId ?? "") });
@@ -206,14 +248,15 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
                   if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
                   else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
                   else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
-                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
+                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) pick(it); }
                 }} />
               {matches.length ? (
                 <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
-                  {matches.map((it, i) => { const lv = levels.filter((l) => l.itemId === it.id).reduce((s, l) => s + l.qty, 0) / lineUnit(it).factor; return (
-                    <button key={it.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => addItem(it)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
-                      <b className="min-w-0 flex-1 truncate">{it.name.ar}</b>{it.sku ? <span className="num text-[12px] text-muted" dir="ltr">{it.sku}</span> : null}
-                      <span className="text-[12px] text-muted">المتوفر <span className="num" dir="ltr">{Math.round(lv * 100) / 100}</span> {lineUnit(it).label}</span>
+                  {matches.map((p, i) => { const it = p.menu ? null : itemById.get(p.id); const lv = it ? levels.filter((l) => l.itemId === it.id).reduce((s, l) => s + l.qty, 0) / lineUnit(it).factor : 0; const mp = p.menu ? menuById.get(p.menu)?.price : null; return (
+                    <button key={`${p.menu ? "m" : "s"}${p.id}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.menu ? "bg-brass-soft text-brass-text" : p.tag === "مصنع" ? "bg-ok/15 text-ok" : "bg-surface-2 text-muted")}>{p.tag}</span>
+                      <b className="min-w-0 flex-1 truncate">{p.name}</b>{p.sku ? <span className="num text-[12px] text-muted" dir="ltr">{p.sku}</span> : null}
+                      <span className="text-[12px] text-muted">{it ? <>المتوفر <span className="num" dir="ltr">{Math.round(lv * 100) / 100}</span> {lineUnit(it).label}</> : mp ? <>سعر المنيو <span className="num" dir="ltr">{fmt(mp)}</span></> : null}</span>
                     </button>); })}
                 </div>
               ) : null}
@@ -224,15 +267,21 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
                   <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>التكلفة</span><span>سعر البيع</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
                 {rows.map((r) => {
-                  const item = itemById.get(r.itemId);
-                  const unit = item ? lineUnit(item).label : "";
-                  const uc = r.itemId && r.locationId ? unitCost(r.itemId, r.locationId) : null;
+                  const item = r.menuId ? undefined : itemById.get(r.itemId);
+                  const mi = r.menuId ? menuById.get(r.menuId) : undefined;
+                  const unit = item ? lineUnit(item).label : mi ? "قطعة" : "";
+                  const uc = r.menuId ? menuCost(r.menuId) : r.itemId && r.locationId ? unitCost(r.itemId, r.locationId) : null;
                   const price = fromText(r.price);
-                  const short = r.itemId && r.locationId && (Number(r.qty) || 0) > have(r.itemId, r.locationId) + 1e-6;
+                  const short = !r.menuId && r.itemId && r.locationId && (Number(r.qty) || 0) > have(r.itemId, r.locationId) + 1e-6;
                   return (
                     <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_150px_90px_110px_70px_100px_32px] md:rounded-none md:border-0 md:border-b md:px-1">
-                      <div className="min-w-0"><b className="block truncate text-[14px]">{item?.name.ar ?? "—"}</b><span className={cn("text-[11.5px]", short ? "font-semibold text-danger" : "text-muted")}>المتوفر <span className="num" dir="ltr">{r.locationId ? Math.round(have(r.itemId, r.locationId) * 100) / 100 : "—"}</span> {unit}</span></div>
+                      {mi ? <>
+                        <div className="min-w-0"><b className="block truncate text-[14px]">{mi.name.ar}</b><span className="text-[11.5px] text-brass-text">صنف بيع</span></div>
+                        <span className="text-[12.5px] text-muted">بالوصفة من مخازن الفرع</span>
+                      </> : <>
+                      <div className="min-w-0"><b className="block truncate text-[14px]">{item?.name.ar ?? "—"}</b><span className={cn("text-[11.5px]", short ? "font-semibold text-danger" : "text-muted")}>{item?.kind === "prep" ? "مصنع · " : ""}المتوفر <span className="num" dir="ltr">{r.locationId ? Math.round(have(r.itemId, r.locationId) * 100) / 100 : "—"}</span> {unit}</span></div>
                       <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptions} /></div>
+                      </>}
                       <div data-cell={`${r.key}-qty`} className="flex items-center gap-1">
                         <button type="button" tabIndex={-1} aria-label="أقل" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, -1)}>−</button>
                         <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="min-w-0 text-center" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
@@ -292,7 +341,8 @@ function DocView({ fin, doc, onClose, onEntry }: { fin: Fin; doc: FinDoc; onClos
   const t = saleTotals(x.lines, x.discount ?? 0);
   const title = `فاتورة مبيعات ${doc.code}`;
   const pay = onAccount(x) ? `آجل على ال${PARTY_LABEL[p]}` : fin.byId.get(x.moneyId ?? "")?.name.ar ?? "نقدي";
-  const rows = x.lines.map((l) => { const it = items.find((i) => i.id === l.itemId); const v = Math.round(l.qty * l.price); return { name: it?.name.ar ?? "—", where: locs.find((w) => w.id === l.locationId)?.name.ar ?? "", qty: `${Math.round(l.qty * 1000) / 1000} ${it ? lineUnit(it).label : ""}`, price: l.price, value: v, vat: Math.round((v * (l.vatBp ?? 0)) / 10000) }; });
+  const menu = useLive("menuItems").data;
+  const rows = x.lines.map((l) => { if (l.menuId) { const m = menu.find((i) => i.id === l.menuId); const v = Math.round(l.qty * l.price); return { name: m?.name.ar ?? "صنف بيع", where: "بالوصفة", qty: `${l.qty} قطعة`, price: l.price, value: v, vat: Math.round((v * (l.vatBp ?? 0)) / 10000) }; } const it = items.find((i) => i.id === l.itemId); const v = Math.round(l.qty * l.price); return { name: it?.name.ar ?? "—", where: locs.find((w) => w.id === l.locationId)?.name.ar ?? "", qty: `${Math.round(l.qty * 1000) / 1000} ${it ? lineUnit(it).label : ""}`, price: l.price, value: v, vat: Math.round((v * (l.vatBp ?? 0)) / 10000) }; });
   const print = () => printDoc(title, `<h1>${esc(title)}</h1>
     <div class="row"><span>ال${PARTY_LABEL[p]}: <b>${esc(doc.name)}</b></span><span>التاريخ: <b>${esc(fmtDay(doc.date ?? ""))}</b></span><span>الدفع: <b>${esc(pay)}</b></span></div>
     <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>${["الصنف", "المخزن", "الكمية", "السعر", "القيمة", "الضريبة"].map((h) => `<th style="border:1px solid #999;padding:4px 8px;text-align:right;background:#eee">${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${[r.name, r.where, r.qty, fmt(r.price), fmt(r.value), fmt(r.vat, "")].map((c) => `<td style="border:1px solid #999;padding:4px 8px">${esc(c)}</td>`).join("")}</tr>`).join("")}</table>

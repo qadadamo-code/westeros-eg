@@ -6,7 +6,8 @@
 import type { Db } from "@/data/hooks";
 import type { FinDoc } from "@/data/financeTypes";
 import type { Units } from "@/lib/money";
-import { applyMoves, levelId } from "@/modules/inventory/stock";
+import { applyMoves, homeLocation, levelId } from "@/modules/inventory/stock";
+import { explodeContext, explodeLine } from "@/modules/inventory/explode";
 import { toBaseQty } from "../lib";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, postSystem, type Actor } from "./journalOps";
@@ -25,7 +26,7 @@ export const STAFF_SALE_REF = "fin_staff_sale";
  */
 export type SaleParty = "employee" | "supplier" | "customer";
 export const PARTY_LABEL: Record<SaleParty, string> = { employee: "موظف", supplier: "مورد", customer: "زبون" };
-export interface StaffSaleLine { itemId: string; locationId: string; /** in the item's line unit (كيلو، كرتونة…) */ qty: number; /** per line unit */ price: Units; /** ضريبة القيمة المضافة، basis points */ vatBp?: number }
+export interface StaffSaleLine { /** صنف بيع من المنيو (Saqr 2026-12-20): المخزن بيطلع بالوصفة من مخازن الفرع */ menuId?: string; itemId: string; locationId: string; /** in the item's line unit (كيلو، كرتونة…) */ qty: number; /** per line unit */ price: Units; /** ضريبة القيمة المضافة، basis points */ vatBp?: number }
 export interface StaffSaleInput {
   /** older invoices: employee only */ party?: SaleParty;
   /** the employee (legacy name) or, with party, the supplier/customer id */ employeeId: string;
@@ -51,7 +52,7 @@ export function staffSaleProblem(v: StaffSaleInput): string {
   if (!v.date) return "اختر التاريخ";
   if (!v.lines.length) return "ضيف صنف";
   for (const l of v.lines) {
-    if (!l.itemId || !l.locationId) return "اختر الصنف والمخزن في كل سطر";
+    if (l.menuId ? false : !l.itemId || !l.locationId) return "اختر الصنف والمخزن في كل سطر";
     if (!(l.qty > 0)) return "اكتب الكمية في كل سطر";
     if (!(l.price > 0)) return "اكتب سعر البيع في كل سطر";
   }
@@ -82,17 +83,35 @@ export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Pr
   const locs = new Map((await db.list("storageLocations")).map((l) => [l.id, l]));
   // nothing leaves a warehouse that does not hold it
   const need = new Map<string, number>();
-  for (const l of v.lines) {
+  const stockLines = v.lines.filter((l) => !l.menuId), menuLines = v.lines.filter((l) => l.menuId);
+  for (const l of stockLines) {
     const item = items.get(l.itemId), loc = locs.get(l.locationId);
     if (!item || !loc) throw new JournalError("صنف أو مخزن في الفاتورة غير موجود");
     const k = levelId(db.restaurantId, loc.id, item.id);
     need.set(k, (need.get(k) ?? 0) + toBaseQty(l.qty, item));
   }
-  for (const l of v.lines) {
+  for (const l of stockLines) {
     const item = items.get(l.itemId)!, loc = locs.get(l.locationId)!;
     const k = levelId(db.restaurantId, loc.id, item.id);
     const have = (await db.get("stockLevels", k))?.qty ?? 0;
     if ((need.get(k) ?? 0) > have + 1e-6) throw new JournalError(`الكمية المتوفرة من ${item.name.ar} في ${loc.name.ar} أقل من المطلوب`);
+  }
+  // أصناف البيع: مكوناتها بالوصفة من مخزن كل مكون في الفرع، زي البيع من الكاشير
+  const menuMoves: { itemId: string; locationId: string; branchId: string; qty: number; name: string }[] = [];
+  if (menuLines.length) {
+    const b = branchId ?? db.branchId;
+    if (!b) throw new JournalError("اختر الفرع (أصناف البيع بتطلع من مخازن الفرع)");
+    const [menuItems, recipes, modifiers] = await Promise.all([db.list("menuItems"), db.list("recipes"), db.list("modifiers")]);
+    const ctx = explodeContext(menuItems, [...items.values()], recipes, modifiers);
+    const allLocs = [...locs.values()];
+    for (const l of menuLines) {
+      const m = ctx.menuItems.get(l.menuId!);
+      if (!m) throw new JournalError("صنف بيع في الفاتورة غير موجود");
+      for (const [itemId, qty] of explodeLine({ itemId: m.id, qty: l.qty, modifiers: [] }, ctx)) {
+        const loc = homeLocation(items.get(itemId), b, allLocs);
+        if (loc) menuMoves.push({ itemId, locationId: loc.id, branchId: b, qty, name: m.name.ar });
+      }
+    }
   }
   const t = saleTotals(v.lines, v.discount ?? 0);
   const total = t.total;
@@ -101,7 +120,10 @@ export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Pr
   const data: StaffSaleData = { ...v, party, branchId, moneyId: v.payment === "cash" ? v.moneyId : null, note: v.note.trim(), total, net: t.net, vat: t.vat, cost: 0, entryId: null, by: actor.name };
   const doc = await db.insert("finDocs", { kind: STAFF_SALE, code, name: who.name, branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
   const memo = `فاتورة مبيعات ${code} لل${PARTY_LABEL[party]} ${who.name}`;
-  const moves = await applyMoves(db, v.lines.map((l) => { const item = items.get(l.itemId)!, loc = locs.get(l.locationId)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "sale" as const, qty: -toBaseQty(l.qty, item), refType: STAFF_SALE_REF, refId: doc.id, groupId: doc.id, note: memo, at: momentOf(v.date) }; }), { items });
+  const moves = await applyMoves(db, [
+    ...stockLines.map((l) => { const item = items.get(l.itemId)!, loc = locs.get(l.locationId)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "sale" as const, qty: -toBaseQty(l.qty, item), refType: STAFF_SALE_REF, refId: doc.id, groupId: doc.id, note: memo, at: momentOf(v.date) }; }),
+    ...menuMoves.map((m) => ({ itemId: m.itemId, locationId: m.locationId, branchId: m.branchId, kind: "sale" as const, qty: -m.qty, refType: STAFF_SALE_REF, refId: doc.id, groupId: doc.id, note: `${memo} · ${m.name}`, at: momentOf(v.date) })),
+  ], { items });
   await syncStock(db);
   const cost = moves.reduce((s, m) => s - m.value, 0);
   const acc = party === "customer" ? await partyAccount(db, { key: "customers", linkType: CUSTOMER_LINK, linkId: who.id, name: who.name, kind: "customer" })
