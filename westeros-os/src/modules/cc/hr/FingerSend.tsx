@@ -3,15 +3,14 @@
  * على الجهاز» لموظفين الفرع كلهم. قبل الإرسال سؤال: الاسم بالعربي ولا بالإنجليزي (الاسم الثنائي من ملف الموظف).
  * الطلب بيتسجل (hr_docs kind fingerCmd) وبرنامج المحطة على شبكة المطعم بيكتبه على الجهاز: الرقم الجديد بيتضاف، والموجود
  * بيتعدل اسمه بس (البصمات والكارت وصلاحية مدير الجهاز زي ما هي)، ومحدش بيتمسح. الصور بتتبعت مع التحديث، والجهاز اللي ما
- * بيستقبلهاش من الشبكة بيقول كده، وساعتها «صور الموظفين للفلاشة».
+ * بيستقبلهاش من الشبكة بيقول كده (Saqr 2026-12-20: من غير فلاشة).
  */
 import { useMemo, useState } from "react";
-import { CheckCircle2, Download, Fingerprint, Image as ImageIcon, Languages, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Fingerprint, Languages, Loader2, TriangleAlert } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { AttendanceDevice } from "@/data/types";
 import type { HrDoc } from "@/data/hrDocTypes";
 import { Button, Dialog, Select, useToast } from "@/ui";
-import { zip } from "../xlsx";
 import { fingerNo } from "./nations";
 import { useHrx } from "./useHrx";
 
@@ -97,7 +96,6 @@ export function FingerSendDialog({ onClose, memberIds = null, deviceId = null }:
                 <Select label="ترميز العربي على الجهاز" hint="لو الأسماء العربي طلعت رموز على شاشة الجهاز، غيّر الترميز وابعت تاني" value={enc} onChange={(e) => setEnc(e.target.value)} options={[{ value: "utf8", label: "UTF-8 (الأجهزة الجديدة)" }, { value: "cp1256", label: "Windows-1256 (الأجهزة القديمة)" }]} />
               </>
             )}
-            <PhotosZip list={list} />
           </>
         )}
       </div>
@@ -116,45 +114,7 @@ function SendState({ doc }: { doc: HrDoc }) {
   return (
     <div className="grid gap-1.5 rounded-xl bg-ok-soft px-3 py-2.5 text-[13.5px] font-semibold text-ok">
       <p className="flex items-center gap-2"><CheckCircle2 className="size-4" /> اتكتب على الجهاز: {r.added ?? 0} جديد · {r.updated ?? 0} اتعدل اسمه · {r.same ?? 0} زي ما هو{r.failed ? ` · ${r.failed} ماتكتبش` : ""}</p>
-      {r.photos === "unsupported" ? <p className="text-warn">الجهاز ده ما بيستقبلش الصور من الشبكة: نزّلها على فلاشة من الزرار اللي تحت.</p> : null}
-    </div>
-  );
-}
-
-/** صور الموظفين للفلاشة: photo/<رقم البصمة>.jpg، وبتترفع من قائمة الجهاز (USB) */
-function PhotosZip({ list }: { list: Target[] }) {
-  const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
-  const withPhoto = list.filter((t) => t.photo);
-  if (!withPhoto.length) return null;
-  const go = async () => {
-    setBusy(true);
-    try {
-      const files: [string, Uint8Array][] = [];
-      for (const t of withPhoto) {
-        try {
-          const b = new Uint8Array(await (await fetch(t.photo!)).arrayBuffer());
-          if (b.length) files.push([`photo/${t.u}.jpg`, b]);
-        } catch { /* a photo that can't be read is skipped */ }
-      }
-      if (!files.length) throw new Error("ماقدرناش نقرا الصور");
-      const blob = new Blob([zip(files) as BlobPart], { type: "application/zip" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "صور-البصمة.zip";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    } catch (e) {
-      toast({ tone: "error", title: "تعذر تنزيل الصور", description: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[12.5px] text-muted">
-      <ImageIcon className="size-4" />
-      <span className="flex-1">للأجهزة اللي بتاخد الصور بالفلاشة: فك الملف على الفلاشة (فولدر photo) وارفعه من قائمة الجهاز.</span>
-      <Button size="sm" variant="outline" icon={<Download />} loading={busy} onClick={() => void go()}>صور الموظفين للفلاشة ({withPhoto.length})</Button>
+      {r.photos === "unsupported" ? <p className="text-warn">الصور: الجهاز ده ما بيستقبلش الصور من الشبكة، فاتبعتت الأسماء بس.</p> : null}
     </div>
   );
 }
