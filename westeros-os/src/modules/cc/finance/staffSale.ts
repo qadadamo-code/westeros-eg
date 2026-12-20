@@ -145,3 +145,94 @@ export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Pr
   });
   return db.update("finDocs", doc.id, { data: { ...data, cost, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
 }
+
+/* ───────── مرتجع وإلغاء (Saqr 2026-12-20) ───────── */
+export const STAFF_SALE_RETURN = "staff-sale-return";
+export const STAFF_SALE_RETURN_REF = "fin_staff_sale_return";
+export interface SaleReturnInput { ofId: string; date: string; refund: "credit" | "cash"; moneyId: string | null; /** by line index of the invoice, in the line's unit */ lines: { index: number; qty: number }[]; note: string; /** إلغاء: كل الباقي ويتقفل الأصل */ cancel?: boolean }
+export interface SaleReturnData extends SaleReturnInput { party: SaleParty; partyId: string; net: Units; vat: Units; total: Units; cost: Units; entryId: string | null; by: string }
+export const saleReturnOf = (d: FinDoc) => d.data as unknown as SaleReturnData;
+
+/** what is still returnable of each line of the invoice */
+export function returnable(doc: FinDoc, returns: FinDoc[]): number[] {
+  const x = staffSaleOf(doc);
+  const back = x.lines.map(() => 0);
+  for (const r of returns) if (r.kind === STAFF_SALE_RETURN && r.status !== "cancelled" && saleReturnOf(r).ofId === doc.id) for (const l of saleReturnOf(r).lines) back[l.index] = (back[l.index] ?? 0) + l.qty;
+  return x.lines.map((l, i) => Math.max(0, Math.round((l.qty - back[i]) * 1000) / 1000));
+}
+
+/** money of a part of the invoice: the lines' share after the invoice discount, and their VAT */
+export function returnMoney(x: Pick<StaffSaleData, "lines" | "discount">, lines: { index: number; qty: number }[]) {
+  const gross = saleTotal(x.lines);
+  let g = 0, vat = 0;
+  for (const r of lines) {
+    const l = x.lines[r.index];
+    if (!l || !(l.qty > 0)) continue;
+    const part = Math.round(r.qty * l.price);
+    g += part;
+    vat += Math.round((part * (l.vatBp ?? 0)) / 10000);
+  }
+  const disc = gross ? Math.round(((x.discount ?? 0) * g) / gross) : 0;
+  return { net: g - disc, vat, total: g - disc + vat };
+}
+
+export async function returnStaffSale(db: Db, v: SaleReturnInput, actor: Actor): Promise<FinDoc> {
+  const doc = await db.get("finDocs", v.ofId);
+  if (!doc || doc.kind !== STAFF_SALE) throw new JournalError("الفاتورة غير موجودة");
+  if (doc.status === "cancelled") throw new JournalError("الفاتورة ملغاة");
+  const x = staffSaleOf(doc);
+  const party = partyOf(x);
+  const returns = await db.list("finDocs", { where: { kind: STAFF_SALE_RETURN } });
+  const left = returnable(doc, returns);
+  const lines = (v.cancel ? left.map((qty, index) => ({ index, qty })) : v.lines).filter((l) => l.qty > 0);
+  if (!lines.length) throw new JournalError(v.cancel ? "الفاتورة كلها مرتجعة" : "اكتب الكمية المرتجعة");
+  for (const l of lines) if (l.qty > (left[l.index] ?? 0) + 1e-6) throw new JournalError("الكمية المرتجعة أكبر من الباقي في الفاتورة");
+  const refund = v.cancel ? (onAccount(x) ? "credit" : "cash") : v.refund;
+  const moneyId = refund === "cash" ? (v.cancel ? x.moneyId : v.moneyId) : null;
+  if (refund === "cash" && !moneyId) throw new JournalError("اختر الخزينة أو البنك");
+  const m = returnMoney(x, lines);
+  // the stock comes back at what it went out for
+  const items = new Map((await db.list("stockItems")).map((i) => [i.id, i]));
+  const out = (await db.list("stockMoves", { where: { refType: STAFF_SALE_REF, refId: doc.id } })).filter((mv) => mv.qty < 0);
+  const memoOf = (d: FinDoc) => `فاتورة مبيعات ${d.code} لل${PARTY_LABEL[party]} ${d.name}`;
+  const base = memoOf(doc);
+  const inputs: { itemId: string; locationId: string; branchId: string; qty: number; value: number }[] = [];
+  const share = (mv: typeof out[number], qty: number) => ({ itemId: mv.itemId, locationId: mv.locationId, branchId: mv.branchId, qty, value: Math.round((-mv.value / -mv.qty) * qty) });
+  for (const r of lines) {
+    const l = x.lines[r.index];
+    const ratio = r.qty / l.qty;
+    if (l.menuId) {
+      const note = `${base} · ${(await db.get("menuItems", l.menuId))?.name.ar ?? ""}`;
+      for (const mv of out.filter((y) => y.note === note)) inputs.push(share(mv, Math.round(-mv.qty * ratio * 1000) / 1000));
+    } else {
+      const item = items.get(l.itemId);
+      let need = item ? toBaseQty(r.qty, item) : 0;
+      for (const mv of out.filter((y) => y.itemId === l.itemId && y.locationId === l.locationId && y.note === base)) { if (need <= 1e-9) break; const q = Math.min(need, -mv.qty); inputs.push(share(mv, q)); need -= q; }
+    }
+  }
+  const all = await db.list("finDocs", { where: { kind: STAFF_SALE_RETURN } });
+  const code = String(Math.max(0, ...all.map((d) => Number(d.code) || 0)) + 1);
+  const data: SaleReturnData = { ...v, lines, refund, moneyId, party, partyId: x.employeeId, note: v.note.trim(), net: m.net, vat: m.vat, total: m.total, cost: 0, entryId: null, by: actor.name };
+  const ret = await db.insert("finDocs", { kind: STAFF_SALE_RETURN, code, name: doc.name, branchId: doc.branchId, status: "posted", date: v.date, data: data as unknown as Record<string, unknown> });
+  const memo = `${v.cancel ? "إلغاء" : "مرتجع"} ${code} من فاتورة مبيعات ${doc.code} لل${PARTY_LABEL[party]} ${doc.name}`;
+  const moves = inputs.length ? await applyMoves(db, inputs.filter((i) => i.qty > 0).map((i) => ({ ...i, kind: "sale_reversal" as const, refType: STAFF_SALE_RETURN_REF, refId: ret.id, groupId: ret.id, note: memo, at: momentOf(v.date) })), { items }) : [];
+  await syncStock(db);
+  const cost = moves.reduce((s, mv) => s + mv.value, 0);
+  const j = await journalContext(db);
+  const entry = x.entryId ? j.entries.find((e) => e.id === x.entryId) : undefined;
+  // the same accounts the invoice used
+  const accId = entry?.lines[0]?.account;
+  const revenueId = x.revenueId;
+  const vatId = m.vat ? entry?.lines.find((l) => l.account !== accId && l.account !== revenueId && l.credit > 0)?.account ?? j.accounts.find((a) => a.code === j.settings.links["vat.output"])?.id : undefined;
+  if (!accId) throw new JournalError("قيد الفاتورة الأصلية مش موجود");
+  const jl = [
+    { account: revenueId, debit: m.net, credit: 0, branchId: doc.branchId },
+    ...(m.vat && vatId ? [{ account: vatId, debit: m.vat, credit: 0, branchId: doc.branchId }] : []),
+    { account: accId, debit: 0, credit: m.total },
+    ...(refund === "cash" ? [{ account: accId, debit: m.total, credit: 0 }, { account: moneyId!, debit: 0, credit: m.total }] : []),
+  ];
+  const e = await postSystem(db, { date: v.date, memo, branchId: doc.branchId, kind: "auto", sourceType: STAFF_SALE_RETURN, sourceId: ret.id, meta: { ofInvoice: doc.id, party: doc.name }, lines: jl });
+  if (v.cancel) await db.update("finDocs", doc.id, { status: "cancelled" });
+  await db.audit(v.cancel ? "finance.saleCancel" : "finance.saleReturn", "finDocs", doc.id, { returnId: ret.id, total: m.total });
+  return db.update("finDocs", ret.id, { data: { ...data, cost, entryId: e?.id ?? null } as unknown as Record<string, unknown> });
+}

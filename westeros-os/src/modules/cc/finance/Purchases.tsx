@@ -474,7 +474,6 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     focusCell(r.key, "qty");
   };
   const addAccount = () => { const r = blank("account"); setRows((rs) => [...rs, r]); focusCell(r.key, "acc"); };
-  const step = (r: Row, by: number) => set(r.key, { qty: String(Math.max(0, Math.round(((Number(r.qty) || 0) + by) * 1000) / 1000)) });
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]):not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const onKeys = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
@@ -532,7 +531,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             </div>
             {rows.length ? (
               <div className="grid gap-1.5">
-                <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
+                <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
                   <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>السعر</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
                 {rows.map((r) => {
@@ -541,31 +540,29 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                   const now = fromText(r.price);
                   const diff = last && now && last !== now ? Math.round(((now - last) / last) * 1000) / 10 : 0;
                   return (
-                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_110px_70px_100px_32px] md:border-0 md:border-b md:rounded-none md:px-1">
+                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] md:border-0 md:border-b md:rounded-none md:px-1">
                       {r.type === "item" ? <>
                         <div className="min-w-0">
                           {item ? <><b className="block truncate text-[14px]">{item.name.ar}</b><span className="text-[11.5px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span>{diff ? <span className={cn("ms-1 num", diff > 0 ? "text-danger" : "text-ok")} dir="ltr">{diff > 0 ? "+" : ""}{diff}%</span> : null}</> : item.sku || "أول مرة من المورد ده"}</span></>
-                            : <Select aria-label="الصنف" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, locationId: it ? autoLoc(it, r.locationId) : r.locationId }); }} options={itemOptions} />}
+                            : <Select aria-label="الصنف" className="h-10 text-[14px]" value={r.itemId} onChange={(e) => { const it = itemById.get(e.target.value); set(r.key, { itemId: e.target.value, locationId: it ? autoLoc(it, r.locationId) : r.locationId }); }} options={itemOptions} />}
                         </div>
-                        <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptionsFor(item, r.locationId)} /></div>
+                        <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" className="h-10 text-[14px]" title={locs.find((l) => l.id === r.locationId)?.name.ar} value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptionsFor(item, r.locationId)} /></div>
                         <div data-cell={`${r.key}-qty`} className="flex items-center gap-1">
-                          <button type="button" tabIndex={-1} aria-label="أقل" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, -1)}>−</button>
-                          <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="min-w-0 text-center" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
-                          <button type="button" tabIndex={-1} aria-label="أكتر" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, 1)}>+</button>
+                          <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="h-10 min-w-0 text-center text-[14px]" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
                           {item ? <span className="shrink-0 text-[11.5px] text-muted">{lineUnit(item).label}</span> : null}
                         </div>
                       </> : <>
                         <div data-cell={`${r.key}-acc`} className="min-w-0"><AccountSelect fin={fin} manualOnly noOpen placeholder="حساب مصروف أو أصل" value={r.accountId} onChange={(v) => set(r.key, { accountId: v })} filter={(a) => a.type === "expense" || a.type === "cogs" || a.kind === "fixed_asset"} /></div>
                         <Input aria-label="البيان" placeholder="البيان" value={r.memo} onChange={(e) => set(r.key, { memo: e.target.value })} />
-                        {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => set(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span />}
+                        {centres.length ? <Select aria-label="مركز التكلفة" className="h-10 text-[14px]" value={r.centreId} onChange={(e) => set(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span />}
                       </>}
                       {r.type === "item" ? (
                         <div className="grid min-w-0 gap-0.5">
-                          <Input aria-label="سعر الوحدة" placeholder="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
+                          <Input aria-label="سعر الوحدة" className="h-10 text-[14px]" placeholder="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
                           {(() => { const la = lastAny.get(r.itemId); return la ? <span className="truncate text-[11px] text-muted" title={`${la.supplier} · ${la.date}`}>آخر شراء <b className="num text-ink-2" dir="ltr">{fmt(la.price)}</b></span> : r.itemId ? <span className="text-[11px] text-muted">أول شراء</span> : null; })()}
                         </div>
                       ) : <Input aria-label="المبلغ" placeholder="المبلغ" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />}
-                      <Input aria-label="ضريبة %" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
+                      <Input aria-label="ضريبة %" className="h-10 text-[14px]" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
                       <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(Math.round((r.type === "account" ? 1 : Number(r.qty) || 0) * fromText(r.price)), "—")}</div>
                       <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" tabIndex={-1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
                     </div>

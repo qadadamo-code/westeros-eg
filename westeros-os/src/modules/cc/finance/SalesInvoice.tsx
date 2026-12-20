@@ -3,7 +3,7 @@
  * موظف أو مورد أو زبون). بيع خامات ومنتجات من المخزن بتكلفتها، وسعر البيع بيتكتب، والقيد على حساب المستفيد أو الخزينة.
  */
 import { useMemo, useRef, useState } from "react";
-import { Plus, ReceiptText, X } from "lucide-react";
+import { Ban, Plus, ReceiptText, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem } from "@/data/inventoryTypes";
@@ -15,7 +15,7 @@ import { EntryView } from "./Journal";
 import { EMPLOYEE } from "./payroll";
 import { useActor, useFinPerms } from "./perms";
 import { SUPPLIER } from "./purchases";
-import { onAccount, PARTY_LABEL, partyOf, postStaffSale, saleTotals, STAFF_SALE, staffSaleOf, staffSaleProblem, type SaleParty, type StaffSaleInput } from "./staffSale";
+import { onAccount, PARTY_LABEL, partyOf, postStaffSale, returnable, returnMoney, returnStaffSale, saleReturnOf, saleTotal, saleTotals, STAFF_SALE, STAFF_SALE_RETURN, staffSaleOf, staffSaleProblem, type SaleParty, type StaffSaleInput } from "./staffSale";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
 import { AccountSelect, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
@@ -41,7 +41,8 @@ function useParties(): Record<SaleParty, Who[]> {
     return {
     employee: [...byName.values()].map((d) => ({ id: d.id, name: d.name, sub: "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
     supplier: docs.filter((d) => d.kind === SUPPLIER && d.status === "active").map((d) => ({ id: d.id, name: d.name, sub: "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
-    customer: customers.map((c) => ({ id: c.id, name: c.name || c.phone, sub: c.name ? c.phone : "" })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
+    // الاسم يظهر في القائمة (Saqr 2026-12-20)، والتليفون تحته؛ الزبون اللي ملوش اسم بيظهر برقمه
+    customer: customers.map((c) => { const n = (c.name ?? "").trim(); const ok = /\p{L}/u.test(n); return { id: c.id, name: ok ? n : c.phone || n, sub: ok ? c.phone : "" }; }).sort((a, b) => Number(!a.sub) - Number(!b.sub) || a.name.localeCompare(b.name, "ar")),
   }; }, [docs, customers, accounts]);
 }
 
@@ -53,36 +54,123 @@ export default function SalesInvoice() {
   const [add, setAdd] = useState(false);
   const [show, setShow] = useState<FinDoc | null>(null);
   const [entry, setEntry] = useState<FinEntry | null>(null);
-  const [kind, setKind] = useState<"" | SaleParty>("");
-  const list = useMemo(() => docs.filter((d) => d.kind === STAFF_SALE && (!kind || partyOf(staffSaleOf(d)) === kind)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs, kind]);
+  const [ret, setRet] = useState<{ doc: FinDoc; cancel: boolean } | null>(null);
+  // فلاتر (Saqr 2026-12-20): التاريخ والمستفيد
+  const [f, setF] = useState({ from: "", to: "", kind: "" as "" | SaleParty, q: "", type: "" as "" | "sale" | "return" });
+  const all = useMemo(() => docs.filter((d) => d.kind === STAFF_SALE || d.kind === STAFF_SALE_RETURN), [docs]);
+  const list = useMemo(() => {
+    const k = f.q.trim();
+    return all.filter((d) => {
+      const isRet = d.kind === STAFF_SALE_RETURN;
+      const p = isRet ? saleReturnOf(d).party : partyOf(staffSaleOf(d));
+      return (!f.type || (f.type === "return") === isRet) && (!f.kind || p === f.kind) && (!f.from || (d.date ?? "") >= f.from) && (!f.to || (d.date ?? "") <= f.to) && (!k || d.name.includes(k) || d.code === k);
+    }).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || b.createdAt.localeCompare(a.createdAt));
+  }, [all, f]);
+  const sum = list.reduce((s, d) => s + (d.status === "cancelled" ? 0 : d.kind === STAFF_SALE_RETURN ? -saleReturnOf(d).total : staffSaleOf(d).total), 0);
+  const openEntry = (id: string | null | undefined) => { const e = fin.entries.find((x) => x.id === id); if (e) setEntry(e); };
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-[13px] text-muted">بيع خامات أو منتجات من المخزن لزبون أو موظف أو مورد. التكلفة بتظهر جنب كل صنف وسعر البيع بتكتبه انت، والقيد بيتسجل على حساب المستفيد (آجل) أو في الخزينة (نقدي).</p>
-        <Segmented label="المستفيد" value={kind} onChange={setKind} options={[{ value: "", label: "الكل" }, ...PARTIES.map((p) => ({ value: p, label: PARTY_LABEL[p] }))]} />
+        <p className="min-w-0 flex-1 text-[13px] text-muted">كل فواتير المبيعات ومرتجعاتها. بيع خامات ومصنعات وأصناف بيع لزبون أو موظف أو مورد، والقيد على حساب المستفيد (آجل) أو في الخزينة (نقدي).</p>
         {can ? <Button icon={<Plus />} onClick={() => setAdd(true)}>فاتورة مبيعات جديدة</Button> : null}
       </div>
+      <Card className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[150px_150px_auto_auto_minmax(0,1fr)] lg:items-end">
+        <Input label="من تاريخ" type="date" dir="ltr" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+        <Input label="إلى تاريخ" type="date" dir="ltr" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+        <div className="grid gap-1.5"><span className="text-[13px] font-semibold text-ink-2">المستفيد</span><Segmented label="المستفيد" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={[{ value: "", label: "الكل" }, ...PARTIES.map((p) => ({ value: p, label: PARTY_LABEL[p] }))]} /></div>
+        <div className="grid gap-1.5"><span className="text-[13px] font-semibold text-ink-2">النوع</span><Segmented label="النوع" value={f.type} onChange={(type) => setF({ ...f, type })} options={[{ value: "", label: "الكل" }, { value: "sale", label: "فواتير" }, { value: "return", label: "مرتجعات" }]} /></div>
+        <Input label="بحث" placeholder="اسم المستفيد أو رقم الفاتورة" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+      </Card>
       {list.length ? (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-[14px]">
-            <thead><tr className="text-[12.5px] text-muted">{["رقم", "التاريخ", "المستفيد", "الدفع", "التكلفة", "الإجمالي", ""].map((h) => <th key={h} className="border-b border-line px-3 py-2.5 text-start font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{list.map((d) => { const x = staffSaleOf(d); const p = partyOf(x); return (
-              <tr key={d.id} className="cursor-pointer border-t border-line/60 hover:bg-surface-2/60" onClick={() => setShow(d)}>
-                <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}</td>
+          <table className="w-full min-w-[760px] text-[14px]">
+            <thead><tr className="text-[12.5px] text-muted">{["النوع", "رقم", "التاريخ", "المستفيد", "الدفع", "التكلفة", "الإجمالي", "الحالة"].map((h) => <th key={h} className="border-b border-line px-3 py-2.5 text-start font-semibold">{h}</th>)}</tr></thead>
+            <tbody>{list.map((d) => {
+              const isRet = d.kind === STAFF_SALE_RETURN;
+              const x = isRet ? null : staffSaleOf(d), r = isRet ? saleReturnOf(d) : null;
+              const p = r ? r.party : partyOf(x!);
+              const credit = r ? r.refund === "credit" : onAccount(x!);
+              const moneyId = r ? r.moneyId : x!.moneyId;
+              const of = r ? all.find((o) => o.id === r.ofId) : null;
+              const left = x && d.status !== "cancelled" ? returnable(d, all).reduce((s, q, i) => s + Math.round(q * x.lines[i].price), 0) : 0;
+              return (
+              <tr key={d.id} className={cn("cursor-pointer border-t border-line/60 hover:bg-surface-2/60", d.status === "cancelled" && "opacity-60")} onClick={() => (isRet ? openEntry(r!.entryId) : setShow(d))}>
+                <td className="px-3 py-2">{isRet ? <Badge size="sm" tone="warn">{r!.cancel ? "إلغاء" : "مرتجع"}</Badge> : <Badge size="sm" tone="ok">فاتورة</Badge>}</td>
+                <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}{of ? <span className="ms-1 text-[11.5px] font-normal text-muted">← {of.code}</span> : null}</td>
                 <td className="px-3 py-2">{fmtDay(d.date ?? "")}</td>
                 <td className="px-3 py-2"><span className="me-1.5 rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] text-muted">{PARTY_LABEL[p]}</span>{d.name}</td>
-                <td className="px-3 py-2">{onAccount(x) ? `آجل على ال${PARTY_LABEL[p]}` : fin.byId.get(x.moneyId ?? "")?.name.ar ?? "نقدي"}</td>
-                <td className="num px-3 py-2" dir="ltr">{fmt(x.cost)}</td>
-                <td className="num px-3 py-2 font-semibold" dir="ltr">{fmt(x.total)}</td>
-                <td className="px-3 py-2"><Badge size="sm" tone="ok">{x.lines.length} صنف</Badge></td>
+                <td className="px-3 py-2">{credit ? `على حساب ال${PARTY_LABEL[p]}` : fin.byId.get(moneyId ?? "")?.name.ar ?? "نقدي"}</td>
+                <td className="num px-3 py-2" dir="ltr">{fmt(r ? r.cost : x!.cost)}</td>
+                <td className={cn("num px-3 py-2 font-semibold", isRet && "text-danger")} dir="ltr">{isRet ? "-" : ""}{fmt(r ? r.total : x!.total)}</td>
+                <td className="px-3 py-2">{d.status === "cancelled" ? <Badge size="sm" tone="danger">ملغاة</Badge> : x && left < saleTotal(x.lines) ? <Badge size="sm">{left ? "مرتجع جزئي" : "مرتجعة"}</Badge> : null}</td>
               </tr>); })}</tbody>
+            <tfoot><tr className="border-t border-line font-bold"><td className="px-3 py-2.5" colSpan={6}>الصافي ({list.length})</td><td className="num px-3 py-2.5" dir="ltr">{fmt(sum)}</td><td /></tr></tfoot>
           </table>
         </Card>
-      ) : <EmptyState icon={<ReceiptText />} title="مفيش فواتير مبيعات لسه" />}
+      ) : <EmptyState icon={<ReceiptText />} title={all.length ? "مفيش فواتير بالفلاتر دي" : "مفيش فواتير مبيعات لسه"} />}
       {add ? <InvoiceDialog fin={fin} onClose={() => setAdd(false)} onSaved={(d) => { setAdd(false); setShow(d); }} /> : null}
-      {show ? <DocView fin={fin} doc={docs.find((x) => x.id === show.id) ?? show} onClose={() => setShow(null)} onEntry={() => { const e = fin.entries.find((x) => x.id === staffSaleOf(show).entryId); if (e) setEntry(e); }} /> : null}
+      {show ? (() => { const cur = docs.find((x) => x.id === show.id) ?? show; const left = returnable(cur, all).some((q) => q > 0); const live = can && cur.status !== "cancelled";
+        return <DocView fin={fin} doc={cur} onClose={() => setShow(null)} onEntry={() => openEntry(staffSaleOf(cur).entryId)}
+          onReturn={live && left ? () => setRet({ doc: cur, cancel: false }) : undefined} onCancel={live && left ? () => setRet({ doc: cur, cancel: true }) : undefined} />; })() : null}
+      {ret ? <ReturnDialog fin={fin} doc={ret.doc} cancel={ret.cancel} all={all} onClose={() => setRet(null)} onSaved={() => { setRet(null); setShow(null); }} /> : null}
       {entry ? <EntryView key={entry.id} fin={fin} entry={fin.entries.find((x) => x.id === entry.id) ?? entry} onClose={() => setEntry(null)} onOpen={setEntry} /> : null}
     </div>
+  );
+}
+
+function ReturnDialog({ fin, doc, cancel, all, onClose, onSaved }: { fin: Fin; doc: FinDoc; cancel: boolean; all: FinDoc[]; onClose: () => void; onSaved: () => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const actor = useActor();
+  const items = useLive("stockItems").data;
+  const menu = useLive("menuItems").data;
+  const x = staffSaleOf(doc);
+  const p = partyOf(x);
+  const left = useMemo(() => returnable(doc, all), [doc, all]);
+  const money = useMemo(() => moneyAccounts(fin.ix.ordered()), [fin.ix]);
+  const [qty, setQty] = useState<string[]>(() => left.map((q) => (cancel ? String(q) : "")));
+  const [d, setD] = useState({ date: today(), refund: (onAccount(x) ? "credit" : "cash") as "credit" | "cash", moneyId: x.moneyId ?? money[0]?.id ?? "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const lines = qty.map((q, index) => ({ index, qty: Number(q) || 0 })).filter((l) => l.qty > 0);
+  const m = returnMoney(x, lines);
+  const over = lines.some((l) => l.qty > left[l.index] + 1e-6);
+  const problem = !lines.length ? "اكتب الكمية المرتجعة" : over ? "الكمية أكبر من الباقي في الفاتورة" : d.refund === "cash" && !d.moneyId ? "اختر الخزينة" : "";
+  const nameOf = (i: number) => { const l = x.lines[i]; return l.menuId ? menu.find((y) => y.id === l.menuId)?.name.ar ?? "صنف بيع" : items.find((y) => y.id === l.itemId)?.name.ar ?? "—"; };
+  const unitOf = (i: number) => { const l = x.lines[i]; if (l.menuId) return "قطعة"; const it = items.find((y) => y.id === l.itemId); return it ? lineUnit(it).label : ""; };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await returnStaffSale(db, { ofId: doc.id, date: d.date, refund: d.refund, moneyId: d.refund === "cash" ? d.moneyId : null, lines, note: d.note, cancel }, actor);
+      toast({ tone: "success", title: cancel ? `اتلغت الفاتورة ${doc.code}` : `تم تسجيل المرتجع ${r.code}` });
+      onSaved();
+    } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onClose={onClose} size="lg" title={cancel ? `إلغاء فاتورة مبيعات ${doc.code}` : `مرتجع من فاتورة مبيعات ${doc.code}`}
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">
+        {problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className="me-auto text-[14px]">{cancel ? "هيرجع" : "المرتجع"} <b className="num" dir="ltr">{fmt(m.total)}</b> ج.م {d.refund === "credit" ? `على حساب ال${PARTY_LABEL[p]}` : "من الخزينة"}</span>}
+        <Button variant="ghost" onClick={onClose}>رجوع</Button><Button variant={cancel ? "danger" : "primary"} loading={busy} disabled={!!problem} onClick={save}>{cancel ? "إلغاء الفاتورة" : "حفظ المرتجع"}</Button>
+      </div>}>
+      <div className="grid gap-3 text-[14px]">
+        <p className="text-muted">{cancel ? "الإلغاء بيرجع كل الأصناف الباقية للمخزن بتكلفتها، وبيعكس القيد على نفس الحسابات، والفاتورة بتبقى ملغاة." : "اكتب الكمية اللي راجعة من كل صنف. الأصناف بترجع للمخزن بتكلفتها اللي طلعت بيها."} ال{PARTY_LABEL[p]}: <b>{doc.name}</b></p>
+        <div className="grid gap-1.5">
+          {x.lines.map((l, i) => (
+            <div key={i} className="grid items-center gap-2 border-b border-line/60 pb-1.5 sm:grid-cols-[minmax(0,1fr)_110px_120px]">
+              <div className="min-w-0"><b className="block truncate">{nameOf(i)}</b><span className="text-[12px] text-muted">في الفاتورة <span className="num" dir="ltr">{l.qty}</span> {unitOf(i)} · الباقي <span className="num" dir="ltr">{left[i]}</span> · السعر <span className="num" dir="ltr">{fmt(l.price)}</span></span></div>
+              <Input aria-label="الكمية المرتجعة" className="h-10 text-center text-[14px]" dir="ltr" inputMode="decimal" placeholder="0" disabled={cancel || !left[i]} value={qty[i]} onChange={(e) => setQty(qty.map((q, j) => (j === i ? e.target.value : q)))} />
+              <div className="num text-end font-semibold" dir="ltr">{fmt(Math.round((Number(qty[i]) || 0) * l.price), "—")}</div>
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="التاريخ" type="date" dir="ltr" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />
+          {cancel ? null : <div className="grid gap-1.5"><span className="text-[13px] font-semibold text-ink-2">رد المبلغ</span><Segmented label="رد المبلغ" block value={d.refund} onChange={(refund) => setD({ ...d, refund })} options={[{ value: "credit", label: `على حساب ال${PARTY_LABEL[p]}` }, { value: "cash", label: "نقدي من الخزينة" }]} /></div>}
+          {!cancel && d.refund === "cash" ? <Select label="من خزينة أو بنك" value={d.moneyId} onChange={(e) => setD({ ...d, moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} /> : null}
+        </div>
+        {m.vat ? <span className="text-[13px] text-muted">منها ضريبة <b className="num" dir="ltr">{fmt(m.vat)}</b></span> : null}
+        <Textarea label="ملاحظة" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
+      </div>
+    </Dialog>
   );
 }
 
@@ -187,7 +275,6 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
     setRows((rs) => [...rs, r]);
     focusCell(r.key, "qty");
   };
-  const step = (r: Row, by: number) => set(r.key, { qty: String(Math.max(0, Math.round(((Number(r.qty) || 0) + by) * 1000) / 1000)) });
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const save = async () => {
     if (problem || busy) return;
@@ -263,7 +350,7 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
             </div>
             {rows.length ? (
               <div className="grid gap-1.5">
-                <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_150px_90px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
+                <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_90px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
                   <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>التكلفة</span><span>سعر البيع</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
                 {rows.map((r) => {
@@ -274,26 +361,24 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
                   const price = fromText(r.price);
                   const short = !r.menuId && r.itemId && r.locationId && (Number(r.qty) || 0) > have(r.itemId, r.locationId) + 1e-6;
                   return (
-                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_150px_90px_110px_70px_100px_32px] md:rounded-none md:border-0 md:border-b md:px-1">
+                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_90px_110px_70px_100px_32px] md:rounded-none md:border-0 md:border-b md:px-1">
                       {mi ? <>
                         <div className="min-w-0"><b className="block truncate text-[14px]">{mi.name.ar}</b><span className="text-[11.5px] text-brass-text">صنف بيع</span></div>
                         <span className="text-[12.5px] text-muted">بالوصفة من مخازن الفرع</span>
                       </> : <>
                       <div className="min-w-0"><b className="block truncate text-[14px]">{item?.name.ar ?? "—"}</b><span className={cn("text-[11.5px]", short ? "font-semibold text-danger" : "text-muted")}>{item?.kind === "prep" ? "مصنع · " : ""}المتوفر <span className="num" dir="ltr">{r.locationId ? Math.round(have(r.itemId, r.locationId) * 100) / 100 : "—"}</span> {unit}</span></div>
-                      <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptions} /></div>
+                      <div data-cell={`${r.key}-loc`}><Select aria-label="المخزن" className="h-10 text-[14px]" title={locs.find((l) => l.id === r.locationId)?.name.ar} value={r.locationId} onChange={(e) => set(r.key, { locationId: e.target.value })} options={locOptions} /></div>
                       </>}
                       <div data-cell={`${r.key}-qty`} className="flex items-center gap-1">
-                        <button type="button" tabIndex={-1} aria-label="أقل" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, -1)}>−</button>
-                        <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="min-w-0 text-center" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
-                        <button type="button" tabIndex={-1} aria-label="أكتر" className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-[16px]" onClick={() => step(r, 1)}>+</button>
+                        <Input aria-label="الكمية" dir="ltr" inputMode="decimal" className="h-10 min-w-0 text-center text-[14px]" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
                         {unit ? <span className="shrink-0 text-[11.5px] text-muted">{unit}</span> : null}
                       </div>
                       <div className="num text-[13px] text-muted" dir="ltr" title="تكلفة الوحدة في المخزن">{uc == null ? "—" : fmt(uc)}</div>
                       <div className="grid min-w-0 gap-0.5">
-                        <Input aria-label="سعر البيع" placeholder="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
+                        <Input aria-label="سعر البيع" className="h-10 text-[14px]" placeholder="السعر" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />
                         {uc != null && price ? <span className={cn("text-[11px] num", price < uc ? "text-danger" : "text-ok")} dir="ltr">{price < uc ? "خسارة" : "ربح"} {fmt(Math.abs(price - uc))}</span> : null}
                       </div>
-                      <Input aria-label="ضريبة %" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
+                      <Input aria-label="ضريبة %" className="h-10 text-[14px]" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
                       <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(Math.round((Number(r.qty) || 0) * price), "—")}</div>
                       <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" tabIndex={-1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
                     </div>
@@ -333,7 +418,7 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
   );
 }
 
-function DocView({ fin, doc, onClose, onEntry }: { fin: Fin; doc: FinDoc; onClose: () => void; onEntry: () => void }) {
+function DocView({ fin, doc, onClose, onEntry, onReturn, onCancel }: { fin: Fin; doc: FinDoc; onClose: () => void; onEntry: () => void; onReturn?: () => void; onCancel?: () => void }) {
   const items = useLive("stockItems").data;
   const locs = useLive("storageLocations").data;
   const x = staffSaleOf(doc);
@@ -349,7 +434,7 @@ function DocView({ fin, doc, onClose, onEntry }: { fin: Fin; doc: FinDoc; onClos
     <div class="row" style="justify-content:flex-end">${t.discount ? `<span>خصم: <b>${fmt(t.discount)}</b></span>` : ""}<span>الضريبة: <b>${fmt(t.vat)}</b></span><span>الإجمالي: <b>${fmt(x.total)} ج.م</b></span></div>
     ${x.note ? `<div class="box">${esc(x.note)}</div>` : ""}<div class="sign"><span>المستلم</span><span>المحاسب</span><span>المدير</span></div>`);
   return (
-    <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2"><PrintButton onClick={print} />{x.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2">{onCancel ? <Button variant="outline" className="text-danger" icon={<Ban />} onClick={onCancel}>إلغاء الفاتورة</Button> : null}{onReturn ? <Button variant="outline" icon={<Undo2 />} onClick={onReturn}>مرتجع</Button> : null}<PrintButton onClick={print} />{x.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-3 text-[14px]">
         <div className="flex flex-wrap gap-x-5 gap-y-1"><span>ال{PARTY_LABEL[p]}: <b>{doc.name}</b></span><span>التاريخ: <b>{fmtDay(doc.date ?? "")}</b></span><span>الدفع: <b>{pay}</b></span>{x.by ? <span className="text-muted">بواسطة {x.by}</span> : null}</div>
         <div className="overflow-x-auto"><table className="w-full min-w-[520px]">

@@ -5,7 +5,7 @@ import { WESTEROS_BRANCH_ID as B } from "@/data/westeros/seed";
 import { lineUnit } from "../lib";
 import { loadDefaultChart, saveSettings } from "./ops";
 import { saveEmployee } from "./payroll";
-import { postStaffSale, staffSaleOf, staffSaleProblem } from "./staffSale";
+import { postStaffSale, returnable, returnStaffSale, saleReturnOf, staffSaleOf, staffSaleProblem } from "./staffSale";
 import { saveSupplier } from "./purchaseOps";
 import { financeDb } from "./testDb";
 import { movement, rollup } from "./tree";
@@ -64,5 +64,19 @@ describe("فاتورة مبيعات للموظفين", () => {
     const c = await postStaffSale(db, { ...v, party: "customer", employeeId: cust.id, payment: "cash", moneyId: acc["1111"] ?? all.find((a) => a.kind === "cash" && a.postable)!.id, discount: 0, lines: [{ ...v.lines[0], vatBp: 0 }] }, boss);
     expect(c.name).toBe("زبون");
     expect(staffSaleOf(c).total).toBe(11_000_000);
+    // مرتجع نص الكمية على حساب المورد، وبعدين إلغاء الباقي
+    const lvBefore = (await db.list("stockLevels")).find((l) => l.itemId === T.mayo && l.locationId === T.fridge)!.qty;
+    const r = await returnStaffSale(db, { ofId: doc.id, date: "2026-11-25", refund: "credit", moneyId: null, lines: [{ index: 0, qty: qty / 2 }], note: "" }, boss);
+    expect(saleReturnOf(r).total).toBe(5_770_000);
+    expect(saleReturnOf(r).cost).toBe(5_000_000);
+    const lvAfter = (await db.list("stockLevels")).find((l) => l.itemId === T.mayo && l.locationId === T.fridge)!.qty;
+    expect(lvAfter - lvBefore).toBeCloseTo(500, 3);
+    const docs = await db.list("finDocs");
+    expect(returnable((await db.get("finDocs", doc.id))!, docs)[0]).toBeCloseTo(qty / 2, 3);
+    await returnStaffSale(db, { ofId: doc.id, date: "2026-11-25", refund: "credit", moneyId: null, lines: [], note: "", cancel: true }, boss);
+    expect((await db.get("finDocs", doc.id))!.status).toBe("cancelled");
+    let bal = 0;
+    for (const e of await db.list("finEntries")) if (e.status === "posted") for (const l of e.lines) if (l.account === supAcc.id) bal += l.debit - l.credit;
+    expect(bal).toBe(0);
   });
 });
