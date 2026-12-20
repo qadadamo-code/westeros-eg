@@ -137,14 +137,14 @@ const crc32 = (b: Uint8Array) => {
 };
 
 /** A zip of stored (not compressed) files: all Excel needs. */
-function zip(files: [string, string][]): Uint8Array {
+export function zip(files: [string, string | Uint8Array][]): Uint8Array {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
   for (const [name, text] of files) {
     const n = enc.encode(name);
-    const data = enc.encode(text);
+    const data = typeof text === "string" ? enc.encode(text) : text;
     const crc = crc32(data);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);

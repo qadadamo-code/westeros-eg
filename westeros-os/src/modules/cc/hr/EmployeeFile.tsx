@@ -1,7 +1,7 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlarmClock, KeyRound, ArrowLeft, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
+import { AlarmClock, Fingerprint, KeyRound, ArrowLeft, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
 import { FileAttendance, FileCustody, FileLeaves, FilePayrolls, FilePoints } from "./FileTabs";
 import { openCustody } from "./Custody";
 import { HeroCard, HeroChip, HeroTile, TabBar } from "./look";
@@ -12,6 +12,7 @@ import { useArea } from "../useAccess";
 import { ImageField, Result } from "../ui";
 import { decodeEgId } from "./egId";
 import { fingerNo, NATIONS } from "./nations";
+import { FingerSendDialog, shortAr } from "./FingerSend";
 import { PhotoApprovals } from "./PhotoApprovals";
 import { IdCardField, type CardApply } from "./IdCard";
 import { applyCardRead, CARD_NOTE } from "./cardApply";
@@ -93,6 +94,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const [card, setCard] = useState({ nationalId: p?.nationalId || hrx.fileOfMember(memberId).passportNo || "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: fingerNo(p?.deviceUserId), nationality: p?.nationality ?? "EG", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
   const [busy, setBusy] = useState(false);
   const [rename, setRename] = useState(hrx.memberById.get(memberId)?.name ?? "");
+  const [fingerSend, setFingerSend] = useState(false);
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
   const job = hrx.jobs.find((j) => j.id === f.jobId);
   const f0 = f, card0 = card, rename0 = rename;
@@ -131,9 +133,16 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         <Result label="رقم الموظف">{code || <span className="text-[13px] font-normal text-muted">من كود المستخدم: اديله دور من المستخدمين</span>}</Result>
         {c("hireDate", "تاريخ التعيين", "date")}
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
-        <Input label="رقم البصمة على الجهاز" disabled={!edit} dir="ltr" inputMode="numeric" value={card.deviceUserId} onChange={(e) => setCard({ ...card, deviceUserId: fingerNo(e.target.value) })} />
+        <div className="grid gap-1.5">
+          <Input label="رقم البصمة على الجهاز" disabled={!edit} dir="ltr" inputMode="numeric" value={card.deviceUserId} onChange={(e) => setCard({ ...card, deviceUserId: fingerNo(e.target.value) })} />
+          {/* نقل بيانات الموظف لجهاز البصمة بضغطة زر (Saqr 2026-12-20) */}
+          {edit && card.deviceUserId ? <Button size="sm" variant="outline" icon={<Fingerprint />} className="justify-self-start" onClick={() => setFingerSend(true)}>ابعت لجهاز البصمة</Button> : null}
+        </div>
         <p className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">التواصل والبيانات الشخصية</p>
         <Input label="اسم الموظف" disabled={!edit} value={rename} onChange={(e) => setRename(e.target.value)} hint={edit && f.cardName && f.cardName !== rename ? `الاسم في البطاقة: ${f.cardName}` : undefined} />
+        {/* الاسم ثنائي بالعربي وبالإنجليزي، اللي بيظهر على جهاز البصمة (Saqr 2026-12-20) */}
+        <Input label="الاسم ثنائي بالعربي" disabled={!edit} value={f.shortAr ?? ""} placeholder={shortAr("", rename)} onChange={(e) => set({ shortAr: e.target.value })} hint="اللي بيظهر على جهاز البصمة" />
+        <Input label="الاسم ثنائي بالإنجليزي" disabled={!edit} dir="ltr" value={f.shortEn ?? ""} placeholder="Mohamed Ali" onChange={(e) => set({ shortEn: e.target.value.replace(/[^A-Za-z .'-]/g, "") })} hint="حروف إنجليزي بس" />
         <Sel label="مكان العمل (الفرع)" disabled={!edit} value={hrx.memberById.get(memberId)?.branchIds[0] ?? ""} onChange={(x) => void db.update("memberships", memberId, { branchIds: x ? [x] : [] }).then(() => toast({ tone: "success", title: "اتغير مكان العمل" }), (e) => toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }))} options={[{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />
         <Input label="رقم الموبايل" disabled={!edit} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         {c("address", "العنوان")}
@@ -148,6 +157,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         {edit ? <p key="ph" className="mt-3 flex items-center gap-2 border-t border-line pt-5 text-[14px] font-bold text-ink before:h-4 before:w-1 before:rounded-full before:bg-brass sm:col-span-2 lg:col-span-3">صورة الموظف</p> : null}
         {edit ? <div className="sm:col-span-2 lg:col-span-3"><ImageField value={card.photoUrl} onChange={(x) => setCard({ ...card, photoUrl: x })} /></div> : null}
       </div>
+      {fingerSend ? <FingerSendDialog memberIds={[memberId]} onClose={() => setFingerSend(false)} /> : null}
     </Card>
   );
 }

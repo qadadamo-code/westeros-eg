@@ -20,7 +20,7 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 5;
+    static final int VERSION = 6;
     private static Station inst;
     private final SharedPreferences prefs;
     private volatile JSONObject cfg;
@@ -171,6 +171,41 @@ final class Station {
     private JSONArray fingerDevs = null;
     private long devsAt = 0;
 
+    private long cmdsAt = 0;
+
+    /** أسماء الموظفين على جهاز البصمة (Saqr 2026-12-20): the names a manager sent from Westeros, written on the terminal */
+    private void fingerCommands(String token) throws Exception {
+        Object r = rpc("attendance_station_commands", new JSONObject().put("p_token", token));
+        if (!(r instanceof JSONArray)) return;
+        JSONArray cmds = (JSONArray) r;
+        for (int i = 0; i < cmds.length(); i++) {
+            JSONObject c = cmds.optJSONObject(i);
+            if (c == null) continue;
+            JSONObject data = c.optJSONObject("data");
+            String lan = c.optString("lan");
+            JSONObject res = new JSONObject();
+            String err = null;
+            try {
+                if (data == null || lan.isEmpty()) throw new Exception("الجهاز مش مربوط من الشبكة");
+                String[] parts = lan.split(":");
+                int port = 4370; long key = 0;
+                try { if (parts.length > 1 && !parts[1].isEmpty()) port = Integer.parseInt(parts[1]); } catch (Exception ignored) {}
+                try { if (parts.length > 2 && !parts[2].isEmpty()) key = Long.parseLong(parts[2]); } catch (Exception ignored) {}
+                Map<String, String> names = new LinkedHashMap<>();
+                JSONArray us = data.optJSONArray("users");
+                for (int k = 0; us != null && k < us.length(); k++) { JSONObject u = us.optJSONObject(k); if (u != null && !u.optString("u").isEmpty()) names.put(u.optString("u"), u.optString("name")); }
+                Zk.SetResult x = Zk.setNames(parts[0], port, key, names, data.optString("enc", "utf8"));
+                res.put("added", x.added).put("updated", x.updated).put("same", x.same).put("failed", x.failed);
+                // صور الموظفين: الجهاز ده بيتقري ويتكتب عليه من الشبكة ببروتوكول ZKTeco، والبروتوكول ده ما فيهوش رفع صور
+                if (data.optBoolean("photos")) res.put("photos", "unsupported");
+                if (x.error != null) err = x.error;
+            } catch (Exception e) { err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+            try { rpc("attendance_station_command_done", new JSONObject().put("p_token", token).put("p_id", c.opt("id")).put("p_result", res).put("p_error", err == null ? JSONObject.NULL : err)); }
+            catch (Exception e) { logOnce("أسماء البصمة: " + e.getMessage()); }
+            log("أسماء البصمة " + c.optString("serial") + ": " + (err != null ? err : res.toString()));
+        }
+    }
+
     private void fingerForever() {
         sleep(15000);
         while (true) {
@@ -191,6 +226,7 @@ final class Station {
             devsAt = now;
         }
         if (fingerDevs.length() == 0) return 60000;
+        if (now - cmdsAt > 30000) { cmdsAt = now; try { fingerCommands(token); } catch (Exception e) { logOnce("أسماء البصمة: " + e.getMessage()); } }
         for (int i = 0; i < fingerDevs.length(); i++) {
             JSONObject d = fingerDevs.optJSONObject(i);
             if (d == null || d.optString("serial").isEmpty() || d.optString("lan").isEmpty()) continue;

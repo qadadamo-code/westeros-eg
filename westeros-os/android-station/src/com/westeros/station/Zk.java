@@ -183,4 +183,153 @@ final class Zk {
         }
         return out;
     }
+
+    /* ── أسماء الموظفين على الجهاز (Saqr 2026-12-20) ── */
+
+    /** one user on the terminal (CMD_USERTEMP_RRQ record) */
+    static final class User {
+        int uid, priv, card; byte[] pwd, group; String id; String name;
+    }
+    /** what a names update did */
+    static final class SetResult { int added, updated, same, failed; String error; }
+
+    private static Zk open(Socket s, String ip, int port, long key) throws IOException {
+        s.connect(new InetSocketAddress(ip.trim(), port > 0 ? port : 4370), 5000);
+        s.setSoTimeout(15000);
+        Zk zk = new Zk(new BufferedInputStream(s.getInputStream()), s.getOutputStream());
+        int r = zk.send(1000, null);
+        if (r == 2005) r = zk.send(1102, commKey(key, zk.session));
+        if (r != 2000) throw new IOException("جهاز البصمة رفض الاتصال (" + r + "). راجع الـComm Key");
+        return zk;
+    }
+
+    /** a whole table through the data buffer (1503 / 1504 / 1501 / 1502), like the attendance read */
+    private byte[] buffer(int cmd, int fct) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        byte[] q = new byte[11];
+        q[0] = 1; le(q).putShort(1, (short) cmd); le(q).putInt(3, fct);
+        int r = send(1503, q);
+        if (r == 1501) { all.write(lastData); return all.toByteArray(); }
+        if (r != 2000) throw new IOException("جهاز البصمة ما بعتش البيانات (" + r + ")");
+        int size = (int) (le(lastData).getInt(1) & 0xFFFFFFFFL);
+        int start = 0;
+        while (start < size) {
+            int n = Math.min(65472, size - start);
+            byte[] c = new byte[8];
+            le(c).putInt(0, start); le(c).putInt(4, n);
+            r = send(1504, c);
+            if (r == 1501) all.write(lastData);
+            else if (r == 1500) {
+                long want = le(lastData).getInt(0) & 0xFFFFFFFFL, got = 0;
+                while (got < want) { recv(); if (lastCmd != 1501) break; all.write(lastData); got += lastData.length; }
+                recv();
+            } else throw new IOException("جهاز البصمة ما بعتش البيانات (" + r + ")");
+            start += n;
+        }
+        try { send(1502, null); } catch (IOException ignored) {}
+        return all.toByteArray();
+    }
+
+    private static String cstr(byte[] b, int off, int len, java.nio.charset.Charset cs) {
+        int z = off; while (z < off + len && b[z] != 0) z++;
+        return new String(b, off, z - off, cs).trim();
+    }
+
+    static List<User> parseUsers(byte[] b, int users, java.nio.charset.Charset cs) {
+        List<User> out = new ArrayList<>();
+        if (b.length < 4) return out;
+        long total = le(b).getInt(0) & 0xFFFFFFFFL;
+        if (total > b.length - 4) total = b.length - 4;
+        int rs = users > 0 && total % users == 0 ? (int) (total / users) : (total % 72 == 0 ? 72 : 28);
+        if (rs != 72 && rs != 28) rs = total % 72 == 0 ? 72 : 28;
+        ByteBuffer bb = le(b);
+        for (int o = 4; o + rs <= 4 + total; o += rs) {
+            User u = new User();
+            u.uid = bb.getShort(o) & 0xFFFF;
+            u.priv = b[o + 2] & 0xFF;
+            if (rs == 72) {
+                u.pwd = Arrays.copyOfRange(b, o + 3, o + 11);
+                u.name = cstr(b, o + 11, 24, cs);
+                u.card = bb.getInt(o + 35);
+                u.group = Arrays.copyOfRange(b, o + 40, o + 47);
+                u.id = cstr(b, o + 48, 24, StandardCharsets.US_ASCII);
+            } else {
+                u.pwd = Arrays.copyOfRange(b, o + 3, o + 8);
+                u.name = cstr(b, o + 8, 8, cs);
+                u.card = bb.getInt(o + 16);
+                u.group = new byte[] { b[o + 21] };
+                u.id = String.valueOf(bb.getInt(o + 24) & 0xFFFFFFFFL);
+            }
+            out.add(u);
+        }
+        return out;
+    }
+
+    /** the name in at most `max` bytes, cut on a whole character */
+    static byte[] fit(String name, java.nio.charset.Charset cs, int max) {
+        String n = name == null ? "" : name.trim();
+        byte[] b = n.getBytes(cs);
+        while (b.length > max && n.length() > 0) { n = n.substring(0, n.length() - 1); b = n.getBytes(cs); }
+        return b;
+    }
+
+    static byte[] record(User u, int rs, java.nio.charset.Charset cs) {
+        byte[] r = new byte[rs];
+        ByteBuffer bb = le(r);
+        bb.putShort(0, (short) u.uid);
+        r[2] = (byte) u.priv;
+        if (rs == 72) {
+            System.arraycopy(u.pwd, 0, r, 3, Math.min(8, u.pwd.length));
+            byte[] n = fit(u.name, cs, 23); System.arraycopy(n, 0, r, 11, n.length);
+            bb.putInt(35, u.card);
+            System.arraycopy(u.group, 0, r, 40, Math.min(7, u.group.length));
+            byte[] id = u.id.getBytes(StandardCharsets.US_ASCII); System.arraycopy(id, 0, r, 48, Math.min(23, id.length));
+        } else {
+            System.arraycopy(u.pwd, 0, r, 3, Math.min(5, u.pwd.length));
+            byte[] n = fit(u.name, cs, 8); System.arraycopy(n, 0, r, 8, n.length);
+            bb.putInt(16, u.card);
+            r[21] = u.group.length > 0 ? u.group[0] : 0;
+            bb.putInt(24, (int) Long.parseLong(u.id));
+        }
+        return r;
+    }
+
+    /**
+     * writes names on the terminal: a number that is not there is added (no finger yet, enrolled at the terminal); a
+     * number that is there gets the new name only (its fingers, card, password and admin level stay). Nobody is deleted.
+     */
+    static SetResult setNames(String ip, int port, long key, Map<String, String> names, String enc) throws IOException {
+        java.nio.charset.Charset cs = "cp1256".equalsIgnoreCase(enc) ? java.nio.charset.Charset.forName("windows-1256") : StandardCharsets.UTF_8;
+        SetResult res = new SetResult();
+        try (Socket s = new Socket()) {
+            Zk zk = open(s, ip, port, key);
+            int users = 0;
+            try { if (zk.send(50, null) == 2000 && zk.lastData.length >= 20) users = le(zk.lastData).getInt(16); } catch (IOException ignored) {}
+            byte[] raw = zk.buffer(9, 5);
+            List<User> list = parseUsers(raw, users, cs);
+            long total = raw.length >= 4 ? le(raw).getInt(0) & 0xFFFFFFFFL : 0;
+            int rs = !list.isEmpty() && total > 0 && total % list.size() == 0 ? (int) (total / list.size()) : 72;
+            if (rs != 72 && rs != 28) rs = 72;
+            Map<String, User> byId = new HashMap<>();
+            int maxUid = 0;
+            for (User u : list) { byId.put(u.id, u); maxUid = Math.max(maxUid, u.uid); }
+            for (Map.Entry<String, String> e : names.entrySet()) {
+                String id = e.getKey().trim();
+                if (id.isEmpty() || (rs == 28 && !id.matches("\\d+"))) { res.failed++; continue; }
+                User u = byId.get(id);
+                boolean fresh = u == null;
+                if (fresh) {
+                    u = new User(); u.uid = ++maxUid; u.priv = 0; u.pwd = new byte[0]; u.card = 0; u.group = "1".getBytes(StandardCharsets.US_ASCII); u.id = id;
+                } else if (e.getValue().trim().equals(u.name)) { res.same++; continue; }
+                u.name = e.getValue();
+                try {
+                    int r = zk.send(8, record(u, rs, cs));
+                    if (r == 2000) { if (fresh) res.added++; else res.updated++; } else res.failed++;
+                } catch (IOException x) { res.failed++; res.error = x.getMessage(); break; }
+            }
+            try { zk.send(1013, null); } catch (IOException ignored) {}
+            try { zk.send(1001, null); } catch (IOException ignored) {}
+        }
+        return res;
+    }
 }

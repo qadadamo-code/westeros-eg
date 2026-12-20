@@ -296,6 +296,9 @@ export interface FileData {
   idBack?: string | null;
   /** الاسم والرقم زي ما اتقروا من البطاقة / الجواز */
   cardName?: string;
+  /** الاسم ثنائي بالعربي وبالإنجليزي: اللي بيتبعت لجهاز البصمة (Saqr 2026-12-20) */
+  shortAr?: string;
+  shortEn?: string;
   passportNo?: string;
   /** الشراء من المطعم على حسابه (Saqr 2026-12-04): modules/cc/staffbuy/model.ts BuyRules */
   buy?: Partial<import("../staffbuy/model").BuyRules>;

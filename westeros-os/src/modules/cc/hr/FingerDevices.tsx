@@ -15,6 +15,7 @@ import { importPunches, registerDevice, rotateDeviceSecret, HrError } from "@/mo
 import { parseAttendanceCsv, type CsvPunch } from "@/modules/hr/lib/zkteco";
 import { useArea } from "../useAccess";
 import { StationSetup } from "../print/StationSetup";
+import { FingerSendDialog } from "./FingerSend";
 import { listStations, stationAlive, type StationRow } from "../print/station";
 
 type Link = "push" | "lan" | "file" | "soon";
@@ -119,6 +120,7 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
   const k = kindOf(d.model);
   const lan = lanOf(d);
   const lanErr = lan && d.lastStamp?.startsWith("error: ") ? d.lastStamp.slice(7) : null;
+  const [send, setSend] = useState(false);
   // موظفين الجهاز = موظفين فرعه + اللي شغالين في كل الفروع (Saqr 2026-12-18)
   const members = useLive("memberships").data;
   const profiles = useLive("staffProfiles").data;
@@ -143,11 +145,13 @@ function DeviceRow({ d, readOnly, onSetup }: { d: AttendanceDevice; readOnly: bo
       {lanErr ? <p className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12.5px] font-semibold text-warn">آخر محاولة سحب ماوصلتش للجهاز: <span dir="ltr">{lanErr}</span></p> : null}
       {readOnly ? null : (
         <div className="flex flex-wrap gap-2">
+          {lan && d.active ? <Button size="sm" icon={<Upload />} onClick={() => setSend(true)}>حدّث الأسماء على الجهاز</Button> : null}
           <Button size="sm" variant="outline" icon={<Globe />} onClick={() => onSetup(null)}>خطوات الإعداد</Button>
           {lan ? null : <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={async () => onSetup(await rotateDeviceSecret(db, d.id))}>مفتاح جديد</Button>}
           <Button size="sm" variant="ghost" icon={<Power />} onClick={() => db.update("attendanceDevices", d.id, { active: !d.active })}>{d.active ? "وقّف" : "شغّل"}</Button>
         </div>
       )}
+      {send ? <FingerSendDialog deviceId={d.id} onClose={() => setSend(false)} /> : null}
     </li>
   );
 }
