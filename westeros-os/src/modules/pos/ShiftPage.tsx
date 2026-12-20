@@ -355,8 +355,8 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
       <CountDialog open={dlg === "count"} onClose={() => setDlg(null)} methods={payExpects} onDone={(u, c) => void close(u, c)} onKick={() => void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined)} />
       <Dialog open={safePick} onClose={() => setSafePick(false)} size="sm" title={L("ترحيل الخزينة", "Safe transfer")} description={L("اختار نوع الحركة", "Pick the direction")}>
         <div className="grid gap-2">
-          <Button size="lg" variant="secondary" icon={<ArrowUpFromLine className="size-5" />} onClick={() => { setSafeDlg("toSafe"); setSafePick(false); }}>{L("إيداع في الخزينة (من الصندوق)", "Deposit to the safe")}</Button>
-          <Button size="lg" variant="secondary" icon={<ArrowDownToLine className="size-5" />} onClick={() => { setSafeDlg("fromSafe"); setSafePick(false); }}>{L("صرف من الخزينة (للصندوق)", "Withdraw from the safe")}</Button>
+          <Button size="lg" variant="secondary" icon={<ArrowDownToLine className="size-5 text-ok" />} onClick={() => { setSafeDlg("fromSafe"); setSafePick(false); }}>{L("إيداع في الصندوق من الخزينة", "Into the drawer from the safe")}</Button>
+          <Button size="lg" variant="secondary" icon={<ArrowUpFromLine className="size-5 text-danger" />} onClick={() => { setSafeDlg("toSafe"); setSafePick(false); }}>{L("صرف من الصندوق إلى الخزينة", "Out of the drawer to the safe")}</Button>
         </div>
       </Dialog>
       <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
@@ -445,7 +445,7 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
             <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 font-semibold", warn === "max" ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn")}>
               <AlertTriangle className="size-5" />
               <span className="flex-1">{warn === "max" ? L("الكاش في الصندوق وصل الحد الأقصى: لازم يترحّل للخزينة", "Cash hit the maximum: transfer to the safe") : L("الكاش في الصندوق كتير: رحّل للخزينة", "Cash is high: transfer to the safe")}</span>
-              {deviceRow ? <Button size="sm" variant={warn === "max" ? "danger" : "secondary"} icon={<Vault className="size-4" />} onClick={() => setSafeDlg("toSafe")}>{L("ترحيل للخزينة", "To safe")}</Button> : null}
+              {deviceRow ? <Button size="sm" variant={warn === "max" ? "danger" : "secondary"} icon={<Vault className="size-4" />} onClick={() => setSafeDlg("toSafe")}>{L("صرف للخزينة", "To safe")}</Button> : null}
             </div>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

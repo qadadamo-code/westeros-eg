@@ -16,7 +16,7 @@ import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "../drawer";
-import { recordSafeMove, SAFE_LABEL, safeMoveOf, type SafeDir } from "../safeMoves";
+import { recordSafeMove, SAFE_LABEL, SAFE_UI, safeMoveOf, type SafeDir } from "../safeMoves";
 import { MoneyKeypad } from "./bits";
 
 const CSS = `
@@ -41,7 +41,7 @@ export function SafeReceiptView({ row, restaurant, lang }: { row: StaffRequest; 
     <div className="sfs" dir={lang === "ar" ? "rtl" : "ltr"}>
       <style>{CSS}</style>
       <h1>{restaurant[lang]}</h1>
-      <h1>{SAFE_LABEL[d.dir]}</h1>
+      <h1>{SAFE_UI[d.dir]}</h1>
       <div className="hr" />
       <Row l={L("وصل رقم", "Receipt no.")} v={String(d.no)} />
       <Row l={L("التاريخ", "Date")} v={formatStamp(d.at)} />
@@ -76,7 +76,7 @@ export function SafeMoveDialog({ dir, max, onClose, onDone }: { dir: SafeDir | n
       open={!!dir}
       onClose={onClose}
       size="sm"
-      title={dir ? SAFE_LABEL[dir] : ""}
+      title={dir ? SAFE_UI[dir] : ""}
       footer={
         <Button size="lg" block disabled={!amount || over} onClick={() => onDone(amount, note)}>
           {`${L("سجّل واطبع الوصل", "Record & print")} ${formatMoney(amount, { lang })}`}
@@ -104,7 +104,7 @@ export function useSafeMoveFlow() {
   const { restaurant, staff, branchId: sessionBranch } = useSession();
   const mfgSettings = useLive("mfgSettings").data[0] ?? null;
   return async (x: { dir: SafeDir; amount: Units; device: StaffRequest; shift: Shift | null; source: "shift" | "dayclose"; day?: string | null; counted?: Units | null; kept?: Units | null; note: string; kick?: boolean; approver?: { id: string; name: string } }): Promise<StaffRequest | null> => {
-    const who = x.approver ?? (await approve({ kind: "safe.move" }, `${SAFE_LABEL[x.dir]} ${formatMoney(x.amount, { lang })}`, undefined, x.note));
+    const who = x.approver ?? (await approve({ kind: "safe.move" }, `${SAFE_UI[x.dir]} ${formatMoney(x.amount, { lang })}`, undefined, x.note));
     if (!who) return null;
     const branchId = x.shift?.branchId ?? x.device.branchId ?? sessionBranch ?? null;
     try {

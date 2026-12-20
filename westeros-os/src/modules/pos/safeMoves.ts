@@ -16,6 +16,8 @@ import { deviceOf, type DeviceData } from "@/modules/cc/devices/model";
 
 export type SafeDir = "toSafe" | "fromSafe";
 export const SAFE_LABEL: Record<SafeDir, string> = { toSafe: "ترحيل نقود للخزينة", fromSafe: "استلام نقود من الخزينة" };
+/** أسماء الكاشير على الشاشة والوصل (Saqr 2026-12-20). SAFE_LABEL يفضل زي ما هو: الحركات المتسجلة بتتعرف بيه */
+export const SAFE_UI: Record<SafeDir, string> = { fromSafe: "إيداع في الصندوق من الخزينة", toSafe: "صرف من الصندوق إلى الخزينة" };
 /** the drawer move a safe move writes on an open shift (its reason starts with the label) */
 export const SAFE_MOVE_KIND: Record<SafeDir, CashMoveKind> = { toSafe: "out", fromSafe: "in" };
 export const isSafeReason = (reason: string, dir?: SafeDir) => (dir ? [dir] : (["toSafe", "fromSafe"] as SafeDir[])).some((d) => reason.startsWith(SAFE_LABEL[d]));
