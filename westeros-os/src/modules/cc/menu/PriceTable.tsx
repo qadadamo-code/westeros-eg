@@ -4,7 +4,7 @@
  * جدول الأسعار (Mohammed 2026-11-23): كل الأصناف في جدول واحد بفلتر الفئة وقناة البيع، وتعديل سريع لسعر 1 و2 و3.
  * كل قناة بيع (الحسابات > المبيعات) بتاخد واحد من التلاتة.
  * (2026-11-24) لكل صنف قنوات البيع المفعل فيها: الصنف المقفول على قناة بيختفي من الكاشير لما الطلب عليها.
- * وتصدير واستيراد اكسل بالكود (ربط الأعمدة، مراجعة، اعتماد)؛ الاستيراد بيعدل أصناف موجودة بس.
+ * وتصدير واستيراد اكسل بالكود (ربط الأعمدة، مراجعة، اعتماد): الكود الموجود بيتعدل، والكود الجديد اللي معاه اسم بيتضاف صنف جديد (Saqr 2026-12-20).
  */
 import { costNum, costText } from "./itemCost";
 import { useMemo, useState } from "react";
@@ -84,7 +84,7 @@ const readCols = (): string[] | null => {
 };
 const numIn = (t: string) => Number(t.replace(",", ".").replace(/[^\d.]/g, "")) || 0;
 
-export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { items: MenuItem[]; cats: MenuCategory[]; readOnly: boolean; /** تكلفة الصنف (Saqr 2026-12-06)، بصلاحية رؤية التكاليف بس */ costOf?: (i: MenuItem) => number | null; warnPct?: number }) {
+export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40, branchId = null }: { items: MenuItem[]; cats: MenuCategory[]; readOnly: boolean; /** منيو الفرع اللي الأصناف الجديدة بتتضاف عليه */ branchId?: string | null; /** تكلفة الصنف (Saqr 2026-12-06)، بصلاحية رؤية التكاليف بس */ costOf?: (i: MenuItem) => number | null; warnPct?: number }) {
   const db = useDb();
   const { toast } = useToast();
   const settings = useLive("settings").data[0];
@@ -218,6 +218,8 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
 
   const fields: ImportField[] = [
     { key: "الكود", aliases: ["كود", "code", "sku"] },
+    { key: "الاسم", aliases: ["اسم الصنف", "الصنف", "name", "item"] },
+    { key: "الفئة", aliases: ["القسم", "التصنيف", "category"] },
     { key: "سعر 1", aliases: ["السعر", "السعر 1", "السعر الأول", "price"] },
     { key: "سعر 2", aliases: ["السعر 2", "السعر التاني"] },
     { key: "سعر 3", aliases: ["السعر 3", "السعر التالت"] },
@@ -227,9 +229,17 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const bySku = new Map(items.filter((i) => i.sku).map((i) => [i.sku!, i]));
     const writes: { i: MenuItem; p: Partial<MenuItem> }[] = [];
+    const news: { code: string; name: string; cat: string; r: Record<string, string> }[] = [];
     for (const [ri, r] of sheet.entries()) {
       await importTick(ri, sheet.length);
-      const i = bySku.get(sheetCode(r["الكود"]));
+      const code = sheetCode(r["الكود"]);
+      const i = bySku.get(code);
+      const name = (r["الاسم"] ?? "").trim();
+      if (!i && code && name) {
+        plan.added.push({ code, name });
+        news.push({ code, name, cat: (r["الفئة"] ?? "").trim(), r });
+        continue;
+      }
       if (!i) {
         plan.skipped++;
         continue;
@@ -240,6 +250,31 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
       writes.push({ i, p });
     }
     if (!dry) await inChunks(writes, ({ i, p }) => db.update("menuItems", i.id, p));
+    if (!dry && news.length) {
+      // الفئة بالاسم: الموجودة بتتاخد، والجديدة بتتعمل في منيو الفرع ده؛ من غير فئة → «عام»
+      const catIds = new Map(cats.map((c) => [c.name.ar.trim(), c.id]));
+      let catSort = cats.length;
+      let sort = items.length;
+      for (const n of news) {
+        const cn = n.cat || "عام";
+        let cid = catIds.get(cn);
+        if (!cid) {
+          const c = await db.insert("menuCategories", { name: { ar: cn, en: "" }, imageUrl: null, active: true, externalRef: null, sort: ++catSort, color: "#F8BB18", icon: "utensils", stationId: null, branchId } as never);
+          cid = (c as MenuCategory).id;
+          catIds.set(cn, cid);
+        }
+        const v = (k: string) => major(sheetNumber(n.r[k] ?? "")) || 0;
+        const row = await db.insert("menuItems", {
+          cost: null, sku: n.code, stationId: null, tags: [], available: true, vatExempt: false, sort: ++sort,
+          channelPrices: {}, branchPrices: {}, schedule: [], allergens: [], comboOf: [],
+          categoryId: cid, name: { ar: n.name, en: "" }, description: { ar: "", en: "" }, price: v("سعر 1"), discount: 0, prepMinutes: 10, calories: null,
+          imageUrl: null, active: true, recommended: false, hiddenOn: [], externalRef: null, modifierGroupIds: [], branchId,
+          ...(v("سعر 2") ? { price2: v("سعر 2") } : {}), ...(v("سعر 3") ? { price3: v("سعر 3") } : {}),
+        } as never) as MenuItem;
+        const p = rowPatch(row, { ...n.r, "سعر 1": "", "سعر 2": "", "سعر 3": "" }, channels);
+        if (Object.keys(p).length) await db.update("menuItems", row.id, p);
+      }
+    }
     return plan;
   };
 
@@ -254,7 +289,7 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40 }: { it
           <Button size="sm" variant={picking ? "soft" : "outline"} icon={<Columns3 />} onClick={() => setPicking((v) => !v)}>الأعمدة</Button>
           {!readOnly ? <Button size="sm" variant={editing ? "brass" : "outline"} icon={<PencilLine />} onClick={() => setEditing((v) => !v)}>{editing ? "إنهاء التعديل" : "تعديل مباشر"}</Button> : null}
           <ExportButton size="sm" file="المنيو" head={exportCols.map((c) => c.label)} rows={() => rows.map((i) => exportCols.map((c) => exportCell(i, c.key)))} />
-          {!readOnly ? <ExcelImport fields={fields} run={importRows} skipNote="من غير كود، أو كود مش موجود في المنيو (الاستيراد هنا بيعدل الأصناف الموجودة بس)." /> : null}
+          {!readOnly ? <ExcelImport fields={fields} run={importRows} skipNote="من غير كود، أو كود جديد من غير اسم صنف." /> : null}
         </div>
       </div>
       {picking ? (

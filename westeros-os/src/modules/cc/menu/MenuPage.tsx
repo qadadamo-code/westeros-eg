@@ -30,7 +30,6 @@ import { rangeClash, rangeOf, suggestRange } from "./codes";
 import { useAutoCodes } from "./useAutoCodes";
 import { PriceTable } from "./PriceTable";
 import { listsOf } from "../lib";
-import { Help } from "../Help";
 import { memberCan } from "../perms";
 import { useFame, FAME_LABEL } from "@/modules/menu/useFame";
 import type { Fame } from "@/modules/menu/sold";
@@ -71,6 +70,10 @@ function Body() {
   const branchItems = items;
   const others = tills.filter((b) => b.id !== mb && branchMenu({ cats: catsAll, items: itemsAll, groups: groupsAll, mods: modsAll }, b.id, main).items.length);
   const [copyFrom, setCopyFrom] = useState("");
+  const freshKey = `westeros.menuFresh.${mb ?? ""}`;
+  const [freshTick, setFreshTick] = useState(0);
+  const fresh = useMemo(() => { try { return localStorage.getItem(freshKey) === "1"; } catch { return false; } }, [freshKey, freshTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startFresh = () => { try { localStorage.setItem(freshKey, "1"); } catch { /* private mode */ } setFreshTick((n) => n + 1); };
   const [copying, setCopying] = useState(false);
   const doCopy = async () => {
     if (!copyFrom || !mb) return;
@@ -176,11 +179,26 @@ function Body() {
     <div className="grid gap-5">
       <PageHeader icon={<BookOpen />} title="المنيو" subtitle="الأصناف والإضافات والملاحظات وأسعارها زي ما الكاشير بيشوفها"
         actions={tills.length > 1 ? <div className="w-48"><Select aria-label="منيو الفرع" value={mb ?? ""} onChange={(e) => setPicked(e.target.value)} options={tills.map((b) => ({ value: b.id, label: `منيو ${b.name.ar}` }))} /></div> : null} />
-      {manage && others.length ? (
+      {/* فرع جديد منيوه فاضي بس (Saqr 2026-12-20): انسخ منيو فرع تاني أو ابدأ منيو جديد، وبعدها الزرار بيختفي */}
+      {manage && !items.length && !fresh ? (
+        <Card className="grid gap-3 border-brass/50 p-4">
+          <div>
+            <p className="text-[15px] font-bold">المنيو في الفرع ده لسه فاضي</p>
+            <p className="text-[13px] text-muted">اختار: تنسخ منيو فرع تاني بكل أصنافه وإضافاته، أو تبدأ منيو جديد فاضي.</p>
+          </div>
+          {others.length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 sm:w-56 sm:flex-none"><Select aria-label="انسخ من" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} options={[{ value: "", label: "انسخ المنيو من فرع…" }, ...others.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
+              <Button size="sm" variant="brass" disabled={!copyFrom} loading={copying} onClick={() => void doCopy()}>انسخ المنيو</Button>
+            </div>
+          ) : null}
+          <div><Button size="sm" variant="outline" icon={<Plus />} onClick={startFresh}>إنشاء منيو جديد</Button></div>
+        </Card>
+      ) : null}
+      {manage && !items.length && fresh ? (
         <Card className="flex flex-wrap items-center gap-2 p-3">
-          <span className="flex basis-full items-center gap-1.5 text-[14px] font-semibold sm:basis-auto sm:flex-1">تحديث المنيو من فرع تاني<Help>الأصناف الجديدة بتتضاف بكل إضافاتها وبياناتها، والأصناف الموجودة هنا (نفس الكود أو الاسم) بتتحدث بياناتها بس، من غير تكرار. الأصناف اللي في الفرع ده بس بتفضل زي ما هي.</Help></span>
-          <div className="min-w-0 flex-1 sm:w-48 sm:flex-none"><Select aria-label="حدّث من" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} options={[{ value: "", label: "حدّث المنيو من فرع…" }, ...others.map((b) => ({ value: b.id, label: b.name.ar }))]} /></div>
-          <Button size="sm" variant="brass" disabled={!copyFrom} loading={copying} onClick={() => void doCopy()}>تحديث المنيو</Button>
+          <span className="min-w-0 flex-1 text-[13.5px]">منيو جديد: ضيف الأصناف بزرار «+»، ولسه تقدر تستورد المنيو كله من ملف إكسل (الكود، الاسم، الفئة، السعر).</span>
+          <Button size="sm" variant="brass" onClick={() => setView("prices")}>استيراد من إكسل</Button>
         </Card>
       ) : null}
       {!manage ? <p className="rounded-xl border border-line px-3 py-2 text-[13.5px] text-muted">للمشاهدة بس: الدور بتاعك مالوش صلاحية تعديل المنيو.</p> : null}
@@ -208,7 +226,7 @@ function Body() {
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "خيارات إضافية" },
       ]} />
-      {view === "prices" ? <PriceTable items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
+      {view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
         <div className="grid gap-3">
           <Segmented size="sm" label="الخيارات الإضافية" value={sideTab} onChange={setSideTab} options={[{ value: "options", label: "الخيارات" }, { value: "groups", label: "مجموعة خيارات" }]} />
           {sideTab === "groups" ? <OptionGroups readOnly={!manage} groups={groups} mods={mods} items={items} cats={cats} /> : <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} />}
