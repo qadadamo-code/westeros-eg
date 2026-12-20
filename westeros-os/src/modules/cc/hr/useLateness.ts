@@ -1,4 +1,5 @@
 /** التأخير والخصومات: the month of each person (shifts + punches + approved leave and permissions + excused days) through lateness.ts. */
+import { dropEndedPunches } from "@/modules/hr/endedPunches";
 import { useMemo } from "react";
 import { useLive } from "@/data/hooks";
 import type { LeaveType } from "@/data/hrTypes";
@@ -20,8 +21,9 @@ export function useLateness(hrx: Hrx, month: string, only?: string): { rows: Per
   const { from, to } = periodBounds(month);
   const who = only ? { membershipId: only } : undefined;
   const shifts = useLive("rotaShifts", { ...(who ? { where: who } : {}), gte: { date: from }, lte: { date: to } }).data;
-  const punches = useLive("attendancePunches", { ...(who ? { where: who } : {}), gte: { at: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString() }, lte: { at: new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000).toISOString() } }).data;
+  const rawPunches = useLive("attendancePunches", { ...(who ? { where: who } : {}), gte: { at: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString() }, lte: { at: new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000).toISOString() } }).data;
   const leaves = useLive("leaveRequests", { where: { ...(who ?? {}), status: "approved" } }).data;
+  const punches = useMemo(() => dropEndedPunches(rawPunches, hrx.profileBy.values()), [rawPunches, hrx.profileBy]);
   const rows = useMemo(() => {
     const types = hrx.settings.requestTypes;
     // طلبات الموارد البشرية المعتمدة: الإجازة = يوم إجازة، الإذن = يوم معذور

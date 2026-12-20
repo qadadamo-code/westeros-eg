@@ -1,3 +1,4 @@
+import { dropEndedPunches } from "@/modules/hr/endedPunches";
 import { useMemo, useState } from "react";
 import { Ban, Clock, Copy, Fingerprint, History, Link2, MapPin, Plus, RefreshCw, Router, Upload, Users } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -23,9 +24,12 @@ export default function AttendancePage() {
   const from = view === "day" ? date : periodBounds(date.slice(0, 7)).from;
   const to = view === "day" ? date : periodBounds(date.slice(0, 7)).to;
   const shifts = useLive("rotaShifts", { gte: { date: from }, lte: { date: to } }).data;
-  const punches = useLive("attendancePunches", { gte: { at: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString() }, lte: { at: new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000).toISOString() } }).data;
+  const profilesAll = useLive("staffProfiles").data;
+  const rawPunches = useLive("attendancePunches", { gte: { at: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString() }, lte: { at: new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000).toISOString() } }).data;
   const leaves = useLive("leaveRequests", { where: { status: "approved" } }).data;
-  const recent = useLive("attendancePunches", { gte: { at: new Date(hr.now - 16 * 3_600_000).toISOString() } }).data;
+  const rawRecent = useLive("attendancePunches", { gte: { at: new Date(hr.now - 16 * 3_600_000).toISOString() } }).data;
+  const punches = useMemo(() => dropEndedPunches(rawPunches, profilesAll), [rawPunches, profilesAll]);
+  const recent = useMemo(() => dropEndedPunches(rawRecent, profilesAll), [rawRecent, profilesAll]);
   const here = useMemo(() => presence(recent, hr.now), [recent, hr.now]);
   const data = { shifts, punches, leaves };
 
