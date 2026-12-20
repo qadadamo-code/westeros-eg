@@ -317,7 +317,7 @@ export default function OrdersPage() {
                 },
               },
               { key: "i", header: L("أصناف", "Items"), align: "center", hideOnMobile: true, cell: (o) => <span className="num">{itemOrderIds.includes(o.id) ? items.filter((i) => i.orderId === o.id && i.status !== "void").reduce((a, i) => a + i.qty, 0) : "—"}</span> },
-              { key: "s", header: L("الحالة", "Status"), cell: (o) => <Badge size="sm" dot tone={ORDER_TONE[o.status]}>{ORDER_LABEL[o.status][lang]}</Badge> },
+              { key: "s", header: L("الحالة", "Status"), cell: (o) => <Badge size="sm" dot tone={ORDER_TONE[o.status]}>{ORDER_LABEL[o.status][lang]}{o.status === "void" && itemOrderIds.includes(o.id) && !items.some((i) => i.orderId === o.id) ? L(" · لم تدخل المطبخ", " · never sent to the kitchen") : ""}</Badge> },
               {
                 key: "p",
                 header: L("الدفع", "Payment"),

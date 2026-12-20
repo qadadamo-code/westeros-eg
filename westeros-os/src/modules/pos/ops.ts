@@ -5,7 +5,7 @@
 import { inChunks } from "@/lib/batch";
 import { channelFor, priced, channelPrice } from "@/data/channels";
 import type { Db } from "@/data/hooks";
-import { nextOrderNumber, recomputeCheck, releaseOrderNumber, setTableStatus } from "@/data/ops";
+import { nextOrderNumber, recomputeCheck, setTableStatus } from "@/data/ops";
 import { listSoon } from "@/data/quick";
 import type { Check, Discount, MenuCategory, MenuItem, Modifier, Order, OrderItem, OrderItemModifier, OrderMode, OrderSource } from "@/data/types";
 import { nowIso } from "@/lib/time";
@@ -422,23 +422,7 @@ export async function discardTicket(db: Db, t: Ticket, reason?: string) {
   const live = t.items.filter((x) => x.status === "new");
   // رقم الطلب بيتسجل كمان (Saqr 2026-12-20 «ليش أوردر 39 مش مبين؟»): شاشة الطلبات بتعرض الرقم الناقص ومين حذفه وليش
   void db.audit("check.discard", "checks", t.check.id, { reason: reason?.trim() ?? "", items: live.map((i) => ({ name: i.name.ar || i.name.en, qty: i.qty })), numbers: t.orders.map((o) => o.number), branchId: t.check.branchId }).catch((e) => console.error("discard audit", e));
-  // ما دخلتش المطبخ ولا اتدفع فيها حاجة: مش فاتورة أصلاً (Saqr 2026-12-10). Removed with its orders, so no void bill and no
-  // number in the orders list (the reason stays in the log); anything else keeps the old void record.
-  const never = !t.items.some((i) => i.status !== "new") && !t.check.paid;
-  if (never) {
-    try {
-      await Promise.all([
-        ...t.items.map((i) => db.remove("orderItems", i.id)),
-        ...t.check.tableIds.map((tid) => setTableStatus(db, tid, "free")),
-      ]);
-      await Promise.all(t.orders.map((o) => db.remove("orders", o.id)));
-      await db.remove("checks", t.check.id);
-      for (const o of t.orders) releaseOrderNumber(o.branchId, o.number);
-      return;
-    } catch (e) {
-      console.warn("discard: delete refused, keeping a void record", e);
-    }
-  }
+  // Saqr 2026-12-20 19:25: الفاتورة اللي ما دخلتش المطبخ بتتسجل «ملغي · لم تدخل المطبخ» (كانت بتتشال من 12-10)، عشان رقمها يبان
   await Promise.all([
     ...t.items.filter((x) => x.status === "new").map((i) => db.remove("orderItems", i.id)), // voided lines stay as the record of what was cancelled
     ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
