@@ -8,7 +8,7 @@ import { useT } from "@/i18n/i18n";
 import { formatMoney, major } from "@/lib/money";
 import { matchesSegment, RFM_LABEL, type RfmSegment } from "@/lib/promo";
 import { messagingSettingsOf } from "@/lib/notify/settings";
-import { Badge, Button, Card, IconButton, Input, Segmented, Select, useToast , DateTimeInput } from "@/ui";
+import { Badge, Button, Card, IconButton, Input, Segmented, Select, useToast } from "@/ui";
 import { useCrm } from "@/modules/customers/useCrm";
 import { audienceDef, renderText, sendCampaign } from "./ops";
 import { describePromo } from "./PromotionsPage";
@@ -174,7 +174,7 @@ export default function CampaignComposer() {
 
         <Section title={L("٥. الإرسال", "5. Send")} icon={<Send />}>
           <Segmented block label={L("امتى", "When")} value={when} onChange={setWhen} options={[{ value: "now", label: L("ابعت دلوقتي", "Send now"), icon: <Send /> }, { value: "later", label: L("جدولها", "Schedule"), icon: <CalendarClock /> }]} />
-          {when === "later" ? <div className="mt-3"><DateTimeInput label={L("الميعاد", "Date & time")} value={c.scheduledAt} onChange={(v) => setC({ ...c, scheduledAt: v })} /></div> : null}
+          {when === "later" ? <Input className="mt-3" type="datetime-local" label={L("الميعاد", "Date & time")} value={c.scheduledAt?.slice(0, 16) ?? ""} onChange={(e) => setC({ ...c, scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={async () => {
               const s = await persist({ status: "draft" });
