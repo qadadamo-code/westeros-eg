@@ -22,7 +22,7 @@ import { nowIso } from "@/lib/time";
 import type { Localized } from "@/data/types";
 import { normalizePhone } from "@/modules/guest/api/service";
 import {
-  applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
+  applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibility, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
   boostAt, nextTier, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
   type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef,
 } from "@/lib/promo";
@@ -214,6 +214,58 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   if (expiredCodes.length)
     result.rejected = result.rejected.map((r) => (r.reason === "unknown_code" && expiredCodes.some((c) => normalizeCode(c.code) === r.code) ? { ...r, reason: "expired" as const } : r));
   return { result, applied, promotions, program, pointsValue: input.points > 0 ? roundMinor(input.points * rules.pointValue) : 0, pendingPoints };
+}
+
+/** one automatic offer whose conditions hold now: already on the bill, ready, or waiting for its items */
+export interface OfferNow {
+  promo: Promo;
+  state: "applied" | "ready" | "needs_items";
+  /** items the offer is about (to add them to the bill), with how many of each */
+  items: { itemId: string; qty: number }[];
+}
+
+/** the items an offer is about: combo parts, buy/get items, or its target items (one of each, at most 8) */
+export function offerItems(p: Pick<Promo, "type" | "target" | "combo" | "bogo" | "value">): { itemId: string; qty: number }[] {
+  if (p.type === "combo") return (p.combo?.itemIds ?? []).map((itemId) => ({ itemId, qty: 1 }));
+  const target = p.target?.itemIds ?? [];
+  if (p.type === "bogo") {
+    const buy = Math.max(1, p.bogo?.buyQty ?? 1);
+    const get = Math.max(1, p.bogo?.getQty ?? 1);
+    const getIds = p.bogo?.getItemIds ?? [];
+    if (!target.length) return getIds.length ? [{ itemId: getIds[0], qty: get }] : [];
+    return getIds.length ? [{ itemId: target[0], qty: buy }, { itemId: getIds[0], qty: get }] : [{ itemId: target[0], qty: buy + get }];
+  }
+  if (p.type === "free_item") return target.length ? [{ itemId: target[0], qty: Math.max(1, Math.round(p.value || 1)) }] : [];
+  if (p.type === "free_delivery") return [];
+  return target.slice(0, 8).map((itemId) => ({ itemId, qty: 1 }));
+}
+
+/**
+ * العروض التلقائية اللي شروطها متحققة دلوقتي (Saqr 2026-12-20: نجمة جنب اسم الزبون): the time, channel, order type and
+ * customer conditions hold. No writes. Works on an open check, or on a new order (no check yet) with its customer and type.
+ */
+export async function offersFor(db: Db, input: { checkId: string | null; customerId: string | null; mode: Order["mode"] }, channel: PromoChannel = "pos", at = new Date()): Promise<OfferNow[]> {
+  const promotions = (await db.list("promotions", { where: { active: true } })).filter((p) => p.kind === "auto");
+  if (!promotions.length) return [];
+  const orders = input.checkId ? await db.list("orders", { where: { checkId: input.checkId } }) : [];
+  const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
+  const applied = input.checkId ? await db.list("promoRedemptions", { where: { checkId: input.checkId, status: "applied" } }) : [];
+  const menu = items.length ? await db.list("menuItems", { where: { id: [...new Set(items.map((i) => i.itemId))] } }) : [];
+  const customer = input.customerId ? await db.get("customers", input.customerId) : null;
+  const ctxCustomer = await promoCustomer(db, customer, customer ? await db.list("segments") : undefined);
+  const cart = { ...cartOf(items, menu, applied, orders[0] ?? null, channel, at), mode: input.mode };
+  const base = cart.lines.reduce((a, l) => a + Math.max(0, l.unitPrice * l.qty - l.discount), 0);
+  const ctx = { customer: ctxCustomer, codes: [], uniqueCodes: [] };
+  const onBill = new Set(applied.map((r) => r.promotionId).filter(Boolean));
+  const out: OfferNow[] = [];
+  for (const p of promotions) {
+    if (eligibility(p, cart, ctx, base)) continue;
+    const its = offerItems(p);
+    if (onBill.has(p.id)) out.push({ promo: p, state: "applied", items: its });
+    else if (evaluatePromotions(cart, [p], ctx).applied.length) out.push({ promo: p, state: "ready", items: its });
+    else if (its.length) out.push({ promo: p, state: "needs_items", items: its });
+  }
+  return out;
 }
 
 /** What is currently requested on a check (to re-evaluate after changes). */

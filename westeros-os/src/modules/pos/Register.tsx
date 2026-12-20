@@ -63,6 +63,7 @@ import { creditProblem, owedBy } from "@/modules/cc/finance/customerCredit";
 import { closeCheck, paidAfterTake, refundOpenPayment, refundSale, takePayment, voidPayment } from "./sale";
 import { EditPayDialog, RefundBillDialog, type MethodOpt } from "./components/ClosedBillActions";
 import { PromoDialog } from "@/modules/marketing/pos/PromoDialog";
+import { OffersStar } from "@/modules/marketing/pos/OffersStar";
 import { SellGiftDialog } from "@/modules/cc/marketing/GiftCards";
 import { OnlineInbox } from "@/modules/cc/online/Inbox";
 import { receiptLoyalty, redeemGiftCard, refundGiftCard } from "@/modules/marketing/ops";
@@ -177,6 +178,7 @@ export default function Register() {
   const promoSig = check && check.status === "open" && !payments.length && autoPromos.length
     ? `${check.id}|${check.customerId ?? ""}|${orders[0]?.mode ?? ""}|${autoPromos.map((p) => `${p.id}:${p.updatedAt ?? ""}`).join(",")}|${items.filter((i) => i.status !== "void").map((i) => `${i.id}:${i.qty}:${i.unitPrice}`).join(",")}`
     : "";
+  const promoItemsSig = items.filter((i) => i.status !== "void").map((i) => `${i.id}:${i.qty}:${i.unitPrice}`).join(",");
   const promoSigRef = useRef("");
   useEffect(() => {
     if (!promoSig || promoSig === promoSigRef.current || !check) return;
@@ -487,6 +489,19 @@ export default function Register() {
     const all = Promise.all([adding.current, p]).then(() => undefined);
     adding.current = all;
     await p;
+  };
+  /** أصناف عرض من نجمة العروض (Saqr 2026-12-20): بتتضاف واحد ورا التاني؛ صنف ليه خيارات إجبارية بيفتح شاشة خياراته */
+  const addOfferItems = async (lines: { item: MenuItem; qty: number }[]) => {
+    let sheet: MenuItem | null = null;
+    for (const { item, qty } of lines) {
+      const defs = channelMods.filter((m) => item.modifierGroupIds.includes(m.groupId) && m.isDefault && m.available);
+      if (missingGroups(item, defs, menu.groups, channelMods.filter((m) => m.available)).length) {
+        sheet = item;
+        continue;
+      }
+      await add(item, qty > 1 ? { modifiers: defs, qty, notes: "", seat: null, course: 1 } : null);
+    }
+    if (sheet) setModItem(sheet);
   };
   /** lines being saved right now (add); send and pay wait for them */
   const adding = useRef<Promise<void>>(Promise.resolve());
@@ -1213,6 +1228,10 @@ export default function Register() {
             <span className="num block truncate text-[12.5px] text-muted" dir={customer?.phone ? "ltr" : undefined}>{customer?.phone || L("أضف اسم ورقم الزبون", "Add the customer's name and phone")}</span>
           </span>
         </button>
+        {autoPromos.length ? (
+          <OffersStar checkId={check?.id ?? null} customerId={(check ? check.customerId : draft.customerId) ?? null} mode={order?.mode ?? draft.mode} menuItems={menu.items} onAddItems={addOfferItems}
+            sig={`${check?.id ?? ""}|${(check ? check.customerId : draft.customerId) ?? ""}|${order?.mode ?? draft.mode}|${check?.discountTotal ?? 0}|${promoItemsSig}|${autoPromos.map((p) => `${p.id}:${p.updatedAt ?? ""}`).join(",")}`} />
+        ) : null}
         {/* القناة ورقم الطلب زر تحويل الطلب لقناة بيع تانية (Saqr 2026-12-03) */}
         <button type="button" onClick={() => setDlg("channel")} title={L("تحويل الطلب لقناة تانية", "Move the order to another channel")}
           className="grid shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary-soft px-3 py-1 text-center hover:border-primary">
