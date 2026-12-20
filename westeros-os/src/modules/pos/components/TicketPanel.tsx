@@ -35,6 +35,8 @@ export interface TicketActions {
   onSend: () => void;
   /** إعادة الإرسال للمطبخ: given only when the user may; the send button sends again once nothing is new */
   onResend?: () => void;
+  /** نسخة مكررة للمطبخ (Saqr 2026-12-20): given only with pos.kitchenCopy in kitchen-printers mode */
+  onKitchenCopy?: () => void;
   /** lines whose kitchen ticket did not print (Saqr 2026-11-26) */
   printFailed?: Set<string>;
   /** lines missing required options: yellow until they are picked (Saqr 2026-12-10) */
@@ -265,6 +267,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
             { icon: <ArrowLeftRight />, label: L("نقل", "Transfer"), key: "T", run: a.onTransfer },
             { icon: <ReceiptText />, label: L("دمج", "Merge"), run: a.onMerge },
             { icon: <Printer />, label: L("شيك مبدئي", "Pre-bill"), run: a.onPrebill },
+            ...(a.onKitchenCopy && anySent ? [{ icon: <ChefHat />, label: L("نسخة مكررة للمطبخ", "Kitchen copy"), run: a.onKitchenCopy }] : []),
             ...(resend && !sendable ? [{ icon: <PauseCircle />, label: L("علّق", "Hold"), run: a.onHold }] : []),
             ...(order?.mode === "dine_in" ? [{ icon: <Users />, label: `${L("الأفراد", "Guests")} · ${check?.guests ?? ""}`, run: () => a.onGuests(-1) }] : []),
           ].map((x) => (

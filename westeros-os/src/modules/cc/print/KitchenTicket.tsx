@@ -21,7 +21,7 @@ export interface KitchenTicketData {
 }
 export interface KitchenLine { qty: number; name: string; modifiers: string[]; notes: string; toGo?: boolean }
 export interface KitchenAlert {
-  kind: "void" | "voidAll" | "add" | "edit";
+  kind: "void" | "voidAll" | "add" | "edit" | "dup";
   /** when the order first went to the kitchen */
   sentAt?: string | null;
   reason?: string | null;
@@ -30,7 +30,7 @@ export interface KitchenAlert {
   /** an edit: the lines taken off (the new ones are `lines`) */
   removed?: KitchenLine[];
 }
-const ALERT_BAND: Record<KitchenAlert["kind"], string> = { void: "✖ إلغاء ✖", voidAll: "✖ إلغاء الطلب بالكامل ✖", add: "+ إضافة +", edit: "✎ تعديل ✎" };
+const ALERT_BAND: Record<KitchenAlert["kind"], string> = { void: "✖ إلغاء ✖", voidAll: "✖ إلغاء الطلب بالكامل ✖", add: "+ إضافة +", edit: "✎ تعديل ✎", dup: "★ نسخة مكررة ★" };
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 export function KitchenTicketView({ data, design, paper }: { data: KitchenTicketData; design: KitchenTicketDesign; paper: "58" | "80" }) {
@@ -57,6 +57,7 @@ export function KitchenTicketView({ data, design, paper }: { data: KitchenTicket
       {design.notes && data.note ? <div style={{ fontWeight: 800, border: "1.5px solid #000", padding: "1mm 2mm", marginBottom: "2mm" }}>{data.note}</div> : null}
       {data.alert?.kind === "voidAll" ? <div style={{ textAlign: "center", fontWeight: 900, fontSize: fs * 1.1, marginBottom: "1.5mm" }}>يُرجى إيقاف تحضير هذا الطلب</div> : null}
       {data.alert?.kind === "add" && data.alert.sentAt ? <div style={{ textAlign: "center", fontWeight: 800, marginBottom: "1.5mm" }}>إضافة على طلب أُرسل الساعة <span dir="ltr">{hhmm(data.alert.sentAt)}</span></div> : null}
+      {data.alert?.kind === "dup" ? <div style={{ textAlign: "center", fontWeight: 800, border: "1.5px solid #000", padding: "1mm 2mm", marginBottom: "1.5mm" }}>نسخة تانية لطلب اتبعت للمطبخ قبل كده</div> : null}
       {data.alert?.kind === "edit" ? (
         <>
           <Label fs={fs}>المحذوف</Label>
