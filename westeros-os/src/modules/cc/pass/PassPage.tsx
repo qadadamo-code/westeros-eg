@@ -239,7 +239,11 @@ export default function PassPage() {
                       {h.sub ? <span className="num text-[11px] font-semibold opacity-90" dir="ltr">{h.sub}</span> : null}
                     </span>
                   ); })()}
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-bold [&_svg]:size-4">{icon(t)}<span className="truncate">{typeOf(t)} · {where(t)}</span></span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    {/* اسم قناة البيع بخط كبير وواضح (Saqr 2026-12-20) */}
+                    <span className="flex min-w-0 items-center gap-1.5 text-[21px] font-extrabold leading-tight [&_svg]:size-5">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
+                    {where(t) ? <span className="truncate text-[13px] font-semibold opacity-90">{where(t)}</span> : null}
+                  </span>
                 </div>
                 {!forDriver(t) && (t.kind !== "dine_in" || !hallStaff) ? (
                   <p className={cn("mx-3 mt-2 rounded-lg px-2 py-1 text-[12.5px] font-semibold", pushOn.has(t.order.id) ? "bg-ok/10 text-ok" : "bg-warn/10 text-warn")}>
@@ -289,7 +293,7 @@ export default function PassPage() {
               <li key={t.key} className={cn("grid gap-1 rounded-2xl border-2 bg-surface px-3 py-2", tm.level === "red" ? "border-danger" : tm.level === "amber" ? "border-warn" : "border-line")}>
                 <div className="flex items-center gap-2 [&_svg]:size-4">
                   {(() => { const h = head(t); return <b className="num text-[20px]" dir="ltr">{h.tag ? <span className="text-[12px] font-semibold text-muted">{h.tag} </span> : null}{h.big}{h.sub ? <span className="text-[12px] font-semibold text-muted"> {h.sub}</span> : null}</b>; })()}
-                  <span className="flex min-w-0 flex-1 items-center gap-1 text-[13px] font-semibold text-ink-2">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
+                  <span className="flex min-w-0 flex-1 items-center gap-1 text-[17px] font-extrabold text-ink [&_svg]:size-5">{icon(t)}<span className="truncate">{typeOf(t)}</span></span>
                   <span className="num text-[12.5px] text-muted">{done}/{t.items.length}</span>
                 </div>
                 {fold(t, "text-[12.5px] text-ink-2")}
