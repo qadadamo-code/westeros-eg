@@ -9,7 +9,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, ChevronDown, ChevronRight, CornerDownLeft, Languages, Lock, Moon, Search, Sparkles, Sun, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CornerDownLeft, Languages, Lock, Moon, Search, Sparkles, Sun, X } from "lucide-react";
 import type { ModuleDef } from "@/modules/types";
 import { useT, type TKey } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -60,10 +60,11 @@ function OneBadge({ pending, alerts }: { pending: number; alerts: number }) {
   if (!pending && !alerts) return null;
   const n = alerts || pending;
   const tip = [pending ? `${pending} مستني` : "", alerts ? `${alerts} إشعار` : ""].filter(Boolean).join(" · ");
+  // على ركن أيقونة القائمة، رقم بس من غير جرس (Saqr 2026-12-20: المساحة لاسم القائمة)
   return (
-    <span title={tip} className={cn("num relative grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1.5 text-[0.625rem] font-extrabold text-white", alerts ? "bg-[#e0245e] shadow-[0_2px_8px_-2px_rgba(224,36,94,.7)]" : "bg-rose-500 shadow-[0_2px_8px_-2px_rgba(244,63,94,.7)]")}>
-      <span className="inline-flex items-center gap-0.5">{alerts ? <Bell className="size-2.5" /> : null}{n > 99 ? "99+" : n}</span>
-      {alerts && pending ? <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-400 ring-2 ring-[var(--nav-surface)]" /> : null}
+    <span title={tip} className={cn("num pointer-events-none absolute -end-1.5 -top-1.5 z-[1] grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.5625rem] font-extrabold leading-none text-white ring-2 ring-[var(--nav-surface)]", alerts ? "bg-[#e0245e]" : "bg-rose-500")}>
+      {n > 99 ? "99+" : n}
+      {alerts && pending ? <span className="absolute -start-0.5 -bottom-0.5 size-1.5 rounded-full bg-amber-400" /> : null}
     </span>
   );
 }
@@ -74,15 +75,16 @@ function AlertPill({ paths, small }: { paths: string[]; small?: boolean }) {
   if (!n) return null;
   return (
     <span title={`${n} إشعار`} className={cn("num grid place-items-center rounded-full bg-[#e0245e] font-extrabold text-white shadow-[0_2px_8px_-2px_rgba(224,36,94,.7)]", small ? "absolute start-0.5 top-0.5 h-4 min-w-4 px-1 text-[0.5625rem] ring-2 ring-[var(--nav-surface)]" : "h-[18px] min-w-[18px] px-1.5 text-[0.625rem]")}>
-      <span className="inline-flex items-center gap-0.5"><Bell className="size-2.5" />{n > 99 ? "99+" : n}</span>
+      {n > 99 ? "99+" : n}
     </span>
   );
 }
 
 /** 🛰️ Planet's icon well: the icon sits in a small square that lights with the state */
-function IconWell({ Icon, tone }: { Icon?: Icon; tone: "active" | "open" | "idle" }) {
+function IconWell({ Icon, tone, badge }: { Icon?: Icon; tone: "active" | "open" | "idle"; badge?: ReactNode }) {
   if (!Icon) return null;
   return (
+    <span className="relative shrink-0">
     <span
       className={cn(
         "grid size-[30px] shrink-0 place-items-center rounded-[10px] transition-all duration-200",
@@ -91,6 +93,8 @@ function IconWell({ Icon, tone }: { Icon?: Icon; tone: "active" | "open" | "idle
       style={tone === "active" ? { backgroundImage: "linear-gradient(to bottom left, var(--nav-from), var(--nav-to))", boxShadow: "0 4px 12px -4px var(--nav-glow)" } : undefined}
     >
       <Icon className="size-4" />
+    </span>
+    {badge}
     </span>
   );
 }
@@ -106,7 +110,6 @@ const Tree = memo(function Tree({ rows, className }: { rows: Row[]; className?: 
     label: r.label,
     badge: (
       <>
-        <NotifCount module={r.module} paths={r.paths} />
         <SidebarBubbleToggle href={r.href} label={r.label} />
       </>
     ),
@@ -122,7 +125,7 @@ const Tree = memo(function Tree({ rows, className }: { rows: Row[]; className?: 
       accentClassName="bg-[var(--nav-from)]"
       activeIconClassName="text-[var(--nav-from)]"
       rowClassName="min-h-10 py-1 font-bold"
-      renderIcon={(it, on) => <IconWell Icon={iconOf.get(it.href)} tone={on ? "active" : "idle"} />}
+      renderIcon={(it, on) => { const r = rows.find((x) => x.href === it.href); return <IconWell Icon={iconOf.get(it.href)} tone={on ? "active" : "idle"} badge={r ? <NotifCount module={r.module} paths={r.paths} /> : null} />; }}
     />
   );
 });
@@ -172,9 +175,8 @@ function Group({ m, expanded, open, onToggle, onRows }: { m: ModuleDef; expanded
           open || live ? "bg-slate-100 text-slate-900" : "text-slate-700 hover:bg-slate-50 hover:text-slate-900",
         )}
       >
-        <IconWell Icon={m.icon as Icon} tone={open || live ? "open" : "idle"} />
+        <IconWell Icon={m.icon as Icon} tone={open || live ? "open" : "idle"} badge={!open ? <NotifCount module={m} paths={rows.flatMap((r) => r.paths)} /> : null} />
         <span className="nav-label min-w-0 flex-1 break-words text-start leading-snug">{label}</span>
-        {!open ? <NotifCount module={m} paths={rows.flatMap((r) => r.paths)} /> : null}
         <ChevronDown className={cn("size-3.5 shrink-0 text-slate-400 transition-transform duration-200", open ? "rotate-0 text-slate-500" : "rtl:-rotate-90 ltr:rotate-90")} />
       </button>
       {open ? <Tree rows={rows} className="ms-3 mt-0.5" /> : null}
@@ -352,12 +354,11 @@ function PlanetNav({ expanded, onPick }: { expanded: boolean; onPick?: () => voi
             <div className="space-y-0.5 pt-1">
               {hits.map((h) => (
                 <Link key={h.href} to={h.href} onClick={() => setQ("")} className={cn("group flex items-center gap-2.5 rounded-xl p-1.5 transition-colors duration-200", h.href === activeHref ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800")}>
-                  <IconWell Icon={h.Icon} tone={h.href === activeHref ? "active" : "idle"} />
+                  <IconWell Icon={h.Icon} tone={h.href === activeHref ? "active" : "idle"} badge={<NotifCount module={h.module} />} />
                   <span className="min-w-0 flex-1 text-start">
                     <span className="block truncate text-[0.8125rem] font-bold">{h.label}</span>
                     {groupOf.get(h.href) ? <span className="block truncate text-[0.625rem] font-bold text-slate-400">{groupOf.get(h.href)}</span> : null}
                   </span>
-                  <NotifCount module={h.module} />
                 </Link>
               ))}
               <p className="flex items-center justify-center gap-1 pb-1 pt-2 text-[0.625rem] font-bold text-slate-400">

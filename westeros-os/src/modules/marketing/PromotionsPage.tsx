@@ -8,6 +8,8 @@ import { formatMoney, major } from "@/lib/money";
 import { normalizeCode, referralCode, windowCheck, type PromoChannel, type PromoType } from "@/lib/promo";
 import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
+import { Help } from "@/modules/cc/Help";
+import { TargetPicker } from "./TargetPicker";
 
 export const TYPE_LABEL: Record<PromoType, Localized> = {
   percent: { ar: "خصم ٪", en: "% off" },
@@ -181,6 +183,8 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
     toast({ title: L("العرض اتحفظ", "Offer saved"), tone: "success" });
     onClose();
   };
+  // شرح كل خانة في «؟» (Saqr 2026-12-20)
+  const hl = (t: string, help: string) => <span className="inline-flex items-center gap-1">{t}<Help>{help}</Help></span>;
   const chip = (on: boolean, label: string, onClick: () => void) => (
     <button key={label} type="button" aria-pressed={on} onClick={onClick} className={`h-8 rounded-full border px-2.5 text-[12.5px] font-semibold ${on ? "border-primary bg-primary-soft text-primary" : "border-line text-muted hover:bg-surface-2"}`}>
       {label}
@@ -203,31 +207,32 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
     >
       <div className="grid gap-5 pb-1 lg:grid-cols-2">
         <div className="grid content-start gap-4">
-          <LocalizedInput label={L("اسم العرض", "Offer name")} value={d.name} onChange={(v) => set({ name: v })} />
+          <LocalizedInput label={hl(L("اسم العرض", "Offer name"), L("الاسم اللي بيظهر للكاشير وعلى الفاتورة وفي التقارير.", "Shown to the cashier, on the bill and in reports."))} value={d.name} onChange={(v) => set({ name: v })} />
+          <span className="-mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("النوع", "Kind")}<Help>{L("كوبون بكود: الخصم بينزل لما الزبون يقول أو يكتب الكود. عرض تلقائي: بيتطبق لوحده على الشيك أول ما شروطه تتحقق.", "Coupon: applies when the code is entered. Automatic: applies by itself when its conditions hold.")}</Help></span>
           <Segmented block label={L("النوع", "Kind")} value={d.kind} onChange={(k) => set({ kind: k })} options={[{ value: "coupon", label: L("كوبون بكود", "Coupon code"), icon: <Ticket /> }, { value: "auto", label: L("عرض تلقائي", "Automatic"), icon: <Zap /> }]} />
-          {d.kind === "coupon" ? <Input label={L("الكود المشترك (سيبه فاضي للأكواد الشخصية)", "Shared code (leave empty for unique codes)")} dir="ltr" value={d.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() })} placeholder="SAVE15" /> : null}
-          <Select label={L("نوع الخصم", "Discount type")} value={d.type} onChange={(e) => set({ type: e.target.value as PromoType, value: e.target.value === "percent" ? 1000 : e.target.value === "bogo" ? 10_000 : e.target.value === "free_item" ? 1 : e.target.value === "free_delivery" ? 0 : major(50) })} options={(Object.keys(TYPE_LABEL) as PromoType[]).map((t) => ({ value: t, label: loc(TYPE_LABEL[t]) }))} />
+          {d.kind === "coupon" ? <Input label={hl(L("الكود المشترك (سيبه فاضي للأكواد الشخصية)", "Shared code (leave empty for unique codes)"), L("كود واحد لكل الناس، مثلاً SAVE15. لو سبته فاضي تقدر تطلع كود مختلف لكل زبون من زرار الأكواد.", "One code for everyone. Leave empty to generate a unique code per customer."))} dir="ltr" value={d.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() })} placeholder="SAVE15" /> : null}
+          <Select label={hl(L("نوع الخصم", "Discount type"), L("نسبة من السعر، أو مبلغ ثابت، أو اشتري وخد، أو صنف مجاني، أو كومبو بسعر ثابت، أو توصيل مجاني.", "Percent, fixed amount, buy X get Y, free item, combo price or free delivery."))} value={d.type} onChange={(e) => set({ type: e.target.value as PromoType, value: e.target.value === "percent" ? 1000 : e.target.value === "bogo" ? 10_000 : e.target.value === "free_item" ? 1 : e.target.value === "free_delivery" ? 0 : major(50) })} options={(Object.keys(TYPE_LABEL) as PromoType[]).map((t) => ({ value: t, label: loc(TYPE_LABEL[t]) }))} />
           <div className="grid gap-3 sm:grid-cols-2">
-            {d.type === "percent" ? <NumberInput label={L("النسبة", "Percent")} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} /> : null}
-            {d.type === "amount" || d.type === "combo" ? <MoneyInput label={d.type === "combo" ? L("سعر الكومبو", "Combo price") : L("المبلغ", "Amount")} value={d.value} onChange={(u) => set({ value: u })} /> : null}
+            {d.type === "percent" ? <NumberInput label={hl(L("النسبة", "Percent"), L("نسبة الخصم من قيمة الأصناف اللي عليها العرض (أو الشيك كله لو مااخترتش أصناف).", "Percent off the targeted items, or the whole bill."))} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} /> : null}
+            {d.type === "amount" || d.type === "combo" ? <MoneyInput label={hl(d.type === "combo" ? L("سعر الكومبو", "Combo price") : L("المبلغ", "Amount"), d.type === "combo" ? L("السعر اللي الزبون بيدفعه لأصناف الكومبو مع بعض.", "What the combo items cost together.") : L("المبلغ اللي بيتخصم من الأصناف المختارة أو من الشيك.", "Amount taken off."))} value={d.value} onChange={(u) => set({ value: u })} /> : null}
             {d.type === "bogo" ? (
               <>
-                <NumberInput label={L("اشتري", "Buy")} value={d.bogo?.buyQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { getQty: 1 }), buyQty: Math.max(1, Math.round(n)) } })} />
-                <NumberInput label={L("وخد", "Get")} value={d.bogo?.getQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { buyQty: 1 }), getQty: Math.max(1, Math.round(n)) } })} />
-                <NumberInput label={L("خصم على اللي بياخده", "Off the reward units")} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} hint={L("١٠٠٪ = مجانًا", "100% = free")} />
+                <NumberInput label={hl(L("اشتري", "Buy"), L("عدد القطع اللي الزبون لازم يشتريها من الأصناف المختارة.", "Units the guest must buy."))} value={d.bogo?.buyQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { getQty: 1 }), buyQty: Math.max(1, Math.round(n)) } })} />
+                <NumberInput label={hl(L("وخد", "Get"), L("عدد القطع اللي بياخدها بالخصم أو مجاناً.", "Units the guest gets discounted or free."))} value={d.bogo?.getQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { buyQty: 1 }), getQty: Math.max(1, Math.round(n)) } })} />
+                <NumberInput label={hl(L("خصم على اللي بياخده", "Off the reward units"), L("١٠٠٪ يعني القطع دي مجاناً، ٥٠٪ يعني بنص السعر.", "100% = free, 50% = half price."))} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} hint={L("١٠٠٪ = مجانًا", "100% = free")} />
               </>
             ) : null}
-            {d.type === "free_item" ? <NumberInput label={L("عدد الأصناف المجانية", "Free units")} value={d.value || 1} onChange={(n) => set({ value: Math.max(1, Math.round(n)) })} /> : null}
-            <MoneyInput label={L("أقل طلب", "Minimum spend")} value={d.minSpend ?? 0} onChange={(u) => set({ minSpend: u || null })} />
-            {d.type === "percent" ? <MoneyInput label={L("أقصى خصم", "Max discount")} value={d.maxDiscount ?? 0} onChange={(u) => set({ maxDiscount: u || null })} /> : null}
-            <NumberInput label={L("حد الاستخدام الكلي", "Total uses limit")} value={d.limits?.total ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, total: n ? Math.round(n) : null } })} />
-            <NumberInput label={L("لكل زبون", "Per customer")} value={d.limits?.perCustomer ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, perCustomer: n ? Math.round(n) : null } })} />
-            <NumberInput label={L("الأولوية", "Priority")} value={d.priority} hint={L("الأقل يتطبق الأول", "lower applies first")} onChange={(n) => set({ priority: Math.round(n) })} />
+            {d.type === "free_item" ? <NumberInput label={hl(L("عدد الأصناف المجانية", "Free units"), L("كام قطعة مجانية من الأصناف المختارة.", "How many free units of the chosen items."))} value={d.value || 1} onChange={(n) => set({ value: Math.max(1, Math.round(n)) })} /> : null}
+            <MoneyInput label={hl(L("أقل طلب", "Minimum spend"), L("العرض مايشتغلش غير لما الشيك كله يوصل للمبلغ ده (قبل الضريبة). صفر = من غير حد أدنى.", "The whole bill must reach this (pre-tax). 0 = no minimum."))} value={d.minSpend ?? 0} onChange={(u) => set({ minSpend: u || null })} />
+            {d.type === "percent" ? <MoneyInput label={hl(L("أقصى خصم", "Max discount"), L("أكبر خصم ممكن في المرة الواحدة، مفيد مع النسبة. صفر = من غير سقف.", "Cap per use. 0 = no cap."))} value={d.maxDiscount ?? 0} onChange={(u) => set({ maxDiscount: u || null })} /> : null}
+            <NumberInput label={hl(L("حد الاستخدام الكلي", "Total uses limit"), L("بعد العدد ده من الاستخدامات العرض بيقف لوحده.", "The offer stops after this many uses."))} value={d.limits?.total ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, total: n ? Math.round(n) : null } })} />
+            <NumberInput label={hl(L("لكل زبون", "Per customer"), L("كام مرة الزبون الواحد يستفيد. لازم الزبون يكون متسجل على الشيك.", "Uses per guest; the guest must be on the bill."))} value={d.limits?.perCustomer ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, perCustomer: n ? Math.round(n) : null } })} />
+            <NumberInput label={hl(L("الأولوية", "Priority"), L("لو في أكتر من عرض على نفس الشيك، الرقم الأقل بيتطبق الأول.", "Lower numbers apply first."))} value={d.priority} hint={L("الأقل يتطبق الأول", "lower applies first")} onChange={(n) => set({ priority: Math.round(n) })} />
           </div>
           {Extra ? <Extra draft={{ ...d, target: target.itemIds.length || target.categoryIds.length ? target : null }} /> : null}
           <div className="grid gap-1 rounded-2xl bg-surface-2 px-4 py-2">
-            <Switch checked={d.stackable} onChange={(v) => set({ stackable: v })} label={L("يتجمع مع عروض تانية", "Combines with other offers")} />
-            <Switch checked={!!d.firstOrderOnly} onChange={(v) => set({ firstOrderOnly: v })} label={L("لأول طلب بس", "First order only")} />
+            <Switch checked={d.stackable} onChange={(v) => set({ stackable: v })} label={hl(L("يتجمع مع عروض تانية", "Combines with other offers"), L("لو مقفول، العرض ده مابيتطبقش مع عرض تاني على نفس الشيك.", "Off = never together with another offer."))} />
+            <Switch checked={!!d.firstOrderOnly} onChange={(v) => set({ firstOrderOnly: v })} label={hl(L("لأول طلب بس", "First order only"), L("للزبون اللي بيطلب لأول مرة بس (لازم يكون متسجل على الشيك).", "First order of a guest only."))} />
           </div>
         </div>
 
@@ -239,13 +244,12 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
             </div>
           ) : d.type !== "free_delivery" ? (
             <div className="grid gap-2">
-              <span className="text-[13px] font-semibold text-ink-2">{L("على أقسام / أصناف (فاضي = الشيك كله)", "On categories / items (empty = whole bill)")}</span>
-              <div className="flex flex-wrap gap-1.5">{cats.map((c) => chip(target.categoryIds.includes(c.id), loc(c.name), () => set({ target: { ...target, categoryIds: toggle(target.categoryIds, c.id) } })))}</div>
-              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto thin-scrollbar">{menu.map((m) => chip(target.itemIds.includes(m.id), loc(m.name), () => set({ target: { ...target, itemIds: toggle(target.itemIds, m.id) } })))}</div>
+              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("على أقسام / أصناف (فاضي = الشيك كله)", "On categories / items (empty = whole bill)")}<Help>{L("الخصم بينزل على الفئات أو الأصناف المختارة بس. اختار فئة كاملة أو افتحها واختار أصناف منها، أو دوّر بالاسم. فاضي = على الشيك كله.", "Pick whole categories or single items, or search. Empty = the whole bill.")}</Help></span>
+              <TargetPicker cats={cats} items={menu} value={target} onChange={(t) => set({ target: t })} />
             </div>
           ) : null}
           <div className="grid gap-2">
-            <span className="text-[13px] font-semibold text-ink-2">{L("الوقت", "Schedule")}</span>
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("الوقت", "Schedule")}<Help>{L("من ولحد: أول وآخر يوم للعرض. الساعات: كل يوم في الوقت ده بس (هابي آور). الأيام: أيام الأسبوع. فاضي = طول الوقت.", "Dates, daily hours and weekdays. Empty = always.")}</Help></span>
             <div className="grid gap-3 sm:grid-cols-2">
               <Input type="datetime-local" label={L("من", "Starts")} value={d.window?.startsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, startsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
               <Input type="datetime-local" label={L("لحد", "Ends")} value={d.window?.endsAt?.slice(0, 16) ?? ""} onChange={(e) => set({ window: { ...d.window, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null } })} />
@@ -255,14 +259,14 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
             <div className="flex flex-wrap gap-1.5">{DAYS.map((x, i) => chip(!!d.window?.days?.includes(i), x[lang], () => set({ window: { ...d.window, days: toggle((d.window?.days ?? []).map(String), String(i)).map(Number) } })))}</div>
           </div>
           <div className="grid gap-2">
-            <span className="text-[13px] font-semibold text-ink-2">{L("فين (فاضي = كله)", "Where (empty = everywhere)")}</span>
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("فين (فاضي = كله)", "Where (empty = everywhere)")}<Help>{L("الكاشير أو منيو QR أو الطلب أونلاين، ونوع الطلب (صالة، تيك أواي، دليفري). فاضي = في كل مكان.", "Where and which order types. Empty = everywhere.")}</Help></span>
             <div className="flex flex-wrap gap-1.5">
               {(["pos", "qr", "online"] as PromoChannel[]).map((c) => chip(d.channels.includes(c), c === "pos" ? L("الكاشير", "POS") : c === "qr" ? L("منيو QR", "QR menu") : L("أونلاين", "Online"), () => set({ channels: toggle(d.channels, c) as PromoChannel[] })))}
               {(["dine_in", "takeaway", "delivery"] as OrderMode[]).map((m) => chip(!!d.modes?.includes(m), m === "dine_in" ? L("صالة", "Dine-in") : m === "takeaway" ? L("تيك أواي", "Takeaway") : L("دليفري", "Delivery"), () => set({ modes: toggle(d.modes ?? [], m) as OrderMode[] })))}
             </div>
           </div>
           <div className="grid gap-2">
-            <span className="text-[13px] font-semibold text-ink-2">{L("لمين (فاضي = الكل)", "Who (empty = everyone)")}</span>
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("لمين (فاضي = الكل)", "Who (empty = everyone)")}<Help>{L("شرائح زباين معينة أو مستويات الولاء (برونزي، فضي…). فاضي = كل الزباين.", "Customer segments or loyalty tiers. Empty = everyone.")}</Help></span>
             <div className="flex flex-wrap gap-1.5">
               {segments.map((s) => chip(!!d.segmentIds?.includes(s.id), loc(s.name), () => set({ segmentIds: toggle(d.segmentIds ?? [], s.id) })))}
               {(program?.tiers ?? []).map((t) => chip(!!d.tierIds?.includes(t.id), `👑 ${loc(t.name)}`, () => set({ tierIds: toggle(d.tierIds ?? [], t.id) })))}
