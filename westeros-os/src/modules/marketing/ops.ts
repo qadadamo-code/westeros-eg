@@ -159,17 +159,23 @@ export async function tierPerkPromos(db: Pick<Db, "list">, customer: Customer, r
 
 /** Evaluates promotions, coupons and loyalty redemptions for an open check (no writes). */
 export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel = "pos", at = new Date()): Promise<CheckPromoState> {
-  const check = await db.get("checks", checkId);
+  // أسرع (Saqr 2026-12-21 «عرض 2027 بياخد وقت»): القراءات مع بعض، والمنيو للأصناف اللي على الفاتورة بس، والشرايح لو في عرض محتاجها
+  const [check, orders, applied, promotions, program] = await Promise.all([
+    db.get("checks", checkId),
+    db.list("orders", { where: { checkId } }),
+    db.list("promoRedemptions", { where: { checkId, status: "applied" } }),
+    db.list("promotions"),
+    loadProgram(db),
+  ]);
   if (!check) throw new Error("check not found");
-  const orders = await db.list("orders", { where: { checkId } });
   const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
-  const menu = await db.list("menuItems");
-  const applied = await db.list("promoRedemptions", { where: { checkId, status: "applied" } });
-  const promotions = await db.list("promotions");
-  const program = await loadProgram(db);
   const rules = rulesOf(program);
-  const customer = check.customerId ? await db.get("customers", check.customerId) : null;
-  const segments = await db.list("segments");
+  const needSegments = promotions.some((p) => p.segmentIds?.length);
+  const [menu, customer, segments] = await Promise.all([
+    items.length ? db.list("menuItems", { where: { id: [...new Set(items.map((i) => i.itemId))] } }) : Promise.resolve([]),
+    check.customerId ? db.get("customers", check.customerId) : Promise.resolve(null),
+    needSegments && check.customerId ? db.list("segments") : Promise.resolve(undefined),
+  ]);
   const ctxCustomer = await promoCustomer(db, customer, segments);
   const codes = input.codes.map(normalizeCode).filter(Boolean);
   const nowAt = nowIso();
@@ -284,50 +290,65 @@ export function inputFromApplied(applied: PromoRedemption[]): CheckPromoInput {
 }
 
 /** Removes every applied (unpaid) promo from a check, restoring manual line discounts and the delivery fee. */
-export async function clearCheckPromos(db: Db, checkId: string) {
+export async function clearCheckPromos(db: Db, checkId: string, opts: { noRecompute?: boolean } = {}) {
   const applied = await db.list("promoRedemptions", { where: { checkId, status: "applied" } });
   if (!applied.length) return;
   const orders = await db.list("orders", { where: { checkId } });
   const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
   const share: Record<string, Units> = {};
   for (const r of applied) for (const [k, v] of Object.entries(r.lineDiscounts)) share[k] = (share[k] ?? 0) + v;
-  for (const i of items) if (share[i.id]) await db.update("orderItems", i.id, { discount: Math.max(0, i.discount - share[i.id]) });
   const delivery = applied.reduce((a, r) => a + r.deliveryDiscount, 0);
-  if (delivery && orders[0]) await db.update("orders", orders[0].id, { deliveryFee: orders[0].deliveryFee + delivery });
-  for (const r of applied) await db.update("promoRedemptions", r.id, { status: "voided" });
-  await recomputeCheck(db, checkId);
+  await Promise.all([
+    ...items.filter((i) => share[i.id]).map((i) => db.update("orderItems", i.id, { discount: Math.max(0, i.discount - share[i.id]) })),
+    ...(delivery && orders[0] ? [db.update("orders", orders[0].id, { deliveryFee: orders[0].deliveryFee + delivery })] : []),
+    ...applied.map((r) => db.update("promoRedemptions", r.id, { status: "voided" })),
+  ]);
+  if (!opts.noRecompute) await recomputeCheck(db, checkId);
 }
 
 /** Applies the evaluated result: line discounts (before tax), delivery waiver, "applied" redemption rows. */
 export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel = "pos"): Promise<CheckPromoState> {
   const state = await evaluateCheck(db, checkId, input, channel);
-  await clearCheckPromos(db, checkId);
-  const check = (await db.get("checks", checkId))!;
-  const orders = await db.list("orders", { where: { checkId } });
-  const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
   const { result } = state;
-  for (const i of items) if (result.lineDiscounts[i.id]) await db.update("orderItems", i.id, { discount: i.discount + result.lineDiscounts[i.id] });
-  if (result.deliveryDiscount && orders[0]) await db.update("orders", orders[0].id, { deliveryFee: Math.max(0, orders[0].deliveryFee - result.deliveryDiscount) });
+  // نفس العروض بنفس الخصم اللي على الفاتورة: مفيش كتابة خالص (Saqr 2026-12-21: كان بيعلق مع كل صنف)
+  const sig = (xs: { id: string | null; lines: Record<string, Units>; delivery: Units }[]) =>
+    JSON.stringify(xs.map((x) => [x.id, Object.entries(x.lines).filter(([, v]) => v).sort(), x.delivery]).sort());
+  const before = sig(state.applied.map((r) => ({ id: r.promotionId ?? r.rewardId ?? r.code, lines: r.lineDiscounts, delivery: r.deliveryDiscount })));
+  const after = sig(result.applied.map((a) => {
+    const rid = a.promotionId.startsWith("reward:") ? a.promotionId.slice(7) : a.promotionId === "points" ? "points" : a.promotionId.startsWith("ptcode:") ? "points-code" : a.promotionId.startsWith("tier-") ? a.promotionId : null;
+    return { id: rid ? (rid === "points-code" ? a.promotionId.slice(7) : rid) : a.promotionId, lines: a.lineDiscounts, delivery: a.deliveryDiscount };
+  }));
+  if (before === after && !input.points && !input.rewards.length) {
+    const c = await db.get("checks", checkId);
+    if (state.applied.every((r) => (r.customerId ?? null) === (c?.customerId ?? null))) return state;
+  }
+  await clearCheckPromos(db, checkId, { noRecompute: true });
+  const [check, orders] = await Promise.all([db.get("checks", checkId), db.list("orders", { where: { checkId } })]);
+  const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
   const program = state.program;
   const rules = rulesOf(program);
   const codes = input.codes.map(normalizeCode);
   const ucs = codes.length ? await db.list("couponCodes", { where: { code: codes } }) : [];
-  for (const a of result.applied) {
-    const isReward = a.promotionId.startsWith("reward:");
-    const isPoints = a.promotionId === "points";
-    const ptCode = a.promotionId.startsWith("ptcode:") ? a.promotionId.slice(7) : null;
-    const perk = a.promotionId.startsWith("tier-") ? a.promotionId : null;
-    const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : ptCode ? "points-code" : perk;
-    const promo = state.promotions.find((p) => p.id === a.promotionId);
-    const uc = ucs.find((u) => u.promotionId === a.promotionId);
-    await db.insert("promoRedemptions", {
-      promotionId: isReward || isPoints || ptCode || perk ? null : a.promotionId, rewardId, code: isReward || isPoints || perk ? null : ptCode ?? uc?.code ?? a.code, customerId: check.customerId, checkId, orderId: orders[0]?.id ?? null, channel,
-      status: "applied", discount: a.discount, deliveryDiscount: a.deliveryDiscount, lineDiscounts: a.lineDiscounts, revenue: 0,
-      campaignId: uc?.campaignId ?? promo?.campaignId ?? null, points: isPoints ? input.points : isReward ? (rules.rewards.find((r) => r.id === rewardId)?.cost ?? 0) : 0, at: nowIso(),
-    });
-  }
+  await Promise.all([
+    ...items.filter((i) => result.lineDiscounts[i.id]).map((i) => db.update("orderItems", i.id, { discount: i.discount + result.lineDiscounts[i.id] })),
+    ...(result.deliveryDiscount && orders[0] ? [db.update("orders", orders[0].id, { deliveryFee: Math.max(0, orders[0].deliveryFee - result.deliveryDiscount) })] : []),
+    ...result.applied.map((a) => {
+      const isReward = a.promotionId.startsWith("reward:");
+      const isPoints = a.promotionId === "points";
+      const ptCode = a.promotionId.startsWith("ptcode:") ? a.promotionId.slice(7) : null;
+      const perk = a.promotionId.startsWith("tier-") ? a.promotionId : null;
+      const rewardId = isReward ? a.promotionId.slice(7) : isPoints ? "points" : ptCode ? "points-code" : perk;
+      const promo = state.promotions.find((p) => p.id === a.promotionId);
+      const uc = ucs.find((u) => u.promotionId === a.promotionId);
+      return db.insert("promoRedemptions", {
+        promotionId: isReward || isPoints || ptCode || perk ? null : a.promotionId, rewardId, code: isReward || isPoints || perk ? null : ptCode ?? uc?.code ?? a.code, customerId: check?.customerId ?? null, checkId, orderId: orders[0]?.id ?? null, channel,
+        status: "applied", discount: a.discount, deliveryDiscount: a.deliveryDiscount, lineDiscounts: a.lineDiscounts, revenue: 0,
+        campaignId: uc?.campaignId ?? promo?.campaignId ?? null, points: isPoints ? input.points : isReward ? (rules.rewards.find((r) => r.id === rewardId)?.cost ?? 0) : 0, at: nowIso(),
+      });
+    }),
+  ]);
   await recomputeCheck(db, checkId);
-  if (result.applied.length) await db.audit("check.promo", "checks", checkId, { promos: result.applied.map((a) => ({ id: a.promotionId, code: a.code, discount: a.discount })) });
+  if (result.applied.length) void db.audit("check.promo", "checks", checkId, { promos: result.applied.map((a) => ({ id: a.promotionId, code: a.code, discount: a.discount })) }).catch(() => undefined);
   return state;
 }
 
