@@ -37,6 +37,8 @@ export interface ReceiptSource {
   orderNumber: number | null;
   /** كود الطلب في تطبيق التوصيل */
   externalRef?: string | null;
+  /** رقم البيجر في الخدمة الذاتية: بيتطبع زي كود طلب التطبيق (Saqr 2026-12-21) */
+  pager?: string | null;
   issuedAt: string;
   cashier: string | null;
   /** جهاز الكاشير (Saqr 2026-12-18: الفاتورة بتطبع اسم الجهاز بدل اسم الكاشير) */
@@ -163,6 +165,7 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     if (z.buyer.vatNumber) all.push({ key: "customer", label: L("الرقم الضريبي للمشتري", "Buyer VAT No."), value: z.buyer.vatNumber, mono: true });
   }
   if (src.orderNumber != null) all.push({ key: "orderNo", label: L("رقم الطلب", "Order"), value: `#${src.orderNumber}`, mono: true });
+  if (src.pager && on("appOrderCode")) all.push({ key: "appOrderCode", label: L("رقم البيجر", "Pager"), value: String(src.pager), mono: true });
   if (src.externalRef && on("appOrderCode")) all.push({ key: "appOrderCode", label: L("كود طلب التطبيق", "App order code"), value: src.externalRef, mono: true });
   all.push({ key: "date", label: L("التاريخ", "Date"), value: formatStamp(src.issuedAt), mono: true });
   if (f.orderType) all.push({ key: "orderType", label: src.channelName ? L("قناة البيع", "Channel") : L("النوع", "Type"), value: src.channelName ? L(src.channelName, src.channelName) : MODE_LABEL[src.pickup ? "pickup" : src.mode] });

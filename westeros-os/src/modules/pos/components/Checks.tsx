@@ -51,10 +51,11 @@ export function CheckCard({ row, active, onClick, disabled }: { row: CheckRow; a
         </span>
         <span className="num shrink-0 rounded-lg bg-ink px-2 py-0.5 text-[15px] font-bold text-surface" dir="ltr">#{row.order?.number ?? "—"}</span>
       </span>
-      {row.tables || row.order?.externalRef || row.check.status === "bill_requested" || row.unsent ? (
+      {row.tables || row.order?.externalRef || row.order?.pager || row.check.status === "bill_requested" || row.unsent ? (
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
           {row.unsent ? <Badge size="sm" tone="danger" dot pulse>{L("ما دخلش المطبخ", "Not sent to kitchen")}</Badge> : null}
           {row.tables ? <Badge size="sm" tone="primary">{L("طاولة", "Table")} {row.tables}</Badge> : null}
+          {row.order?.pager ? <Badge size="sm" tone="brass">{L("بيجر", "Pager")} <span className="num" dir="ltr">{row.order.pager}</span></Badge> : null}
           {row.order?.externalRef ? <Badge size="sm" tone="brass">{L("كود الطلب", "Order code")} <span className="num" dir="ltr">{row.order.externalRef}</span></Badge> : null}
           {row.check.status === "bill_requested" ? <Badge tone="brass" size="sm" dot pulse>{L("الحساب", "Bill")}</Badge> : null}
         </span>
@@ -107,7 +108,7 @@ export function OpenChecksDialog({ open, onClose, rows, activeId, onPick, title,
   }, [open, initialChannel]);
   const byChannel = !!channels && !!channelOf;
   const base = rows.filter((r) => r.check.id !== exclude);
-  const shown = base.filter((r) => plain || ((byChannel ? ch === "all" || channelOf!(r) === ch : f === "all" || r.order?.mode === f) && (!q || matches(`${r.tables} ${r.customer} ${r.phone ?? ""} ${r.order?.number ?? ""} ${r.order?.externalRef ?? ""}`, q))));
+  const shown = base.filter((r) => plain || ((byChannel ? ch === "all" || channelOf!(r) === ch : f === "all" || r.order?.mode === f) && (!q || matches(`${r.tables} ${r.customer} ${r.phone ?? ""} ${r.order?.number ?? ""} ${r.order?.externalRef ?? ""} ${r.order?.pager ?? ""}`, q))));
   const chip = (id: string, name: string, n: number) => (
     <button key={id} type="button" onClick={() => setCh(id)} aria-pressed={ch === id}
       className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold", ch === id ? "border-brass bg-brass text-black shadow-sf-sm" : n ? "border-line-strong bg-surface text-ink hover:bg-surface-2" : "border-line bg-surface text-muted")}>

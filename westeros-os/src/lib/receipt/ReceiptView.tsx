@@ -367,7 +367,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                     {no ? <span className="n">{typeof no.value === "string" ? no.value : ""}</span> : null}
                   </div>
                 ) : null}
-                {dt ? <div className="c n muted" style={{ display: "block" }}>{typeof dt.value === "string" ? dt.value : ""}</div> : null}
+                {dt ? <div className="c n muted" style={{ display: "block", marginTop: no || ch ? "2mm" : 0 }}>{typeof dt.value === "string" ? dt.value : ""}</div> : null}
                 {rest.length ? <div style={{ marginTop: no || ch || dt ? "1mm" : 0 }}>{rows(rest)}</div> : null}
               </>
             );

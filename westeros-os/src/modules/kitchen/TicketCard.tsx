@@ -54,7 +54,7 @@ export const TicketCard = memo(function TicketCard({ ticket, index, now, setting
   const chName = useChannelName()(o);
   const kindLabel0 = chName ? (tables ? `${chName} · ${tables}` : chName) : baseLabel;
   // رقم البيجر في الخدمة الذاتية (Saqr 2026-11-29)
-  const kindLabel = o.pager ? (ticket.kind === "dine_in" && !tables && !chName ? `صالة · بيجر ${o.pager}` : `${kindLabel0} · بيجر ${o.pager}`) : kindLabel0;
+  const kindLabel = o.pager && ticket.kind === "dine_in" && !tables && !chName ? "صالة" : kindLabel0;
   const prio = o.priority ?? "normal";
   const held = groupBy(ticket.held, (i) => i.course);
 
@@ -82,6 +82,8 @@ export const TicketCard = memo(function TicketCard({ ticket, index, now, setting
           #{o.number}
         </span>
         {o.externalRef ? <span className="num rounded-md bg-brass-soft px-1.5 text-[13px] font-bold text-brass-text" dir="ltr">{o.externalRef}</span> : null}
+        {/* رقم البيجر بنفس شكل كود طلب التطبيق (Saqr 2026-12-21) */}
+        {o.pager ? <span className="rounded-md bg-brass-soft px-1.5 text-[13px] font-bold text-brass-text">بيجر <span className="num" dir="ltr">{o.pager}</span></span> : null}
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14.5px] font-bold">
           <KindIcon className="size-4.5 shrink-0" aria-hidden />
           <span className="truncate">{kindLabel}</span>

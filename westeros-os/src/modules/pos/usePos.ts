@@ -92,6 +92,7 @@ export function useReceiptSourceBuilder(known?: Customer[]) {
         branch: branch ? { name: branch.name, address: branch.address, phone: branch.phone } : null,
         orderNumber: order?.number ?? null,
         externalRef: order?.externalRef ?? null,
+        pager: order?.pager ?? null,
         waiter: order?.waiterId ? (staff.get(order.waiterId)?.name ?? null) : null,
         tableLabels: check.tableIds.map((id) => tables.find((t) => t.id === id)?.label ?? "?"),
         guests: check.guests,
