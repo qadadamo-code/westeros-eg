@@ -22,12 +22,12 @@ import { categoryName } from "./defaults";
 import { LabelDialog } from "./LabelDialog";
 import { packagingItems, recipeItems } from "./ProductsPage";
 import { setupOf } from "./methodSetup";
-import { BatchError, saveBatch } from "./ops";
+import { BatchError, saveBatch, ShortageError, type Shortage } from "./ops";
 import { ERROR_TEXT, LinesEditor, Num, ResultPanel, r3 } from "./ui";
 import { useProduction, type Prod } from "./useProduction";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { StepsButton } from "@/modules/cc/mfg/RecipeCard";
-import { productStoreType, storeTemp, storeType, storeTypeName } from "@/modules/cc/lib";
+import { lineUnit, productStoreType, storeTemp, storeType, storeTypeName } from "@/modules/cc/lib";
 
 type Tab = MfgMethod;
 /**
@@ -201,6 +201,8 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<MfgBatch | null>(null);
+  // نواقص الخامات (Saqr 2026-12-21): the list, and a supply request made from it
+  const [short, setShort] = useState<Shortage[] | null>(null);
   // Cost Control: "متابعة" first, then the warehouse each product is stored in, then save
   const [storing, setStoring] = useState(false);
   const [where, setWhere] = useState<Record<string, string>>({});
@@ -232,6 +234,7 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
       setStoring(false);
       setSaved(b);
     } catch (e) {
+      if (e instanceof ShortageError) { setStoring(false); setShort(e.items); return; }
       toast({ tone: "error", title: L("لم تُحفظ التشغيلة", "The batch was not saved"), description: e instanceof BatchError ? e.errors.map((x) => ERROR_TEXT[x][lang]).join("، ") : String((e as Error).message ?? e) });
     } finally {
       setBusy(false);
@@ -294,6 +297,7 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
           </div>
         </Dialog>
       ) : null}
+      {short ? <ShortageDialog prod={prod} items={short} onClose={() => setShort(null)} onRequest={(q) => { const p = new URLSearchParams({ new: "1", lines: q, note: "نواقص تصنيع صنف" }); navigate(`/stores/supply?${p.toString()}`); }} /> : null}
       <LabelDialog
         batch={saved}
         justSaved
@@ -304,6 +308,37 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
         }}
       />
     </div>
+  );
+}
+
+/** نواقص الخامات: what the batch needs, what all the warehouses hold, and what is missing; one tap opens a supply request with it */
+function ShortageDialog({ prod, items, onClose, onRequest }: { prod: Prod; items: Shortage[]; onClose: () => void; onRequest: (lines: string) => void }) {
+  const toLine = (x: Shortage) => {
+    const it = prod.itemById.get(x.itemId);
+    if (!it) return { qty: 0, label: "" };
+    const u = lineUnit(it);
+    const step = it.kind === "prep" && it.baseUnit !== "pc" ? 0.5 : 1;
+    return { qty: Math.max(step, Math.ceil((x.need - x.have) / u.factor / step - 1e-9) * step), label: u.label };
+  };
+  const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(items.map((x) => [x.itemId, String(toLine(x).qty)])));
+  const lines = items.map((x) => `${x.itemId}:${Number(qty[x.itemId]) || 0}`).filter((l) => !l.endsWith(":0")).join(",");
+  return (
+    <Dialog open onClose={onClose} size="lg" title="خامات ناقصة" description="التشغيلة ما اتحفظتش لأن الخامات دي مش كفاية في كل المخازن. حدد الكميات واعمل طلب توريد."
+      footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" onClick={onClose}>إغلاق</Button><Button icon={<TriangleAlert />} disabled={!lines} onClick={() => onRequest(lines)}>اعمل طلب توريد بالنواقص</Button></div>}>
+      <div className="overflow-x-auto thin-scrollbar rounded-xl border border-line">
+        <table className="w-full text-[14px]">
+          <thead><tr className="text-[12.5px] text-muted">{["الصنف", "المطلوب", "المتاح", "الناقص", "كمية التوريد"].map((h) => <th key={h} className="border-b border-line px-3 py-2 text-start font-semibold">{h}</th>)}</tr></thead>
+          <tbody>{items.map((x) => (
+            <tr key={x.itemId} className="border-t border-line/60">
+              <td className="px-3 py-2 font-semibold">{x.name}</td>
+              <td className="num px-3 py-2" dir="ltr">{Math.round(x.need)} {x.unit}</td>
+              <td className="num px-3 py-2" dir="ltr">{Math.round(x.have)} {x.unit}</td>
+              <td className="num px-3 py-2 font-bold text-danger" dir="ltr">{Math.round(x.need - x.have)} {x.unit}</td>
+              <td className="px-3 py-2"><span className="flex items-center gap-1.5"><Input aria-label={`كمية توريد ${x.name}`} dir="ltr" inputMode="decimal" className="h-10 w-24 text-center" value={qty[x.itemId] ?? ""} onChange={(e) => setQty({ ...qty, [x.itemId]: e.target.value })} /><span className="text-[12.5px] text-muted">{toLine(x).label}</span></span></td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+    </Dialog>
   );
 }
 

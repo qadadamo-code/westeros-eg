@@ -153,6 +153,8 @@ export function LinesEditor({ title, hint, lines, onChange, by = 1, items, itemB
   const { L, lang, loc } = useT();
   const k = by > 0 ? by : 1;
   const q = (l: MfgRecipeLine) => (whole ? Math.ceil(r3(l.qty * k)) : l.qty * k);
+  // كميات الوصفة أرقام صحيحة من غير كسور (Saqr 2026-12-21); only an amount under 1 keeps its decimals
+  const wn = (n: number) => (Math.abs(n) >= 1 ? Math.round(n) : r3(n));
   const used = useMemo(() => new Set(lines.map((l) => l.itemId)), [lines]);
   const total = lines.reduce((a, l) => a + Math.round(q(l) * unitCost(l.itemId)), 0);
   const noPrices = moneyHidden();
@@ -191,12 +193,12 @@ export function LinesEditor({ title, hint, lines, onChange, by = 1, items, itemB
                   )
                 ) : null}
                 {readOnly && onScale && l.qty > 0 ? (
-                  <Num className="w-32" value={r3(q(l))} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""}
+                  <Num className="w-32" value={wn(q(l))} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""}
                     onChange={(v) => { if (v > 0) onScale(Math.round((v / l.qty) * 1_000_000) / 1_000_000); }} />
                 ) : readOnly ? (
-                  <span className="num text-[14px] font-semibold">{r3(q(l))} {it ? BASE_NAME[it.baseUnit][lang] : ""}</span>
+                  <span className="num text-[14px] font-semibold">{wn(q(l))} {it ? BASE_NAME[it.baseUnit][lang] : ""}</span>
                 ) : (
-                  <Num className="w-32" value={r3(l.qty * k)} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""} onChange={(v) => onChange(lines.map((x, j) => (j === i ? { ...x, qty: v / k } : x)))} />
+                  <Num className="w-32" value={wn(l.qty * k)} suffix={it ? BASE_NAME[it.baseUnit][lang] : ""} onChange={(v) => onChange(lines.map((x, j) => (j === i ? { ...x, qty: v / k } : x)))} />
                 )}
                 {readOnly ? null : (
                   <IconButton label={L("حذف", "Remove")} size="sm" onClick={() => onChange(lines.filter((_, j) => j !== i))}>

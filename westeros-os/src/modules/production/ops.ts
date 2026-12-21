@@ -33,12 +33,22 @@ export async function chefCodeFor(db: Db, chefId: string): Promise<number> {
   return next;
 }
 
+/** a raw material the batch needs more of than all the warehouses hold, in its base unit */
+export interface Shortage { itemId: string; name: string; unit: string; have: number; need: number }
+export class ShortageError extends StockShortError {
+  constructor(readonly items: Shortage[]) {
+    super(`الكمية مش موجودة في المخازن: ${items.map((x) => `«${x.name}» المتاح ${x.have} ${x.unit} والمطلوب ${x.need}`).join("، ")}.`);
+  }
+}
+
 export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membership, "id" | "name">; branchId: string; note?: string; madeAt?: string; /** the warehouse chosen for each output, by its stock item */ outputLocations?: Record<string, string> }): Promise<MfgBatch> {
   const madeAt = p.madeAt ?? nowIso();
   const [products, stockItems, settings, everyLocation] = await Promise.all([db.list("mfgProducts"), db.list("stockItems"), mfgSettings(db), db.list("storageLocations")]);
   const locations = everyLocation.filter((l) => l.branchId === p.branchId);
   const items = new Map(stockItems.map((i) => [i.id, i]));
-  const built = buildBatch(draft, { products: new Map(products.map((x) => [x.id, x])), items, settings, unitCost: (id) => items.get(id)?.lastCost ?? 0, madeAt });
+  const built0 = buildBatch(draft, { products: new Map(products.map((x) => [x.id, x])), items, settings, unitCost: (id) => items.get(id)?.lastCost ?? 0, madeAt });
+  // كميات الوصفة أرقام صحيحة (Saqr 2026-12-21): what leaves the store is the whole number the chef sees
+  const built = { ...built0, inputs: built0.inputs.map((l) => (l.qty >= 1 ? { ...l, qty: Math.round(l.qty) } : l)) };
   if (built.errors.length || !built.outputs.length) throw new BatchError(built.errors.length ? built.errors : ["outputs"]);
 
   const day = cairoDay(madeAt);
@@ -88,13 +98,15 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
   ];
   // نقص الخامات (Saqr 2026-12-21 «التشغيلات بتنحفظ في السجل وهي مرفوضة»): checked BEFORE the batch is saved, so a refused
   // batch never reaches the runs log
-  for (const l of built.inputs) {
-    const have = levels.filter((lv) => lv.itemId === l.itemId).reduce((a, lv) => a + lv.qty, 0);
-    if (have + 0.0005 < l.qty) {
-      const it = items.get(l.itemId);
-      throw new StockShortError(`الكمية مش موجودة في المخازن: «${it?.name.ar ?? "صنف"}» المتاح ${Math.round(Math.max(0, have) * 1000) / 1000} ${UNIT_AR[it?.baseUnit ?? ""] ?? it?.baseUnit ?? ""} والمطلوب ${Math.round(l.qty * 1000) / 1000}.`);
-    }
+  // كل النواقص مرة واحدة (Saqr 2026-12-21): the chef sees the whole list and can ask for a supply request with it
+  const need = new Map<string, number>();
+  for (const l of built.inputs) need.set(l.itemId, (need.get(l.itemId) ?? 0) + l.qty);
+  const short: Shortage[] = [];
+  for (const [itemId, qty] of need) {
+    const have = Math.max(0, levels.filter((lv) => lv.itemId === itemId).reduce((a, lv) => a + lv.qty, 0));
+    if (have + 0.0005 < qty) { const it = items.get(itemId); short.push({ itemId, name: it?.name.ar ?? "صنف", unit: UNIT_AR[it?.baseUnit ?? ""] ?? it?.baseUnit ?? "", have: Math.round(have * 1000) / 1000, need: Math.round(qty * 1000) / 1000 }); }
   }
+  if (short.length) throw new ShortageError(short);
   const batch = await db.insert("mfgBatches", {
     ...fields, outputs: built.outputs.map((o) => ({ ...o, locationId: outLoc(o.stockItemId).id })), id, branchId: p.branchId, locationId, number, seq, madeAt, day,
     chefId: p.chef.id, chefName: p.chef.name, chefCode, status: "done", voidedBy: null, voidedAt: null, voidReason: "", note: p.note ?? "", labelsPrinted: 0, moveGroupId: id,

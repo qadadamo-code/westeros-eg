@@ -69,6 +69,16 @@ export default function Requests() {
   }, [cc, all, staff]);
   const [act, setAct] = useState<{ id: string; mode: "handle" | "receive"; scan?: string } | null>(null);
   const [params, setParams] = useSearchParams();
+  const { toast: newToast } = useToast();
+  // نواقص تصنيع صنف (Saqr 2026-12-21): ?new=1&lines=itemId:qty,… opens a new request with those lines
+  useEffect(() => {
+    if (params.get("new") !== "1") return;
+    const lines = (params.get("lines") ?? "").split(",").map((x) => x.split(":")).filter(([id, q]) => id && Number(q) > 0 && cc.itemById.has(id)).map(([id, q]) => ({ itemId: id, qty: Number(q) }));
+    if (!cc.itemById.size) return;
+    if (can("inventory.count") && area.add) setAdd({ lines, note: params.get("note") ?? "" });
+    else newToast({ tone: "warn", title: "مالكش صلاحية تعمل طلب توريد", description: "اطلب من الإدارة صلاحية «إضافة» في طلب التوريد" });
+    setParams({}, { replace: true });
+  }, [params.toString(), cc.itemById.size]); // eslint-disable-line react-hooks/exhaustive-deps
   // a scanned supply sticker or a notification opens the request
   useEffect(() => {
     const open = params.get("open");
