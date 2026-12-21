@@ -1,7 +1,7 @@
 /** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Undo2, X } from "lucide-react";
+import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Trash2, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
@@ -564,13 +564,15 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                       ) : <Input aria-label="المبلغ" placeholder="المبلغ" dir="ltr" inputMode="decimal" value={r.price} onChange={(e) => set(r.key, { price: e.target.value })} />}
                       <Input aria-label="ضريبة %" className="h-10 text-[14px]" dir="ltr" inputMode="decimal" placeholder="0" value={r.vat} onChange={(e) => set(r.key, { vat: e.target.value })} />
                       <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(Math.round((r.type === "account" ? 1 : Number(r.qty) || 0) * fromText(r.price)), "—")}</div>
-                      <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف السطر" tabIndex={-1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
+                      <button type="button" tabIndex={-1} aria-label="حذف السطر" title="حذف السطر" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-danger/30 bg-danger/5 px-2 text-[13px] font-semibold text-danger hover:bg-danger/10 md:size-8 md:border-0 md:bg-transparent md:px-0"><Trash2 className="size-4" /><span className="md:hidden">حذف الصنف</span></button>
                     </div>
                   );
                 })}
               </div>
             ) : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">لسه مفيش أصناف. اكتب اسم الصنف فوق وادوس Enter.</p>}
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
+              <button type="button" onClick={() => { search.current?.focus(); search.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>+ إضافة صنف</button>
               {mode === "invoice" ? <button type="button" onClick={addAccount}>+ مصروف أو أصل على نفس الفاتورة</button> : null}
               <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
               <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
