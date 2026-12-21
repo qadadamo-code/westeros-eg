@@ -1,5 +1,5 @@
 /**
- * موبايل المدير (Saqr 2026-12-04): طلب موافقة جاله بيظهر على أي صفحة مع رنة كل 3 ثواني (وإشعار لو الموبايل مقفول):
+ * موبايل المدير (Saqr 2026-12-04): طلب موافقة جاله بيظهر على أي صفحة مع رنة واضحة مرة واحدة وتذكير بعد 30 و60 ثانية (وإشعار واحد لو الموبايل مقفول):
  * مين طلب، الطلب، السبب، والوقت، ويوافق بالرقم السري بتاعه أو يرفض.
  */
 import { useEffect, useRef, useState } from "react";
@@ -61,17 +61,26 @@ export function ring() {
   }
 }
 
-/** the screen is in the background or can't play yet: the phone's own notification sound (same tag re-alerts) */
+/** the screen is in the background or can't play yet: the phone's own notification sound, once per request */
 function notifyLocal(req: StaffRequest, me: string | null) {
   try {
     if (!("serviceWorker" in navigator) || Notification.permission !== "granted") return;
     if (document.visibilityState === "visible" && audio?.state === "running") return;
     const d = approvalOf(req);
     void navigator.serviceWorker.ready.then((reg) =>
-      reg.showNotification(`🔔 ${d.by} طالب موافقتك`, { body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, tag: `approval-${req.id}`, renotify: true, silent: false, requireInteraction: true, actions: [{ action: "approve", title: "✅ موافقة" }, { action: "decline", title: "❌ رفض" }], data: { url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${req.id}`, approval: me ? { id: req.id, member: me } : null } } as NotificationOptions),
+      reg.showNotification(`🔔 ${d.by} طالب موافقتك`, { body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, tag: `approval-${req.id}`, renotify: false, silent: false, requireInteraction: true, actions: [{ action: "approve", title: "✅ موافقة" }, { action: "decline", title: "❌ رفض" }], data: { url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${req.id}`, approval: me ? { id: req.id, member: me } : null } } as NotificationOptions),
     );
   } catch {
     /* no notification */
+  }
+}
+
+function closeLocal(id: string) {
+  try {
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.ready.then((reg) => reg.getNotifications({ tag: `approval-${id}` })).then((l) => l.forEach((n) => n.close())).catch(() => undefined);
+  } catch {
+    /* */
   }
 }
 
@@ -137,12 +146,18 @@ export function ApprovalInbox() {
     const t = setInterval(send, 5 * 60_000);
     return () => clearInterval(t);
   }, [staff?.id, repo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // رنة واضحة مرة واحدة وتذكير بالصوت بس بعد 30 و60 ثانية، من غير إشعارات متكررة (Saqr 2026-12-21)
   useEffect(() => {
     if (!req) return;
-    const go = () => (ring(), notifyLocal(req, staff?.id ?? null));
-    go();
-    const t = setInterval(go, 3000);
-    return () => clearInterval(t);
+    ring();
+    notifyLocal(req, staff?.id ?? null);
+    const ts = [30_000, 60_000].map((ms) => setTimeout(ring, ms));
+    const id = req.id;
+    return () => {
+      ts.forEach(clearTimeout);
+      // answered here or anywhere else: its notification goes away on this phone
+      closeLocal(id);
+    };
   }, [req?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // صفحة «الموافقات المعلقة» بتعرض الطلب نفسه: ما نفتحش شاشتين فوق بعض (Saqr 2026-12-08 13:26)
   const onPage = /\/approvals\/?$/.test(useLocation().pathname);

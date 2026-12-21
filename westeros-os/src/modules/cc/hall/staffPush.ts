@@ -80,7 +80,7 @@ export async function notifyStaff(repo: Repo, restaurantId: string, branchId: st
 
 /** لاسلكي والموبايل مقفول (Saqr 2026-12-03): a push to the phones of these members (radio subscriptions only) */
 const subsCache = new Map<string, { at: number; data: unknown[] }>();
-export async function notifyMembers(repo: Repo, restaurantId: string, memberIds: string[], msg: { title: string; body: string; url: string; tag: string; approvalId?: string }): Promise<void> {
+export async function notifyMembers(repo: Repo, restaurantId: string, memberIds: string[], msg: { title: string; body: string; url: string; tag: string; approvalId?: string; close?: boolean }): Promise<void> {
   const c = clientOf(repo);
   if (!c || !memberIds.length) return;
   try {
@@ -103,4 +103,17 @@ export async function notifyMembers(repo: Repo, restaurantId: string, memberIds:
   } catch {
     /* the open screens still ring on their own */
   }
+}
+
+/**
+ * الرد وصل (Saqr 2026-12-21): the request's notification on every approver's phone is replaced by a quiet «اترد عليه»
+ * and closed, once per request
+ */
+const closedRings = new Set<string>();
+export function closeApprovalRing(repo: Repo, restaurantId: string, memberIds: string[], req: { id: string; status: string; data: Record<string, unknown> }): void {
+  if (closedRings.has(req.id) || !memberIds.length) return;
+  closedRings.add(req.id);
+  const d = req.data as { label?: string; decidedBy?: string | null };
+  const title = req.status === "approved" ? `✅ ${d.decidedBy ?? "مدير"} وافق على الطلب` : req.status === "declined" ? `❌ ${d.decidedBy ?? "مدير"} رفض الطلب` : "الطلب اتلغى";
+  void notifyMembers(repo, restaurantId, memberIds, { title, body: d.label ?? "", url: "", tag: `approval-${req.id}`, close: true });
 }

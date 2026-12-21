@@ -14,7 +14,7 @@ import { useT } from "@/i18n/i18n";
 import { Button, Dialog, Input, PinPad, useToast } from "@/ui";
 import { listsOf } from "@/modules/cc/lib";
 import { memberCan, type SupplyPerm } from "@/modules/cc/perms";
-import { notifyMembers } from "@/modules/cc/hall/staffPush";
+import { closeApprovalRing, notifyMembers } from "@/modules/cc/hall/staffPush";
 import { approvalOf, firstRing, ownersOf, ringOf, type ApprovalData } from "@/modules/cc/approvals/remote";
 import { authorize, approversFor, type Action, type Policy } from "./permissions";
 import { useSession } from "./session";
@@ -93,7 +93,10 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   const [autoRemote, setAutoRemote] = useState(false);
   const finishRef = useRef<(m: Membership | null) => void>(() => undefined);
   const finish = (m: Membership | null) => {
-    if (!m && remote && remote.status === "pending" && scope.restaurantId) void db().update("staffRequests", remote.id, { status: "cancelled" }).catch(() => undefined);
+    if (!m && remote && remote.status === "pending" && scope.restaurantId) {
+      void db().update("staffRequests", remote.id, { status: "cancelled" }).catch(() => undefined);
+      closeRing({ ...remote, status: "cancelled" });
+    }
     setRemoteId(null);
     reqRef.current?.resolve(m);
     reqRef.current = null;
@@ -164,15 +167,17 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     void askRemote();
   }, [autoRemote, req, remoteId, targets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // the manager answered on his phone (live, and polled every 3 s in case the live update is late: Saqr 2026-12-08 13:21)
-  const settle = (row: { status: string; data: Record<string, unknown> } | null) => {
+  const settle = (row: { id: string; status: string; data: Record<string, unknown> } | null) => {
     if (!row || !reqRef.current) return false;
     const d = approvalOf(row);
     if (row.status === "approved" && d.approvedBy) {
+      closeRing(row);
       const m = everyone.find((x) => x.id === d.approvedBy!.id) ?? ({ id: d.approvedBy.id, name: d.approvedBy.name, role: d.approvedBy.role } as Membership);
       finish(m);
       return true;
     }
     if (row.status === "declined") {
+      closeRing(row);
       setRemoteMsg(lang === "ar" ? `${d.decidedBy ?? "المدير"} رفض الطلب` : "The manager declined");
       setRemoteId(null);
       return true;
@@ -188,18 +193,11 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     const t = setInterval(() => void db().get("staffRequests", remoteId).then((row) => settle(row)).catch(() => undefined), 1000);
     return () => clearInterval(t);
   }, [remoteId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // الإشعار بيرن كل 3 ثواني على موبايل المدير لحد ما يرد (Saqr 2026-12-08 11:39): the same tag re-alerts (renotify)
-  useEffect(() => {
-    if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
-    const d = approvalOf(remote);
-    const until = Date.parse(d.ringFrom) + d.ringSec * 1000;
-    let n = 0;
-    const t = setInterval(() => {
-      if (Date.now() > until || ++n > 60) return clearInterval(t);
-      void notifyMembers(repo, scope.restaurantId!, d.to, { title: `🔔 ${d.by} طالب موافقتك${d.escalated ? " (المديرين ما ردوش)" : ""}`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${appUrl()}approvals?id=${remote.id}`, tag: `approval-${remote.id}`, approvalId: remote.id });
-    }, 3000);
-    return () => clearInterval(t);
-  }, [remote?.id, remote?.status, (remote?.data as { ringFrom?: string } | undefined)?.ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  // إشعار واحد بس على موبايل المدير (Saqr 2026-12-21: كان بيتكرر كل 3 ثواني ويزعج)، والرد يقفله عند الكل
+  const closeRing = (row: { id: string; status: string; data: Record<string, unknown> } | null) => {
+    if (!row || !scope.restaurantId) return;
+    closeApprovalRing(repo, scope.restaurantId, [...new Set([...approvalOf(row).to, ...targets])], row);
+  };
   // nobody answered within the role's ring time: on to the owner, or cancelled
   useEffect(() => {
     if (!remote || remote.status !== "pending" || !scope.restaurantId) return;
@@ -244,7 +242,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
                     <Hourglass className="size-4 shrink-0 animate-pulse" />
                     {lang === "ar" ? `مستني ${approvalOf(remote).escalated ? "المالك" : "المدير"} يوافق من موبايله…` : "Waiting for the manager's phone…"}
                   </p>
-                  <Button variant="ghost" size="sm" onClick={() => { void db().update("staffRequests", remote.id, { status: "cancelled" }); setRemoteId(null); }}>{lang === "ar" ? "إلغاء الطلب" : "Cancel the request"}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { void db().update("staffRequests", remote.id, { status: "cancelled" }); closeRing({ ...remote, status: "cancelled" }); setRemoteId(null); }}>{lang === "ar" ? "إلغاء الطلب" : "Cancel the request"}</Button>
                 </>
               ) : (
                 <>
