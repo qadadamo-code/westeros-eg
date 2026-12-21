@@ -112,7 +112,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   // البحث عن الزبون بالموبايل أو بالاسم (Saqr 2026-11-29)
   const nameQ = name.trim();
   const matches = useMemo(() => (picked ? [] : digits.length >= 3 || nameQ.length >= 2 ? customers.filter((c) => (digits.length >= 3 && c.phone.includes(digits)) || (nameQ.length >= 2 && c.name.includes(nameQ))).slice(0, 6) : []), [customers, digits, nameQ, picked]);
-  const exact = customers.find((c) => c.phone === digits) ?? null;
+  // the same number written another way (+20 / spaces) is the same customer (Saqr 2026-12-21: الاسم ما اتعدلش)
+  const exact = digits.length >= 10 ? customers.find((c) => c.phone === digits || phoneKey(c.phone) === phoneKey(digits)) ?? null : null;
   // الموظف بيتختار زي الزبون: برقم موبايله، أو «موظف» واسمه (Saqr 2026-12-04)
   const staffRows = useLive("staffRequests", { where: { kind: "profile", status: "active" } }).data;
   const staffQ = staffQuery(name);
@@ -232,7 +233,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={L("الموبايل", "Mobile")} icon={<Phone />} value={phone} onChange={(e) => (setPhone(e.target.value), setPicked(null))} inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoFocus />
-          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون، أو «موظف» واسمه", "Type the mobile or the name to search, or «موظف» and a name")} />
+          <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && phoneKey(latinDigits(phone).replace(/\D/g, "")) !== phoneKey(picked.phone) && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون، أو «موظف» واسمه", "Type the mobile or the name to search, or «موظف» and a name")} />
         </div>
         {saved && !staffNow && !readOnly && canRename && saved.name ? (
           renaming == null ? (
