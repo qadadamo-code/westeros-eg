@@ -47,12 +47,16 @@ export function KitchenTicketView({ data, design, paper }: { data: KitchenTicket
   };
   const row = (k: string) => (value[k] ? <div key={k} style={{ textAlign: "center", fontWeight: k === "time" || k === "printer" ? 400 : 700, fontSize: k === "printer" ? fs * 0.8 : k === "time" ? fs * 0.85 : fs }} dir={k === "time" ? "ltr" : undefined}>{value[k]}</div> : null);
   const top = order.filter((k) => !bottom.includes(k));
-  const under = order.filter((k) => bottom.includes(k) && value[k]);
+  const under = order.filter((k) => bottom.includes(k) && k !== "channel" && value[k]);
   return (
     <div dir="rtl" data-kitchen-ticket style={{ width: `${PAPER_MM[paper] - 6}mm`, padding: "3mm", paddingTop: `${3 + Math.max(0, Math.min(50, design.topMarginMm ?? 0))}mm`, background: "#fff", color: "#000", fontSize: fs, lineHeight: 1.35, fontFamily: "inherit" }}>
       {data.alert ? <div style={{ background: "#000", color: "#fff", textAlign: "center", fontWeight: 900, fontSize: fs * (data.alert.kind === "voidAll" ? 1.25 : 1.6), padding: "1.2mm 0", marginBottom: "1mm" }}>{ALERT_BAND[data.alert.kind]}</div> : design.header ? <div style={{ textAlign: "center", fontWeight: 800, fontSize: fs * 1.1 }}>{design.header}</div> : null}
-      <div style={{ textAlign: "center", fontWeight: 900, fontSize: fs * 2.1, margin: "1mm 0" }} dir="ltr">#{data.number}</div>
-      {top.map(row)}
+      {/* قناة البيع جنب رقم الطلب بخط كبير في النص (Saqr 2026-12-21) */}
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "baseline", flexWrap: "wrap", gap: "2.5mm", fontWeight: 900, margin: "1mm 0", lineHeight: 1.15 }}>
+        {value.channel ? <span style={{ fontSize: fs * 1.7 }}>{value.channel}</span> : null}
+        <span style={{ fontSize: fs * 2.1 }} dir="ltr">#{data.number}</span>
+      </div>
+      {top.filter((k) => k !== "channel").map(row)}
       <div style={{ borderTop: "1.5px dashed #000", margin: "2mm 0" }} />
       {design.notes && data.note ? <div style={{ fontWeight: 800, border: "1.5px solid #000", padding: "1mm 2mm", marginBottom: "2mm" }}>{data.note}</div> : null}
       {data.alert?.kind === "voidAll" ? <div style={{ textAlign: "center", fontWeight: 900, fontSize: fs * 1.1, marginBottom: "1.5mm" }}>يُرجى إيقاف تحضير هذا الطلب</div> : null}

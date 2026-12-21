@@ -20,12 +20,12 @@ const CSS = `
 .sfr[dir=rtl] .en{text-align:right}
 .sfr .c .en{text-align:center}
 .sfr .title .en{text-align:center}
-.sfr .hr{border:0;border-top:1px dashed #000;margin:2.2mm 0}
+.sfr .hr{border:0;border-top:1px dashed #000;margin:1.2mm 0}
 .sfr .hr2{border:0;border-top:2px solid #000;margin:2mm 0}
 .sfr .row{display:flex;justify-content:space-between;align-items:baseline;gap:2mm}
 .sfr .row>:first-child{min-width:0}
 .sfr .brand{font-weight:700;font-size:1.32em;line-height:1.2}
-.sfr .title{margin:2mm 0 1mm;padding:1mm 0;border-top:1px solid #000;border-bottom:1px solid #000;font-weight:700;text-align:center}
+.sfr .title{margin:1.2mm 0 .8mm;padding:.6mm 0;border-top:1px solid #000;border-bottom:1px solid #000;font-weight:700;text-align:center}
 .sfr .logo{display:block;margin:0 auto 2mm;height:24mm;max-width:70%;object-fit:contain;filter:grayscale(1) contrast(1.2)}
 .sfr .item{margin:0 0 1.4mm}
 .sfr .item .nm{font-weight:600}
@@ -34,7 +34,9 @@ const CSS = `
 .sfr .tot .strong{font-weight:700;font-size:1.25em;border-top:1px solid #000;border-bottom:1px solid #000;padding:1mm 0;margin:1mm 0}
 .sfr .qr{display:block;margin:1.5mm auto}
 .sfr .uuid{font-size:.72em;word-break:break-all;white-space:normal;text-align:center}
-.sfr .tiny{font-size:.7em;color:#444;text-align:center;margin-top:2mm}
+.sfr .tiny{font-size:.7em;color:#444;text-align:center;margin-top:1mm}
+.sfr .ordno{display:flex;justify-content:center;align-items:baseline;gap:2.5mm;font-weight:800;font-size:1.6em;line-height:1.15;text-align:center;flex-wrap:wrap}
+.sfr .ordno .n{font-size:1.15em}
 .sfr.a4{padding:14mm 14mm 12mm}
 .sfr.a4 .head{display:flex;justify-content:space-between;gap:8mm;align-items:flex-start}
 .sfr.a4 .logo{margin:0;max-height:22mm;max-width:50mm;filter:none}
@@ -99,7 +101,8 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
   const width = PAPER_MM[design.paper];
   const fs = a4 ? Math.round(design.fontSize * 1.05) : design.fontSize;
   // blank strip above the logo, so the cutter and the tear bar never touch the header
-  const pad = design.paper === "58" ? "10mm 2mm 2.5mm" : "12mm 4mm 3.5mm";
+  // هامش أقل فوق وتحت (Saqr 2026-12-21)
+  const pad = design.paper === "58" ? "4mm 2mm 1mm" : "5mm 4mm 1.5mm";
 
   const brand = (
     <div className={a4 ? "" : "c"}>
@@ -351,7 +354,24 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
           </div>
           {model.legal.length ? rows(model.legal) : null}
           <div className="hr" />
-          {rows(model.meta)}
+          {/* قناة البيع ورقم الطلب جنب بعض بخط كبير في النص، والتاريخ من غير مسميات (Saqr 2026-12-21) */}
+          {(() => {
+            const pick = (k: string) => model.meta.find((r) => r.key === k);
+            const no = pick("orderNo"), ch = pick("orderType"), dt = pick("date");
+            const rest = model.meta.filter((r) => r !== no && r !== ch && r !== dt);
+            return (
+              <>
+                {no || ch ? (
+                  <div className="ordno">
+                    {ch ? <span><Bi v={ch.value} lang={lang} inline /></span> : null}
+                    {no ? <span className="n">{typeof no.value === "string" ? no.value : ""}</span> : null}
+                  </div>
+                ) : null}
+                {dt ? <div className="c n muted" style={{ display: "block" }}>{typeof dt.value === "string" ? dt.value : ""}</div> : null}
+                {rest.length ? <div style={{ marginTop: no || ch || dt ? "1mm" : 0 }}>{rows(rest)}</div> : null}
+              </>
+            );
+          })()}
           <div className="hr" />
           {model.lines.map((l, i) => (
             <div className="item" key={i}>
