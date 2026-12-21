@@ -84,6 +84,12 @@ function modGroups(l: { modifiers: Localized[]; modPrices?: Units[] }): { m: Loc
   return out;
 }
 
+/** سعر الصنف الرئيسي لوحده تحت اسمه (Saqr 2026-12-21): سعر الوحدة من غير الإضافات، والإضافات بأسعارها تحته */
+function basePrice(l: { unitPrice: Units; modPrices?: Units[] }): Units {
+  const mods = (l.modPrices ?? []).reduce((a, p) => a + (p || 0), 0);
+  return Math.max(0, l.unitPrice - mods) as Units;
+}
+
 export function ReceiptView({ model, className, style }: { model: ReceiptModel; className?: string; style?: React.CSSProperties }) {
   const { design, language: lang } = model;
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -318,7 +324,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
                   <td className="n" style={{ textAlign: "center" }}>
                     {l.qty}
                   </td>
-                  <td style={{ textAlign: "end" }}>{M(l.unitPrice)}</td>
+                  <td style={{ textAlign: "end" }}>{M(basePrice(l))}</td>
                   <td style={{ textAlign: "end" }}>{M(l.amount)}</td>
                 </tr>
               ))}
@@ -354,7 +360,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
               </div>
               <div className="row">
                 <span className="n muted">
-                  {l.qty} × {formatMoney(l.unitPrice, { lang: moneyLang, bare: true })}
+                  {l.qty} × {formatMoney(basePrice(l), { lang: moneyLang, bare: true })}
                 </span>
                 {M(l.amount)}
               </div>
