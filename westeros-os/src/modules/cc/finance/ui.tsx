@@ -319,7 +319,8 @@ export function SplitPays({ rows, onChange, total, mainLabel, accounts }: { rows
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-end gap-2 rounded-xl bg-surface-2 p-2">
           <Select label={`طريقة دفع ${i + 2}: من خزينة أو بنك`} className="min-w-44 flex-1" value={r.moneyId} onChange={(e) => put(i, { moneyId: e.target.value })} options={opts} />
-          <Input label="المبلغ" dir="ltr" inputMode="decimal" className="w-36" value={r.amount} onChange={(e) => put(i, { amount: e.target.value })} />
+          <Input label="المبلغ" dir="ltr" inputMode="decimal" className="w-36" value={r.amount} onChange={(e) => put(i, { amount: e.target.value })} title="مسافة = باقي المبلغ"
+            onKeyDown={(e) => { if (e.key !== " ") return; e.preventDefault(); const others = rows.reduce((a, x, j) => a + (j === i ? 0 : fromText(x.amount)), 0); put(i, { amount: toText(Math.max(0, total - others)) }); }} />
           <Button type="button" variant="ghost" size="sm" className="h-11 text-danger" onClick={() => onChange(rows.filter((_, j) => j !== i))}>شيل</Button>
         </div>
       ))}

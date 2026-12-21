@@ -58,12 +58,15 @@ export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: M
   // can't take more than the location holds. Checked for the whole batch before anything is written; sales stay
   // free (the cashier has its own pos.sellOut permission) and counts set what was counted.
   const left = new Map<string, number>();
+  // سرعة الحفظ (Saqr 2026-12-21): every level is read at once, and the moves and levels are written together
+  const firstOf = new Map<string, MoveInput>();
+  for (const m of moves) { const lid = levelId(db.restaurantId, m.locationId, m.itemId); if (!firstOf.has(lid)) firstOf.set(lid, m); }
+  await Promise.all([...firstOf].map(async ([lid, m]) => {
+    const got = await db.get("stockLevels", lid);
+    levels.set(lid, got ?? { id: lid, restaurantId: db.restaurantId, branchId: m.branchId, locationId: m.locationId, itemId: m.itemId, qty: 0, value: 0, lastCountAt: null, lastMoveAt: null });
+  }));
   for (const m of moves) {
     const lid = levelId(db.restaurantId, m.locationId, m.itemId);
-    if (!levels.has(lid)) {
-      const got = await db.get("stockLevels", lid);
-      levels.set(lid, got ?? { id: lid, restaurantId: db.restaurantId, branchId: m.branchId, locationId: m.locationId, itemId: m.itemId, qty: 0, value: 0, lastCountAt: null, lastMoveAt: null });
-    }
     const have = left.get(lid) ?? levels.get(lid)!.qty;
     if (m.kind === "count_adjust") { left.set(lid, m.counted ?? have); continue; }
     const after = q3(have + m.qty);
@@ -73,14 +76,10 @@ export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: M
     }
     left.set(lid, after);
   }
+  const rows: Promise<StockMove>[] = [];
   for (const m of moves) {
     const lid = levelId(db.restaurantId, m.locationId, m.itemId);
-    let lv = levels.get(lid);
-    if (!lv) {
-      const got = await db.get("stockLevels", lid);
-      lv = got ?? { id: lid, restaurantId: db.restaurantId, branchId: m.branchId, locationId: m.locationId, itemId: m.itemId, qty: 0, value: 0, lastCountAt: null, lastMoveAt: null };
-      levels.set(lid, lv);
-    }
+    const lv = levels.get(lid)!;
     const item = items.get(m.itemId);
     const fallback = item?.lastCost ?? 0;
     const pos: Position = { qty: lv.qty, value: lv.value };
@@ -111,19 +110,19 @@ export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: M
     const at = m.at ?? at0;
     levels.set(lid, { ...lv, qty: next.qty, value: next.value, lastMoveAt: at, ...(m.kind === "count_adjust" ? { lastCountAt: at } : {}) });
     touched.add(lid);
-    const row = await db.insert("stockMoves", {
+    rows.push(db.insert("stockMoves", {
       branchId: m.branchId, locationId: m.locationId, itemId: m.itemId, kind: m.kind, qty, value, unitCost: qty ? Math.round(Math.abs(value / qty)) : 0,
       refType: m.refType ?? null, refId: m.refId ?? null, groupId: m.groupId ?? null, reason: m.reason ?? null, note: m.note ?? "", photo: m.photo ?? null, batchId: m.batchId ?? null,
       at, by: db.actorId,
-    });
-    out.push(row);
+    }));
   }
-  for (const lid of touched) {
+  out.push(...(await Promise.all(rows)));
+  await Promise.all([...touched].map((lid) => {
     const lv = levels.get(lid)!;
-    const exists = "createdAt" in lv;
-    if (exists) await db.update("stockLevels", lid, { qty: lv.qty, value: lv.value, lastMoveAt: lv.lastMoveAt, lastCountAt: lv.lastCountAt });
-    else await db.insert("stockLevels", { ...(lv as Omit<StockLevel, "createdAt" | "updatedAt" | "restaurantId">), id: lid });
-  }
+    return "createdAt" in lv
+      ? db.update("stockLevels", lid, { qty: lv.qty, value: lv.value, lastMoveAt: lv.lastMoveAt, lastCountAt: lv.lastCountAt })
+      : db.insert("stockLevels", { ...(lv as Omit<StockLevel, "createdAt" | "updatedAt" | "restaurantId">), id: lid });
+  }));
   return out;
 }
 

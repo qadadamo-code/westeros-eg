@@ -119,7 +119,7 @@ describe("تعديل فاتورة الشراء والمصروف (Saqr 2026-12-14
   const supAcc = (await db.list("finAccounts")).find((a) => a.linkType === "supplier" && a.linkId === sup.id)!;
   const qty = async () => (await db.list("stockLevels")).filter((l) => l.itemId === T.mayo && l.locationId === T.fridge).reduce((s, l) => s + l.qty, 0);
 
-  it("the new invoice replaces the old one: entry reversed, stock and supplier follow the new figures", async () => {
+  it("the edit stays on the same invoice and entry (Saqr 2026-12-21): stock and supplier follow the new figures, edit log kept", async () => {
     const q0 = await qty();
     const old = await postPurchase(db, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "E-1", due: "2026-11-10", payment: "credit", moneyId: null, discount: 0, note: "", branchId: null, lines: [{ type: "item", itemId: T.mayo, locationId: T.fridge, qty: 10, price: 100_000, vatBp: 0 }] }, boss);
     await syncStock(db);
@@ -129,9 +129,14 @@ describe("تعديل فاتورة الشراء والمصروف (Saqr 2026-12-14
     expect(await qty()).toBeCloseTo(q0 + 8 * lineUnit(mayo).factor, 3);
     expect(await balance(supAcc.code)).toBe(-800_000);
     expect(await balance("2108")).toBe(0);
-    expect((await db.get("finDocs", old.id))!.status).toBe("cancelled");
-    expect((fresh.data as { editOf?: string }).editOf).toBe(old.id);
-    await expect(editPurchase(db, old.id, { supplierId: sup.id, date: "2026-11-10", invoiceNo: "E-1", due: "", payment: "credit", moneyId: null, discount: 0, note: "", branchId: null, lines: [{ type: "account", accountId: acc["6205"], qty: 1, price: 5, vatBp: 0 }] }, boss, "2026-11-20")).rejects.toThrow("قبل كده");
+    expect(fresh.id).toBe(old.id);
+    expect(fresh.status).toBe("posted");
+    expect((fresh.data as { edits?: unknown[] }).edits).toHaveLength(1);
+    const entryId = (old.data as { entryId: string }).entryId;
+    expect((fresh.data as { entryId: string }).entryId).toBe(entryId);
+    const e = (await db.get("finEntries", entryId))!;
+    expect(e.reversedBy).toBeFalsy();
+    expect(e.lines.reduce((a, l) => a + l.credit, 0)).toBe(800_000);
   });
 
   it("an expense edit posts the new one and reverses the old", async () => {

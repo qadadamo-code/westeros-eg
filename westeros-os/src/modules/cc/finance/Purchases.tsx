@@ -15,7 +15,7 @@ import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { useLinkedStores } from "./linkedStores";
 import { AGE_BUCKETS, daysLate, supplierBook, paySplit, PURCHASE, PURCHASE_RETURN, purchaseOf, purchaseProblem, purchaseTotals, supplierOf, NO_CREDIT_WHY, type PurchaseLine } from "./purchases";
-import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier } from "./purchaseOps";
+import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier, type PurchaseEdit } from "./purchaseOps";
 import { warmJournal } from "./journalOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
@@ -121,7 +121,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
                 <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}</td><td className="px-3 py-2">{fmtDay(d.date ?? "")}</td><td className="px-3 py-2">{d.name}</td>
                 {tab === "invoices" ? <><td className="num px-3 py-2 text-muted" dir="ltr">{p.invoiceNo || "—"}</td><td className="px-3 py-2">{p.payment === "credit" ? fmtDay(p.due) : "—"}</td></> : null}
                 <td className="num px-3 py-2" dir="ltr">{fmt(p.net)}</td><td className="num px-3 py-2" dir="ltr">{fmt(p.vat, "—")}</td><td className="num px-3 py-2 font-semibold" dir="ltr">{fmt(p.total)}</td>
-                <td className="px-3 py-2">{d.status === "cancelled" ? <Badge size="sm" tone="neutral">{(d.data as { editedTo?: string }).editedTo ? "اتعدلت" : "ملغية"}</Badge> : <Badge size="sm" tone={p.payment === "cash" ? "ok" : "brass"}>{p.payment === "cash" ? "نقدي" : "آجل"}</Badge>}</td>
+                <td className="px-3 py-2">{d.status === "cancelled" ? <Badge size="sm" tone="neutral">{(d.data as { editedTo?: string }).editedTo ? "اتعدلت" : "ملغية"}</Badge> : <span className="inline-flex flex-wrap gap-1"><Badge size="sm" tone={p.payment === "cash" ? "ok" : "brass"}>{p.payment === "cash" ? "نقدي" : "آجل"}</Badge>{(d.data as { edits?: unknown[] }).edits?.length ? <Badge size="sm" tone="warn">معدلة</Badge> : null}</span>}</td>
               </tr>); })}</tbody>
           </table></div></Card>
         ) : <Card><EmptyState compact icon={<FileText />} title={tab === "invoices" ? "لا توجد فواتير شراء" : "لا توجد مرتجعات"} body={tab === "invoices" ? "فاتورة الشراء تدخل البضاعة المخزن بسعرها، وتسجل الضريبة ورصيد المورد في قيد واحد." : "المرتجع يخرج البضاعة من المخزن ويخصم قيمتها من رصيد المورد."} /></Card>
@@ -423,7 +423,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
       // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
       const over = mode === "invoice" && payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
       if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
-      toast({ tone: "success", title: edit ? `تم تعديل الفاتورة ${edit.code}: الجديدة رقم ${doc.code} واتعكس قيد القديمة` : mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
+      toast({ tone: "success", title: edit ? (doc.id === edit.id ? `تم تعديل الفاتورة ${edit.code} وقيدها` : `تم تعديل الفاتورة ${edit.code}: الشهر مقفول، فاتسجلت الجديدة رقم ${doc.code} واتعكس قيد القديمة`) : mode === "invoice" ? `تم تسجيل فاتورة الشراء ${doc.code}${over.length ? " وسند صرف بالزيادة" : ""}` : `تم تسجيل المرتجع ${doc.code}` });
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
@@ -638,8 +638,11 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
 
 /* ───────── عرض فاتورة ───────── */
 
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" });
+
 function DocView({ fin, doc, onClose, onEntry, onReturn, onEdit, onOpenDoc }: { fin: Fin; doc: FinDoc; onClose: () => void; onEntry: () => void; onReturn?: () => void; onEdit?: () => void; onOpenDoc?: (id: string) => void }) {
-  const ed = doc.data as { editedTo?: string; editOf?: string; editedBy?: string };
+  const ed = doc.data as { editedTo?: string; editOf?: string; editedBy?: string; edits?: PurchaseEdit[] };
+  const [log, setLog] = useState(false);
   const items = useLive("stockItems").data;
   const locs = useLive("storageLocations").data;
   const p = purchaseOf(doc);
@@ -659,6 +662,19 @@ function DocView({ fin, doc, onClose, onEntry, onReturn, onEdit, onOpenDoc }: { 
     <Dialog open onClose={onClose} size="lg" title={title} footer={<div className="flex flex-wrap justify-end gap-2">{onEdit ? <Button variant="secondary" icon={<Pencil />} onClick={onEdit}>تعديل الفاتورة</Button> : null}{onReturn ? <Button variant="outline" icon={<Undo2 />} onClick={onReturn}>مرتجع من الفاتورة</Button> : null}<PrintButton onClick={print} />{p.entryId ? <Button variant="secondary" onClick={onEntry}>القيد المحاسبي</Button> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-3 text-[14px]">
         {doc.status === "cancelled" ? <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13.5px]">{ed.editedTo ? <>الفاتورة دي اتعدلت{ed.editedBy ? ` بواسطة ${ed.editedBy}` : ""} واتعكس قيدها. <button type="button" className="font-bold text-brass-text underline" onClick={() => onOpenDoc?.(ed.editedTo!)}>افتح الفاتورة الجديدة</button></> : "الفاتورة دي ملغية."}</div> : ed.editOf ? <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-[13.5px] text-muted">الفاتورة دي تعديل لفاتورة قديمة. <button type="button" className="font-bold text-brass-text underline" onClick={() => onOpenDoc?.(ed.editOf!)}>افتح القديمة</button></div> : null}
+        {ed.edits?.length ? (
+          <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13.5px]">
+            <button type="button" className="flex w-full items-center gap-2 text-start font-semibold" onClick={() => setLog(!log)}>
+              <Badge size="sm" tone="warn">معدلة</Badge><span className="flex-1">اتعدلت {ed.edits.length === 1 ? "مرة" : `${ed.edits.length} مرات`}، آخر تعديل {ed.edits[ed.edits.length - 1].by} {fmtWhen(ed.edits[ed.edits.length - 1].at)}</span><span className="text-brass-text underline">{log ? "اقفل السجل" : "سجل التعديلات"}</span>
+            </button>
+            {log ? <ol className="mt-2 grid gap-2">{[...ed.edits].reverse().map((x, i) => (
+              <li key={i} className="rounded-lg bg-surface px-3 py-2">
+                <div className="font-semibold">{x.by} · {fmtWhen(x.at)}</div>
+                <div className="text-[12.5px] text-muted">قبل التعديل: {x.before.supplier} · {fmtDay(x.before.date ?? "")}{x.before.invoiceNo ? ` · فاتورة ${x.before.invoiceNo}` : ""} · {x.before.payment === "cash" ? "نقدي" : "آجل"} · الإجمالي <span className="num" dir="ltr">{fmt(x.before.total)}</span></div>
+                <div className="text-[12.5px] text-muted">{x.before.lines.map((l) => `${l.name} ${l.qty} × ${fmt(l.price)}`).join(" ، ")}</div>
+              </li>))}</ol> : null}
+          </div>
+        ) : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           {[["المورد", doc.name], ["التاريخ", fmtDay(doc.date ?? "")], ["فاتورة المورد", p.invoiceNo || "—"], ["الدفع", `${p.payment === "cash" ? `نقدي: ${fin.byId.get(p.moneyId ?? "")?.name.ar ?? ""}` : isReturn ? "من رصيد المورد" : `آجل، يستحق ${fmtDay(p.due)}`}${p.splits?.length ? ` + ${p.splits.map((x) => `${fin.byId.get(x.moneyId)?.name.ar ?? ""} ${fmt(x.amount)}`).join(" + ")}` : ""}`], ["الفرع", fin.branchName(doc.branchId)], ["سجلها", p.by || "—"]].map(([k, v]) => <div key={k}><dt className="text-[12.5px] text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
         </dl>

@@ -3,7 +3,7 @@ import type { Db } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import { applyMoves, levelId } from "@/modules/inventory/stock";
 import { toBaseQty } from "../lib";
-import { cairoDay, cashProblem, fiscalYear, JournalError } from "./journal";
+import { cairoDay, cashProblem, cleanLines, entryProblem, fiscalYear, JournalError } from "./journal";
 import { journalContext, postSystem, reverseEntry, submitEntry, type Actor } from "./journalOps";
 import { partyAccount } from "./parties";
 import { baseOf, currencyOf, fx } from "./currency";
@@ -87,7 +87,7 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
  * تعديل فاتورة شراء بعد الترحيل (Saqr 2026-12-14، بصلاحية «docs.edit»): الفاتورة الجديدة تتسجل، وبعدين القديمة تتلغي:
  * قيدها يتعكس بنفس تاريخها (أو النهارده لو الشهر مقفول)، وأصنافها تخرج من المخازن، وأي فرق تكلفة يروح فروق الأسعار.
  */
-export async function editPurchase(db: Db, oldId: string, v: PurchaseInput, actor: Actor, today: string): Promise<FinDoc> {
+async function replacePurchase(db: Db, oldId: string, v: PurchaseInput, actor: Actor, today: string): Promise<FinDoc> {
   const old = await db.get("finDocs", oldId);
   if (!old || old.kind !== PURCHASE) throw new JournalError("الفاتورة غير موجودة");
   if (old.status !== "posted") throw new JournalError("الفاتورة دي اتلغت أو اتعدلت قبل كده");
@@ -131,6 +131,92 @@ export async function editPurchase(db: Db, oldId: string, v: PurchaseInput, acto
   return fresh;
 }
 export const EDIT_REF = "fin_purchase_edit";
+
+/** one change in a purchase invoice's edit log (سجل التعديلات) */
+export interface PurchaseEdit { at: string; by: string; before: { date: string | null; supplier: string; invoiceNo: string; payment: "credit" | "cash"; total: number; lines: { name: string; qty: number; price: number }[] } }
+
+/**
+ * تعديل فاتورة شراء على نفس الفاتورة (Saqr 2026-12-21: «التعديل يكون على نفس العملية بدون عملية جديدة، عليها كلمة معدلة
+ * وسجل التعديلات، والقيود تتعدل مش تتلغي أو تضاف»): the invoice keeps its number, its entry is edited in place (same
+ * number), the stock moves only for the lines whose quantity or value changed, and any cost difference sits in the same
+ * entry. A closed month (or a date moved to another fiscal year) falls back to the old way: a new invoice + reversal.
+ */
+export async function editPurchase(db: Db, oldId: string, v: PurchaseInput, actor: Actor, today: string): Promise<FinDoc> {
+  const [old, j, supplier, itemRows, locRows, rets, docs] = await Promise.all([db.get("finDocs", oldId), journalContext(db), db.get("finDocs", v.supplierId), db.list("stockItems"), db.list("storageLocations"), db.list("finDocs", { where: { kind: PURCHASE_RETURN } }), db.list("finDocs", { where: { kind: PURCHASE } })]);
+  if (!old || old.kind !== PURCHASE) throw new JournalError("الفاتورة غير موجودة");
+  if (old.status !== "posted") throw new JournalError("الفاتورة دي اتلغت أو اتعدلت قبل كده");
+  const p = old.data as unknown as PurchaseData & { edits?: PurchaseEdit[] };
+  if (rets.some((r) => r.status === "posted" && (r.data as { ofInvoice?: string | null }).ofInvoice === old.id)) throw new JournalError("على الفاتورة دي مرتجع: الغي المرتجع الأول أو سجل مرتجع جديد بدل التعديل");
+  const entry = p.entryId ? j.entries.find((e) => e.id === p.entryId) : undefined;
+  const lockMsg = entry ? entryProblem({ date: entry.date, lines: entry.lines }, j.byId, j.settings) : "";
+  const sameYear = !entry || fiscalYear(entry.date, j.settings.yearStartMonth) === fiscalYear(v.date, j.settings.yearStartMonth);
+  if (!entry || entry.status !== "posted" || entry.reversedBy || /مقفول|مقفل/.test(lockMsg) || !sameYear) return replacePurchase(db, oldId, v, actor, today);
+
+  const problem = purchaseProblem(v, j.settings);
+  if (problem) throw new JournalError(problem);
+  if (!supplier || supplier.kind !== SUPPLIER) throw new JournalError("المورد غير موجود");
+  const lines = v.lines.filter((l) => l.itemId || l.accountId);
+  const t = purchaseTotals(lines, v.discount);
+  const splits = (v.splits ?? []).filter((x) => x.moneyId && x.amount > 0);
+  const rest = t.total - splits.reduce((a, x) => a + x.amount, 0);
+  if (v.payment === "credit" && rest > 0 && supplierOf(supplier).credit === false) throw new JournalError(NO_CREDIT_WHY);
+  if (v.invoiceNo.trim() && docs.some((d) => d.id !== old.id && d.status !== "cancelled" && (d.data as { supplierId?: string }).supplierId === v.supplierId && (d.data as { invoiceNo?: string }).invoiceNo === v.invoiceNo.trim())) throw new JournalError("فاتورة بنفس الرقم مسجلة لهذا المورد");
+  const items = new Map(itemRows.map((i) => [i.id, i]));
+  const locs = new Map(locRows.map((l) => [l.id, l]));
+  for (const l of lines) if (l.type === "item" && (!items.get(l.itemId!) || !locs.get(l.locationId!))) throw new JournalError("صنف أو مخزن في الفاتورة غير موجود");
+
+  // the stock: per warehouse and item, what the invoice brought in before and now; only the changed ones move
+  const t0 = purchaseTotals(p.lines, p.discount);
+  const sum = (ls: PurchaseLine[], nets: number[]) => {
+    const m = new Map<string, { qty: number; net: number }>();
+    ls.forEach((l, i) => { if (l.type !== "item" || !items.get(l.itemId!) || !locs.get(l.locationId!)) return; const k = `${l.locationId}|${l.itemId}`; const c = m.get(k) ?? { qty: 0, net: 0 }; m.set(k, { qty: c.qty + toBaseQty(l.qty, items.get(l.itemId!)!), net: c.net + nets[i] }); });
+    return m;
+  };
+  const before = sum(p.lines, t0.nets), after = sum(lines, t.nets);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((k) => { const a = before.get(k), b = after.get(k); return !a || !b || Math.abs(a.qty - b.qty) > 1e-6 || a.net !== b.net; });
+  for (const k of changed) {
+    const [locId, itemId] = k.split("|");
+    const out = before.get(k)?.qty ?? 0, back = after.get(k)?.qty ?? 0;
+    if (out <= back) continue;
+    const have = (await db.get("stockLevels", levelId(db.restaurantId, locId, itemId)))?.qty ?? 0;
+    if (out > have + back + 1e-6) throw new JournalError(`«${items.get(itemId)?.name.ar ?? "صنف"}» اتصرف منه بعد الفاتورة في ${locs.get(locId)?.name.ar ?? "المخزن"}، فمينفعش تقل كميته بالتعديل. سجل مرتجع بالفرق.`);
+  }
+  const at = momentOf(v.date);
+  const outMoves = changed.filter((k) => before.get(k)?.qty).map((k) => { const [locId, itemId] = k.split("|"); const loc = locs.get(locId)!; return { itemId, locationId: locId, branchId: loc.branchId, kind: "receive" as const, qty: -before.get(k)!.qty, refType: EDIT_REF, refId: old.id, groupId: old.id, note: `تعديل فاتورة شراء ${old.code}: ${supplier.name}` }; });
+  const inMoves = changed.filter((k) => after.get(k)?.qty).map((k) => { const [locId, itemId] = k.split("|"); const loc = locs.get(locId)!; return { itemId, locationId: locId, branchId: loc.branchId, kind: "receive" as const, qty: after.get(k)!.qty, value: after.get(k)!.net, refType: PURCHASE_REF, refId: old.id, groupId: old.id, note: `فاتورة شراء ${old.code} (معدلة): ${supplier.name}`, at }; });
+  let variance = 0;
+  if (outMoves.length) {
+    const moved = await applyMoves(db, outMoves, { items });
+    // what left the warehouse at its cost now vs what the invoice had put in: the difference goes to فروق الأسعار
+    variance = changed.reduce((a, k) => a + (before.get(k)?.qty ? before.get(k)!.net : 0), 0) + moved.reduce((a, m) => a + m.value, 0);
+  }
+  if (inMoves.length) await applyMoves(db, inMoves, { items });
+  if (changed.length) await Promise.all(lines.map((l, i) => ({ l, net: t.nets[i] })).filter((x) => x.l.type === "item").map(({ l, net }) => { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; return cost > 0 && cost !== item.lastCost ? db.update("stockItems", item.id, { lastCost: cost }) : null; }));
+
+  // the entry, edited in place: same number, new lines (and the cost difference, if any)
+  const acc = await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: supplier.id, name: supplier.name, kind: "supplier" });
+  const payCur = v.payment === "cash" && v.moneyId ? currencyOf(j.byId.get(v.moneyId), j.settings) : baseOf(j.settings);
+  const foreignPay = payCur !== baseOf(j.settings);
+  if (foreignPay && splits.length) throw new JournalError("التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية");
+  if (foreignPay && !((v.payRate ?? 0) > 0)) throw new JournalError(`اكتب سعر ${payCur}`);
+  const accruedId = codeOf(j, "purchases.accrued");
+  const pLines = purchaseLines({ lines, discount: v.discount, accruedId, vatInputId: codeOf(j, "vat.input"), creditId: v.payment === "cash" ? v.moneyId! : acc.id, branchId: v.branchId, splits, ...(v.payment === "cash" ? { viaId: acc.id } : {}) })
+    .map((l) => (foreignPay && l.account === v.moneyId && l.credit > 0 ? { ...l, fx: fx(payCur, Math.round(l.credit / v.payRate!), v.payRate!) } : l));
+  if (variance) {
+    const varianceId = codeOf(j, "price.variance");
+    pLines.push(...(variance > 0 ? [{ account: accruedId, debit: variance, credit: 0, branchId: v.branchId }, { account: varianceId, debit: 0, credit: variance, branchId: v.branchId }] : [{ account: varianceId, debit: -variance, credit: 0, branchId: v.branchId }, { account: accruedId, debit: 0, credit: -variance, branchId: v.branchId }]));
+  }
+  const clean = cleanLines(pLines);
+  const bad = entryProblem({ date: v.date, lines: clean }, j.byId, j.settings) || cashProblem(clean, j.entries.filter((e) => e.id !== entry.id), j.byId);
+  if (bad) throw new JournalError(bad);
+  const data: PurchaseData = { supplierId: v.supplierId, invoiceNo: v.invoiceNo.trim(), due: v.due || v.date, payment: v.payment, moneyId: v.payment === "cash" ? v.moneyId : null, ...(splits.length ? { splits } : {}), lines, discount: v.discount, net: t.net, vat: t.vat, total: t.total, entryId: entry.id, note: v.note.trim(), attachments: v.attachments ?? p.attachments ?? [], by: p.by, requestId: p.requestId ?? null, ...(p.drawerMoveId ? { drawerMoveId: p.drawerMoveId } : {}) };
+  const edit: PurchaseEdit = { at: new Date().toISOString(), by: actor.name, before: { date: old.date, supplier: old.name, invoiceNo: p.invoiceNo, payment: p.payment, total: p.total, lines: p.lines.map((l) => ({ name: l.type === "item" ? items.get(l.itemId!)?.name.ar ?? "صنف" : l.memo || "مصروف", qty: l.qty, price: l.price })) } };
+  const memo = `فاتورة شراء ${old.code}${data.invoiceNo ? ` (${data.invoiceNo})` : ""}: ${supplier.name} (معدلة)`;
+  await db.update("finEntries", entry.id, { date: v.date, memo, lines: clean, branchId: v.branchId, attachments: data.attachments, meta: { ...entry.meta, supplierId: supplier.id, due: data.due, invoiceNo: data.invoiceNo, edited: (Number((entry.meta as { edited?: number }).edited) || 0) + 1, ...(foreignPay ? { fx: { from: payCur, to: null, rate: v.payRate!, amount: Math.round(t.total / v.payRate!) } } : {}) } });
+  if (changed.length) void syncStock(db).catch(() => undefined);
+  return db.update("finDocs", old.id, { name: supplier.name, branchId: v.branchId, date: v.date, data: { ...data, edits: [...(p.edits ?? []), edit] } as unknown as Record<string, unknown> });
+}
+
 
 export interface ReturnInput { supplierId: string; date: string; lines: PurchaseLine[]; refund: "credit" | "cash"; moneyId: string | null; note: string; branchId: string | null; ofInvoice?: string | null }
 /** مرتجع مشتريات: the goods leave their warehouses and the supplier's balance (or the till) takes the value back. */

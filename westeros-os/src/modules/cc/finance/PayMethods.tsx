@@ -222,6 +222,9 @@ export function BuyPayTiles({ methods, method, moneyId, onPick, splits, onSplits
               <div key={m.id} className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${on ? "bg-brass-soft" : ""}`}>
                 <button type="button" title="الطريقة دي بس بكل المبلغ" disabled={!spread} onClick={() => only(m)} className={`min-w-0 flex-1 break-words text-start text-[14px] font-semibold leading-snug ${on ? "text-brass-text" : ""}`}>{m.name}</button>
                 <input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="0" value={v} onChange={(e) => apply({ ...Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])), [m.accountId]: e.target.value })}
+                  // مسافة = باقي المبلغ في الخانة دي (Saqr 2026-12-21)
+                  onKeyDown={(e) => { if (e.key !== " ") return; e.preventDefault(); const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}
+                  title="مسافة = باقي المبلغ"
                   className="num h-10 w-24 shrink-0 rounded-lg border border-line bg-surface px-2 text-end text-[15px] outline-none focus:border-brass" />
                 {spread ? <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => { const base = Object.fromEntries(methods.list.map((x) => [x.accountId, shown(x)])); apply({ ...base, [m.accountId]: toText(Math.max(0, total - others(m.accountId, base))) }); }}>الباقي</Button> : null}
               </div>
