@@ -148,7 +148,7 @@ export function NotifyDialog({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<"loading" | "on" | "off" | "blocked" | "no">("loading");
   const [busy, setBusy] = useState(false);
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const standalone = window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  const standalone = window.matchMedia?.("(display-mode: standalone), (display-mode: fullscreen)").matches || (navigator as { standalone?: boolean }).standalone === true;
   const check = async () => {
     if (!pushSupported()) return setState("no");
     if (Notification.permission === "denied") return setState("blocked");

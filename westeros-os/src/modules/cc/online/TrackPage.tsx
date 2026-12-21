@@ -54,7 +54,7 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
 
   const canFollow = repo.kind !== "local" && s.id === orderId && ["new", "accepted", "preparing"].includes(s.stage);
   const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const installed = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
   const available = typeof Notification !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
   async function follow() {
     setNotify("busy");

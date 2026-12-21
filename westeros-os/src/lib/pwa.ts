@@ -12,7 +12,7 @@ const emit = () => listeners.forEach((l) => l());
 
 export const isStandalone = () =>
   typeof window !== "undefined" &&
-  (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  (window.matchMedia?.("(display-mode: standalone), (display-mode: fullscreen)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 
 export const isIos = () =>
   typeof navigator !== "undefined" &&

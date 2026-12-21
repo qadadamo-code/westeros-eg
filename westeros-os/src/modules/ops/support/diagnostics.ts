@@ -70,7 +70,7 @@ export function collectDiagnostics(x: { sync: SyncStatus; role: string | null; l
     sync: { mode: x.sync.mode, online: x.sync.online, pending: x.sync.pending, peers: x.sync.peers, lastSyncAt: x.sync.lastSyncAt, error: x.sync.error ? scrub(x.sync.error) : null },
     role: x.role,
     errors: recentErrors(),
-    standalone: !!w?.matchMedia?.("(display-mode: standalone)").matches,
+    standalone: !!w?.matchMedia?.("(display-mode: standalone), (display-mode: fullscreen)").matches,
     at: new Date().toISOString(),
   };
 }
