@@ -23,6 +23,7 @@ import { say, setVoiceOn, unlockAudio, useDriverAlerts, voiceOn } from "./voice"
 import { TrackButton } from "./TrackButton";
 import { driverPoints } from "./reports";
 import { uploadHallMedia } from "../hall/media";
+import { ring } from "../hall/alert";
 
 const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "متصل", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح" } as const;
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -70,6 +71,24 @@ export default function DriverScreen() {
   const feedback = useLive("guestFeedback").data;
   const points = me ? driverPoints(doneToday.map((r) => r.o), me.id, rules.lateRoadMin + 20, new Map(feedback.filter((f) => f.orderId).map((f) => [f.orderId!, f.stars]))).points : 0;
   useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late })));
+  // «نادي المندوب» من شاشة التسليم بيرن هنا (Saqr 2026-12-21): طلباته، أو طلب توصيل لسه ما اتحددلوش مندوب
+  const calls = me ? rows.filter((r) => r.o.dispatch?.calledAt && r.stage !== "delivered" && (r.o.driverId === me.id || !r.o.driverId)) : [];
+  const callKey = calls.map((r) => `${r.o.id}:${r.o.dispatch?.calledAt}`).join("|");
+  const heard = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    const seen = heard.current;
+    const next = new Map(calls.map((r) => [r.o.id, r.o.dispatch!.calledAt!]));
+    heard.current = next;
+    if (!seen) return;
+    const fresh = calls.find((r) => seen.get(r.o.id) !== r.o.dispatch!.calledAt && Date.now() - Date.parse(r.o.dispatch!.calledAt!) < 120_000);
+    if (!fresh) return;
+    unlockAudio();
+    ring("bell", 4);
+    navigator.vibrate?.([500, 200, 500, 200, 500]);
+    say(`طلب رقم ${fresh.o.number} جاهز، تعال استلمه`);
+    setFocus(fresh.o.id);
+    toast({ tone: "warn", title: `📣 طلب #${fresh.o.number} جاهز`, description: "شاشة التسليم بتناديك، تعال استلم الطلب" });
+  }, [callKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
   const [proof, setProof] = useState(false);

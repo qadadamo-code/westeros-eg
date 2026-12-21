@@ -24,7 +24,8 @@ import { hallOf } from "../hall/setup";
 import { printOf } from "../print/setup";
 import { useCallWaiter } from "../hall/staffUi";
 import { DRIVER, driverOf } from "../finance/delivery";
-import { assignDriver, pickUp } from "../dispatch/ops";
+import { assignDriver, callDriverAt, pickUp } from "../dispatch/ops";
+import { notifyMembers } from "../hall/staffPush";
 
 const say = (text: string) => {
   try {
@@ -189,13 +190,27 @@ export default function PassPage() {
     say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
     toast({ title: L(`اتنادى على طلب #${t.order.number}`, `Called order #${t.order.number}`), tone: "success", duration: 1500 });
   };
-  const callDriver = (t: Ticket) => {
+  // «نادي المندوب» بيرن على موبايل المندوب مش على جهاز التسليم (Saqr 2026-12-21): المندوب المختار، أو كل مناديب الفرع لو لسه محدش اتحدد.
+  // طلبات شركات التوصيل (مالهاش مندوب عندنا) أو مندوب مش مربوط بمستخدم: النداء بالصوت هنا زي الأول.
+  const callDriver = async (t: Ticket) => {
     mark(t);
     const drv = t.order.driverId ? drivers.find((d) => d.id === t.order.driverId) : null;
-    unlockAudio();
-    playCue("ticket");
-    say(`${drv ? `المندوب ${drv.name}` : "المندوب"}، طلب رقم ${t.order.number} جاهز`);
-    toast({ title: L(`اتنادى على المندوب: طلب #${t.order.number}`, "Driver called"), tone: "success", duration: 1500 });
+    const own = t.kind === "delivery" && t.order.source !== "aggregator";
+    const to = (drv ? [drv] : own ? drivers : []).map((d) => driverOf(d).memberId).filter((x): x is string => !!x);
+    if (!to.length) {
+      unlockAudio();
+      playCue("ticket");
+      say(`${drv ? `المندوب ${drv.name}` : "المندوب"}، طلب رقم ${t.order.number} جاهز`);
+      toast({ title: L(`اتنادى على المندوب: طلب #${t.order.number}`, "Driver called"), tone: "success", duration: 1500 });
+      return;
+    }
+    try {
+      await callDriverAt(db, t.order);
+      if (restaurant) void notifyMembers(repo, restaurant.id, to, { title: `طلب #${t.order.number} جاهز`, body: drv ? `${drv.name}، تعال استلم الطلب` : "طلب توصيل جاهز، تعال استلمه", url: `${location.origin}/app/driver`, tag: `drv-call-${t.order.id}` });
+      toast({ title: drv ? L(`اتبعت النداء لموبايل ${drv.name}`, `Called ${drv.name}'s phone`) : L("اتبعت النداء لموبايلات المناديب", "Called the drivers' phones"), tone: "success", duration: 1800 });
+    } catch (e) {
+      toast({ title: L("تعذر النداء", "Call failed"), description: String((e as Error)?.message ?? e), tone: "error" });
+    }
   };
   const callW = async (t: Ticket) => {
     mark(t);
@@ -255,7 +270,7 @@ export default function PassPage() {
                 <div className="mt-auto grid gap-2 border-t border-line p-2">
                   {forDriver(t) ? (
                     <div className="flex flex-wrap gap-2">
-                      <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => callDriver(t)}>{L("نادي المندوب", "Call driver")}</Button>
+                      <Button size="lg" variant="brass" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Megaphone className="size-5" />} onClick={() => void callDriver(t)}>{L("نادي المندوب", "Call driver")}</Button>
                       {t.kind === "delivery" ? (
                         <Button size="lg" className="min-w-[8.5rem] flex-1 !whitespace-normal leading-tight" icon={<Truck className="size-5" />} onClick={() => (drv ? void handTo(t, drv.id) : setPick(t))}>
                           {drv ? L(`سلّم لـ ${drv.name}`, `Hand to ${drv.name}`) : L("سلّم للمندوب", "Hand to driver")}

@@ -8,6 +8,9 @@ const disp = (o: Order, patch: Partial<DispatchInfo>) => ({ ...(o.dispatch ?? {}
 export const assignDriver = (db: Db, o: Order, driverId: string | null) =>
   db.update("orders", o.id, { driverId, ...(o.deliveryStatus === "picked_up" || o.deliveryStatus === "delivered" ? {} : { deliveryStatus: driverId ? "assigned" : "pending" }), dispatch: disp(o, { assignedAt: driverId ? at() : null }) });
 
+/** «نادي المندوب» (Saqr 2026-12-21): الوقت بيتسجل على الطلب، وشاشة المندوب بترن لما تشوفه */
+export const callDriverAt = (db: Db, o: Order) => db.update("orders", o.id, { dispatch: disp(o, { calledAt: at() }) });
+
 /** كود التسليم: 4 أرقام الزبون يشوفها في لينك المتابعة ويقولها للمندوب */
 export const newOtp = () => String(1000 + Math.floor(Math.random() * 9000));
 /** قبل ما لينك المتابعة يتبعت: الطلب لازم يكون له كود تسليم */

@@ -950,6 +950,8 @@ export interface DispatchInfo {
   /** what the driver collected at the door */
   collected: { method: "cash" | "card" | "prepaid"; amount: Units } | null;
   driverShiftId: string | null;
+  /** «نادي المندوب» من شاشة التسليم (Saqr 2026-12-21): موبايل المندوب بيرن، مش جهاز التسليم */
+  calledAt?: string | null;
   /** orders sent out together (same driver, one trip) */
   batchId: string | null;
   /** zone slug the address fell in */
