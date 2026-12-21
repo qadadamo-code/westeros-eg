@@ -17,8 +17,28 @@ export function reloadIfStale(error: unknown): boolean {
   } catch {
     return false;
   }
-  window.location.reload();
+  hardReload();
   return true;
+}
+
+/**
+ * يجيب النسخة الجديدة فعلاً (Saqr 2026-12-21: «Failed to fetch dynamically imported module» حتى بعد «جرّب تاني»):
+ * a plain reload could get the old page back from the browser cache, so the address gets a fresh mark and the app's
+ * service worker checks for its new copy first
+ */
+export function hardReload() {
+  const go = () => {
+    const u = new URL(window.location.href);
+    u.searchParams.set("_r", String(Date.now()));
+    window.location.replace(u.toString());
+  };
+  try {
+    if (!("serviceWorker" in navigator)) return go();
+    const t = setTimeout(go, 1500);
+    void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => undefined).finally(() => (clearTimeout(t), go()));
+  } catch {
+    go();
+  }
 }
 
 export class ErrorBoundary extends Component<{ children: ReactNode; lang: Lang; resetKey?: string }, { error: Error | null }> {
@@ -43,7 +63,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; lang: Lang; 
         icon={<AlertTriangle />}
         title={translate(l, "error.title")}
         body={<>{translate(l, "error.body")}<span dir="ltr" className="mt-2 block break-all font-mono text-[11px] text-muted">{String(this.state.error?.message ?? this.state.error).slice(0, 240)}</span></>}
-        action={<Button onClick={() => window.location.reload()}>{translate(l, "common.retry")}</Button>}
+        action={<Button onClick={() => hardReload()}>{translate(l, "common.retry")}</Button>}
       />
     );
   }

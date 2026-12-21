@@ -8,6 +8,13 @@ import { applyLite } from "@/lib/device";
 import { reloadIfStale } from "@/shell/ErrorBoundary";
 import { AutoUpdate } from "@/lib/autoUpdate";
 
+// the fresh mark a stale-build reload adds (shell/ErrorBoundary hardReload) leaves the address once loaded
+try {
+  const u = new URL(window.location.href);
+  if (u.searchParams.has("_r")) (u.searchParams.delete("_r"), history.replaceState(history.state, "", u.toString()));
+} catch {
+  /* */
+}
 initPwa();
 applyLite();
 initLatinDigits();
