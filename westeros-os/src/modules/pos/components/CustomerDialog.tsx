@@ -10,7 +10,7 @@ import { useT } from "@/i18n/i18n";
 import { latinDigits } from "@/lib/arabic";
 import { cn } from "@/lib/cn";
 import { formatMoney, major, type Units } from "@/lib/money";
-import { Badge, Button, Dialog, Input, Select } from "@/ui";
+import { Badge, Button, Dialog, Input, Select, useToast } from "@/ui";
 import { hasPhone, phoneKey, profileOf, staffQuery } from "@/modules/cc/staffbuy/model";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
@@ -55,6 +55,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   // تعديل اسم الزبون بعد اختياره (Saqr 2026-12-14): بصلاحية في الأدوار وبرسالة تأكيد
   const mfg = useLive("mfgSettings", undefined, { enabled: open }).data[0] ?? null;
   const canRename = memberCan(staff, listsOf(mfg), "pos.customerRename");
+  const { toast } = useToast();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [askRename, setAskRename] = useState(false);
   const [renamingBusy, setRenamingBusy] = useState(false);
@@ -196,7 +197,14 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
         const list = i >= 0 ? c.addresses.map((a, k) => (k === i ? addr : a)) : [addr, ...c.addresses].slice(0, 30);
         if (JSON.stringify(list) !== JSON.stringify(c.addresses) || (name.trim() && !c.name)) c = await db.update("customers", c.id, { addresses: list, ...(name.trim() && !c.name ? { name: name.trim() } : {}) });
       }
+      // الاسم اتعدل في خانة الاسم نفسها (Saqr 2026-12-21: «تعديل اسم الزبون من الكاشير مش شغال»): بيتحفظ بصلاحية تعديل الاسم
+      if (c && !staffNow && name.trim() && c.name && name.trim() !== c.name) {
+        if (canRename) c = await db.update("customers", c.id, { name: name.trim() });
+        else toast({ tone: "warn", title: L("الاسم ما اتغيرش", "Name not changed"), description: L("تعديل اسم الزبون محتاج صلاحية «تعديل اسم الزبون من الكاشير».", "Renaming needs the customer-rename permission.") });
+      }
       onDone({ customer: c, delivery: addr, deliveryFee: kind === "delivery" ? major(Number(feeText || 0)) : 0, pickupAt: kind === "pickup" ? new Date(Date.now() + pickupIn * 60_000).toISOString() : null, driverId: kind === "delivery" ? (drivers.some((d) => d.id === driverId) ? driverId : null) : null });
+    } catch (e) {
+      toast({ tone: "error", title: L("تعذر الحفظ", "Could not save"), description: String((e as Error)?.message ?? e) });
     } finally {
       setBusy(false);
     }
@@ -382,6 +390,9 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
             setName(c.name);
             setRenaming(null);
             setAskRename(false);
+            toast({ tone: "success", title: L("اسم الزبون اتغير", "Customer renamed") });
+          } catch (e) {
+            toast({ tone: "error", title: L("تعذر تغيير الاسم", "Rename failed"), description: String((e as Error)?.message ?? e) });
           } finally {
             setRenamingBusy(false);
           }
