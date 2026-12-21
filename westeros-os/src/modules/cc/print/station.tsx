@@ -236,10 +236,16 @@ export async function queueNodePrint(db: Db, printer: PrinterDef, node: ReactNod
 
 /** may this setup send a print to the station for this printer? */
 export const viaStation = (setup: PrintSetup, printerId: string | null | undefined): PrinterDef | null => {
-  if (!setup.stationOn || !printerId) return null;
+  if (!printerId) return null;
   const p = setup.printers.find((x) => x.id === printerId);
-  return p?.ip ? p : null;
+  if (!p?.ip) return null;
+  // طابعة USB أو بلوتوث على محطة الأندرويد (Saqr 2026-12-21): only the station can reach it, so it goes there even
+  // while the general station switch is off
+  return setup.stationOn || isLocalPrinter(p.ip) ? p : null;
 };
+
+/** a printer plugged into the Android station by USB or paired by Bluetooth (its IP field says USB or BT) */
+export const isLocalPrinter = (ip: string | null | undefined) => /^\s*(usb|bt|bluetooth)\b/i.test(ip ?? "");
 
 /* ───────── linking the station program ───────── */
 
