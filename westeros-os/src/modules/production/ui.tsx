@@ -23,12 +23,15 @@ export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function Num({ value, onChange, label, suffix, hint, className, autoFocus, big }: { value: number; onChange: (n: number) => void; label?: ReactNode; suffix?: ReactNode; hint?: ReactNode; className?: string; autoFocus?: boolean; big?: boolean }) {
   const [text, setText] = useState(() => (value ? String(r3(value)) : ""));
   const last = useRef(value);
-  if (last.current !== value) {
-    last.current = value;
-    if (r3(parseNum(text)) !== r3(value)) setText(value ? String(r3(value)) : "");
-  }
   // inside a dialog the focus trap runs after mount, so take the focus once it has settled
   const input = useRef<HTMLInputElement>(null);
+  // while typing, what the user typed wins (Saqr 2026-12-21: a recipe amount in تصنيع صنف couldn't be cleared and retyped:
+  // an empty box is 0, the scaled recipe ignores 0, and the old number came straight back); the box shows the value again on blur
+  const typing = useRef(false);
+  if (last.current !== value) {
+    last.current = value;
+    if (!typing.current && r3(parseNum(text)) !== r3(value)) setText(value ? String(r3(value)) : "");
+  }
   useEffect(() => {
     if (!autoFocus) return;
     const t = setTimeout(() => input.current?.focus(), 80);
@@ -45,7 +48,9 @@ export function Num({ value, onChange, label, suffix, hint, className, autoFocus
           className={cn("num w-0 min-w-12 flex-1 bg-transparent px-3 outline-none", big ? "text-[19px] font-bold" : "text-[15px]")}
           value={text}
           placeholder="0"
+          onBlur={() => { typing.current = false; if (r3(parseNum(text)) !== r3(value)) setText(value ? String(r3(value)) : ""); }}
           onChange={(e) => {
+            typing.current = true;
             setText(e.target.value);
             const n = parseNum(e.target.value);
             last.current = n;
