@@ -59,11 +59,43 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
   });
 
   const ref = { refType: "mfg_batch", refId: id, groupId: id, at: madeAt, branchId: p.branchId };
+  // المكونات بتتسحب من المخزن اللي فيه الرصيد (Saqr 2026-12-21: «التصنيع مش شايف المخازن»، «ملفوف أبيض» موجود في المخازن
+  // والتشغيلة رفضت): the item's home warehouse first, then the branch's other warehouses that hold it, then any other
+  // branch's warehouse (the central kitchen's stores), each move on the branch of its warehouse
+  const inIds = [...new Set(built.inputs.map((l) => l.itemId))];
+  const branchLocs = new Set(locations.filter((l) => l.active).map((l) => l.id));
+  const liveLocs = new Map(everyLocation.filter((l) => l.active).map((l) => [l.id, l]));
+  const levels = inIds.length ? (await db.list("stockLevels", { where: { itemId: inIds } })).filter((lv) => liveLocs.has(lv.locationId) && lv.qty > 0) : [];
+  const taken = new Map<string, number>();
+  const outsOf = (itemId: string, need: number): { locationId: string; branchId: string; qty: number }[] => {
+    const home = locationOf(items.get(itemId));
+    const avail = (loc: string) => (levels.find((lv) => lv.itemId === itemId && lv.locationId === loc)?.qty ?? 0) - (taken.get(`${loc}:${itemId}`) ?? 0);
+    const mine = levels.filter((lv) => lv.itemId === itemId && lv.locationId !== home);
+    const order = [home, ...mine.filter((lv) => branchLocs.has(lv.locationId)).sort((a, b) => b.qty - a.qty).map((lv) => lv.locationId), ...mine.filter((lv) => !branchLocs.has(lv.locationId)).sort((a, b) => b.qty - a.qty).map((lv) => lv.locationId)];
+    const bOf = (loc: string) => liveLocs.get(loc)?.branchId ?? p.branchId;
+    const res: { locationId: string; branchId: string; qty: number }[] = [];
+    let left = need;
+    for (const loc of order) {
+      if (left <= 0.0005) break;
+      const can = Math.min(left, Math.max(0, avail(loc)));
+      if (can > 0.0005) { res.push({ locationId: loc, branchId: bOf(loc), qty: can }); left -= can; }
+    }
+    // not enough anywhere: the rest stays on the home warehouse (the shortage message names the item)
+    if (left > 0.0005) { const h = res.find((r) => r.locationId === home); if (h) h.qty += left; else res.push({ locationId: home, branchId: p.branchId, qty: left }); }
+    for (const r of res) taken.set(`${r.locationId}:${itemId}`, (taken.get(`${r.locationId}:${itemId}`) ?? 0) + r.qty);
+    return res;
+  };
   const moves: MoveInput[] = [
-    ...built.inputs.map((l): MoveInput => ({ ...ref, itemId: l.itemId, locationId: locationOf(items.get(l.itemId)), kind: "production_out", qty: -l.qty, note: batch.number })),
+    ...built.inputs.flatMap((l): MoveInput[] => outsOf(l.itemId, l.qty).map((o) => ({ ...ref, itemId: l.itemId, locationId: o.locationId, branchId: o.branchId, kind: "production_out", qty: -o.qty, note: batch.number }))),
     ...built.outputs.map((o): MoveInput => ({ ...ref, itemId: o.stockItemId, locationId: outLoc(o.stockItemId).id, branchId: outLoc(o.stockItemId).branchId, kind: "production_in", qty: outQty(o), value: o.totalCost, note: batch.number })),
   ];
-  await applyMoves(db, moves, { items });
+  try {
+    await applyMoves(db, moves, { items });
+  } catch (e) {
+    // nothing was moved (the shortage check runs before any write): the batch row goes too, so no empty batch is left behind
+    await db.remove("mfgBatches", id).catch(() => undefined);
+    throw e;
+  }
   for (const o of built.outputs) {
     const qty = outQty(o);
     await db.insert("stockBatches", { branchId: outLoc(o.stockItemId).branchId, locationId: outLoc(o.stockItemId).id, itemId: o.stockItemId, lot: batch.number, receivedAt: madeAt, expiresOn: cairoDay(o.expiresAt), qty, remaining: qty, poId: null });
