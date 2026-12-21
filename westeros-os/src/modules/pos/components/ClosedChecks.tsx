@@ -26,6 +26,13 @@ export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; o
   const ids = checks.map((c) => c.id);
   const orders = useLive("orders", { where: { checkId: ids } }, { enabled: open && ids.length > 0 }).data;
   const pays = useLive("payments", { where: { checkId: ids } }, { enabled: open && ids.length > 0 }).data;
+  // اسم الزبون في الفواتير المغلقة (Saqr 2026-12-21)
+  const custIds = [...new Set([...checks.map((c) => c.customerId), ...orders.map((o) => o.customerId)].filter((x): x is string => !!x))];
+  const customers = useLive("customers", { where: { id: custIds } }, { enabled: open && custIds.length > 0 }).data;
+  const custOf = (c: (typeof checks)[number]) => {
+    const id = c.customerId ?? orders.find((x) => x.checkId === c.id)?.customerId ?? null;
+    return id ? customers.find((x) => x.id === id)?.name?.trim() || "" : "";
+  };
   const chName = useChannelName();
   const opts = useMethodOpts();
   // فلتر الفواتير المغلقة (Saqr 2026-12-06): رقم الفاتورة، نوع الطلب، طريقة الدفع
@@ -47,7 +54,7 @@ export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; o
   const all = [...checks].sort((a, b) => numOf(b) - numOf(a) || (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   const rows = all.filter((c) => {
     const x = info.get(c.id)!;
-    return (!n || String(x.o?.number ?? "").includes(n)) && (!type || x.type === type) && (!pay || x.pays.includes(pay));
+    return (!n || String(x.o?.number ?? "").includes(n) || custOf(c).includes(n)) && (!type || x.type === type) && (!pay || x.pays.includes(pay));
   });
   const total = rows.reduce((a, c) => a + c.total, 0);
   const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-[13px] font-semibold", on ? "border-primary bg-primary text-primary-ink" : "border-line bg-surface text-ink-2 hover:bg-surface-2");
@@ -57,7 +64,7 @@ export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; o
         <div className="mb-3 grid gap-2">
           <label className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
             <Search className="size-4 text-muted" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} inputMode="numeric" placeholder={L("رقم الفاتورة", "Bill number")} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("رقم الفاتورة أو اسم الزبون", "Bill number or customer")} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
           </label>
           {types.length > 1 ? (
             <div className="flex flex-wrap gap-1.5">
@@ -81,7 +88,10 @@ export function ClosedChecksDialog({ open, onClose, onPick }: { open: boolean; o
             return (
               <button key={c.id} type="button" onClick={() => onPick(c)} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-start hover:bg-surface-2">
                 <span className="num min-w-12 text-[15px] font-bold">#{o?.number ?? "—"}</span>
-                <span className="min-w-0 flex-1 truncate text-[13.5px] text-muted">{chName(o) ?? ""}{info.get(c.id)?.pays.length ? ` · ${info.get(c.id)!.pays.join("، ")}` : ""}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {custOf(c) ? <span className="truncate text-[14.5px] font-semibold text-ink">{custOf(c)}</span> : null}
+                  <span className="truncate text-[13.5px] text-muted">{chName(o) ?? ""}{info.get(c.id)?.pays.length ? ` · ${info.get(c.id)!.pays.join("، ")}` : ""}</span>
+                </span>
                 <span className="num text-[13px] text-muted" dir="ltr">{c.closedAt ? new Date(c.closedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" }) : ""}</span>
                 <span className="num font-semibold">{formatMoney(c.total, { lang })}</span>
                 <ReceiptText className="size-4 text-muted" />
