@@ -578,6 +578,10 @@ export default function Register() {
     if (forceSheet) setModItem(item);
     else void add(item, null);
   };
+  // the same function every render, so the item tiles don't all re-draw on each update (Saqr 2026-12-21: الكاشير تقيل)
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const pickStable = useCallback((item: MenuItem, o: { forceSheet: boolean; sellOk?: boolean; shiftOk?: boolean }) => pickRef.current(item, o), []);
   const pendingSheet = useRef<MenuItem | null>(null);
   useEffect(() => {
     if (!pendingSheet.current || chOpen || aggCh || dlg) return;
@@ -1429,7 +1433,7 @@ export default function Register() {
 
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-          <MenuPanel ref={searchRef} cats={posCats} items={channelItems} counts={counts} onPick={pick} fame={fame} stock={stockOf} />
+          <MenuPanel ref={searchRef} cats={posCats} items={channelItems} counts={counts} onPick={pickStable} fame={fame} stock={stockOf} />
         </div>
         {!isMobile ? <aside aria-label={L("الشيك", "Check")} data-pos-ticket className="w-[340px] shrink-0 border-s border-line lg:w-[380px] 2xl:w-[420px]">{ticketPanel}</aside> : null}
       </div>

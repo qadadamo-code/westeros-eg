@@ -1,5 +1,5 @@
 /** Category rail + search + item grid. Tap = add (or open modifiers), long-press/right-click = always open the sheet. */
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, Leaf, SlidersHorizontal, Percent, Search, Sparkles, Star, X, TrendingUp } from "lucide-react";
 import type { Fame } from "@/modules/menu/sold";
@@ -112,7 +112,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
           <motion.ul className={cn("grid gap-2.5", !fit && "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5")} style={fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.rowH}px` } : undefined} aria-label={L("الأصناف", "Items")}>
             <AnimatePresence initial={false}>
               {shown.map((it) => (
-                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} info={stock ? stock(it) : undefined} onPeek={stock ? setPeek : undefined} fill={!!fit} />
+                <ItemTile key={it.id} item={it} cat={catById.get(it.categoryId)} count={counts.get(it.id) ?? 0} onPick={onPick} lang={lang} fame={fame?.get(it.id)} short={!!(stock && stock(it).short)} onPeek={stock ? setPeek : undefined} fill={!!fit} />
               ))}
             </AnimatePresence>
           </motion.ul>
@@ -178,7 +178,8 @@ export function fitGrid(n: number, W: number, H: number): { cols: number; rowH: 
   return best ? { cols: best.cols, rowH: best.rowH } : null;
 }
 
-function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; info?: StockInfo; onPeek?: (p: Peek | null) => void; fill?: boolean }) {
+// شاشة الكاشير أخف (Saqr 2026-12-21): a tile re-draws only when its own item, count or stock mark changes
+const ItemTile = memo(function ItemTile({ item, cat, count, onPick, lang, fame, short, onPeek, fill }: { item: MenuItem; cat?: MenuCategory; count: number; onPick: MenuPanelProps["onPick"]; lang: "ar" | "en"; fame?: Fame; short: boolean; onPeek?: (p: Peek | null) => void; fill?: boolean }) {
   const { L, loc } = useT();
   const reduced = useReduced();
   const Icon = catIcon(cat?.icon);
@@ -247,7 +248,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: 
         <span className="absolute inset-x-0 top-0 z-[1] h-1" style={{ background: color }} aria-hidden />
         <span className="absolute inset-0 overflow-hidden" style={{ background: `radial-gradient(circle at 50% 45%, color-mix(in srgb, ${color} 22%, transparent), color-mix(in srgb, ${color} 6%, transparent) 70%)` }}>
           {photo ? (
-            <img src={photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover transition-transform duration-200 group-hover:scale-[1.04]" />
+            <img src={photo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover" />
           ) : (
             <span className="absolute inset-x-0 top-0 bottom-12 grid place-items-center" style={{ color }}>
               <Icon className="size-10 opacity-80" aria-hidden />
@@ -255,7 +256,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: 
           )}
           <span className="absolute inset-x-1.5 top-1.5 flex flex-wrap items-start gap-1 pe-8 [&>span]:shadow-sf-sm">
             {/* Saqr 2026-11-24: the discount mark is just %, no value; no spicy mark */}
-            {info?.short && !off ? <span className="grid size-6 place-items-center rounded-full bg-warn text-[14px] font-black leading-none text-white" aria-label={L("مش متوفر بالفرع", "Short in branch")}>!</span> : null}
+            {short && !off ? <span className="grid size-6 place-items-center rounded-full bg-warn text-[14px] font-black leading-none text-white" aria-label={L("مش متوفر بالفرع", "Short in branch")}>!</span> : null}
             {item.discount && item.price ? <span className="num rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-bold leading-4 text-white" aria-label={L("عليه خصم", "Discounted")}>%</span> : null}
             {fame ? (
               <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 [&_svg]:size-3", fame === "top" ? "bg-brass text-black" : "bg-info text-white")}>
@@ -268,7 +269,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: 
           </span>
         </span>
         {/* شريط الاسم والسعر صغير وشفاف فوق الصورة (Saqr 2026-12-10) */}
-        <span className="absolute inset-x-0 bottom-0 grid gap-0.5 bg-surface/75 px-2 pt-1 pb-1.5 backdrop-blur-[6px]">
+        <span className="absolute inset-x-0 bottom-0 grid gap-0.5 bg-surface/90 px-2 pt-1 pb-1.5">
           <span className="line-clamp-2 text-[14.5px] font-bold leading-tight text-ink">{loc(item.name)}</span>
           <span className="flex items-center justify-between gap-2">
             <span className="flex items-baseline gap-1.5" dir="ltr">
@@ -296,7 +297,7 @@ function ItemTile({ item, cat, count, onPick, lang, fame, info, onPeek, fill }: 
       </motion.button>
     </motion.li>
   );
-}
+});
 
 /** شريط الفئات بيتحرك بعجلة الماوس (Saqr 2026-12-03): the vertical wheel scrolls the row sideways */
 function useWheelRow() {

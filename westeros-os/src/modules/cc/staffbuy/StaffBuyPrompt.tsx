@@ -39,6 +39,9 @@ function ring() {
 /** answered here: a poll a second old must not show it again */
 const answered = new Set<string>();
 
+/** a 2 s check that found the same requests changes nothing on screen */
+const sig = (rows: { id: string; status: string; updatedAt?: string | null }[]) => rows.map((r) => `${r.id}:${r.status}:${r.updatedAt ?? ""}`).join(",");
+
 export function StaffBuyPrompt() {
   const { staff, restaurant, branchId } = useSession();
   const me = staff?.id ?? "-";
@@ -50,7 +53,7 @@ export function StaffBuyPrompt() {
     if (!staff) return;
     const t = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      void pdb.list("staffRequests", { where: { kind: "request", memberId: me, status: "pending" }, limit: 5 }).then(setPolled).catch(() => undefined);
+      void pdb.list("staffRequests", { where: { kind: "request", memberId: me, status: "pending" }, limit: 5 }).then((r) => setPolled((cur) => (cur && sig(cur) === sig(r) ? cur : r))).catch(() => undefined);
     }, 2000);
     return () => clearInterval(t);
   }, [staff?.id, pdb]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -89,6 +89,9 @@ const hm = (iso: string) => new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa
 /** answered on this phone: a poll a second old must not ring it again */
 const answered = new Set<string>();
 
+/** a 2 s check that found the same requests changes nothing on screen */
+const sig = (rows: { id: string; status: string; updatedAt?: string | null }[]) => rows.map((r) => `${r.id}:${r.status}:${r.updatedAt ?? ""}`).join(",");
+
 export function ApprovalInbox() {
   const { staff, restaurant, branchId } = useSession();
   const repo = useRepo();
@@ -102,7 +105,7 @@ export function ApprovalInbox() {
     if (!can) return;
     const t = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      void db.list("staffRequests", { where: { kind: "approval", status: "pending" }, limit: 20 }).then(setPolled).catch(() => undefined);
+      void db.list("staffRequests", { where: { kind: "approval", status: "pending" }, limit: 20 }).then((r) => setPolled((cur) => (cur && sig(cur) === sig(r) ? cur : r))).catch(() => undefined);
     }, 2000);
     return () => clearInterval(t);
   }, [can, db]);
