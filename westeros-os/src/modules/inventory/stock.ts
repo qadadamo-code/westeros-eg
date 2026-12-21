@@ -44,7 +44,7 @@ export interface MoveInput {
 
 /** warehouse moves that may not take a location below zero */
 export const STRICT_OUT = new Set<MoveKind>(["waste", "staff_meal", "transfer_out", "production_out", "supplier_return"]);
-const UNIT_AR: Record<string, string> = { g: "جم", kg: "كجم", ml: "مل", l: "لتر", pc: "قطعة", piece: "قطعة" };
+export const UNIT_AR: Record<string, string> = { g: "جم", kg: "كجم", ml: "مل", l: "لتر", pc: "قطعة", piece: "قطعة" };
 export class StockShortError extends Error {}
 
 /** Applies moves in order, keeping one cached position per (item, location). Returns the written move rows. */

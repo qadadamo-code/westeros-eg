@@ -9,7 +9,7 @@ import type { Db } from "@/data/hooks";
 import type { Membership, MfgBatch, MfgSettings, StockItem } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { nowIso } from "@/lib/time";
-import { applyMoves, homeLocation, type MoveInput } from "@/modules/inventory/stock";
+import { applyMoves, homeLocation, StockShortError, UNIT_AR, type MoveInput } from "@/modules/inventory/stock";
 import { buildBatch, type BatchDraft, type BuildError } from "./build";
 import { batchNumber, cairoDay } from "./calc";
 
@@ -53,10 +53,7 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
   const outLoc = (stockItemId: string) => { const chosen = everyLocation.find((l) => l.id === p.outputLocations?.[stockItemId] && l.active); return chosen ? { id: chosen.id, branchId: chosen.branchId } : { id: locationOf(items.get(stockItemId)), branchId: p.branchId }; };
   const locationId = outLoc(lead.stockItemId).id;
 
-  const batch = await db.insert("mfgBatches", {
-    ...fields, outputs: built.outputs.map((o) => ({ ...o, locationId: outLoc(o.stockItemId).id })), id, branchId: p.branchId, locationId, number: batchNumber({ categoryCode: built.categoryCode, day, seq, chefCode }), seq, madeAt, day,
-    chefId: p.chef.id, chefName: p.chef.name, chefCode, status: "done", voidedBy: null, voidedAt: null, voidReason: "", note: p.note ?? "", labelsPrinted: 0, moveGroupId: id,
-  });
+  const number = batchNumber({ categoryCode: built.categoryCode, day, seq, chefCode });
 
   const ref = { refType: "mfg_batch", refId: id, groupId: id, at: madeAt, branchId: p.branchId };
   // المكونات بتتسحب من المخزن اللي فيه الرصيد (Saqr 2026-12-21: «التصنيع مش شايف المخازن»، «ملفوف أبيض» موجود في المخازن
@@ -86,9 +83,22 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
     return res;
   };
   const moves: MoveInput[] = [
-    ...built.inputs.flatMap((l): MoveInput[] => outsOf(l.itemId, l.qty).map((o) => ({ ...ref, itemId: l.itemId, locationId: o.locationId, branchId: o.branchId, kind: "production_out", qty: -o.qty, note: batch.number }))),
-    ...built.outputs.map((o): MoveInput => ({ ...ref, itemId: o.stockItemId, locationId: outLoc(o.stockItemId).id, branchId: outLoc(o.stockItemId).branchId, kind: "production_in", qty: outQty(o), value: o.totalCost, note: batch.number })),
+    ...built.inputs.flatMap((l): MoveInput[] => outsOf(l.itemId, l.qty).map((o) => ({ ...ref, itemId: l.itemId, locationId: o.locationId, branchId: o.branchId, kind: "production_out", qty: -o.qty, note: number }))),
+    ...built.outputs.map((o): MoveInput => ({ ...ref, itemId: o.stockItemId, locationId: outLoc(o.stockItemId).id, branchId: outLoc(o.stockItemId).branchId, kind: "production_in", qty: outQty(o), value: o.totalCost, note: number })),
   ];
+  // نقص الخامات (Saqr 2026-12-21 «التشغيلات بتنحفظ في السجل وهي مرفوضة»): checked BEFORE the batch is saved, so a refused
+  // batch never reaches the runs log
+  for (const l of built.inputs) {
+    const have = levels.filter((lv) => lv.itemId === l.itemId).reduce((a, lv) => a + lv.qty, 0);
+    if (have + 0.0005 < l.qty) {
+      const it = items.get(l.itemId);
+      throw new StockShortError(`الكمية مش موجودة في المخازن: «${it?.name.ar ?? "صنف"}» المتاح ${Math.round(Math.max(0, have) * 1000) / 1000} ${UNIT_AR[it?.baseUnit ?? ""] ?? it?.baseUnit ?? ""} والمطلوب ${Math.round(l.qty * 1000) / 1000}.`);
+    }
+  }
+  const batch = await db.insert("mfgBatches", {
+    ...fields, outputs: built.outputs.map((o) => ({ ...o, locationId: outLoc(o.stockItemId).id })), id, branchId: p.branchId, locationId, number, seq, madeAt, day,
+    chefId: p.chef.id, chefName: p.chef.name, chefCode, status: "done", voidedBy: null, voidedAt: null, voidReason: "", note: p.note ?? "", labelsPrinted: 0, moveGroupId: id,
+  });
   try {
     await applyMoves(db, moves, { items });
   } catch (e) {
