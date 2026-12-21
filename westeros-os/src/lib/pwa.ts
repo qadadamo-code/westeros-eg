@@ -18,6 +18,10 @@ export const isIos = () =>
   typeof navigator !== "undefined" &&
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
+export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+/** a phone or tablet running Android / iOS / iPadOS */
+export const isTouchOs = () => isIos() || isAndroid();
+
 export function initPwa() {
   if (typeof window === "undefined") return;
   window.addEventListener("beforeinstallprompt", (e) => {
