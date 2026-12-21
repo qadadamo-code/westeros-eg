@@ -352,7 +352,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
             {hasPrinter ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_1fr_8rem]">
                 <Input label="اسم الطابعة" value={pName} onChange={(e) => setPName(e.target.value)} />
-                <Input label={<HelpLabel label="IP" help="عنوان الطابعة على الشبكة، محتاجه لما محطة الطباعة تكون شغالة. من غيرها الجهاز بيطبع على الطابعة المتعرفة عليه في ويندوز." />} dir="ltr" placeholder="192.168.1.50" value={pIp} onChange={(e) => setPIp(e.target.value)} />
+                <Input label={<HelpLabel label="IP" help="عنوان الطابعة على الشبكة، محتاجه لما محطة الطباعة تكون شغالة. من غيرها الجهاز بيطبع على الطابعة المتعرفة عليه في ويندوز. لو الطابعة موصولة USB أو بلوتوث بمحطة الأندرويد اكتب USB أو BT." />} dir="ltr" placeholder="192.168.1.50" value={pIp} onChange={(e) => setPIp(e.target.value)} />
                 <Select label="الورق" value={paper} onChange={(e) => setPaper(e.target.value as PrinterDef["paper"])} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} />
               </div>
             ) : null}

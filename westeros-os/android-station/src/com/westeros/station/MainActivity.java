@@ -24,7 +24,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS", "android.permission.BLUETOOTH_CONNECT"}, 1);
+        else if (Build.VERSION.SDK_INT >= 31) requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 2);
         StationService.start(this);
         int pad = dp(18);
         LinearLayout root = new LinearLayout(this);
@@ -44,7 +45,20 @@ public class MainActivity extends Activity {
         battery = button("اسمح للمحطة تشتغل في الخلفية (البطارية)");
         battery.setOnClickListener(v -> askBattery());
         root.addView(battery);
-        TextView help = text("بعد الربط تقدر تقفل الشاشة دي وكروم. المحطة بتفضل شغالة في الخلفية وبتشتغل لوحدها مع تشغيل الجهاز. سيب الجهاز على الشاحن.\nفي تابلت Honor/Huawei: الإعدادات > البطارية > تشغيل التطبيقات > محطة وستروس > اقفل «إدارة تلقائية» وشغّل الـ 3 اختيارات.", 14, Color.rgb(170, 170, 170));
+        Button bt = button("اختار طابعة البلوتوث");
+        bt.setOnClickListener(v -> pickBt());
+        root.addView(bt);
+        Button usb = button("اسمح لطابعة الـ USB");
+        usb.setOnClickListener(v -> {
+            android.hardware.usb.UsbDevice d = LocalPrint.usbPrinter(this);
+            if (d == null) Toast.makeText(this, "مافي طابعة USB موصولة. وصّلها بكابل OTG", Toast.LENGTH_LONG).show();
+            else { LocalPrint.askUsb(this, d); Toast.makeText(this, "تمام: " + d.getProductName(), Toast.LENGTH_SHORT).show(); }
+        });
+        root.addView(usb);
+        Button test = button("اطبع تجربة (USB أو BT)");
+        test.setOnClickListener(v -> testPrint());
+        root.addView(test);
+        TextView help = text("بعد الربط تقدر تقفل الشاشة دي وكروم. المحطة بتفضل شغالة في الخلفية وبتشتغل لوحدها مع تشغيل الجهاز. سيب الجهاز على الشاحن.\nفي تابلت Honor/Huawei: الإعدادات > البطارية > تشغيل التطبيقات > محطة وستروس > اقفل «إدارة تلقائية» وشغّل الـ 3 اختيارات.\nطابعة USB أو بلوتوث على الجهاز ده: في وستروس > إعدادات التشغيل > الطابعات اكتب في خانة الـ IP كلمة USB أو BT.", 14, Color.rgb(170, 170, 170));
         help.setPadding(0, dp(14), 0, dp(10));
         root.addView(help);
         log = text("", 12, Color.rgb(140, 140, 140));
@@ -78,6 +92,41 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {}
         }
+    }
+
+    private void pickBt() {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 2);
+            return;
+        }
+        final java.util.List<android.bluetooth.BluetoothDevice> list = LocalPrint.paired();
+        if (list.isEmpty()) {
+            Toast.makeText(this, "اعمل إقران (Pair) للطابعة من إعدادات البلوتوث أولاً", Toast.LENGTH_LONG).show();
+            try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); } catch (Exception ignored) {}
+            return;
+        }
+        String[] names = new String[list.size()];
+        for (int i = 0; i < names.length; i++) names[i] = LocalPrint.nameOf(list.get(i));
+        new android.app.AlertDialog.Builder(this).setTitle("طابعة البلوتوث").setItems(names, (d, i) -> {
+            getSharedPreferences("station", MODE_PRIVATE).edit().putString("btPrinter", list.get(i).getAddress()).apply();
+            LocalPrint.close();
+            Toast.makeText(this, "اتختارت: " + names[i], Toast.LENGTH_SHORT).show();
+        }).show();
+    }
+
+    private void testPrint() {
+        final byte[] data;
+        try {
+            data = ("\u001b@\n  Westeros station test\n  " + new java.util.Date() + "\n\n\n\u001dV\u0001").getBytes("UTF-8");
+        } catch (Exception e) { return; }
+        new Thread(() -> {
+            String r = "";
+            for (String t : new String[]{"USB", "BT"}) {
+                try { LocalPrint.send(this, t, data); r += t + " ✅  "; } catch (Exception e) { r += t + " ❌ " + e.getMessage() + "  "; }
+            }
+            final String msg = r;
+            runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     @Override protected void onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy(); }

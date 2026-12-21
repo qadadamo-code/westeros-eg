@@ -120,7 +120,7 @@ function PrinterDialog({ settings, kind, printer, isDefault, readOnly, onClose }
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم الطابعة" placeholder={kind === "label" ? "مثلاً: ستيكرات المطبخ المركزي" : "مثلاً: طابعة الجريل"} value={name} onChange={(e) => setName(e.target.value)} />
           <Select label={<HelpLabel label="الفرع" help={kind === "label" ? "الفرع اللي التشغيلات بتطبع ستيكراتها على الطابعة دي (عادة المطبخ المركزي)." : "الطابعة بتطبع طلبيات الفرع ده بس."} />} value={branch} onChange={(e) => setBranch(e.target.value)} options={okBranches.map((b) => ({ value: b.id, label: b.isCentral ? `${b.name.ar} (مطبخ مركزي)` : b.name.ar }))} />
-          <Input label={<HelpLabel label="IP" help="عنوان الطابعة على الشبكة، محتاجه لما محطة الطباعة تكون شغالة." />} dir="ltr" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} />
+          <Input label={<HelpLabel label="IP" help="عنوان الطابعة على الشبكة، محتاجه لما محطة الطباعة تكون شغالة. لو الطابعة موصولة USB أو بلوتوث بمحطة الأندرويد اكتب USB أو BT." />} dir="ltr" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} />
           {kind === "kitchen" ? (
             <div className="grid grid-cols-2 gap-3">
               <Select label="الورق" value={paper} onChange={(e) => setPaper(e.target.value as PrinterDef["paper"])} options={[{ value: "80", label: "80 مم" }, { value: "58", label: "58 مم" }]} />

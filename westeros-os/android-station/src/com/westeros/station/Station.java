@@ -20,9 +20,10 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 6;
+    static final int VERSION = 7;
     private static Station inst;
     private final SharedPreferences prefs;
+    private final Context ctx;
     private volatile JSONObject cfg;
     private volatile boolean running;
     private ServerSocket server;
@@ -36,6 +37,7 @@ final class Station {
     }
 
     private Station(Context c) {
+        ctx = c;
         prefs = c.getSharedPreferences("station", Context.MODE_PRIVATE);
         try {
             String s = prefs.getString("cfg", null);
@@ -62,6 +64,12 @@ final class Station {
     }
 
     // ---------- printers ----------
+    /** «USB» / «BT» in the printer's IP: the printer wired to this device; anything else: a network printer */
+    void out(String ip, int port, byte[] data) throws IOException {
+        if (LocalPrint.isLocal(ip)) LocalPrint.send(ctx, ip, data);
+        else sendPrinter(ip, port, data);
+    }
+
     static void sendPrinter(String ip, int port, byte[] data) throws IOException {
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress(ip.trim(), port > 0 ? port : 9100), 4000);
@@ -142,8 +150,8 @@ final class Station {
                             JSONObject c = data.getJSONObject(d);
                             byte[] bytes = c.has("gz") && !c.isNull("gz") ? gunzip(Base64.decode(c.getString("gz"), Base64.DEFAULT)) : Base64.decode(c.getString("b64"), Base64.DEFAULT);
                             // a printer that drops the connection («Broken pipe») gets one more try (Saqr 2026-12-18)
-                            try { sendPrinter(c.getString("ip"), c.optInt("port", 9100), bytes); }
-                            catch (IOException first) { sleep(400); sendPrinter(c.getString("ip"), c.optInt("port", 9100), bytes); }
+                            try { out(c.getString("ip"), c.optInt("port", 9100), bytes); }
+                            catch (IOException first) { sleep(400); out(c.getString("ip"), c.optInt("port", 9100), bytes); }
                         }
                     printed++;
                     log("اتطبع " + j.optString("kind"));
@@ -368,7 +376,7 @@ final class Station {
             } else if (method.equals("POST") && path.equals("/print")) {
                 try {
                     JSONObject b = new JSONObject(new String(body, StandardCharsets.UTF_8));
-                    sendPrinter(b.getString("ip"), b.optInt("port", 9100), Base64.decode(b.getString("data"), Base64.DEFAULT));
+                    out(b.getString("ip"), b.optInt("port", 9100), Base64.decode(b.getString("data"), Base64.DEFAULT));
                     out = "{\"ok\":true}";
                 } catch (Exception e) {
                     code = 500;
