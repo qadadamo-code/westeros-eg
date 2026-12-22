@@ -784,7 +784,7 @@ export default function Register() {
     const n = await sendNow(t);
     if (n) {
       toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" });
-      if (order?.mode === "dine_in") newTicket("dine_in");
+      // الفاتورة بتفضل معروضة بعد ما تدخل المطبخ لحد ما تتدفع (Saqr 2026-12-22)، لكل أنواع الطلبات
     }
   };
   // طلب ما دخلش المطبخ (Saqr 2026-12-06): الخروج منه بيسأل «دخّله المطبخ» أو «متابعة»
