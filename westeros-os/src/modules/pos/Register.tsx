@@ -935,7 +935,9 @@ export default function Register() {
     if (!check) return;
     if (d) {
       const pct = discountPct(d, check.subtotal - items.reduce((a, i) => a + i.discount, 0));
-      const who = await approveDiscount(pct, L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`), reason);
+      // خصم بالمبلغ بيظهر في الموافقة بمبلغه (Saqr 2026-12-22: ظهر «خصم 10%» بدل المبلغ)
+      const what = d.kind === "amount" ? L(`خصم ${formatMoney(d.value as Units, { lang })} على الشيك (${pct.toFixed(0)}%)`, `${formatMoney(d.value as Units, { lang })} bill discount (${pct.toFixed(0)}%)`) : L(`خصم ${pct.toFixed(0)}% على الشيك`, `${pct.toFixed(0)}% bill discount`);
+      const who = await approveDiscount(pct, what, reason);
       if (!who) return;
       await run(() => setBillDiscount(db, check.id, d, reason, who.id));
     } else await run(() => setBillDiscount(db, check.id, null, null, null));
@@ -989,7 +991,7 @@ export default function Register() {
       const units = lineDiscountUnits(it, d);
       const base = (it.unitPrice + it.modifiers.reduce((a, m) => a + m.price, 0)) * it.qty;
       const pct = base ? (units / base) * 100 : 0;
-      const who = await approveDiscount(pct, L(`خصم على ${loc(it.name)}`, `Discount on ${loc(it.name)}`), reason);
+      const who = await approveDiscount(pct, L(`خصم ${formatMoney(units as Units, { lang })} على ${loc(it.name)} (${pct.toFixed(0)}%)`, `${formatMoney(units as Units, { lang })} off ${loc(it.name)} (${pct.toFixed(0)}%)`), reason);
       if (!who) return;
       setLineItem(null);
       await run(() => setLineDiscount(db, check.id, it, units, reason, who.id));

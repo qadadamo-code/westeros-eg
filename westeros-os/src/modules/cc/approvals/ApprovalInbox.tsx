@@ -38,7 +38,22 @@ function ctxOf() {
   audio ??= new Ctx();
   return audio;
 }
-if (typeof window !== "undefined") window.addEventListener("pointerdown", () => { try { void ctxOf().resume(); } catch { /* */ } }, { passive: true });
+// a touch counts as the go-ahead for sound only when the finger lifts (pointerup/touchend/click), not on pointerdown:
+// on phones and tablets the context never started, so approvals rang silently (Saqr 2026-12-22). A silent note unlocks iOS.
+if (typeof window !== "undefined") {
+  const unlock = () => {
+    try {
+      const ctx = ctxOf();
+      if (ctx.state === "running") return;
+      void ctx.resume();
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch { /* */ }
+  };
+  for (const ev of ["pointerup", "touchend", "click", "keydown"]) window.addEventListener(ev, unlock, { passive: true, capture: true });
+}
 
 export function ring() {
   try {
