@@ -8,6 +8,9 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronsDownUp, ChevronsUpDown, FileText, Minus, Plus, Printer } from "lucide-react";
 import type { FinAccount, FinDoc, FinEntry } from "@/data/financeTypes";
+import type { Receipt } from "@/data/types";
+import { METHOD_LABEL } from "@/lib/receipt/model";
+import { CREDIT_SRC, SALE_SRC } from "./posSync";
 import { useLive } from "@/data/hooks";
 import { Button, Card, EmptyState, Segmented, Select, StatTile } from "@/ui";
 import { ExportButton } from "../ui";
@@ -102,6 +105,10 @@ export default function Ledger({ account, onAccount }: { account?: string; onAcc
     return out;
   }, [s, group]); // eslint-disable-line react-hooks/exhaustive-deps
   const docOf = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
+  // فاتورة الكاشير على حساب موظف أو زبون (Saqr 2026-12-22): القيد إجمالي، والتوسعة بتفتح أصناف الفاتورة والرسوم والدفع
+  const receiptIds = useMemo(() => [...new Set((s?.rows ?? []).filter((r) => (r.entry.sourceType === CREDIT_SRC || r.entry.sourceType === SALE_SRC) && r.entry.sourceId).map((r) => r.entry.sourceId!))], [s]);
+  const receipts = useLive("receipts", { where: { id: receiptIds } }, { enabled: receiptIds.length > 0 }).data;
+  const receiptOf = useMemo(() => new Map(receipts.map((r) => [r.id, r])), [receipts]);
   const isOpen = (k: string) => allOpen || open.has(k);
   const toggle = (k: string) => {
     if (allOpen) { setAllOpen(false); const all = new Set<string>(); for (const b of buckets) all.add(`g:${b.key}`); for (const r of s?.rows ?? []) all.add(`e:${r.key}`); all.delete(k); setOpen(all); return; }
@@ -112,6 +119,8 @@ export default function Ledger({ account, onAccount }: { account?: string; onAcc
   const details = (e: FinEntry): Detail => {
     const doc = e.sourceId && (e.sourceType === PURCHASE || e.sourceType === PURCHASE_RETURN) ? docOf.get(e.sourceId) : undefined;
     if (doc) return docDetail(fin, doc, items, locs);
+    const rc = e.sourceId && (e.sourceType === CREDIT_SRC || e.sourceType === SALE_SRC) ? receiptOf.get(e.sourceId) : undefined;
+    if (rc) return receiptDetail(rc);
     return { kind: "lines", lines: e.lines.map((l) => ({ name: `${fin.byId.get(l.account)?.code ?? ""} ${fin.byId.get(l.account)?.name.ar ?? "—"}`, memo: l.memo ?? "", debit: l.debit, credit: l.credit })), note: "" };
   };
 
@@ -235,7 +244,29 @@ function PlusBtn({ open, onClick, label }: { open: boolean; onClick: () => void;
 
 type Detail =
   | { kind: "lines"; lines: { name: string; memo: string; debit: number; credit: number }[]; note: string }
-  | { kind: "items"; title: string; rows: { name: string; where: string; qty: string; price: number; total: number }[]; foot: string[] };
+  | { kind: "items"; title: string; rows: { name: string; where: string; qty: string; price: number; total: number }[]; foot: string[]; /** the second column's title (المخزن for a purchase) */ whereHead?: string };
+
+const MODE_LABEL: Record<Receipt["bill"]["mode"], string> = { "dine-in": "صالة", takeaway: "تيك أواي", delivery: "توصيل" };
+/** a cashier receipt: its items with their options, then the charges and how it was paid */
+function receiptDetail(r: Receipt): Detail {
+  const b = r.bill;
+  const rows = b.lines.map((l) => ({
+    name: l.name.ar,
+    where: [l.modifiers.map((m) => m.ar).join("، "), l.notes].filter(Boolean).join(" · "),
+    qty: String(l.qty), price: l.unitPrice, total: l.total,
+  }));
+  const foot = [
+    `المجموع ${fmt(b.gross)}`,
+    b.discount ? `خصم ${fmt(b.discount)}` : "",
+    b.service ? `خدمة ${fmt(b.service)}` : "",
+    b.vat ? `ضريبة ${fmt(b.vat)}` : "",
+    b.deliveryFee ? `رسوم توصيل ${fmt(b.deliveryFee + (b.deliveryVat ?? 0))}` : "",
+    b.rounding ? `تقريب ${fmt(b.rounding)}` : "",
+    `الإجمالي ${fmt(b.payable || b.total)}`,
+    r.payments.length ? `الدفع: ${r.payments.map((p) => `${(p.label ?? "").trim() || METHOD_LABEL[p.method]?.ar || p.method} ${fmt(p.amount)}`).join(" + ")}` : "",
+  ].filter(Boolean);
+  return { kind: "items", title: `${r.kind === "RC" ? "مرتجع" : "فاتورة"} ${r.receiptNo} · ${MODE_LABEL[b.mode] ?? ""}`, rows, foot, whereHead: "الإضافات" };
+}
 
 function docDetail(fin: Fin, doc: FinDoc, items: { id: string; name: { ar: string }; kind: string; baseUnit: unknown; packs: unknown }[], locs: { id: string; name: { ar: string } }[]): Detail {
   const p = purchaseOf(doc);
@@ -265,7 +296,7 @@ function DetailView({ d }: { d: Detail }) {
     <div className="rounded-xl border border-line bg-surface p-2.5">
       <div className="mb-1.5 text-[12.5px] font-semibold">{d.title}</div>
       <table className="w-full text-[12.5px]">
-        <thead><tr className="text-muted">{["الصنف", "المخزن", "الكمية", "السعر", "الإجمالي"].map((h, i) => <th key={h} className={`px-2 py-1 font-medium ${i > 2 ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
+        <thead><tr className="text-muted">{["الصنف", d.whereHead ?? "المخزن", "الكمية", "السعر", "الإجمالي"].map((h, i) => <th key={h} className={`px-2 py-1 font-medium ${i > 2 ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
         <tbody>{d.rows.map((r, i) => <tr key={i} className="border-t border-line/50"><td className="px-2 py-1">{r.name}</td><td className="px-2 py-1 text-muted">{r.where || "—"}</td><td className="num px-2 py-1" dir="ltr">{r.qty || "—"}</td><td className="num px-2 py-1 text-end" dir="ltr">{fmt(r.price)}</td><td className="num px-2 py-1 text-end font-semibold" dir="ltr">{fmt(r.total)}</td></tr>)}</tbody>
       </table>
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted">{d.foot.map((f) => <span key={f}>{f}</span>)}</div>
@@ -282,7 +313,7 @@ function DetailView({ d }: { d: Detail }) {
 }
 
 function detailHtml(d: Detail): string {
-  if (d.kind === "items") return `<p><b>${esc(d.title)}</b></p><table><tr><th>الصنف</th><th>المخزن</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${d.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.where || "—")}</td><td dir="ltr">${esc(r.qty || "—")}</td><td class="n">${fmt(r.price)}</td><td class="n">${fmt(r.total)}</td></tr>`).join("")}</table><p>${d.foot.map(esc).join(" · ")}</p>`;
+  if (d.kind === "items") return `<p><b>${esc(d.title)}</b></p><table><tr><th>الصنف</th><th>${esc(d.whereHead ?? "المخزن")}</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${d.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.where || "—")}</td><td dir="ltr">${esc(r.qty || "—")}</td><td class="n">${fmt(r.price)}</td><td class="n">${fmt(r.total)}</td></tr>`).join("")}</table><p>${d.foot.map(esc).join(" · ")}</p>`;
   return `<table><tr><th>الحساب</th><th>البيان</th><th>مدين</th><th>دائن</th></tr>${d.lines.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.memo || "—")}</td><td class="n">${fmt(l.debit, "")}</td><td class="n">${fmt(l.credit, "")}</td></tr>`).join("")}</table>`;
 }
 
