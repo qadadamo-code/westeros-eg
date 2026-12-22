@@ -151,8 +151,9 @@ describe("till shifts in الحسابات", () => {
     const accounts = await db.list("finAccounts");
     const credit = (pred: (n: string) => boolean) => entries.flatMap((e) => e.lines).filter((l) => pred(accounts.find((a) => a.id === l.account)?.name.ar ?? "")).reduce((t, l) => t + l.credit, 0);
     expect(credit((n) => n.includes("مرسول"))).toBe(major(30));
-    // no driver known at the till: his 40% waits on the method's payable account
-    expect(credit((n) => n.includes("طيارين المطعم"))).toBe(major(8));
+    // no driver known at the till: his 40% waits on the method's payable account. The order with no provider is on the
+    // branch's own method too (Saqr 2026-12-22): 40% of 20 + 40% of 10
+    expect(credit((n) => n.includes("طيارين المطعم"))).toBe(major(12));
   });
 
   it("works the summary out of the receipts", () => {

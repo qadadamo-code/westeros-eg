@@ -21,7 +21,7 @@ import { setTableStatus } from "@/data/ops";
 import { priceItems, toTaxProfile } from "@/data/pricing";
 import type { DeliveryMethod } from "@/data/financeTypes";
 import type { CashMoveKind, Check, LedgerEntry, Localized, Order, Payment, PaymentMethod, Receipt, ReceiptBill, ReceiptBillLine, Settings, Shift } from "@/data/types";
-import { methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
+import { methodOfOrder, methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import type { MethodCount } from "./methodCount";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
@@ -471,12 +471,12 @@ export interface ZReportU {
  * لو طريقة التحصيل «تحصيل يومي من الكاشير» (المندوب بيحاسب بالصافي)، وبيتخصم من الدرج مهما كانت طريقة الدفع.
  * «رسوم شهرية ثابتة» و«خارج الفاتورة» ما بيخصموش حاجة (9:25).
  */
-export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payments">[], orders: Pick<Order, "checkId" | "mode" | "deliveryFee" | "delivery">[], methods: DeliveryMethod[]): Units {
+export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payments">[], orders: (Pick<Order, "checkId" | "mode" | "deliveryFee" | "delivery"> & { branchId?: string })[], methods: DeliveryMethod[]): Units {
   let sum = 0;
   for (const r of receipts) {
     if (r.kind !== "SC") continue;
     const o = orders.find((x) => x.checkId === r.checkId && x.mode === "delivery");
-    const m = o ? methods.find((x) => x.id === o.delivery?.providerId) : null;
+    const m = o ? methodOfOrder(methods, o) : null;
     if (!o || !m || !o.deliveryFee) continue;
     sum += takenAtTill(m, o.deliveryFee) || (o.delivery?.feeAtTill ?? 0);
   }

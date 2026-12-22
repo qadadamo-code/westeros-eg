@@ -12,7 +12,7 @@ import type { PaymentMethod, Receipt, Shift } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, postSystem, type Actor } from "./journalOps";
-import { DRIVER, methodsOf, onInvoice } from "./delivery";
+import { DRIVER, methodOfOrder, methodsOf, onInvoice } from "./delivery";
 import { countToleranceOf } from "./currency";
 import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
@@ -175,7 +175,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const memberRows = await db.list("memberships");
   const members = new Map(memberRows.map((m) => [m.id, m.name]));
   /** the provider chosen at the till for the order of a receipt, and its driver when he is one of خدمة التوصيل's drivers */
-  const orderOfCheck = async (checkId: string) => (await db.list("orders", { where: { checkId } })).find((o) => o.delivery?.providerId) ?? null;
+  const orderOfCheck = async (checkId: string) => { const os = await db.list("orders", { where: { checkId } }); return os.find((o) => o.delivery?.providerId) ?? os.find((o) => o.mode === "delivery") ?? null; };
   // كاش كل وردية على صندوق الجهاز اللي اشتغلت عليه (Saqr 2026-12-08), else the branch's till as before
   const devices = (await db.list("staffRequests", { where: { kind: "device" } })).filter((r) => r.status !== "cancelled");
   const deviceIdOf = (code: string) => devices.find((r) => String((r.data as { code?: string }).code ?? "").toUpperCase() === code.toUpperCase())?.id ?? null;
@@ -208,7 +208,7 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     const who = new Map<string, { methodId: string; driverId: string | null } | null>();
     for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
       const o = await orderOfCheck(r.checkId);
-      const m = methods.find((x) => x.id === o?.delivery?.providerId);
+      const m = o ? methodOfOrder(methods, o) : undefined;
       if (!o || !m || !onInvoice(m)) { who.set(r.id, null); continue; }
       const name = o.driverId ? members.get(o.driverId) : null;
       const drv = drivers.find((d) => d.id === o.driverId) ?? (name ? drivers.find((d) => d.name.trim() === name.trim()) : undefined);

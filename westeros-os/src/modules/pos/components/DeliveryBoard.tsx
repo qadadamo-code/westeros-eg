@@ -102,7 +102,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
 
   const term = q.trim().toLowerCase();
   const shown = rows.filter((r) =>
-    (!inv || (inv === "open") === r.on) && (!st || r.stage === st) && (!drv || (drv === "-" ? !r.o.driverId : r.o.driverId === drv)) &&
+    (!inv || (inv === "open") === r.on) && (!st || r.stage === st) && (!drv || (drv === "-" ? !r.o.driverId : r.driver.trim() === drv)) &&
     (!term || String(r.o.number).includes(term) || r.cust.toLowerCase().includes(term) || r.phone.includes(term) || r.driver.toLowerCase().includes(term)),
   );
   const total = shown.reduce((a, r) => a + r.total, 0) as Units;
@@ -122,7 +122,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
           <Input aria-label={L("بحث", "Search")} icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("رقم الطلب، الزبون، التليفون أو المندوب", "Order, customer, phone or driver")} />
           <Select aria-label={L("حالة الفاتورة", "Invoice")} value={inv} onChange={(e) => setInv(e.target.value)} options={[{ value: "", label: L("كل الفواتير", "All invoices") }, { value: "open", label: L("مفتوحة", "Open") }, { value: "closed", label: L("مغلقة", "Closed") }]} />
           <Select aria-label={L("حالة التوصيل", "Delivery")} value={st} onChange={(e) => setSt(e.target.value)} options={[{ value: "", label: L("كل الحالات", "All states") }, ...(Object.keys(STAGE_LABEL) as DeliveryStage[]).map((k) => ({ value: k, label: STAGE_LABEL[k] }))]} />
-          <Select aria-label={L("المندوب", "Driver")} value={drv} onChange={(e) => setDrv(e.target.value)} options={[{ value: "", label: L("كل المندوبين", "All drivers") }, { value: "-", label: L("من غير مندوب", "No driver") }, ...drivers.map((d) => ({ value: d.id, label: d.name }))]} />
+          <Select aria-label={L("المندوب", "Driver")} value={drv} onChange={(e) => setDrv(e.target.value)} options={[{ value: "", label: L("كل المندوبين", "All drivers") }, { value: "-", label: L("من غير مندوب", "No driver") }, ...[...new Set([...rows.map((r) => r.driver.trim()), ...drivers.map((d) => d.name.trim())].filter(Boolean))].map((n) => ({ value: n, label: n }))]} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13.5px]">
           <span className="text-muted">{filtered ? L(`${shown.length} من ${rows.length} طلب`, `${shown.length} of ${rows.length}`) : L(`${rows.length} طلب`, `${rows.length} orders`)}</span>

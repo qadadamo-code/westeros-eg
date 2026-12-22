@@ -78,7 +78,7 @@ import { useChannelName } from "./channelName";
 import { openCashDrawer } from "./drawer";
 import { opensDrawer, payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
-import { collectMode, DRIVER, feeSplit, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
+import { collectMode, DRIVER, driverOf, feeSplit, methodOfOrder, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
@@ -216,7 +216,7 @@ export default function Register() {
       if (!c || seen.has(c.id)) continue;
       seen.add(c.id);
       sum += Math.max(0, c.total - (c.paid ?? 0));
-      const m = methods.find((x) => x.id === o.delivery?.providerId);
+      const m = methodOfOrder(methods, o);
       if (m && o.deliveryFee) sum -= takenAtTill(m, o.deliveryFee);
     }
     return Math.max(0, sum);
@@ -262,8 +262,8 @@ export default function Register() {
   const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data;
   // شاشة الدفع: رسوم التوصيل لصالح مين ونصيبه (Saqr 2026-12-02)
   const payDelivery = useMemo(() => {
-    const o = check ? orders.find((x) => x.mode === "delivery" && x.delivery?.providerId) : null;
-    const m = o ? methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId) : null;
+    const o = check ? orders.find((x) => x.mode === "delivery" && x.delivery?.providerId) ?? orders.find((x) => x.mode === "delivery") : null;
+    const m = o ? methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o) : null;
     if (!o || !m) return null;
     const { party } = feeSplit(m, o.deliveryFee);
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
@@ -1716,7 +1716,7 @@ export default function Register() {
         setDlg(null);
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
-      <DeliveryBoard feeShare={(o) => { const m = methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
+      <DeliveryBoard feeShare={(o) => { const m = methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.flatMap((d) => [{ id: d.id, name: d.name }, ...(driverOf(d).memberId ? [{ id: driverOf(d).memberId!, name: d.name }] : [])])}
         onHandover={drivers.length ? () => setDlg("handover") : undefined /* توريد المندوب من شاشة طلبات التوصيل (Saqr 2026-12-22) */}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <HandoverDialog open={dlg === "handover"} onClose={() => setDlg(null)} shift={shift ?? null} device={device} />

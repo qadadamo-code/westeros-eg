@@ -89,6 +89,15 @@ export const providersFor = (methods: DeliveryMethod[], branchId: string | null 
   const on = methods.filter((m) => m.active && (!branchId || !(m.branchIds ?? []).length || (m.branchIds ?? []).includes(branchId)));
   return [...on.filter((m) => m.isDefault), ...on.filter((m) => !m.isDefault)];
 };
+/**
+ * طريقة التوصيل بتاعة الطلب (Saqr 2026-12-22، توريد مصطفى طلب 56 و59 من غير خصم الخدمة): الطلب اللي ما اتحددلوش مقدم خدمة
+ * بيتحسب على طريقة «مندوب المطعم» الافتراضية للفرع، علشان نصيب المندوب يتخصم زي ما معرّف في الحسابات. طلب على طريقة اتمسحت: مفيش.
+ */
+export const methodOfOrder = (methods: DeliveryMethod[], o: { delivery?: { providerId?: string | null } | null; branchId?: string | null }): DeliveryMethod | undefined => {
+  const id = o.delivery?.providerId;
+  if (id) return methods.find((x) => x.id === id);
+  return providersFor(methods, o.branchId ?? null).find((m) => m.type === "own");
+};
 // «موظفين محددين» اتشال (Saqr 2026-12-02): الطرق القديمة بتتعامل كـ «مندوب التوصيل»
 export const methodsOf = (data: { delivery?: { methods: DeliveryMethod[] } }) => (data.delivery?.methods ?? []).map((m) => { const x = { ...newMethod(m.id), ...m }; return x.beneficiary === "employees" ? { ...x, beneficiary: "driver" as const, employeeIds: [] } : x; });
 /** the fee is on the invoice, so it is entered with the day's sales */

@@ -20,7 +20,7 @@ import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "@/modules/pos/drawer";
 import { closeCheck, takePayment } from "@/modules/pos/sale";
-import { DRIVER, driverOf, methodsOf, takenAtTill } from "../finance/delivery";
+import { DRIVER, driverOf, methodOfOrder, methodsOf, takenAtTill } from "../finance/delivery";
 import { driverRulesOf } from "./rules";
 import { useDispatch, type DRow } from "./useDispatch";
 import { cashLevel, walletOf } from "./wallet";
@@ -78,7 +78,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
   const mfg = useLive("mfgSettings").data[0] ?? null;
   const rules = driverRulesOf(printOf(listsOf(mfg), branchId).driverRules);
-  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee">) => { const m = methods.find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
   const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
   const [busy, setBusy] = useState(false);
