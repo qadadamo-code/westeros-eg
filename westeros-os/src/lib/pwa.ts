@@ -36,6 +36,8 @@ export function initPwa() {
   if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.BASE_URL === "/app/") {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});
+      // the saved photos and data stay on the device instead of being cleared when it runs short of room (Saqr 2026-12-22)
+      void navigator.storage?.persist?.().catch(() => false);
     });
   }
 }
