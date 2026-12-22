@@ -13,7 +13,7 @@ import { callPickupGuest, pushReadyOf } from "@/modules/cc/hall/PushRelay";
 import type { Order } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
-import { playCue, pingWaiter, unlockAudio, useNow } from "@/lib/service-calls";
+import { pingWaiter, unlockAudio, useNow } from "@/lib/service-calls";
 import { Button, Dialog, EmptyState, useToast } from "@/ui";
 import { useKitchen } from "@/modules/kitchen/useKitchen";
 import { ageLevel, ageMinutes, buildTickets, type Ticket } from "@/modules/kitchen/kds";
@@ -27,16 +27,6 @@ import { DRIVER, driverOf } from "../finance/delivery";
 import { assignDriver, callDriverAt, pickUp } from "../dispatch/ops";
 import { notifyMembers } from "../hall/staffPush";
 
-const say = (text: string) => {
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ar-EG";
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  } catch {
-    /* no speech on this device */
-  }
-};
 
 export default function PassPage() {
   const { L } = useT();
@@ -185,9 +175,7 @@ export default function PassPage() {
         if (readyRef.current.has(t.key)) void callPickupGuest(repo, rid, t.order.id, t.order.number, t.order.pager ?? null, true);
       }, ms);
     }
-    unlockAudio();
-    playCue("ticket");
-    say(t.order.pager ? `بيجر رقم ${t.order.pager}، طلبك جاهز` : `طلب رقم ${t.order.number}، جاهز`);
+    // النداء ما بيرنش على جهاز التسليم نفسه لكل قنوات البيع (Saqr 2026-12-22): بيوصل لموبايل الزبون وشاشة الاستلام بس
     toast({ title: L(`اتنادى على طلب #${t.order.number}`, `Called order #${t.order.number}`), tone: "success", duration: 1500 });
   };
   // «نادي المندوب» بيرن على موبايل المندوب مش على جهاز التسليم (Saqr 2026-12-21): المندوب المختار، أو كل مناديب الفرع لو لسه محدش اتحدد.
@@ -198,9 +186,7 @@ export default function PassPage() {
     const own = t.kind === "delivery" && t.order.source !== "aggregator";
     const to = (drv ? [drv] : own ? drivers : []).map((d) => driverOf(d).memberId).filter((x): x is string => !!x);
     if (!to.length) {
-      unlockAudio();
-      playCue("ticket");
-      say(`${drv ? `المندوب ${drv.name}` : "المندوب"}، طلب رقم ${t.order.number} جاهز`);
+      // من غير صوت على جهاز التسليم نفسه (Saqr 2026-12-22)
       toast({ title: L(`اتنادى على المندوب: طلب #${t.order.number}`, "Driver called"), tone: "success", duration: 1500 });
       return;
     }
