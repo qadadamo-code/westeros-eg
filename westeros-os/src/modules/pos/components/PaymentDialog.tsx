@@ -106,12 +106,6 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
   useEffect(() => {
     if (open) setSel(tenderOpts.find((o) => o.isDefault)?.key ?? tenderOpts[0]?.key ?? "cash");
   }, [open, tenderOpts]);
-  useEffect(() => {
-    if (!open) return;
-    setAmount(shareDue);
-    setTip(0);
-    setRef("");
-  }, [open, shareDue]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setTip(0), [method]);
 
   const isCash = method === "cash";
@@ -121,6 +115,14 @@ export function PaymentDialog({ open, onClose, check, payments, shares, tipsEnab
    */
   const keep = isCash && !shares && delivery && delivery.party > 0 && delivery.party < due && (delivery.mode === "daily" || (delivery.mode === "monthly" && delivery.partner)) && !captured.length ? (delivery.party as Units) : 0;
   const netDue = (due - keep) as Units;
+  // Saqr 2026-12-22: on open the amount must already be the net when the driver keeps his fee; it used to start at
+  // the full total (the keep effect didn't re-run), so «بالظبط» printed المدفوع = total + fee and a change of the fee.
+  useEffect(() => {
+    if (!open) return;
+    setAmount(keep ? netDue : shareDue);
+    setTip(0);
+    setRef("");
+  }, [open, shareDue]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (open) setAmount(keep ? netDue : shareDue);
   }, [keep]); // eslint-disable-line react-hooks/exhaustive-deps
