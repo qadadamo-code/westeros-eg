@@ -349,6 +349,8 @@ export interface OnlineDine {
 export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string; instaLink?: string; vfNo?: string; vfLink?: string }
 
 export interface MfgLists {
+  /** مين بيصنّع (Saqr 2026-12-22): on = بس المستخدمين اللي هنا يقدروا يصنّعوا؛ لكل واحد المنتجات المسموحة (فاضي = كل المنتجات) */
+  makers?: { on: boolean; by: Record<string, string[]> };
   /** المخازن (Saqr 2026-12-12): رف كل صنف في كل مخزن (locationId → itemId → "رف 1")، علشان الجرد يمشي بالترتيب */
   shelves?: Record<string, Record<string, string>>;
   /** الجرد السريع اليومي: الأصناف الغالية اللي بتتعد كل يوم (لحم، جبنة، صوصات) */

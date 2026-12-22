@@ -14,6 +14,8 @@ import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Swit
 import { deviceCode } from "@/modules/pos/sale";
 import { Confirm } from "../finance/ui";
 import { listsOf } from "../lib";
+import { categoriesOf } from "@/modules/production/defaults";
+import { cn } from "@/lib/cn";
 import { useDialogChanges, useDrafts } from "../Drafts";
 import { Head, Help, HelpLabel } from "../Help";
 import { allPrinters, savedPrintOf, withoutPrinter, withPrinter, withPrintFor } from "../print/setup";
@@ -199,6 +201,8 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   const [on, setOn] = useState(row ? row.status === "active" : true);
   const [code, setCode] = useState(d?.code ?? "");
   const [interactive, setInteractive] = useState(!!d?.interactive);
+  const [mfgCats, setMfgCats] = useState<string[]>(d?.mfgCats ?? []);
+  const cats = categoriesOf(settings);
   // طابعة الجهاز: بتاعته هو؛ جهاز قديم من غير طابعة بيبدأ من طابعة فواتير الفرع القديمة (وبتتعمل له نسخة لوحده)
   const printers = allPrinters(lists, branches.map((b) => b.id));
   const own = printers.find((p) => p.id === d?.printerId) ?? null;
@@ -266,9 +270,9 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
       }
       if (l !== lists) await db.update("mfgSettings", settings.id, { lists: l });
       if (row) {
-        await setDevice(db, row, { name: name.trim(), deviceKind: kind, code: main ? cleanCode || nextCode(all, d?.code ?? d?.currentCode, row.id) : null, interactive, printerId }, { status: on ? "active" : "off", branchId: branch });
+        await setDevice(db, row, { name: name.trim(), deviceKind: kind, code: main ? cleanCode || nextCode(all, d?.code ?? d?.currentCode, row.id) : null, interactive, printerId, ...(kind === "mfg" ? { mfgCats } : {}) }, { status: on ? "active" : "off", branchId: branch });
       } else {
-        const r = await defineDevice(db, { name, kind, branchId: branch, who: staff?.name ?? "", rows: all, extra: { interactive, printerId } });
+        const r = await defineDevice(db, { name, kind, branchId: branch, who: staff?.name ?? "", rows: all, extra: { interactive, printerId, ...(kind === "mfg" ? { mfgCats } : {}) } });
         if (!on) await db.update("staffRequests", r.id, { status: "off" });
         onCreated(r);
       }
@@ -292,7 +296,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
         printerId = uuid();
         await db.update("mfgSettings", settings.id, { lists: withPrinter(lists, { id: printerId, name: `طابعة ${newName}`, ip: "", paper: own.paper, kind: "receipt", branchId: row.branchId ?? branch }) });
       }
-      const r = await defineDevice(db, { name: newName, kind: d.deviceKind, branchId: row.branchId ?? branch, who: staff?.name ?? "", rows: all, extra: { interactive: !!d.interactive, printerId } });
+      const r = await defineDevice(db, { name: newName, kind: d.deviceKind, branchId: row.branchId ?? branch, who: staff?.name ?? "", rows: all, extra: { interactive: !!d.interactive, printerId, ...(d.mfgCats ? { mfgCats: d.mfgCats } : {}) } });
       toast({ tone: "success", title: `اتعمل «${newName}»`, description: "غيّر اسمه واكتب IP طابعته، وأول ما الجهاز الحقيقي يتفتح يختاره من القائمة." });
       onClose();
       onCreated(r);
@@ -310,7 +314,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
     toast({ tone: "success", title: `اتشال ${d?.name ?? "الجهاز"}` });
     onClose();
   };
-  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, النوع: kind, الفرع: branch, "شغال": on, الكود: code, "تفاعلي": interactive, "طابعة الفواتير": hasPrinter, "اسم الطابعة": pName, "IP الطابعة": pIp, "ورق الطابعة": paper, "إقفال تلقائي": dayHour, "منع الإقفال مع فواتير مفتوحة": dayBlock, "محطة الطباعة على الجهاز ده": host, "تنبيه وقوف المحطة": alertOn, "مدة التنبيه": alertMin, "مين يوصله التنبيه": [...alertTo].sort(), "الطابعة الاحتياطية": backup, "التحويل للاحتياطية بعد": backupSec }, save, onClose);
+  const guard = useDialogChanges(readOnly ? {} : { الاسم: name, النوع: kind, الفرع: branch, "شغال": on, الكود: code, "تفاعلي": interactive, "بيصنّع إيه": [...mfgCats].sort(), "طابعة الفواتير": hasPrinter, "اسم الطابعة": pName, "IP الطابعة": pIp, "ورق الطابعة": paper, "إقفال تلقائي": dayHour, "منع الإقفال مع فواتير مفتوحة": dayBlock, "محطة الطباعة على الجهاز ده": host, "تنبيه وقوف المحطة": alertOn, "مدة التنبيه": alertMin, "مين يوصله التنبيه": [...alertTo].sort(), "الطابعة الاحتياطية": backup, "التحويل للاحتياطية بعد": backupSec }, save, onClose);
   const kOpts = DEVICE_KINDS.filter((k) => kinds.includes(k.value));
 
   return (
@@ -343,6 +347,18 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
             {kind === "kitchen" ? <Switch checked={interactive} onChange={setInteractive} label={<HelpLabel label="جهاز تفاعلي" help="الشيف بيتعامل من الجهاز ده (بدأ، جاهز، خلصان) بصلاحية «التعامل مع شاشة المطبخ». الأجهزة التانية للعرض بس." />} /> : null}
             <Switch checked={on} onChange={setOn} label={<HelpLabel label="الجهاز شغال" help="الجهاز الموقوف ما بيفتحش لحد ما يتشغل تاني." />} />
           </div>
+          {kind === "mfg" ? (
+            <div className="grid gap-1.5">
+              <span className="text-[13px] font-semibold text-ink-2"><HelpLabel label="بيصنّع إيه" help="فئات المنتجات المصنعة اللي بتظهر في «تصنيع صنف» على الجهاز ده. ما تختارش ولا فئة = كل الفئات." /></span>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" disabled={readOnly} aria-pressed={!mfgCats.length} onClick={() => setMfgCats([])} className={cn("rounded-full border px-3 py-1.5 text-[13px] font-semibold", !mfgCats.length ? "border-primary bg-primary/15 text-primary" : "border-line text-ink-3")}>كل الفئات</button>
+                {cats.map((c) => {
+                  const sel = mfgCats.includes(c.id);
+                  return <button key={c.id} type="button" disabled={readOnly} aria-pressed={sel} onClick={() => setMfgCats(sel ? mfgCats.filter((x) => x !== c.id) : [...mfgCats, c.id])} className={cn("rounded-full border px-3 py-1.5 text-[13px] font-semibold", sel ? "border-primary bg-primary/15 text-primary" : "border-line text-ink-3")}>{c.name.ar}</button>;
+                })}
+              </div>
+            </div>
+          ) : null}
         </section>
 
         {prints ? (

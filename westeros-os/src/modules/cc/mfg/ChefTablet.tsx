@@ -21,6 +21,7 @@ import { buildPlan, type PlanRow } from "@/modules/production/plan";
 import { useProduction } from "@/modules/production/useProduction";
 import type { MfgProduct, RecipeCard } from "@/data/types";
 import { cardOf } from "./RecipeCard";
+import { useMakeAccess, type MakeAccess } from "./makeAccess";
 
 const MakeForm = lazy(() => import("@/modules/production/NewBatchPage").then((m) => ({ default: m.MakeForm })));
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -33,7 +34,9 @@ export default function ChefTablet() {
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
   const prod = useProduction();
-  const product = prod.productById.get(params.get("product") ?? "") ?? null;
+  const access = useMakeAccess();
+  const asked = prod.productById.get(params.get("product") ?? "") ?? null;
+  const product = asked && access.allows(asked) ? asked : null;
   const raw = (params.get("s") as Stage | null) ?? (product ? "qty" : "plan");
   const stage: Stage = product ? raw : "plan";
   const [run, setRun] = useState(0);
@@ -79,9 +82,13 @@ export default function ChefTablet() {
         <div className="h-1 bg-line/50"><div className="h-full bg-brass transition-all" style={{ width: `${((at + 1) / 4) * 100}%` }} /></div>
       </header>
       <main className="mx-auto max-w-6xl p-4 sm:p-6">
-        {!can("production.run") ? <EmptyState icon={<ShieldCheck />} title="تسجيل التشغيلات للشيف وفريق المطبخ" /> : prod.loading ? <Skeleton className="h-96" rounded="rounded-[24px]" /> : (
+        {!can("production.run") ? <EmptyState icon={<ShieldCheck />} title="تسجيل التشغيلات للشيف وفريق المطبخ" />
+          : prod.loading || access.loading ? <Skeleton className="h-96" rounded="rounded-[24px]" />
+          : !access.deviceOk ? <EmptyState icon={<ShieldCheck />} title="تصنيع الأصناف من جهاز المطبخ المركزي بس" body="افتح «تصنيع صنف» من التابلت المتعرف كجهاز المطبخ المركزي (إعدادات التشغيل ← التصنيع ← الأجهزة)." />
+          : !access.userOk ? <EmptyState icon={<ShieldCheck />} title="مش مسموحلك تصنّع" body="الإدارة بتحدد مين بيصنّع من إعدادات التشغيل ← التصنيع ← مين بيصنّع." />
+          : prod.loading ? <Skeleton className="h-96" rounded="rounded-[24px]" /> : (
           <>
-            {stage === "plan" ? <PlanStage prod={prod} onPick={start} /> : null}
+            {stage === "plan" ? <PlanStage prod={prod} access={access} onPick={start} /> : null}
             {stage === "steps" ? (
               <StepsStage products={withSteps} ticks={ticks} setTicks={setTicks} onDone={() => go("out")} />
             ) : null}
@@ -111,7 +118,7 @@ function BigButton({ children, icon, onClick, tone = "primary", className, disab
   );
 }
 
-function PlanStage({ prod, onPick }: { prod: ReturnType<typeof useProduction>; onPick: (p: MfgProduct) => void }) {
+function PlanStage({ prod, access, onPick }: { prod: ReturnType<typeof useProduction>; access: MakeAccess; onPick: (p: MfgProduct) => void }) {
   const levels = useLive("stockLevels").data;
   const moves = usePlanMoves(prod);
   const [all, setAll] = useState(false);
@@ -121,11 +128,11 @@ function PlanStage({ prod, onPick }: { prod: ReturnType<typeof useProduction>; o
     for (const l of levels) if (!prod.branchId || l.branchId === prod.branchId) onHand.set(l.itemId, (onHand.get(l.itemId) ?? 0) + l.qty);
     return buildPlan({ products: prod.products, items: prod.itemById, onHand, moves: moves.data.filter((m) => !prod.branchId || m.branchId === prod.branchId), batches: prod.batches, now: new Date().toISOString(), branchId: prod.branchId });
   }, [levels, moves.data, prod.products, prod.itemById, prod.batches, prod.branchId]);
-  const make = rows.filter((r) => r.status === "make");
+  const make = rows.filter((r) => r.status === "make" && access.allows(r.product));
   // nothing asked for today: straight to every product
   const showAll = all || (!moves.loading && !make.length);
   const n = q.trim().toLowerCase();
-  const shown = (showAll ? rows : make).filter((r) => r.product.active && searchHit(n, r.product.name.ar, r.product.code));
+  const shown = (showAll ? rows : make).filter((r) => r.product.active && access.allows(r.product) && searchHit(n, r.product.name.ar, r.product.code));
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">

@@ -20,6 +20,7 @@ import { useDb, useLive } from "@/data/hooks";
 import { useDraftGuard } from "../Drafts";
 import { Head, HelpLabel } from "../Help";
 import { DeviceList } from "../devices/DeviceList";
+import { MakersSettings } from "../mfg/MakersSettings";
 import { PrinterList } from "../print/PrinterList";
 import { CASHIER_KINDS, HALL_KINDS } from "../devices/model";
 import type { DriverRules, KitchenTicketDesign, KitchenTime, MfgSettings, PrintSetup } from "@/data/types";
@@ -38,7 +39,7 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
 const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
-type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers";
+type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -72,7 +73,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
-    : part === "mfg" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "طابعات الستيكرات" }]
+    : part === "mfg" ? [{ value: "devices", label: "الأجهزة" }, { value: "makers", label: "مين بيصنّع" }, { value: "printers", label: "طابعات الستيكرات" }]
     : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "zones", label: "مناطق التوصيل" }, { value: "zonesmap", label: "حدود المناطق على الخريطة" }, { value: "drivers", label: "المناديب" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
@@ -102,6 +103,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
         : part === "mfg" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["mfg"]} title="أجهزة المطبخ المركزي" help="الجهاز اللي بيتعرف هنا بيفتح على التصنيع على فرع المطبخ المركزي (تصنيع صنف، التشغيلات، الستيكرات)، وما بيفتحش الشاشة الرئيسية بتاعة الموبايل. افتح الشاشة دي من الجهاز نفسه واضغط «سجّله جهاز جديد» أو اختاره من القائمة." />
+        : s === "makers" ? <MakersSettings settings={settings} readOnly={readOnly} />
         : <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />)
         : s === "zones" ? <DeliverySection part="zones" />
         : s === "zonesmap" ? <Suspense fallback={<Skeleton className="h-40" />}><ZonesMap readOnly={readOnly} /></Suspense>

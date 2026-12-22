@@ -26,7 +26,7 @@ export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] 
   { value: "mfg", label: "جهاز المطبخ المركزي", note: "بيفتح على التصنيع (تصنيع صنف، التشغيلات، الستيكرات) على فرع المطبخ المركزي" },
 ];
 /** where a registered device opens (the phone home never opens on it) */
-export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/production" };
+export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/manufacturing" };
 /** the branches a device of these kinds can belong to: the central kitchen for manufacturing devices, the selling branches for the rest */
 export const branchesFor = <B extends { isCentral?: boolean | null }>(all: B[], kinds: DeviceKind[]): B[] => {
   if (!kinds.includes("mfg")) return all.filter((b) => !b.isCentral);
@@ -54,6 +54,8 @@ export interface DeviceData {
   approvedAt?: string;
   /** جهاز المطبخ التفاعلي: الشيف بيتعامل منه (جاهز، خلصان…)؛ أجهزة المطبخ التانية للعرض بس */
   interactive?: boolean;
+  /** جهاز المطبخ المركزي (Saqr 2026-12-22): فئات المنتجات المصنعة اللي بيصنعها؛ فاضي = كل الفئات */
+  mfgCats?: string[];
   /** طابعة الفواتير بتاعة الجهاز ده (Saqr 2026-12-08): a printer of the device's branch */
   printerId?: string | null;
   /** اتعرف من اعدادات التشغيل ولسه ما فيش جهاز اختاره */
