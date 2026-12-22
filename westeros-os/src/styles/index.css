@@ -151,8 +151,9 @@
     --color-primary: var(--sf-primary); --color-primary-foreground: var(--sf-primary-ink);
   }
   * { border-color: var(--sf-line); }
-  html { -webkit-text-size-adjust: 100%; overflow-x: clip; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; overflow-x: clip; overscroll-behavior-y: none; /* no pull-down refresh (Saqr 2026-12-22) */ -webkit-tap-highlight-color: transparent; }
   body {
+    overscroll-behavior-y: none;
     margin: 0;
     background: var(--sf-bg);
     color: var(--sf-ink);
