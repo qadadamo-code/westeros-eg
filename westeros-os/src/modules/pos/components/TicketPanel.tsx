@@ -1,6 +1,6 @@
 /** The current check: lines by course, live totals (@finance/tax), and the actions that move it along. */
 import { modText } from "@/lib/modCount";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
 import { ArrowLeftRight, BadgePercent, ChefHat, Flame, Minus, MoreHorizontal, PauseCircle, Plus, Printer, ReceiptText, Scissors, Send, ShoppingBag, Shuffle, Ticket, Trash2, Users, Wallet } from "lucide-react";
 import type { Check, Order, OrderItem, OrderItemStatus } from "@/data/types";
@@ -74,11 +74,31 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
   const order = orders[0];
   const anySent = items.some((i) => i.status !== "new" && i.status !== "void");
   const resend = !!a.onResend && anySent;
+  // أصناف مخفية تحت (Saqr 2026-12-22): ظل تحت القائمة لما فيه أصناف مش باينة (من غير زرار)
+  const scroller = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(0);
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 8) return setBelow(0);
+    const edge = el.getBoundingClientRect().bottom - 6;
+    let n = 0;
+    el.querySelectorAll("li[data-line]").forEach((li) => { if (li.getBoundingClientRect().bottom > edge) n++; });
+    setBelow(Math.max(1, n));
+  }, []);
+  useEffect(() => {
+    measure();
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [items, measure]);
 
   return (
     <section className={cn("flex min-h-0 flex-col bg-surface", className)} aria-label={L("الشيك الحالي", "Current check")}>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 thin-scrollbar">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroller} onScroll={measure} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 thin-scrollbar">
         {!live.length && !items.length ? (
           <div className="grid h-full min-h-48 place-items-center px-6 text-center">
             <div>
@@ -121,6 +141,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                     const added = isNew && anySent;
                     return (
                       <motion.li
+                        data-line
                         key={it.id}
                         layout={!reduced}
                         initial={reduced ? false : { opacity: 0, x: lang === "ar" ? -16 : 16, scale: 0.98 }}
@@ -201,6 +222,10 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
             </div>
           ))
         )}
+      </div>
+      {below ? (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/25 via-black/10 to-transparent" />
+      ) : null}
       </div>
 
       <div className="border-t border-line bg-surface-2/60 px-4 pt-3 pb-3">

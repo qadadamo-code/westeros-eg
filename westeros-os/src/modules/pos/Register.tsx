@@ -734,7 +734,8 @@ export default function Register() {
     setDlg(null);
     const next = afterPager.current;
     afterPager.current = null;
-    if (next === "draft" || (!check && draft.mode === "dine_in")) {
+    // a bill still loading on this screen (activeId set, check not read yet) is not a draft: the number goes on its order (Saqr 2026-12-22)
+    if (next === "draft" || (!check && !activeId && !opening.current && draft.mode === "dine_in")) {
       // no order yet: the number waits on the draft and goes on the order when it opens
       const d = { ...(pagerDraft.current ?? draft), pager: n };
       pagerDraft.current = null;
@@ -742,7 +743,8 @@ export default function Register() {
       void openWithPending(d);
       return;
     }
-    if (order) await run(() => db.update("orders", order.id, { pager: n }));
+    const target = order?.id ?? (opening.current ? (await opening.current.p.catch(() => null))?.orderId : null) ?? (activeId ? (await db.list("orders", { where: { checkId: activeId } }))[0]?.id : null);
+    if (target) await run(() => db.update("orders", target, { pager: n }));
     if (next === "send") await send(true);
     else if (next === "pay") pay(true);
   };
