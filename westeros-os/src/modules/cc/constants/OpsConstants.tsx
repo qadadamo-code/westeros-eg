@@ -72,7 +72,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
-    : part === "mfg" ? [{ value: "printers", label: "طابعات الستيكرات" }]
+    : part === "mfg" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "طابعات الستيكرات" }]
     : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "zones", label: "مناطق التوصيل" }, { value: "zonesmap", label: "حدود المناطق على الخريطة" }, { value: "drivers", label: "المناديب" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
@@ -100,7 +100,9 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={HALL_KINDS} title="أجهزة الصالة" help="أجهزة كابتن الأوردر (بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير، من غير دفع ولا فواتير مغلقة) وشاشات الهوست والخدمات. القائمة ظاهرة في كل أنظمة الصالة." />
         : <div className="grid gap-5">{branchPick}<Suspense fallback={<Skeleton className="h-40" />}><HallSettings hall={hallOf(lists, ob)} save={save} saveBranch={saveBranch} branchId={ob} readOnly={readOnly} /></Suspense></div>)
         : part === "tasks" ? <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>
-        : part === "mfg" ? <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />
+        : part === "mfg" ? (s === "devices"
+        ? <DeviceList settings={settings} readOnly={readOnly} kinds={["mfg"]} title="أجهزة المطبخ المركزي" help="الجهاز اللي بيتعرف هنا بيفتح على التصنيع على فرع المطبخ المركزي (تصنيع صنف، التشغيلات، الستيكرات)، وما بيفتحش الشاشة الرئيسية بتاعة الموبايل. افتح الشاشة دي من الجهاز نفسه واضغط «سجّله جهاز جديد» أو اختاره من القائمة." />
+        : <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />)
         : s === "zones" ? <DeliverySection part="zones" />
         : s === "zonesmap" ? <Suspense fallback={<Skeleton className="h-40" />}><ZonesMap readOnly={readOnly} /></Suspense>
         : s === "drivers" ? <DeliverySection part="drivers" />

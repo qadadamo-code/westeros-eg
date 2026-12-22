@@ -23,7 +23,7 @@ import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
 import { MembersPick } from "./MembersPick";
 import { StationPanel } from "../print/StationPanel";
 import { DeviceReport } from "./DevicesCard";
-import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
+import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, branchesFor, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
 
 /** الإعدادات المطلوبة عشان الجهاز يشتغل صح (Saqr 2026-12-08: علامة حمرا مع السبب) */
 function deviceIssues(x: { kind: DeviceKind; branchId: string | null; code: string | null; printer: { ip?: string } | null; stationOn: boolean; hasBox: boolean | null }): string[] {
@@ -56,7 +56,7 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
   const all = useDevices();
   const me = thisDeviceId();
   const mine = all.find((r) => r.id === me);
-  const tills = branches.filter((b) => !b.isCentral);
+  const tills = branchesFor(branches, kinds);
   const bName = (id: string | null) => branches.find((b) => b.id === id)?.name.ar ?? "—";
   const [fKind, setFKind] = useState<string>(ALL);
   const [fBranch, setFBranch] = useState<string>(ALL);
@@ -191,7 +191,7 @@ function DeviceDialog({ settings, row, kinds, readOnly, onClose, onCreated }: { 
   const { staff, branches, branchId } = useSession();
   const all = useDevices();
   const lists = listsOf(settings);
-  const tills = branches.filter((b) => !b.isCentral);
+  const tills = branchesFor(branches, kinds);
   const d = row ? deviceOf(row) : null;
   const [name, setName] = useState(d?.name ?? "");
   const [kind, setKind] = useState<DeviceKind>(d?.deviceKind ?? kinds[0]);

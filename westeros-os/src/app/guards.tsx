@@ -10,6 +10,8 @@ import { EmptyState, LinkButton } from "@/ui";
 import { homeFor } from "@/modules/registry";
 import { lastScreenOf } from "@/auth/lastScreen";
 import { usePhoneHome } from "@/modules/cc/home/usePhoneHome";
+import { DEVICE_HOME, useThisDevice } from "@/modules/cc/devices/model";
+import { setViewBranch } from "@/auth/viewBranch";
 import { screenAllowed } from "@/modules/screens";
 import { useScreenAccess } from "@/shell/useScreenAccess";
 import { Mark } from "@/shell/Logo";
@@ -64,7 +66,14 @@ export function RoleHome() {
   const home = usePhoneHome();
   // نستنى أنواع المستخدمين تحمل، وإلا الشاشات كلها بتبان مسموحة ويروح على شاشة مش ليه (Saqr 2026-12-15 16:00)
   const types = useLive("mfgSettings");
+  const device = useThisDevice();
   if (!home.ready || types.loading) return null;
+  // جهاز المطبخ المركزي (Saqr 2026-12-22): بيفتح على التصنيع على فرعه
+  const fixed = device.active && device.data ? DEVICE_HOME[device.data.deviceKind] : undefined;
+  if (fixed) {
+    if (device.row?.branchId) setViewBranch(device.row.branchId);
+    return <Navigate to={fixed} replace />;
+  }
   const last = lastScreenOf(staff?.id);
   return <Navigate to={home.on ? "/home" : last ?? homeFor(role)} replace />;
 }

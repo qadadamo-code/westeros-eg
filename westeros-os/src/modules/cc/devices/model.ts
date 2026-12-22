@@ -12,7 +12,7 @@ import { loadRaw, saveRaw } from "@/lib/storage";
 import { nowIso } from "@/lib/time";
 import { keepReceiptPrinter } from "../print/setup";
 
-export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain" | "host" | "services" | "kiosk";
+export type DeviceKind = "main" | "entry" | "callcenter" | "kitchen" | "captain" | "host" | "services" | "kiosk" | "mfg";
 export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] = [
   { value: "main", label: "كاشير رئيسي", note: "بيدفع ويفتح ويقفل الوردية والدرج ويطبع الفواتير" },
   { value: "entry", label: "مساعد إدخال طلبات", note: "بيدخل الطلبات ويبعتها للمطبخ بس: من غير دفع ولا وردية ولا فواتير" },
@@ -22,7 +22,17 @@ export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] 
   { value: "captain", label: "كابتن أوردر", note: "بيدخل طلبات الصالة ويبعتها للمطبخ وتتسجل عند الكاشير: من غير دفع ولا طلبات تانية ولا فواتير مغلقة" },
   { value: "host", label: "شاشة الهوست", note: "استقبال الزباين والحجوزات وتوزيع الترابيزات" },
   { value: "services", label: "شاشة الخدمات", note: "نداءات الترابيزات وطلبات الخدمة في الصالة" },
+  // جهاز المطبخ المركزي (Saqr 2026-12-22): بيفتح على التصنيع على فرع المطبخ المركزي
+  { value: "mfg", label: "جهاز المطبخ المركزي", note: "بيفتح على التصنيع (تصنيع صنف، التشغيلات، الستيكرات) على فرع المطبخ المركزي" },
 ];
+/** where a registered device opens (the phone home never opens on it) */
+export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/production" };
+/** the branches a device of these kinds can belong to: the central kitchen for manufacturing devices, the selling branches for the rest */
+export const branchesFor = <B extends { isCentral?: boolean | null }>(all: B[], kinds: DeviceKind[]): B[] => {
+  if (!kinds.includes("mfg")) return all.filter((b) => !b.isCentral);
+  const c = all.filter((b) => b.isCentral);
+  return c.length ? c : all;
+};
 /** the kinds each tab of اعدادات التشغيل lists (Saqr 2026-12-08) */
 export const HALL_KINDS: DeviceKind[] = ["captain", "host", "services"];
 /** devices that print customer receipts on a printer of their own */
