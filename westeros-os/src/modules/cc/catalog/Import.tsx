@@ -9,7 +9,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { Button, Dialog, Select, useToast } from "@/ui";
 import { onImportProgress } from "../importProgress";
 import { readTable } from "../xlsx";
-import { useAreaOrNull } from "../useAccess";
+import { useExcelRight } from "../useAccess";
 
 export interface ImportField {
   /** the name the importer reads the value by */
@@ -33,6 +33,7 @@ const norm = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").re
 export function ExcelImport({ fields, run, skipNote = "من غير كود، أو كود جديد من غير اسم.", noun = "أصناف" }: { /** what the rows are, plural: أصناف، موظفين */ noun?: string; /** the first field is the code the rows are matched on */ fields: ImportField[]; run: (rows: Record<string, string>[], dry: boolean) => Promise<ImportPlan>; /** which rows the importer leaves out */ skipNote?: string }) {
   const file = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const canImport = useExcelRight("import");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<{ name: string; head: string[]; body: string[][] } | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
@@ -76,8 +77,7 @@ export function ExcelImport({ fields, run, skipNote = "من غير كود، أو
     }
   };
   // inside a tab that checks permissions: shown only with استيراد
-  const area = useAreaOrNull();
-  if (area && !area.import) return null;
+  if (!canImport) return null;
   const options = sheet ? [{ value: "", label: "— لا يُسحب —" }, ...sheet.head.map((h, i) => ({ value: String(i), label: `${h || `عمود ${i + 1}`}${sheet.body[0]?.[i] ? ` (مثال: ${sheet.body[0][i].slice(0, 24)})` : ""}` }))] : [];
   return (
     <>

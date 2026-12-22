@@ -3,6 +3,7 @@
  * مطابقة يومية (مبيعات كل يوم، المتوقع يوصل، اللي وصل، المتأخر)، مطابقة كشف البنك من Excel، تنبيهات، وتقرير شهري.
  */
 import { useMemo, useRef, useState } from "react";
+import { useExcelRight } from "../useAccess";
 import { AlertTriangle, CreditCard, FileUp, Landmark, Percent, Plus, Receipt, Trash2, Wallet } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
@@ -236,7 +237,8 @@ function BankMatch({ fin, m, days }: { fin: Fin; m: VisaMachine; days: VisaDay[]
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
-  const can = useFinPerms().has("vouchers");
+  const xlsOk = useExcelRight("import");
+  const can = useFinPerms().has("vouchers") && xlsOk;
   const file = useRef<HTMLInputElement>(null);
   const [table, setTable] = useState<{ head: string[]; body: string[][] } | null>(null);
   const [map, setMap] = useState<Mapping>({ date: -1, amount: -1, ref: -1 });

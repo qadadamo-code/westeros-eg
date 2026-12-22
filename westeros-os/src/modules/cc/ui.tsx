@@ -1,5 +1,5 @@
 /** Shared pieces of the Cost Control screens. */
-import { useAreaOrNull } from "./useAccess";
+import { useExcelRight } from "./useAccess";
 import { itemCode } from "@/lib/codes";
 import { useRef, type ReactNode } from "react";
 import { Camera, Download, Trash2 } from "lucide-react";
@@ -105,8 +105,8 @@ export function ReadOnly({ label, children }: { label: ReactNode; children: Reac
 export function ExportButton({ file, head, rows, size, disabled }: { file: string; head: string[]; rows: () => Cell[][]; size?: "sm" | "md"; disabled?: boolean }) {
   const { toast } = useToast();
   // inside a tab that checks permissions: shown only with تصدير
-  const area = useAreaOrNull();
-  if (area && !area.export) return null;
+  const may = useExcelRight("export");
+  if (!may) return null;
   return (
     <Button type="button" variant="secondary" size={size} icon={<Download />} disabled={disabled} onClick={() => {
       const r = rows();

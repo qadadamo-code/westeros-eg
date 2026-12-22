@@ -4,6 +4,7 @@
  * order code, and recording the payout / collection in one click (./settle).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useExcelRight } from "../useAccess";
 import { AlertTriangle, Bike, FileSpreadsheet, MessageCircle, Smartphone, Wallet } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { Units } from "@/lib/money";
@@ -38,6 +39,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const [theirs, setTheirs] = useState<{ code: string; total: number }[] | null>(null);
   const [pay, setPay] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const xlsOk = useExcelRight("import");
   const { toast } = useToast();
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" icon={<MessageCircle />} onClick={statement}>كشف واتساب</Button>
-          <Button size="sm" variant="outline" icon={<FileSpreadsheet />} onClick={() => file.current?.click()}>مطابقة كشفهم (إكسل)</Button>
+          {xlsOk ? <Button size="sm" variant="outline" icon={<FileSpreadsheet />} onClick={() => file.current?.click()}>مطابقة كشفهم (إكسل)</Button> : null}
           {readOnly ? null : <Button size="sm" icon={<Wallet />} onClick={() => setPay(true)}>{p.kind === "app" ? "تسجيل تحويل" : "تسجيل توريد"}</Button>}
           <input ref={file} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         </div>

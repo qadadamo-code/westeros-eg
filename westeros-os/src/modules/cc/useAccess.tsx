@@ -8,6 +8,7 @@ import { useLive } from "@/data/hooks";
 import { Card, EmptyState } from "@/ui";
 import { memberMay, type Act } from "./access";
 import { listsOf } from "./lib";
+import { memberCan } from "./perms";
 import { useSettled } from "@/pages/NotFound";
 
 /** may the signed-in employee do `act` on `area`? */
@@ -26,8 +27,16 @@ const ALL_ON: AreaRights = { view: true, add: true, edit: true, delete: true, im
 export function useArea(): AreaRights {
   return useContext(Ctx) ?? ALL_ON;
 }
-/** the same, or null outside a tab (the export and import buttons hide only inside one) */
+/** the same, or null outside a tab */
 export const useAreaOrNull = () => useContext(Ctx);
+/** تصدير/استيراد إكسل (Saqr 2026-12-22): inside a tab its own right, everywhere else the الإكسل permission of the role */
+export function useExcelRight(act: "export" | "import"): boolean {
+  const area = useContext(Ctx);
+  const { staff } = useSession();
+  const settings = useLive("mfgSettings").data[0];
+  if (area) return area[act];
+  return memberCan(staff, settings ? listsOf(settings) : null, act === "export" ? "data.export" : "data.import");
+}
 
 /**
  * A tab that checks permissions: without مشاهدة it goes to the first tab of the screen the employee may see

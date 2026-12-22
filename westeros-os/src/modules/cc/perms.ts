@@ -75,6 +75,14 @@ export const POS_PERMS = [
   { id: "pos.kitchenCopy", label: "طباعة نسخة مكررة للمطبخ", help: "في نظام المطبخ بالطابعات: يطبع طلبية المطبخ تاني في أي وقت، حتى لو الفاتورة مقفولة (الورقة اتلفت أو ضاعت)، ومكتوب عليها «نسخة مكررة» ووقت إرسال الطلب الأصلي. ما بتغيرش أي حاجة في الطلب (Saqr 2026-12-20)." },
   { id: "pos.print", label: "طباعة الشيك والفاتورة", help: "في نظام الخدمة الكاملة: يطبع الشيك المبدئي والفاتورة. الويتر اللي بيدخل الطلبات من غيرها ما يقدرش يطبع (Saqr 2026-11-29)." },
 ] as const;
+/** الإكسل (Saqr 2026-12-22): تصدير واستيراد بصلاحية في كل الجداول. جوه خانة ليها صلاحيات (جدول الصلاحيات فوق) بيمشي
+ *  «تصدير»/«استيراد» بتاع الخانة، وفي باقي الجداول بتمشي الصلاحيتين دول. */
+export const DATA_PERMS = [
+  { id: "data.export", label: "تصدير إكسل", help: "يطلّع أي جدول ملف إكسل. في الخانات اللي ليها صلاحيات في الجدول فوق، بيمشي «تصدير» بتاع الخانة." },
+  { id: "data.import", label: "استيراد من إكسل", help: "يسحب بيانات من ملف إكسل لأي جدول بيقبل استيراد. في الخانات اللي ليها صلاحيات في الجدول فوق، بيمشي «استيراد» بتاع الخانة." },
+] as const;
+/** a role saved after the الإكسل permissions came (its list says what it has; before, admin and manager kept them) */
+const DATA_MARK = "data.v1";
 /** شاشة المطبخ (Saqr 2026-11-27) */
 export const KITCHEN_PERMS = [
   { id: "kitchen.interact", label: "التعامل مع شاشة المطبخ", help: "على جهاز المطبخ التفاعلي (اعدادات التشغيل ← المطبخ): يعمل بيتعمل وجاهز وخلصان ويرجع الطلبات. من غيرها الشاشة للعرض بس. لو مفيش جهاز مطبخ تفاعلي متحدد، المطبخ بيشتغل زي الأول (Saqr 2026-12-04)." },
@@ -84,7 +92,7 @@ export const KITCHEN_PERMS = [
 export const APPROVAL_PERMS = [
   { id: "approve.remote", label: "يستقبل طلبات الموافقة على موبايله", help: "لما حد يطلب موافقة (خصم، إلغاء صنف أو طلب، تعديل، مرتجع) ويدوس «اطلب من المدير على موبايله»، موبايله يرن ويطلع إشعار كل 3 ثواني، ويشوف مين طلب والسبب، ويوافق بالرقم السري أو يرفض. لازم الدور يكون مستوى مدير أو أعلى. لو مفيش ولا دور متعلم عليها، الطلب بيروح لكل المديرين." },
 ] as const;
-export type SupplyPerm = (typeof STORE_QR_PERMS)[number]["id"] | (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"];
+export type SupplyPerm = (typeof STORE_QR_PERMS)[number]["id"] | (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"] | (typeof DATA_PERMS)[number]["id"];
 
 /** what each screen lets its users do: the line under the screen's tick */
 export const SCREEN_HELP: Record<string, string> = {
@@ -128,6 +136,7 @@ export function permGroups(financeOn: boolean): PermGroup[] {
     { id: "pos", title: "الكاشير", items: POS_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "approval", title: "موافقة المدير من موبايله", note: "مدة الرنين واللي بيحصل لو محدش رد بيتحددوا تحت لكل دور (للطلبات اللي بيعملها مستخدمين الدور).", items: APPROVAL_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "kitchen", title: "المطبخ", items: KITCHEN_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
+    { id: "data", title: "الإكسل: تصدير واستيراد", note: "للجداول اللي برا جدول الصلاحيات فوق. الخانات اللي فيه بيمشي فيها «تصدير» و«استيراد» بتاعها.", items: DATA_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "money", title: "الأسعار والتكاليف", items: [{ id: "prices", label: "رؤية الأسعار والتكاليف", help: "يشوف أسعار الشراء وتكلفة الوصفات والتشغيلات. من غيرها الأرقام دي بتظهر مخفية." }] },
     ...(financeOn ? [{ id: "finance", title: "الحسابات", note: "تشتغل لما شاشة الحسابات تكون متعلم عليها.", items: FIN_PERMS.map((p) => ({ id: `fin:${p.id}`, label: p.label, help: FIN_HELP[p.id] ?? "" })) }] : []),
     { id: "admin", title: "الإدارة", items: [{ id: "restore", label: "الاسترجاع من السجل", help: "يرجع عن إضافة أو تعديل أو حذف من السجل والاسترجاع. تحتاج شاشة المستخدمين." }] },
@@ -135,14 +144,19 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
-  manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
+  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "data.export", "data.import"],
+  manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "data.export", "data.import"],
   chef: ["kitchen.interact", "store.qrTemp"],
   kitchen: ["kitchen.interact", "store.qrTemp"],
   cashier: ["pos.print", "pos.kitchenCopy"],
 };
 /** the permissions in `perms` a role has: its ticked list, else what its level allowed */
-export const otherPermsOf = (t: MfgUserType): string[] => t.perms ?? LEVEL_PERMS[t.role];
+export const otherPermsOf = (t: MfgUserType): string[] => {
+  if (!t.perms) return LEVEL_PERMS[t.role];
+  // saved before the الإكسل permissions: admin and manager keep exporting and importing as they did
+  if (!t.perms.includes(DATA_MARK) && (t.role === "admin" || t.role === "manager")) return [...t.perms, "data.export", "data.import"];
+  return t.perms;
+};
 
 /** الإدارة: the owner and the users-management level (المستخدمين) */
 export const isManagement = (member: { role: string } | null | undefined) => member?.role === "owner" || member?.role === "admin";
@@ -164,7 +178,7 @@ export function rolePatch(ids: Set<string>): Pick<MfgUserType, "access" | "acces
     access: areas().flatMap((a) => a.acts.map((x) => accessKey(a.id, x))).filter((k) => ids.has(`acc:${k}`)),
     accessVer: 2,
     screens: screensFromAccess([...ids].filter((k) => k.startsWith("acc:")).map((k) => k.slice(4))),
-    perms: [...STORE_QR_PERMS, ...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS].map((p) => p.id).filter((p) => ids.has(p)),
+    perms: [...[...STORE_QR_PERMS, ...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS, ...DATA_PERMS].map((p) => p.id).filter((p) => ids.has(p)), DATA_MARK],
     seePrices: ids.has("prices"),
     finance: FIN_PERMS.map((p) => p.id).filter((p) => ids.has(`fin:${p}`)),
     restore: ids.has("restore"),

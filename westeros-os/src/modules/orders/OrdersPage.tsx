@@ -3,6 +3,7 @@
  * with filters, search, a detail drawer (items trail, payments, receipts + ETA), reprint and manager-approved refunds.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useExcelRight } from "@/modules/cc/useAccess";
 import { addDay, workDayOf, workDayRange } from "@/lib/workDay";
 import { closePaidOrders } from "../kitchen/ops";
 import { useNavigate } from "react-router-dom";
@@ -220,6 +221,7 @@ export default function OrdersPage() {
   };
 
   // تصدير الطلبات الظاهرة لإكسل (Saqr 2026-12-06)
+  const xlsOut = useExcelRight("export");
   const exportRows = () => {
     const head = ["#", "التاريخ", "الوقت", "النوع", "ترابيزة / عميل", "الحالة", "الدفع", "مرتجع", "الإيصال", "الإجمالي"];
     downloadXlsx("الطلبات", head, rows.map((o) => {
@@ -288,7 +290,7 @@ export default function OrdersPage() {
             {rows.length} {L("طلب", "orders")}
             {seeTotals ? <> · {L("الإجمالي", "Total")} <b className="text-ink"><Money value={shownTotals.bills} /></b>{payF.length ? <> · {L("بالطرق المختارة", "By picked methods")} <b className="text-brass-text"><Money value={shownTotals.byPick} /></b></> : null}</> : null}
           </span>
-          <Button size="sm" variant="outline" icon={<FileSpreadsheet className="size-4" />} disabled={!rows.length} onClick={exportRows}>{L("تصدير إكسل", "Export to Excel")}</Button>
+          {xlsOut ? <Button size="sm" variant="outline" icon={<FileSpreadsheet className="size-4" />} disabled={!rows.length} onClick={exportRows}>{L("تصدير إكسل", "Export to Excel")}</Button> : null}
         </div>
         {rows.length ? (
           <Table
