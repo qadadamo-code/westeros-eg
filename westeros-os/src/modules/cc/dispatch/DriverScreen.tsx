@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { Badge, Dialog, EmptyState, useToast } from "@/ui";
 import { useRiderGps } from "@/modules/delivery/useRiderGps";
-import { driverOf, methodOfOrder, methodsOf, takenAtTill } from "../finance/delivery";
+import { driverOf, methodOfOrder, methodsOf, driverKeeps } from "../finance/delivery";
 import { canAt, customerPoint, metersBetween } from "./rules";
 import { useDispatch, type DRow } from "./useDispatch";
 import { arrive, deliver, navUrl, pickUp, PROBLEMS, reportProblem, waUrl, type ProblemKind } from "./ops";
@@ -62,7 +62,7 @@ export default function DriverScreen() {
   const gps = useRiderGps(db, me && staff ? staff.id : null, !!me, onRoad || active.some((r) => r.stage === "pass"));
   const fix = gps.last ? { lat: gps.last.lat, lng: gps.last.lng, accuracy: gps.last.accuracy } : null;
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
-  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
   const wallet = me ? walletOf(rows, me.id, share) : null;
   const level = wallet ? cashLevel(wallet.cash, rules.maxCash ?? 0) : "ok";
   const today = new Date().toDateString();

@@ -20,9 +20,8 @@ import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "@/modules/pos/drawer";
 import { closeCheck, takePayment } from "@/modules/pos/sale";
-import { DRIVER, driverOf, methodOfOrder, methodsOf, takenAtTill } from "../finance/delivery";
+import { collectMode, DRIVER, driverOf, driverKeeps, methodOfOrder, methodsOf } from "../finance/delivery";
 import { driverRulesOf } from "./rules";
-import { needsProvider, ProviderPick, useProviders } from "@/modules/pos/components/ProviderPick";
 import { useDispatch, type DRow } from "./useDispatch";
 import { cashLevel, walletOf } from "./wallet";
 
@@ -79,11 +78,12 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
   const mfg = useLive("mfgSettings").data[0] ?? null;
   const rules = driverRulesOf(printOf(listsOf(mfg), branchId).driverRules);
-  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
   const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
   const [busy, setBusy] = useState(false);
-  const providers = useProviders();
+  // شركة توصيل باشتراك شهري (سبيد): المندوب خد نصيبها من الزبون، فبيتسجل على الطلب علشان يتخصم من الوردية ومش يتحسب في التسوية
+  const atTill = (o: DRow["o"]) => { const m = methodOfOrder(methods, o); return m && collectMode(m) === "monthly" && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
   const w = pick ? list.find((x) => x.d.id === pick.id)?.w ?? null : null;
 
   const settle = async (pin: boolean) => {
@@ -100,7 +100,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
         if (fresh.status !== "open" && fresh.status !== "bill_requested") continue;
         if (due > 0) await takePayment(db, fresh, { method: "cash", amount: due as Units, tip: 0 as Units, tendered: null, reference: `توريد ${pick.name}` });
         await closeCheck(db, fresh.id, { shift, device, background: true });
-        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
+        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at, ...(atTill(r.o) ? { feeAtTill: atTill(r.o) } : {}) } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
         done.push({ number: r.o.number, amount: due, fee: Math.max(0, share(r.o)) });
       }
       // الفواتير المدفوعة بغير الكاش اللي فضلت مفتوحة: خدمته بتتحسب له والفاتورة بتتقفل دلوقتي (Saqr 2026-12-16)
@@ -110,7 +110,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
         if (fresh.status !== "open" && fresh.status !== "bill_requested") continue;
         if (fresh.total - (fresh.paid ?? 0) > 0) continue;
         await closeCheck(db, fresh.id, { shift, device, background: true });
-        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
+        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at, ...(atTill(r.o) ? { feeAtTill: atTill(r.o) } : {}) } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
         done.push({ number: r.o.number, amount: 0, fee: Math.max(0, share(r.o)), prepaid: true });
       }
       const cash = done.reduce((a, x) => a + x.amount, 0);
@@ -160,7 +160,6 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
                 <span className="num text-end">{money(r.due)}</span>
                 <span className="num text-end text-muted">{f ? `-${money(f)}` : "—"}</span>
                 <span className="num text-end font-semibold">{money(r.due - f)}</span>
-                {needsProvider(r.o, providers) ? <div className="col-span-4 justify-self-start"><ProviderPick order={r.o} /></div> : null}
               </div>
             ); })}
             {w.prepaid.map((r) => { const f = Math.max(0, share(r.o)); return (
@@ -178,7 +177,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
           {/* من غير رقم المندوب السري (Saqr 2026-12-22): الكاشير ما بيورّد إلا لما يستلم الفلوس بإيده */}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setPick(null)}>رجوع</Button>
-            <Button loading={busy} disabled={[...w.orders, ...w.prepaid].some((r) => needsProvider(r.o, providers))} onClick={() => void settle(false)}>{w.balance < 0 ? "دفعتله المبلغ" : "استلمت المبلغ"}</Button>
+            <Button loading={busy} onClick={() => void settle(false)}>{w.balance < 0 ? "دفعتله المبلغ" : "استلمت المبلغ"}</Button>
           </div>
         </div>
       ) : null}

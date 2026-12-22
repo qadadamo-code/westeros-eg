@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { Badge, Card, CardHeader, EmptyState, Segmented, Select, Skeleton, Tabs, useToast } from "@/ui";
 import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
-import { driverOf, methodOfOrder, methodsOf, takenAtTill } from "../finance/delivery";
+import { driverOf, methodOfOrder, methodsOf, driverKeeps, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver, markDelivered, PROBLEMS, reportProblem } from "./ops";
@@ -58,7 +58,7 @@ export default function SupervisorPage() {
     return p;
   }, [shop, drivers, locations, live, rules.staleGpsMin, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const share = (o: Pick<(typeof rows)[number]["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
+  const share = (o: Pick<(typeof rows)[number]["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
   const walletFor = (id: string) => walletOf(rows, id, share);
   const assign = async (o: (typeof rows)[number]["o"], id: string) => {
     // فوق حد الكاش (Saqr 2026-12-11): يورّد الأول قبل ما ياخد طلب جديد

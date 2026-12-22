@@ -89,10 +89,7 @@ export const providersFor = (methods: DeliveryMethod[], branchId: string | null 
   const on = methods.filter((m) => m.active && (!branchId || !(m.branchIds ?? []).length || (m.branchIds ?? []).includes(branchId)));
   return [...on.filter((m) => m.isDefault), ...on.filter((m) => !m.isDefault)];
 };
-/**
- * طريقة التوصيل بتاعة الطلب. طلب من غير مقدم خدمة مالوش طريقة: الكاشير لازم يحدده (Saqr 2026-12-22 20:30، مش افتراضي)،
- * من شاشة الدفع أو طلبات التوصيل أو التوريد (ProviderPick).
- */
+/** طريقة التوصيل بتاعة الطلب (مقدم الخدمة اللي اتحدد عند الكاشير) */
 export const methodOfOrder = (methods: DeliveryMethod[], o: { delivery?: { providerId?: string | null } | null; branchId?: string | null }): DeliveryMethod | undefined => {
   const id = o.delivery?.providerId;
   return id ? methods.find((x) => x.id === id) : undefined;
@@ -108,6 +105,11 @@ export const onInvoice = (m: DeliveryMethod) => m.type === "own" || m.collection
 export const collectMode = (m: DeliveryMethod): "daily" | "monthly" | "outside" => (m.type === "own" ? "daily" : m.collection === "monthly" ? "monthly" : m.collection === "outside" ? "outside" : "daily");
 /** what the driver takes from the cashier for one bill's fee */
 export const takenAtTill = (m: DeliveryMethod, fee: Units): Units => (collectMode(m) === "daily" ? feeSplit(m, fee).party : 0);
+/**
+ * اللي مندوب الطلب بيخصمه لنفسه قبل ما يورّد (Saqr 2026-12-22، توريد مندوب «سبيد»): «يومي من الكاشير»، وكمان شركة توصيل
+ * باشتراك شهري متربطة بشركة ونصيبها بيتحصّل مع المندوب (زي شاشة الدفع). takenAtTill كان بيرجّع صفر للشهري فالتوريد ما خصمش.
+ */
+export const driverKeeps = (m: DeliveryMethod, fee: Units): Units => (collectMode(m) === "daily" || (collectMode(m) === "monthly" && !!m.partnerId && m.viaDriver !== false) ? feeSplit(m, fee).party : (0 as Units));
 /** the beneficiary's share in percent; the restaurant's own fee has none */
 export const shareOf = (m: DeliveryMethod) => (m.beneficiary === "restaurant" ? 0 : Math.min(100, Math.max(0, m.sharePct)));
 

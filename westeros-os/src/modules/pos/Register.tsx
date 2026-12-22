@@ -35,7 +35,6 @@ import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
 import DriverPush from "@/modules/cc/dispatch/DriverPush";
-import { needsProvider, ProviderPick, useProviders } from "./components/ProviderPick";
 import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
 import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
 import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
@@ -79,7 +78,7 @@ import { useChannelName } from "./channelName";
 import { openCashDrawer } from "./drawer";
 import { opensDrawer, payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
-import { collectMode, DRIVER, driverOf, feeSplit, methodOfOrder, methodsOf, shareOf, takenAtTill } from "@/modules/cc/finance/delivery";
+import { collectMode, DRIVER, driverOf, feeSplit, methodOfOrder, methodsOf, shareOf, driverKeeps, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
@@ -228,9 +227,6 @@ export default function Register() {
   const [chFilter, setChFilter] = useState<string | null>(null);
 
   const order = orders[0] ?? null;
-  // طلب توصيل من غير مقدم خدمة: الكاشير يحدده قبل الدفع (Saqr 2026-12-22 20:30)
-  const provList = useProviders();
-  const noProv = orders.find((x) => x.mode === "delivery" && needsProvider(x, provList)) ?? null;
   const live = check && (check.status === "open" || check.status === "bill_requested");
   const kind: Kind = check ? (order?.pickupAt ? "pickup" : (order?.mode ?? "dine_in")) : draft.pickup ? "pickup" : draft.mode;
   const tableIds = check ? check.tableIds : draft.tableIds;
@@ -1677,16 +1673,10 @@ export default function Register() {
           requireShift(() => void owner.guard("الدفع").then((ok) => ok && setDlg("pay")));
         }}
       />
-      <Dialog open={dlg === "pay" && !!noProv} onClose={() => setDlg(null)} size="sm" title={L("حدد مقدم خدمة التوصيل", "Pick the delivery provider")}>
-        <div className="grid gap-3">
-          <p className="text-[14px] text-ink-2">{L("طلب التوصيل ده ما اتحددلوش مقدم خدمة، فنصيب المندوب من الرسوم مش هيتحسب. حدده الأول وبعدين كمّل الدفع.", "This delivery order has no provider; pick one first.")}</p>
-          {noProv ? <ProviderPick order={noProv} /> : null}
-        </div>
-      </Dialog>
       <PaymentDialog
         channelId={channel?.id ?? null}
         providerId={order?.delivery?.providerId ?? null}
-        open={dlg === "pay" && !noProv}
+        open={dlg === "pay"}
         onClose={() => setDlg(null)}
         check={check}
         payments={payments}
@@ -1726,7 +1716,7 @@ export default function Register() {
         setDlg(null);
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
-      <DeliveryBoard feeShare={(o) => { const m = methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.flatMap((d) => [{ id: d.id, name: d.name }, ...(driverOf(d).memberId ? [{ id: driverOf(d).memberId!, name: d.name }] : [])])}
+      <DeliveryBoard feeShare={(o) => { const m = methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.flatMap((d) => [{ id: d.id, name: d.name }, ...(driverOf(d).memberId ? [{ id: driverOf(d).memberId!, name: d.name }] : [])])}
         onHandover={drivers.length ? () => setDlg("handover") : undefined /* توريد المندوب من شاشة طلبات التوصيل (Saqr 2026-12-22) */}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <HandoverDialog open={dlg === "handover"} onClose={() => setDlg(null)} shift={shift ?? null} device={device} />

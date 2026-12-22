@@ -5,7 +5,6 @@
  *   - search + filters (invoice, delivery state, driver); the total of what is shown
  *   - order: open in the kitchen, open at the pass, open on the road, open delivered, then closed on the road, at the pass, delivered
  */
-import { needsProvider, ProviderPick, useProviders } from "./ProviderPick";
 import { useEffect, useMemo, useState } from "react";
 import { Bike, Search } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -85,7 +84,6 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
   const [inv, setInv] = useState("");
   const [st, setSt] = useState("");
   const [drv, setDrv] = useState("");
-  const providers = useProviders();
 
   const rows = useMemo(() => {
     const checkById = new Map(checks.map((c) => [c.id, c]));
@@ -153,7 +151,6 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
                   </span>
                 </button>
                 {/* خرج للتوصيل / اتسلم: بيحددها المندوب من شاشته، مش الكاشير (Saqr 2026-12-02) */}
-                {needsProvider(r.o, providers) ? <ProviderPick order={r.o} /> : null}
               </div>
             ))}
           </div>
