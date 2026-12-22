@@ -1131,7 +1131,18 @@ export default function Register() {
     if (!(await run(() => takePayment(db, check, { method: "customer", amount: due, tip: 0, tendered: null, reference: customer.id })))) return;
     void db.audit("check.customer_credit", "checks", check.id, { customerId: customer.id, name: fresh.name, amount: due, owedBefore: owed }, who.id).catch(() => undefined);
     toast({ tone: "success", title: L(`اتسجل آجل على ${fresh.name}`, "On the customer's account"), description: formatMoney(due as Units, { lang }) });
-    if (due >= left) await finish();
+    if (due >= left) { await finish(); payDriverAfterAccount(); }
+  };
+  // الفاتورة كلها على حساب موظف أو آجل على زبون (Saqr 2026-12-22): زي الدفع بالفيزا، المندوب ما حصّلش كاش فبياخد خدمته
+  // من الدرج. الخدمة دي متخصومة من المتوقع في الدرج أصلاً (driverFeesOf)، والفاتورة كاملة بالخدمة على حساب الموظف أو الزبون
+  const payDriverAfterAccount = () => {
+    const d = payDelivery;
+    if (!check || !d || d.party <= 0 || !(d.mode === "daily" || (d.mode === "monthly" && d.partner))) return;
+    if (payments.some((p) => p.method === "cash" && p.status !== "void")) return;
+    setDriverPay({ amount: d.party, who: d.who, number: order?.number ?? null });
+    void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
+    void db.audit("drawer.driver_fee", "checks", check.id, { amount: d.party, method: "account" }).catch(() => undefined);
+    if (d.mode === "monthly" && d.delivery) void db.update("orders", d.orderId, { delivery: { ...d.delivery, feeAtTill: d.party } }).catch(() => undefined);
   };
   /** after a part on an account: close the bill when it is paid, else back to the payment for the rest */
   const finishOrRest = async () => {
@@ -1139,7 +1150,7 @@ export default function Register() {
     // the paid total as takePayment just saved it (the read can still be behind: Saqr 12-09 18:18, the bill came back open)
     const now = await db.get("checks", check.id);
     const paid = Math.max(paidAfterTake(check.id) ?? 0, now?.paid ?? 0);
-    if (paid >= (now?.total ?? check.total)) await finish();
+    if (paid >= (now?.total ?? check.total)) { await finish(); payDriverAfterAccount(); }
     else setDlg("pay");
   };
   const reopenDrawer = () => void openCashDrawer(db, printOf(listsOf(mfgSettings), session.branchId), session.staff?.id ?? null).catch(() => undefined);
