@@ -3,6 +3,7 @@
  * صوت الموبايل نفسه (من غير أي خدمة بفلوس)؛ لو الجهاز مفيهوش صوت عربي بيرن جرس بدل الكلام.
  */
 import { useEffect, useRef } from "react";
+import { ring } from "../hall/alert";
 
 const KEY = "cc.driver.voice";
 export const voiceOn = () => {
@@ -70,7 +71,7 @@ export function unlockAudio() {
 }
 
 /** بيتابع طلبات المندوب ويتكلم لما يجيله طلب جديد، أو طلب يجهز، أو يتأخر. أول تحميل ساكت */
-export function useDriverAlerts(rows: { id: string; stage: string; late: string | null }[]) {
+export function useDriverAlerts(rows: { id: string; stage: string; late: string | null; number?: number }[], onAlert?: (msg: string) => void) {
   const prev = useRef<Map<string, { stage: string; late: string | null }> | null>(null);
   const key = rows.map((r) => `${r.id}:${r.stage}:${r.late ?? ""}`).join("|");
   useEffect(() => {
@@ -81,10 +82,16 @@ export function useDriverAlerts(rows: { id: string; stage: string; late: string 
     let msg = "";
     for (const r of rows) {
       const b = before.get(r.id);
-      if (!b) msg ||= "عندك طلب جديد";
+      if (!b) msg ||= r.number ? `اتعينلك طلب جديد رقم ${r.number}` : "عندك طلب جديد";
+      else if (r.late === "pickup" && !b.late) msg = r.number ? `اتأخرت على استلام طلب رقم ${r.number} من المطعم` : "اتأخرت على استلام الطلب من المطعم";
       else if (r.late && !b.late) msg = "اتأخرت، كلم المشرف";
       else if (r.stage === "pass" && b.stage !== "pass") msg ||= "الطلب جاهز في المطبخ";
     }
-    if (msg) say(msg);
+    if (!msg) return;
+    // تنبيه واضح (Saqr 2026-12-22): جرس واهتزاز ورسالة على الشاشة، مع الصوت
+    ring("bell", 3);
+    navigator.vibrate?.([600, 200, 600, 200, 600]);
+    onAlert?.(msg);
+    say(msg);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }

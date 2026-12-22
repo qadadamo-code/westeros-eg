@@ -70,7 +70,7 @@ export default function DriverScreen() {
   const allowance = me ? allowanceFor(allowanceOf(driverOf(me).allowance), doneToday.map((r) => ({ deliveredAt: r.o.dispatch!.deliveredAt!, to: customerPoint(r.o) })), shop) : 0;
   const feedback = useLive("guestFeedback").data;
   const points = me ? driverPoints(doneToday.map((r) => r.o), me.id, rules.lateRoadMin + 20, new Map(feedback.filter((f) => f.orderId).map((f) => [f.orderId!, f.stars]))).points : 0;
-  useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late })));
+  useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late, number: r.o.number })), (msg) => toast({ tone: "warn", title: `🔔 ${msg}`, duration: 12000 }));
   // «نادي المندوب» من شاشة التسليم بيرن هنا (Saqr 2026-12-21): طلباته، أو طلب توصيل لسه ما اتحددلوش مندوب
   const calls = me ? rows.filter((r) => r.o.dispatch?.calledAt && r.stage !== "delivered" && (r.o.driverId === me.id || !r.o.driverId)) : [];
   const callKey = calls.map((r) => `${r.o.id}:${r.o.dispatch?.calledAt}`).join("|");

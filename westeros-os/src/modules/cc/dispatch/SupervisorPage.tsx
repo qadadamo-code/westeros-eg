@@ -20,6 +20,7 @@ import { suggestDriver, type SuggestDriver } from "./suggest";
 import { DeliveryReports } from "./DeliveryReports";
 import { say, setVoiceOn, unlockAudio, voiceOn } from "./voice";
 import { useMay } from "../useAccess";
+import DriverPush from "./DriverPush";
 import { DriverActions, DriversAdminLayer, NewDriverButton, useDriversAdmin } from "./DriversAdmin";
 
 const DeliveryMap = lazy(() => import("@/modules/delivery/map/DeliveryMap"));
@@ -118,6 +119,7 @@ export default function SupervisorPage() {
 
   return (
     <div className="grid gap-4 p-4">
+      <DriverPush />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-bold">مشرف المندوبين</h1>
         <span className="flex flex-wrap items-center gap-1.5">

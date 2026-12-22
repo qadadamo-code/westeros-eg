@@ -34,6 +34,7 @@ import { DiscountDialog } from "./components/DiscountDialog";
 import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
+import DriverPush from "@/modules/cc/dispatch/DriverPush";
 import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
 import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
 import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
@@ -1703,6 +1704,7 @@ export default function Register() {
           if (fresh && fresh.status !== "paid" && fresh.paid >= fresh.total) await finish();
         }}
       />
+      <DriverPush />
       <StaffPayDialog open={dlg === "staffPay"} onClose={() => setDlg("pay")} check={check} items={items} menu={menu.items} buyer={buyer} part={staffPart} onPaid={finishOrRest} />
       {closedDel ? (
         <CustomerDialog open={closedDelOpen} readOnly onClose={() => setClosedDelOpen(false)} kind="delivery" initial={closedDel} onDone={() => setClosedDelOpen(false)} channelName={closedDel.channelName} />
