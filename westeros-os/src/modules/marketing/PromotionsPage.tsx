@@ -264,8 +264,8 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
           <div className="grid gap-2">
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("فين (فاضي = كله)", "Where (empty = everywhere)")}<Help>{L("الكاشير أو منيو QR أو الطلب أونلاين، ونوع الطلب (صالة، تيك أواي، دليفري). فاضي = في كل مكان.", "Where and which order types. Empty = everywhere.")}</Help></span>
             <div className="flex flex-wrap gap-1.5">
-              {/* قنوات البيع المعرّفة + منيو QR + الموقع أونلاين (Saqr 2026-12-22) */}
-              {[...salesChannels.map((c) => ({ id: c.id, name: c.name })), { id: "qr", name: L("منيو QR", "QR menu") }, { id: "online", name: L("الموقع أونلاين", "Online site") }].map((c) => {
+              {/* قنوات البيع المعرّفة بس، والموقع واحد منها (Saqr 2026-12-22) */}
+              {salesChannels.map((c) => {
                 const sc = d.limits?.salesChannels ?? [];
                 return chip(sc.includes(c.id), c.name, () => set({ limits: { ...d.limits, salesChannels: toggle(sc, c.id) } }));
               })}

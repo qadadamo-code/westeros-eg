@@ -192,7 +192,8 @@ export function eligibility(p: Promo, cart: PromoCart, ctx: PromoContext, base: 
   if (p.channels.length && !p.channels.includes(cart.channel)) return "channel";
   if (p.modes?.length && !p.modes.includes(cart.mode)) return "mode";
   const sc = p.limits?.salesChannels ?? [];
-  if (sc.length && !sc.includes(cart.channel === "pos" ? (cart.salesChannelId ?? cart.mode) : cart.channel)) return "channel";
+  // الموقع والـ QR قنوات بيع معرّفة (Saqr 2026-12-22): معاينة صفحة الزبون مالهاش قناة، والكاشير بيطبّق القناة لما الطلب يتقبل
+  if (sc.length && (cart.channel === "pos" || cart.salesChannelId) && !sc.includes(cart.salesChannelId ?? cart.mode)) return "channel";
   if (p.limits?.total != null && p.uses >= p.limits.total) return "limit_total";
   const needsCustomer = !!(p.firstOrderOnly || p.limits?.perCustomer != null || p.segmentIds?.length || p.tierIds?.length);
   if (needsCustomer && !ctx.customer) return "needs_customer";
