@@ -27,7 +27,7 @@ const CSS = `
 .sfr .brand{font-weight:700;font-size:1.32em;line-height:1.2}
 .sfr .title{margin:1.2mm 0 .8mm;padding:.6mm 0;border-top:1px solid #000;border-bottom:1px solid #000;font-weight:700;text-align:center}
 .sfr .logo{display:block;margin:0 auto 2mm;height:24mm;max-width:70%;object-fit:contain;filter:grayscale(1) contrast(1.2)}
-.sfr .item{margin:0 0 1.4mm}
+.sfr .item{margin:0 0 .5mm;line-height:1.2}
 .sfr .item .nm{font-weight:600}
 .sfr .item .sub{padding-inline-start:3mm;font-size:.88em;color:#222}
 .sfr .tot .row{padding:.3mm 0}
