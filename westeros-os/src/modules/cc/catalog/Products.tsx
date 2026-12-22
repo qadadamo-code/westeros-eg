@@ -17,7 +17,7 @@ import { ExportButton, ImageField, ReadOnly } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
 import { useCc, type Cc } from "../useCc";
 import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
-import { ExcelImport, type ImportField, type ImportPlan } from "./Import";
+import { ExcelImport, type ImportField, type ImportMatch, type ImportPlan } from "./Import";
 import { HAS_MOVES, IN_REQUEST, stockItemUse } from "./usage";
 import { deleteVoidBatch } from "@/modules/production/ops";
 import { importTick } from "../importProgress";
@@ -81,6 +81,17 @@ export default function Products() {
     { key: "por", header: "وزن الحصة", align: "end", hideOnMobile: true, cell: (p) => (p.portionGrams ? <span className="num">{p.portionGrams} جم</span> : "—") },
     { key: "m", header: "طريقة التصنيع", hideOnMobile: true, cell: (p) => <span className="text-[13px]">{methodLabel(p)}</span> },
   ];
+  // من غير كود أو بكود مش عندنا (Saqr 2026-12-22): the next free code of the row's category (ثوابت النظام)
+  const match: ImportMatch = {
+    known: prod.products.map((p) => ({ code: p.code.toUpperCase(), name: p.name.ar })),
+    norm: (t) => productCode(t),
+    name: "اسم المنتج",
+    auto: (r, taken) => {
+      const c = prod.categories.find((x) => x.name.ar.trim() === (r["فئة المنتج"] ?? "").trim());
+      const n = c ? nextCodeIn(codeRanges(cc.lists.codeRanges?.product, prod.categories.map((x) => x.id))[c.id], [...prod.products.map((p) => p.code), ...taken]) : 0;
+      return n ? `M${String(n).padStart(3, "0")}` : "";
+    },
+  };
   // `dry`: only say what the file would add and edit (the review step); nothing is written
   const importRows = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
@@ -177,7 +188,7 @@ export default function Products() {
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...prod.categories.map((c) => ({ value: c.id, label: c.name.ar }))]} />
         <ExportButton file="المنتجات المصنعة" head={["كود المنتج", "اسم المنتج", "فئة المنتج", "وحدة التصنيع", "طريقة التخزين", "كمية وحدة التخزين", "نوع المخزن", "درجة حرارة التخزين", "صلاحية المنتج (يوم)", "وزن الحصة (جم)", "طريقة التصنيع"]}
           rows={() => rows.map((p) => [fmtCode("made", p.code), p.name.ar, categoryName(prod.categories, p.category).ar, p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة"), p.storageMethod, p.storageQty, storeTypeName(productStoreType(p)), storeTemp(productStoreType(p)), p.shelfLifeDays, p.portionGrams, methodLabel(p)])} />
-        {manage ? <ExcelImport fields={FIELDS} run={importRows} skipNote="من غير كود، أو منتج جديد من غير اسم أو من غير فئة معرفة في ثوابت النظام." /> : null}
+        {manage ? <ExcelImport fields={FIELDS} run={importRows} match={match} skipNote="من غير كود، أو منتج جديد من غير اسم أو من غير فئة معرفة في ثوابت النظام." /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة منتج</Button> : null}
       </div>
       {manage ? <BulkBar count={sel.rows.length} noun="منتج" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={prod.categories.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}

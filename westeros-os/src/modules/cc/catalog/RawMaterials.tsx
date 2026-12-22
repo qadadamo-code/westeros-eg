@@ -16,7 +16,7 @@ import { ExportButton, ImageField, Result } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
 import { useCc, type Cc } from "../useCc";
 import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
-import { ExcelImport, type ImportField, type ImportPlan } from "./Import";
+import { ExcelImport, type ImportField, type ImportMatch, type ImportPlan } from "./Import";
 import { stockItemUse } from "./usage";
 import { importTick } from "../importProgress";
 
@@ -165,6 +165,17 @@ export default function RawMaterials() {
     }
     return plan;
   };
+  // من غير كود أو بكود مش عندنا (Saqr 2026-12-22): the next free code of the row's category, else after the biggest one
+  const match: ImportMatch = {
+    known: cc.raws.map((i) => ({ code: i.sku, name: i.name.ar })),
+    norm: (t) => sheetCode(t),
+    name: "اسم الخام",
+    auto: (r, taken) => {
+      const used = [...cc.raws.map((i) => i.sku), ...taken];
+      const n = nextCodeIn(rawRanges(cc.lists, cc.raws)[(r["فئة الخام"] ?? "").trim()], used);
+      return String(n || Math.max(0, ...used.map((c) => Number(c) || 0)) + 1);
+    },
+  };
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto_auto_auto]">
@@ -172,7 +183,7 @@ export default function RawMaterials() {
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c, label: c }))]} />
         <ExportButton file="مواد الخام" head={["كود الخام", "اسم الخام", "فئة الخام", "نوع التخزين", "وحدة التخزين", "اخر سعر شراء", "تاريخ اخر عملية شراء", "تاريخ الصلاحية", "وحدة التصنيع", "الكمية في وحدة التخزين", "معامل التحويل", "سعر وحدة التصنيع"]}
           rows={() => rows.map((i) => { const s = specOf(i, cc.lists); return [fmtCode("raw", i.sku), i.name.ar, s.category, storeType(s.storeType)?.name ?? "", s.storageUnit, s.lastPrice / 100, s.lastPurchaseDate ?? "", s.expiryDate ?? "", s.mfgUnit, s.perStorage, Math.round(conversionOf(s.perStorage) * 1e5) / 1e5, mfgUnitPrice(s.lastPrice, s.perStorage) / 100]; })} />
-        {manage ? <ExcelImport fields={FIELDS} run={importRows} /> : null}
+        {manage ? <ExcelImport fields={FIELDS} run={importRows} match={match} /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة مادة خام</Button> : null}
       </div>
       {manage ? <BulkBar count={sel.rows.length} noun="خام" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c, label: c }))} onMove={move} onDelete={remove} /> : null}

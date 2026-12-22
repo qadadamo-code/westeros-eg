@@ -54,7 +54,10 @@ export function SuppliersExcel({ docs, can }: { docs: FinDoc[]; can: boolean }) 
         return [fmtCode("supplier", d.code), d.name, s.phone, s.contact, s.taxId, s.address, s.credit === false ? "لا" : "نعم", s.termsDays, s.withholdBp / 100, d.status === "stopped" ? "لا" : "نعم", s.note];
       })} />
       {can ? (
-        <ExcelImport noun="موردين" run={run} skipNote="سطر من غير كود، أو كود جديد من غير اسم. المورد الموجود بيتعرف بالكود."
+        <ExcelImport noun="موردين" run={run} match={{
+          known: suppliers.map((d) => ({ code: bareCode(d.code), name: d.name })), norm: (t) => bareCode(t), name: "الاسم",
+          auto: (_r, taken) => String(Math.max(0, ...suppliers.map((d) => Number(d.code) || 0), ...[...taken].map((c) => Number(c) || 0)) + 1),
+        }} skipNote="سطر من غير كود، أو كود جديد من غير اسم. المورد الموجود بيتعرف بالكود."
           fields={[
             { key: "الكود", aliases: ["code", "كود", "كود المورد", "رقم المورد"] },
             { key: "الاسم", aliases: ["name", "اسم المورد", "المورد"] },

@@ -8,6 +8,7 @@
  */
 import { costNum, costText } from "./itemCost";
 import { codeHit } from "@/lib/codes";
+import { nextCode } from "./codes";
 import { useMemo, useState } from "react";
 import { Columns3, PencilLine, Search } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -290,7 +291,14 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40, branch
           <Button size="sm" variant={picking ? "soft" : "outline"} icon={<Columns3 />} onClick={() => setPicking((v) => !v)}>الأعمدة</Button>
           {!readOnly ? <Button size="sm" variant={editing ? "brass" : "outline"} icon={<PencilLine />} onClick={() => setEditing((v) => !v)}>{editing ? "إنهاء التعديل" : "تعديل مباشر"}</Button> : null}
           <ExportButton size="sm" file="المنيو" head={exportCols.map((c) => c.label)} rows={() => rows.map((i) => exportCols.map((c) => exportCell(i, c.key)))} />
-          {!readOnly ? <ExcelImport fields={fields} run={importRows} skipNote="من غير كود، أو كود جديد من غير اسم صنف." /> : null}
+          {!readOnly ? <ExcelImport fields={fields} run={importRows} match={{
+            known: items.filter((i) => i.sku).map((i) => ({ code: i.sku!, name: i.name.ar })), norm: (t) => sheetCode(t), name: "الاسم",
+            auto: (r, taken) => {
+              const c = cats.find((x) => x.name.ar.trim() === (r["الفئة"] ?? "").trim());
+              const n = c ? nextCode(c, [...items, ...[...taken].map((sku) => ({ categoryId: c.id, sku }))], c.id) : "";
+              return n || String(Math.max(0, ...items.map((i) => Number(i.sku) || 0), ...[...taken].map((x) => Number(x) || 0)) + 1);
+            },
+          }} skipNote="من غير كود، أو كود جديد من غير اسم صنف." /> : null}
         </div>
       </div>
       {picking ? (
