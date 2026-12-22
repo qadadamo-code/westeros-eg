@@ -12,19 +12,21 @@ const android = () => /Android/i.test(navigator.userAgent);
 export function AppFullscreen() {
   useEffect(() => {
     if (!installed() || !android() || !document.documentElement.requestFullscreen) return;
-    // once per opening (Saqr 2026-12-22 11:00: asking on every touch made the screen blink when the keyboard opened, since
-    // the keyboard can leave full screen). A touch on a text field never asks.
-    let asked = false;
+    // Saqr 2026-12-22: asking on every touch made the screen blink with the keyboard (it can leave full screen), and
+    // asking once left the bar back after the first typing. So: never while a text field is in use; asked again on the
+    // next touch outside one, and right after the keyboard closes. At most once every 2 s.
     const editable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
-    const go = (e: PointerEvent) => {
-      if (asked || document.fullscreenElement || editable(e.target)) return;
-      asked = true;
+    let last = 0;
+    const ask = () => {
+      if (document.fullscreenElement || editable(document.activeElement) || Date.now() - last < 2000) return;
+      last = Date.now();
       void document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
     };
-    const back = () => { if (document.visibilityState === "hidden") asked = false; };
+    const go = (e: PointerEvent) => { if (!editable(e.target)) ask(); };
+    const left = () => setTimeout(ask, 400);
     window.addEventListener("pointerdown", go, { capture: true, passive: true });
-    document.addEventListener("visibilitychange", back);
-    return () => { window.removeEventListener("pointerdown", go, { capture: true }); document.removeEventListener("visibilitychange", back); };
+    document.addEventListener("focusout", left);
+    return () => { window.removeEventListener("pointerdown", go, { capture: true }); document.removeEventListener("focusout", left); };
   }, []);
   return null;
 }
