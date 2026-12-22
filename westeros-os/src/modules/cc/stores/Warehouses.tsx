@@ -4,7 +4,7 @@
  */
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ExternalLink, Pencil, Plus, Store, Trash2, Warehouse } from "lucide-react";
+import { ArrowLeftRight, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -14,6 +14,9 @@ import { fmtAt, lineUnit, num, storeTypeOptions, storeTemp, storeType, storeType
 import { ExportButton, ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { branchRows, GroupIcon, TreeName, type BranchGroup } from "./branchTree";
+import { printWarehouseCards, type CardCtx } from "./warehouseCard";
+
+const cardCtx = (cc: Cc): CardCtx => ({ branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges });
 
 export default function Warehouses() {
   const cc = useCc();
@@ -57,6 +60,7 @@ export default function Warehouses() {
         <h2 className="text-[17px] font-bold">شجرة المخازن</h2>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" icon={<GroupIcon />} onClick={() => nav("/stores/branches")}>التسميات والفروع</Button>
+          {cc.warehouses.length ? <Button variant="secondary" icon={<Printer />} onClick={() => printWarehouseCards(cc.warehouses, cardCtx(cc))}>اطبع كروت المخازن</Button> : null}
           {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>انشاء مخزن</Button> : null}
         </div>
       </div>
@@ -153,7 +157,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
     ["موقع المخزن", row.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={row.mapUrl} target="_blank" rel="noreferrer">لوكيشن <ExternalLink className="size-3.5" /></a> : "—"],
   ];
   return (
-    <Dialog open onClose={onClose} size="xl" title={row.name.ar} footer={<div className="flex justify-end"><Button onClick={onClose}>إغلاق</Button></div>}>
+    <Dialog open onClose={onClose} size="xl" title={row.name.ar} footer={<div className="flex justify-end gap-2"><Button variant="secondary" icon={<Printer />} onClick={() => printWarehouseCards([row], cardCtx(cc))}>اطبع كرت المخزن</Button><Button onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-x-6 gap-y-1.5 rounded-2xl border border-line bg-surface-2 p-4 text-[13.5px] sm:grid-cols-2">
           {info.map(([k, v]) => <p key={k} className="flex justify-between gap-3"><span className="text-muted">{k}</span><span className="font-semibold">{v}</span></p>)}

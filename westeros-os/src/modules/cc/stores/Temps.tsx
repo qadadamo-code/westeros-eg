@@ -126,7 +126,7 @@ function Gauge({ temp, range }: { temp: number | null; range: { min: number; max
   );
 }
 
-function RecordDialog({ l, range, kind, onClose }: { l: StorageLocation; range: { min: number; max: number }; kind: "fridge" | "freezer"; onClose: () => void }) {
+export function RecordDialog({ l, range, kind, onClose }: { l: StorageLocation; range: { min: number; max: number }; kind: "fridge" | "freezer"; onClose: () => void }) {
   const db = useDb();
   const repo = useRepo();
   const { restaurantId } = useScope();
@@ -144,8 +144,9 @@ function RecordDialog({ l, range, kind, onClose }: { l: StorageLocation; range: 
     const r = await uploadTaskPhoto(repo, restaurantId, f);
     if ("error" in r) toast({ tone: "error", title: r.error }); else setPhoto(r.photo);
   };
+  const needPhoto = st !== null && st !== "ok" && !photo;
   const save = async () => {
-    if (!ok) return;
+    if (!ok || needPhoto) return;
     setBusy(true);
     try {
       await db.insert("staffTaskLog", { branchId: l.branchId, taskId: `${TEMP_TASK}${l.id}`, title: String(n), place: l.name.ar, dueAt: null, doneBy: staff?.id ?? null, doneAt: new Date().toISOString(), ...(photo ? { photo } : {}) } as never);
@@ -160,7 +161,7 @@ function RecordDialog({ l, range, kind, onClose }: { l: StorageLocation; range: 
   };
   return (
     <Dialog open onClose={onClose} size="sm" title={`حرارة ${l.name.ar}`} description={`المسموح من ${deg(range.min)} إلى ${deg(range.max)}`}
-      footer={<div className="grid w-full grid-cols-[1fr_auto] gap-2"><Button size="lg" icon={<Check />} loading={busy} disabled={!ok} onClick={() => void save()}>سجّل</Button><Button variant="ghost" onClick={onClose}>إلغاء</Button></div>}>
+      footer={<div className="grid w-full grid-cols-[1fr_auto] gap-2"><Button size="lg" icon={<Check />} loading={busy} disabled={!ok || needPhoto} onClick={() => void save()}>سجّل</Button><Button variant="ghost" onClick={onClose}>إلغاء</Button></div>}>
       <div className="grid gap-4">
         <div className="flex items-center justify-center gap-3">
           <Button variant="secondary" size="lg" aria-label="أقل" icon={<Minus />} onClick={() => step(-0.5)} />
@@ -168,8 +169,8 @@ function RecordDialog({ l, range, kind, onClose }: { l: StorageLocation; range: 
           <Button variant="secondary" size="lg" aria-label="أكتر" icon={<Plus />} onClick={() => step(0.5)} />
         </div>
         {st ? <div className="rounded-xl px-4 py-3 text-center text-[15px] font-bold" style={{ background: `color-mix(in srgb, ${STATE[st].color} 14%, transparent)`, color: STATE[st].color }}>{st === "ok" ? "✓ الحرارة تمام" : `⚠️ ${STATE[st].label}، هتتبلغ الإدارة`}</div> : null}
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line py-3 text-[13.5px] text-ink-3 hover:text-ink">
-          <Camera className="size-4" />{photo ? "اتاخدت صورة الترمومتر ✓" : "صورة الترمومتر (اختياري)"}
+        <label className={cn("flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-[13.5px] hover:text-ink", needPhoto ? "border-danger text-danger" : "border-line text-ink-3")}>
+          <Camera className="size-4" />{photo ? "اتاخدت صورة الترمومتر ✓" : st && st !== "ok" ? "صوّر الترمومتر (إجباري لأن الحرارة برا المسموح)" : "صورة الترمومتر (اختياري)"}
           <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
         </label>
       </div>

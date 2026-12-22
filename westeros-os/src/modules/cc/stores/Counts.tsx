@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, Circle, ClipboardCheck, Eye, EyeOff, Layers, ListChecks, Plus, Rows3, Star, Zap } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import type { CountLine, StockCount, StockItem } from "@/data/types";
+import type { CountLine, StockCount, StockItem, StorageLocation } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { nowIso } from "@/lib/time";
 import { approveCount } from "@/modules/inventory/stock";
@@ -61,18 +61,20 @@ const MODE_HINT: Record<CountMode, string> = {
 /** رف 1 < رف 2 < رف 10, no shelf last */
 const shelfSort = (a: string, b: string) => (a ? (b ? a.localeCompare(b, "ar", { numeric: true }) : -1) : b ? 1 : 0);
 
-function CountDialog({ cc, onClose, onSaved }: { cc: Cc; onClose: () => void; onSaved: (c: StockCount) => void }) {
+/** `fixed` locks the warehouse and forces a blind count (the warehouse card QR, Saqr 2026-12-22). */
+export function CountDialog({ cc, onClose, onSaved, fixed }: { cc: Cc; onClose: () => void; onSaved: (c: StockCount) => void; fixed?: StorageLocation }) {
   const db = useDb();
   const { toast } = useToast();
   const [at] = useState(() => nowIso());
-  const [where, setWhere] = useState(cc.viewWarehouses[0]?.id ?? "");
+  const [where, setWhere] = useState(fixed?.id ?? cc.viewWarehouses[0]?.id ?? "");
   const [mode, setMode] = useState<CountMode>("full");
-  const [blind, setBlind] = useState(true);
+  const [blindPick, setBlind] = useState(true);
+  const blind = fixed ? true : blindPick;
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [lines, setLines] = useState<QtyLine[]>([]);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState(false);
-  const loc = cc.viewWarehouses.find((l) => l.id === where);
+  const loc = fixed ?? cc.viewWarehouses.find((l) => l.id === where);
   const items = useMemo(() => (loc ? cc.all.filter((i) => i.active && cc.fits(loc, i)) : []), [cc, loc]);
   const shelves = cc.lists.shelves?.[where] ?? {};
   const quick = new Set(cc.lists.quickCount ?? []);
@@ -117,7 +119,7 @@ function CountDialog({ cc, onClose, onSaved }: { cc: Cc; onClose: () => void; on
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <ReadOnly label="التاريخ والوقت الحاليين"><span className="num">{fmtAt(at)}</span></ReadOnly>
-          <Select label="المخزن" value={where} onChange={(e) => (setWhere(e.target.value), setLines([]), setTyped({}))} options={cc.viewWarehouses.map((l) => ({ value: l.id, label: l.name.ar }))} />
+          {fixed ? <ReadOnly label="المخزن">{fixed.name.ar}</ReadOnly> : <Select label="المخزن" value={where} onChange={(e) => (setWhere(e.target.value), setLines([]), setTyped({}))} options={cc.viewWarehouses.map((l) => ({ value: l.id, label: l.name.ar }))} />}
           <ReadOnly label="اسم امين المخزن">{cc.memberById.get(loc?.keeperId ?? "")?.name ?? cc.staff?.name ?? "—"}</ReadOnly>
         </div>
         <div className="grid gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 sm:grid-cols-[1fr_auto] sm:items-center">
@@ -127,8 +129,8 @@ function CountDialog({ cc, onClose, onSaved }: { cc: Cc; onClose: () => void; on
             <span className="text-[12.5px] text-muted">{MODE_HINT[mode]}</span>
           </div>
           <div className="grid gap-2">
-            <Switch checked={blind} onChange={setBlind} label={<span className="inline-flex items-center gap-1.5">{blind ? <EyeOff className="size-4" /> : <Eye className="size-4" />}جرد أعمى</span>} description="رصيد النظام مش بيظهر لأمين المخزن" />
-            {loc ? <Button variant="secondary" size="sm" icon={<Rows3 />} onClick={() => setSetup(true)}>الرفوف والجرد السريع</Button> : null}
+            {fixed ? <Badge tone="info"><EyeOff className="size-4" />جرد أعمى</Badge> : <Switch checked={blind} onChange={setBlind} label={<span className="inline-flex items-center gap-1.5">{blind ? <EyeOff className="size-4" /> : <Eye className="size-4" />}جرد أعمى</span>} description="رصيد النظام مش بيظهر لأمين المخزن" />}
+            {loc && !fixed ? <Button variant="secondary" size="sm" icon={<Rows3 />} onClick={() => setSetup(true)}>الرفوف والجرد السريع</Button> : null}
           </div>
         </div>
         {mode === "pick" ? (

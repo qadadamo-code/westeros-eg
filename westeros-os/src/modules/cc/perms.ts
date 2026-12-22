@@ -30,6 +30,12 @@ export const SUPPLY_PERMS = [
     help: "لما ستيكر منتج مصنع يضيع أو يتشوه في النقل: يعتمد برقمه السري استلامه من التشغيلة اللي بتتختار بالإيد. بيتسجل في الطلب مين اعتمد.",
   },
 ] as const;
+/** كرت المخزن والـ QR (Saqr 2026-12-22) */
+export const STORE_QR_PERMS = [
+  { id: "store.qrTemp", label: "تسجيل حرارة المخزن من الـ QR", help: "لما يمسح QR كرت المخزن يقدر يسجّل حرارته (ولو برا المسموح لازم صورة الترمومتر)." },
+  { id: "store.qrContents", label: "عرض محتويات المخزن من الـ QR", help: "لما يمسح QR كرت المخزن يشوف الأصناف اللي فيه وكمياتها." },
+  { id: "store.qrCount", label: "جرد أعمى من الـ QR", help: "لما يمسح QR كرت المخزن يقدر يعمل جرد أعمى للمخزن ده (رصيد النظام ما بيظهرش)." },
+] as const;
 /** طلب شراء */
 export const PURCHASE_PERMS = [
   {
@@ -78,7 +84,7 @@ export const KITCHEN_PERMS = [
 export const APPROVAL_PERMS = [
   { id: "approve.remote", label: "يستقبل طلبات الموافقة على موبايله", help: "لما حد يطلب موافقة (خصم، إلغاء صنف أو طلب، تعديل، مرتجع) ويدوس «اطلب من المدير على موبايله»، موبايله يرن ويطلع إشعار كل 3 ثواني، ويشوف مين طلب والسبب، ويوافق بالرقم السري أو يرفض. لازم الدور يكون مستوى مدير أو أعلى. لو مفيش ولا دور متعلم عليها، الطلب بيروح لكل المديرين." },
 ] as const;
-export type SupplyPerm = (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"];
+export type SupplyPerm = (typeof STORE_QR_PERMS)[number]["id"] | (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"];
 
 /** what each screen lets its users do: the line under the screen's tick */
 export const SCREEN_HELP: Record<string, string> = {
@@ -116,6 +122,7 @@ export interface PermGroup { id: string; title: string; note?: string; items: Pe
 export function permGroups(financeOn: boolean): PermGroup[] {
   return [
     { id: "supply", title: "المخازن والفروع: طلبات التوريد", items: SUPPLY_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
+    { id: "storeqr", title: "المخازن والفروع: كرت المخزن (QR)", items: STORE_QR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "purchase", title: "المخازن والفروع: طلبات الشراء", items: PURCHASE_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "hr", title: "الموارد البشرية", note: "تشتغل لما شاشة الموارد البشرية تكون متعلم عليها.", items: HR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "pos", title: "الكاشير", items: POS_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
@@ -128,10 +135,10 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
-  manager: ["supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
-  chef: ["kitchen.interact"],
-  kitchen: ["kitchen.interact"],
+  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
+  manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "purchase.handle", "hr.approve", "pos.sellOut", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta"],
+  chef: ["kitchen.interact", "store.qrTemp"],
+  kitchen: ["kitchen.interact", "store.qrTemp"],
   cashier: ["pos.print", "pos.kitchenCopy"],
 };
 /** the permissions in `perms` a role has: its ticked list, else what its level allowed */
@@ -157,7 +164,7 @@ export function rolePatch(ids: Set<string>): Pick<MfgUserType, "access" | "acces
     access: areas().flatMap((a) => a.acts.map((x) => accessKey(a.id, x))).filter((k) => ids.has(`acc:${k}`)),
     accessVer: 2,
     screens: screensFromAccess([...ids].filter((k) => k.startsWith("acc:")).map((k) => k.slice(4))),
-    perms: [...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS].map((p) => p.id).filter((p) => ids.has(p)),
+    perms: [...STORE_QR_PERMS, ...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS].map((p) => p.id).filter((p) => ids.has(p)),
     seePrices: ids.has("prices"),
     finance: FIN_PERMS.map((p) => p.id).filter((p) => ids.has(`fin:${p}`)),
     restore: ids.has("restore"),
