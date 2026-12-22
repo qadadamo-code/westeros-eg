@@ -47,7 +47,7 @@ export function OffersStar({ checkId, customerId, mode, sig, menuItems, onAddIte
             if (!off) setNames((n) => ({ ...n, ...Object.fromEntries(rows.map((r) => [r.id, r.name.ar])) }));
           }
         },
-        () => !off && setOffers([]),
+        () => undefined, // a failed read keeps the offers already shown (Saqr 2026-12-22: the star vanished after sending)
       );
     }, 400);
     return () => {
@@ -104,17 +104,19 @@ export function OffersStar({ checkId, customerId, mode, sig, menuItems, onAddIte
     }
   };
 
-  if (!offers.length) return null;
+  // النجمة بتفضل موجودة على الفاتورة لحد ما تتدفع (Saqr 2026-12-22)، حتى لو مفيش عرض متحقق دلوقتي
+  if (!offers.length && !checkId) return null;
   const waiting = offers.filter((o) => o.state !== "applied").length;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} title={L("عروض متاحة", "Offers available")} aria-label={L("عروض متاحة", "Offers available")}
-        className={cn("relative grid w-12 shrink-0 place-items-center rounded-xl border-2 border-brass bg-brass-soft text-brass-text shadow-[0_0_14px_rgba(212,175,55,0.55)] hover:brightness-110", waiting && "animate-pulse")}>
+        className={cn("relative grid w-12 shrink-0 place-items-center rounded-xl border-2 border-brass bg-brass-soft text-brass-text shadow-[0_0_14px_rgba(212,175,55,0.55)] hover:brightness-110", waiting && "animate-pulse", !offers.length && "opacity-60 shadow-none")}>
         <Star className="size-6 fill-current" />
-        <span className="num absolute -top-1.5 -end-1.5 grid size-5 place-items-center rounded-full bg-brass text-[11px] font-black text-white">{offers.length}</span>
+        {offers.length ? <span className="num absolute -top-1.5 -end-1.5 grid size-5 place-items-center rounded-full bg-brass text-[11px] font-black text-white">{offers.length}</span> : null}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} size="md" title={L("العروض المتحققة", "Offers that apply now")} description={L("العروض التلقائية بتنزل لحالها؛ العرض اللي على أصناف اضغطه يضيف أصنافه للفاتورة", "Automatic offers apply by themselves; tap an item offer to add its items")}>
         <ul className="grid gap-2 pb-1">
+          {!offers.length ? <li className="rounded-2xl bg-surface-2 p-3 text-[13.5px] font-semibold text-muted">{L("مفيش عرض متحقق على الفاتورة دي دلوقتي.", "No offer applies to this bill right now.")}</li> : null}
           {offers.map((o) => {
             const txt = lineText(o);
             return (

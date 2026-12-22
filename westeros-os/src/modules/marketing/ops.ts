@@ -258,8 +258,9 @@ export async function offersFor(db: Db, input: { checkId: string | null; custome
   const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
   const applied = input.checkId ? await db.list("promoRedemptions", { where: { checkId: input.checkId, status: "applied" } }) : [];
   const menu = items.length ? await db.list("menuItems", { where: { id: [...new Set(items.map((i) => i.itemId))] } }) : [];
-  const customer = input.customerId ? await db.get("customers", input.customerId) : null;
-  const ctxCustomer = await promoCustomer(db, customer, customer ? await db.list("segments") : undefined);
+  // بيانات الزبون (زياراته، شرايحه) لو ما اتقريتش العروض بتفضل ظاهرة من غيرها (Saqr 2026-12-22: النجمة اختفت بعد ما الزبون اتربط)
+  const customer = input.customerId ? await db.get("customers", input.customerId).catch(() => null) : null;
+  const ctxCustomer = customer ? await promoCustomer(db, customer, await db.list("segments").catch(() => [])).catch(() => null) : null;
   const cart = { ...cartOf(items, menu, applied, orders[0] ?? null, channel, at), mode: input.mode };
   const base = cart.lines.reduce((a, l) => a + Math.max(0, l.unitPrice * l.qty - l.discount), 0);
   const ctx = { customer: ctxCustomer, codes: [], uniqueCodes: [] };
