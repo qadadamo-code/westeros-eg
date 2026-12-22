@@ -17,8 +17,11 @@ export interface WalletRow { o: Pick<Order, "id" | "number" | "driverId" | "deli
  * يخرج ويقفل الفاتورة، ولو الفاتورة فضلت مفتوحة (مدفوعة كلها) خدمتها بتتحسب لصالح المندوب اللي خدها وبتتقفل وقت التوريد.
  * `prepaid` = الفواتير دي.
  */
-export function walletOf<R extends WalletRow>(rows: R[], driverId: string, share: (o: R["o"]) => number = () => 0) {
-  const mine = rows.filter((r) => r.o.driverId === driverId && r.stage === "delivered" && r.open);
+export function walletOf<R extends WalletRow>(rows: R[], driverId: string, share: (o: R["o"]) => number = () => 0, opts?: { out?: boolean }) {
+  // Saqr 2026-12-22: التوريد ما كانش بيطلّع فلوس لأن المندوبين ما بيعلّموش «اتسلّم»؛ في التوريد بنحسب كمان الطلبات الجاهزة/في الطريق
+  // المربوطة عليه وفاتورتها مفتوحة (out). المحفظة في شاشة المندوب والمشرف زي ما هي.
+  const ok = (st: string) => st === "delivered" || (!!opts?.out && (st === "road" || st === "pass"));
+  const mine = rows.filter((r) => r.o.driverId === driverId && ok(r.stage) && r.open);
   const held = mine.filter((r) => r.due > 0);
   const prepaid = mine.filter((r) => r.due <= 0);
   const cash = held.reduce((a, r) => a + r.due, 0);

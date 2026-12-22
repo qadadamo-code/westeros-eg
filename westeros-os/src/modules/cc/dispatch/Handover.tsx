@@ -81,7 +81,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const mfg = useLive("mfgSettings").data[0] ?? null;
   const rules = driverRulesOf(printOf(listsOf(mfg), branchId).driverRules);
   const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee">) => { const m = methods.find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
-  const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share) })).sort((a, b) => b.w.cash - a.w.cash);
+  const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
   const [step, setStep] = useState<"list" | "pin">("list");
   const [pinErr, setPinErr] = useState<string | null>(null);
@@ -103,7 +103,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
         if (fresh.status !== "open" && fresh.status !== "bill_requested") continue;
         if (due > 0) await takePayment(db, fresh, { method: "cash", amount: due as Units, tip: 0 as Units, tendered: null, reference: `توريد ${pick.name}` });
         await closeCheck(db, fresh.id, { shift, device, background: true });
-        if (r.o.delivery) void db.update("orders", r.o.id, { delivery: { ...r.o.delivery, handedAt: at } }).catch(() => undefined);
+        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
         done.push({ number: r.o.number, amount: due, fee: Math.max(0, share(r.o)) });
       }
       // الفواتير المدفوعة بغير الكاش اللي فضلت مفتوحة: خدمته بتتحسب له والفاتورة بتتقفل دلوقتي (Saqr 2026-12-16)
@@ -113,7 +113,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
         if (fresh.status !== "open" && fresh.status !== "bill_requested") continue;
         if (fresh.total - (fresh.paid ?? 0) > 0) continue;
         await closeCheck(db, fresh.id, { shift, device, background: true });
-        if (r.o.delivery) void db.update("orders", r.o.id, { delivery: { ...r.o.delivery, handedAt: at } }).catch(() => undefined);
+        void db.update("orders", r.o.id, { ...(r.o.delivery ? { delivery: { ...r.o.delivery, handedAt: at } } : {}), ...(r.stage !== "delivered" ? { deliveryStatus: "delivered" as const, ...(r.o.dispatch ? { dispatch: { ...r.o.dispatch, deliveredAt: at } } : {}) } : {}) } as never).catch(() => undefined);
         done.push({ number: r.o.number, amount: 0, fee: Math.max(0, share(r.o)), prepaid: true });
       }
       const cash = done.reduce((a, x) => a + x.amount, 0);
@@ -166,7 +166,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
             <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 text-[12px] text-muted"><span>الفاتورة</span><span className="text-end">المحصّل</span><span className="text-end">التوصيل</span><span className="text-end">الصافي</span></div>
             {w.orders.map((r) => { const f = Math.max(0, share(r.o)); return (
               <div key={r.o.id} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3">
-                <span className="truncate">طلب <span className="num">{r.o.number}</span> {r.cust ? `· ${r.cust}` : ""}</span>
+                <span className="truncate">طلب <span className="num">{r.o.number}</span> {r.cust ? `· ${r.cust}` : ""}{r.stage !== "delivered" ? <span className="text-[11.5px] text-muted"> · ما اتعلّمش «اتسلّم»</span> : null}</span>
                 <span className="num text-end">{money(r.due)}</span>
                 <span className="num text-end text-muted">{f ? `-${money(f)}` : "—"}</span>
                 <span className="num text-end font-semibold">{money(r.due - f)}</span>
