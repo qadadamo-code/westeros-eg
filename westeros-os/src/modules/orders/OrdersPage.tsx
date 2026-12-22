@@ -212,13 +212,7 @@ export default function OrdersPage() {
     }
     return out.sort((x, y) => x.n - y.n);
   }, [orders, discards, oneDay]);
-  const shownIds = new Set(rows.map((o) => o.id));
-  const hidden = allActive.filter((o) => !shownIds.has(o.id));
-  const showActive = () => {
-    const days = allActive.map((o) => isoDay(new Date(o.openedAt))).sort();
-    setPeriod("range"); setDay(days[0] ?? isoDay(new Date())); setUntil(isoDay(new Date()));
-    setStatus("active"); setKind("all"); setPayF([]); setQ("");
-  };
+
 
   // تصدير الطلبات الظاهرة لإكسل (Saqr 2026-12-06)
   const xlsOut = useExcelRight("export");
@@ -236,12 +230,6 @@ export default function OrdersPage() {
   return (
     <div className="grid gap-6">
       <PageHeader icon={<ClipboardList />} title={L("الطلبات", "Orders")} subtitle={L("كل الطلبات من كل القنوات — اختار الفترة من فلتر التاريخ", "Every order from every channel — pick the period in the date filter")} actions={<ViewBranchPicker noCentral />} />
-      {hidden.length && multiDay ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brass/40 bg-brass/10 px-4 py-3 text-[14px]">
-          <span className="flex-1 font-semibold">{L(`فيه ${hidden.length} طلبات شغالة مش ظاهرة في الفلتر الحالي (من أيام سابقة أو فلتر تاني)`, `${hidden.length} active orders are outside the current filter`)}</span>
-          <Button size="sm" variant="brass" onClick={showActive}>{L("اعرضهم", "Show them")}</Button>
-        </div>
-      ) : null}
       {gaps.length ? (
         <div className="grid gap-1.5 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[13.5px]">
           <span className="font-bold">{L("أرقام طلبات مش موجودة في اليوم ده", "Order numbers missing from this day")}</span>
