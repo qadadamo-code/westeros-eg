@@ -15,6 +15,7 @@ import { CommandProvider, ToastProvider } from "@/ui";
 import { modules } from "@/modules/registry";
 import type { ModuleDef, ModuleRoute } from "@/modules/types";
 import { AppShell, BareLayout } from "@/shell/AppShell";
+import { KeyboardHide } from "@/shell/KeyboardHide";
 import { LockOverlay } from "@/shell/LockOverlay";
 import { Welcome } from "@/shell/Welcome";
 import { BioOffer } from "@/shell/BioOffer";
@@ -45,6 +46,7 @@ function AppRoutes() {
   return (
     <>
     <RecoveryRedirect />
+    <KeyboardHide />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/login/pin" element={<PinLoginPage />} />
