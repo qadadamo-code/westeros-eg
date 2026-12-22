@@ -41,7 +41,7 @@ export class ShortageError extends StockShortError {
   }
 }
 
-export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membership, "id" | "name">; branchId: string; note?: string; madeAt?: string; /** the warehouse chosen for each output, by its stock item */ outputLocations?: Record<string, string> }): Promise<MfgBatch> {
+export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membership, "id" | "name">; branchId: string; note?: string; madeAt?: string; /** the warehouse chosen for each output, by its stock item */ outputLocations?: Record<string, string>; /** صلاحية mfg.makeShort (Saqr 2026-12-22): save even when the raw materials are short */ allowShort?: boolean }): Promise<MfgBatch> {
   const madeAt = p.madeAt ?? nowIso();
   const [products, stockItems, settings, everyLocation] = await Promise.all([db.list("mfgProducts"), db.list("stockItems"), mfgSettings(db), db.list("storageLocations")]);
   const locations = everyLocation.filter((l) => l.branchId === p.branchId);
@@ -106,13 +106,13 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
     const have = Math.max(0, levels.filter((lv) => lv.itemId === itemId).reduce((a, lv) => a + lv.qty, 0));
     if (have + 0.0005 < qty) { const it = items.get(itemId); short.push({ itemId, name: it?.name.ar ?? "صنف", unit: UNIT_AR[it?.baseUnit ?? ""] ?? it?.baseUnit ?? "", have: Math.round(have * 1000) / 1000, need: Math.round(qty * 1000) / 1000 }); }
   }
-  if (short.length) throw new ShortageError(short);
+  if (short.length && !p.allowShort) throw new ShortageError(short);
   const batch = await db.insert("mfgBatches", {
     ...fields, outputs: built.outputs.map((o) => ({ ...o, locationId: outLoc(o.stockItemId).id })), id, branchId: p.branchId, locationId, number, seq, madeAt, day,
     chefId: p.chef.id, chefName: p.chef.name, chefCode, status: "done", voidedBy: null, voidedAt: null, voidReason: "", note: p.note ?? "", labelsPrinted: 0, moveGroupId: id,
   });
   try {
-    await applyMoves(db, moves, { items });
+    await applyMoves(db, moves, { items, allowShort: p.allowShort });
   } catch (e) {
     // nothing was moved (the shortage check runs before any write): the batch row goes too, so no empty batch is left behind
     await db.remove("mfgBatches", id).catch(() => undefined);

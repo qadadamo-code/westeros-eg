@@ -22,6 +22,8 @@ import { categoryName } from "./defaults";
 import { LabelDialog } from "./LabelDialog";
 import { packagingItems, recipeItems } from "./ProductsPage";
 import { setupOf } from "./methodSetup";
+import { memberCan } from "@/modules/cc/perms";
+import { listsOf } from "@/modules/cc/lib";
 import { BatchError, saveBatch, ShortageError, type Shortage } from "./ops";
 import { ERROR_TEXT, LinesEditor, Num, ResultPanel, r3 } from "./ui";
 import { useProduction, type Prod } from "./useProduction";
@@ -229,7 +231,7 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
     setBusy(true);
     try {
       await beforeSave?.();
-      const b = await saveBatch(db, draft, { chef, branchId: prod.branchId, note: note.trim(), outputLocations: COST_CONTROL_ONLY ? Object.fromEntries(made.map((x) => [x.stockItemId, chosen(x)]).filter((x) => x[1])) : undefined });
+      const b = await saveBatch(db, draft, { chef, branchId: prod.branchId, note: note.trim(), outputLocations: COST_CONTROL_ONLY ? Object.fromEntries(made.map((x) => [x.stockItemId, chosen(x)]).filter((x) => x[1])) : undefined, allowShort: memberCan(staff, listsOf(prod.settings), "mfg.makeShort") });
       await afterSave?.();
       setStoring(false);
       setSaved(b);

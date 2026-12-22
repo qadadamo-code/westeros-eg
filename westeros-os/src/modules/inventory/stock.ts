@@ -48,7 +48,7 @@ export const UNIT_AR: Record<string, string> = { g: "جم", kg: "كجم", ml: "�
 export class StockShortError extends Error {}
 
 /** Applies moves in order, keeping one cached position per (item, location). Returns the written move rows. */
-export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: Map<string, StockItem> }): Promise<StockMove[]> {
+export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: Map<string, StockItem>; /** صلاحية mfg.makeShort: warehouse moves may go below zero */ allowShort?: boolean }): Promise<StockMove[]> {
   const items = cache?.items ?? new Map((await db.list("stockItems")).map((i) => [i.id, i]));
   const levels = new Map<string, StockLevel | Omit<StockLevel, "createdAt" | "updatedAt">>();
   const touched = new Set<string>();
@@ -70,7 +70,7 @@ export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: M
     const have = left.get(lid) ?? levels.get(lid)!.qty;
     if (m.kind === "count_adjust") { left.set(lid, m.counted ?? have); continue; }
     const after = q3(have + m.qty);
-    if (m.qty < 0 && STRICT_OUT.has(m.kind) && after < -0.0005) {
+    if (m.qty < 0 && STRICT_OUT.has(m.kind) && after < -0.0005 && !cache?.allowShort) {
       const item = items.get(m.itemId);
       throw new StockShortError(`الكمية مش موجودة في المخزن: «${item?.name.ar ?? "صنف"}» المتاح ${q3(Math.max(0, have))} ${UNIT_AR[item?.baseUnit ?? ""] ?? item?.baseUnit ?? ""} والمطلوب ${q3(-m.qty)}. رصيد المخزن ما ينفعش يبقى بالسالب.`);
     }
