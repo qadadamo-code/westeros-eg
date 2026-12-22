@@ -1,5 +1,5 @@
 /** Small POS building blocks: category icons, chips, steppers, the money keypad. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CakeSlice, Coffee, CupSoda, Delete, Flame, Leaf, Minus, Plus, Salad, Soup, Utensils, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -38,13 +38,29 @@ export function Stepper({ value, onChange, min = 0, max = 99, size = "md", label
       <button type="button" className={cn(b, "grid place-items-center text-ink-2 hover:bg-surface-3 active:scale-95 disabled:opacity-40")} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))} aria-label={L("أقل", "Less")}>
         <Minus className="size-4" />
       </button>
-      <span className={cn("num min-w-8 text-center font-semibold", size === "sm" ? "text-[15px]" : "text-[18px]")} aria-live="polite">
-        {value}
-      </span>
+      {/* الكمية بالكتابة كمان (Saqr 2026-12-22): للكميات الكبيرة، تتأكد لما تسيب الخانة أو تدوس Enter */}
+      <StepperInput value={value} min={min} max={max} onChange={onChange} label={label} className={cn("num w-12 bg-transparent text-center font-semibold outline-none focus:rounded-lg focus:bg-surface focus:ring-2 focus:ring-primary/40", size === "sm" ? "text-[15px]" : "text-[18px]")} />
       <button type="button" className={cn(b, "grid place-items-center text-ink-2 hover:bg-surface-3 active:scale-95 disabled:opacity-40")} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} aria-label={L("أكتر", "More")}>
         <Plus className="size-4" />
       </button>
     </div>
+  );
+}
+
+function StepperInput({ value, min, max, onChange, label, className }: { value: number; min: number; max: number; onChange: (v: number) => void; label: string; className: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text == null) return;
+    const n = Math.round(Number(text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))));
+    if (text.trim() && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+    setText(null);
+  };
+  return (
+    <input aria-label={label} inputMode="numeric" dir="ltr" className={className} value={text ?? String(value)}
+      onFocus={(e) => { setText(String(value)); e.currentTarget.select(); }}
+      onChange={(e) => setText(e.target.value.replace(/[^\d٠-٩]/g, "").slice(0, 4))}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
   );
 }
 

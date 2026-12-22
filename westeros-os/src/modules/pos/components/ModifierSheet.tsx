@@ -120,7 +120,7 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
       description={item ? loc(item.description) : undefined}
       footer={
         <div className="flex w-full flex-wrap items-center gap-3">
-          <Stepper value={qty} onChange={setQty} min={1} label={L("الكمية", "Quantity")} />
+          <Stepper value={qty} onChange={setQty} min={1} max={999} label={L("الكمية", "Quantity")} />
           <div className="flex-1" />
           <Button size="lg" onClick={submit} className="min-w-52" data-autofocus>
             {edit ? L("حفظ التعديل", "Save changes") : L("ضيف", "Add")} · <AnimatedMoney value={unit * qty} />
