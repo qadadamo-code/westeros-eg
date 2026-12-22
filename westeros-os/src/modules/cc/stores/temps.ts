@@ -47,3 +47,11 @@ export function missingSlots(readings: Pick<Reading, "slot">[], nowHm: string, t
   for (const s of [0, 1] as const) if (m(nowHm) >= m(times[s]) && !readings.some((r) => r.slot === s)) out.push(s);
   return out;
 }
+
+/** «من 25° إلى 15° تحت الصفر»: no minus signs, so it reads the same in any right-to-left text (cards, badges) */
+export function rangeText(r: { min: number; max: number }): string {
+  const d = (t: number) => `${Math.abs(t)}°`;
+  if (r.min < 0 && r.max < 0) return `من ${d(r.min)} إلى ${d(r.max)} تحت الصفر`;
+  const one = (t: number) => (t < 0 ? `${d(t)} تحت الصفر` : d(t));
+  return `من ${one(r.min)} إلى ${one(r.max)}`;
+}

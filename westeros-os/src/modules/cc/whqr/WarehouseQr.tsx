@@ -13,7 +13,7 @@ import { fmtAt, lineUnit, num, storeTypeName, toLine } from "../lib";
 import { memberCan } from "../perms";
 import { CountDialog } from "../stores/Counts";
 import { hmCairo, RecordDialog } from "../stores/Temps";
-import { coldKind, DEFAULT_RANGE, TEMP_TASK, tempState } from "../stores/temps";
+import { coldKind, DEFAULT_RANGE, rangeText, TEMP_TASK, tempState } from "../stores/temps";
 import { useCc } from "../useCc";
 
 type Tab = "temp" | "items" | "count";
@@ -46,7 +46,7 @@ export default function WarehouseQr() {
         <h1 className="text-[22px] font-extrabold leading-tight">{loc.name.ar}</h1>
         <div className="mt-1 flex flex-wrap gap-1.5">
           <Badge tone="brass">{storeTypeName(loc.type)}</Badge>
-          {range ? <Badge tone="info"><bdi dir="ltr" className="num" style={{ unicodeBidi: "isolate" }}>{deg(range.min)} → {deg(range.max)}</bdi></Badge> : null}
+          {range ? <Badge tone="info">{rangeText(range)}</Badge> : null}
         </div>
       </div>
       {!tabs.length ? (

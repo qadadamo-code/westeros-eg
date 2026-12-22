@@ -16,7 +16,7 @@ import { useCc, type Cc } from "../useCc";
 import { branchRows, GroupIcon, TreeName, type BranchGroup } from "./branchTree";
 import { printWarehouseCards, type CardCtx } from "./warehouseCard";
 
-const cardCtx = (cc: Cc): CardCtx => ({ branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges });
+const cardCtx = (cc: Cc): CardCtx => ({ branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges, times: cc.lists.tempTimes });
 
 export default function Warehouses() {
   const cc = useCc();
