@@ -1369,8 +1369,6 @@ export default function Register() {
           {L("طلبات التوصيل", "Deliveries")} {openDeliveries ? <span className="num rounded-full bg-primary-soft px-1.5 text-[12px] text-primary">{openDeliveries}</span> : null}
           {openDeliveries ? <span className="rounded-full bg-brass px-2 text-[12px] font-bold text-black" title={L("المطلوب تحصيله من الفواتير المفتوحة بعد خصم نصيب مقدم الخدمة", "To collect")}>{L("للتحصيل", "Collect")} <span className="num">{formatMoney(deliveryCollect as Units, { lang })}</span></span> : null}
         </Button>}
-        {/* توريد المندوب (تطوير التوصيل 2026-12-11): فواتيره اللي حصّلها تتقفل كاش مرة واحدة برقمه السري */}
-        {captain || !drivers.length ? null : <Button size="sm" variant="secondary" onClick={() => setDlg("handover")}>💵 {L("توريد المندوب", "Driver cash-in")}</Button>}
         {/* بيع كارت هدية (التسويق 2026-12-11): التزام للزبون مش مبيعات */}
         {captain ? null : <Button size="sm" variant="secondary" icon={<Gift className="size-4" />} onClick={() => setDlg("gift")}>
           {L("كارت هدية", "Gift card")}
@@ -1706,6 +1704,7 @@ export default function Register() {
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
       <DeliveryBoard feeShare={(o) => { const m = methodsOf((finSettings?.data ?? {}) as never).find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.map((d) => ({ id: d.id, name: d.name }))}
+        onHandover={drivers.length ? () => setDlg("handover") : undefined /* توريد المندوب من شاشة طلبات التوصيل (Saqr 2026-12-22) */}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <HandoverDialog open={dlg === "handover"} onClose={() => setDlg(null)} shift={shift ?? null} device={device} />
       <ClosedChecksDialog open={dlg === "closed"} onClose={() => setDlg(null)} onPick={(c) => void showClosed(c)} />

@@ -13,7 +13,7 @@ import type { Check, Customer, Order, OrderItem } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { workDayStart } from "@/lib/workDay";
 import { useT } from "@/i18n/i18n";
-import { Badge, Dialog, EmptyState, Input, Select, type Tone } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Select, type Tone } from "@/ui";
 import { cn } from "@/lib/cn";
 
 export type DeliveryStage = "new" | "kitchen" | "pass" | "road" | "delivered";
@@ -39,7 +39,9 @@ export function rankOf(open: boolean, stage: DeliveryStage) {
 
 const isOpen = (c: Check | undefined) => !!c && (c.status === "open" || c.status === "bill_requested");
 
-export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeShare }: {
+export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeShare, onHandover }: {
+  /** زر «توريد المندوب» جوه شاشة طلبات التوصيل (Saqr 2026-12-22) */
+  onHandover?: () => void;
   /** إجمالي التحصيل للفواتير المفتوحة بعد خصم نصيب مقدم الخدمة (Saqr 2026-12-02) */
   /** نصيب مقدم خدمة التوصيل من رسوم الطلب اللي بيتخصم من التحصيل (Saqr 2026-12-10) */
   feeShare?: (o: Order) => number;
@@ -127,6 +129,7 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
           <span className="font-semibold">{L("إجمالي الفواتير", "Total")}: <span className="num">{formatMoney(total, { lang })}</span></span>
           <span className="font-semibold text-ok">{L("اتحصّل", "Collected")}: <span className="num">{formatMoney(got, { lang })}</span></span>
           <span className="rounded-full bg-brass px-2.5 py-0.5 font-bold text-black">{L("صافي الباقي تحصيله", "Net to collect")}: <span className="num">{formatMoney(net, { lang })}</span></span>
+          {onHandover ? <Button size="sm" onClick={onHandover}>💵 {L("توريد المندوب", "Driver cash-in")}</Button> : null}
         </div>
         {shown.length ? (
           <div className="grid gap-1.5">
