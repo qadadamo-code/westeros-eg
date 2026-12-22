@@ -1,20 +1,20 @@
 /**
  * توريد المندوب للكاشير (Saqr 2026-12-11، تطوير التوصيل المرحلة 1): الكاشير يختار المندوب، يشوف الفواتير اللي سلّمها وحصّلها
- * ولسه مفتوحة، المندوب يكتب رقمه السري، والفواتير كلها تتقفل كاش مرة واحدة، ويطلع إيصال توريد مطبوع، والدرج يفتح.
+ * ولسه مفتوحة (من غير رقم المندوب السري من 2026-12-22)، والفواتير كلها تتقفل كاش مرة واحدة، ويطلع إيصال توريد مطبوع، والدرج يفتح.
  * الحسابات بتتسجل لوحدها من الفواتير زي أي بيع كاش (ونصيبه من رسوم التوصيل متخصوم من كاش الوردية زي ما هو).
  * Saqr 2026-12-16: الصافي لكل فاتورة بعد خصم التوصيل، والطلبات المدفوعة بغير الكاش خدمتها بتتحسب له (حسب نظام تحاسب طريقة التوصيل).
  */
 import { useState } from "react";
 import { Bike } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive, useRepo } from "@/data/hooks";
+import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc } from "@/data/financeTypes";
 import type { Shift } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { printNode } from "@/lib/receipt";
 import { formatStamp } from "@/lib/receipt/model";
-import { Button, Dialog, EmptyState, PinPad, useToast } from "@/ui";
+import { Button, Dialog, EmptyState, useToast } from "@/ui";
 import { listsOf } from "@/modules/cc/lib";
 import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
@@ -60,7 +60,6 @@ export function HandoverSlipView({ s }: { s: HandoverSlip }) {
       <div className="row big"><span>{s.net < 0 ? "المدفوع للمندوب" : "المورّد للصندوق"}</span><span className="n">{formatMoney(Math.abs(s.net) as Units, { lang: "ar", bare: true })}</span></div>
       <div className="hr" />
       <div className="row"><span>الكاشير</span><span>{s.cashier}</span></div>
-      <div>{s.pin ? "المندوب أكّد برقمه السري" : "من غير رقم سري (المندوب مش مربوط بحساب دخول)"}</div>
       <div className="sig"><span>المندوب</span><span>الكاشير</span></div>
     </div>
   );
@@ -72,7 +71,6 @@ export function HandoverDialog({ open, onClose, shift, device }: { open: boolean
 
 function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift | null; device: string }) {
   const db = useDb();
-  const repo = useRepo();
   const { toast } = useToast();
   const { restaurant, staff, branchId } = useSession();
   const { rows, drivers } = useDispatch(7);
@@ -83,11 +81,8 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee">) => { const m = methods.find((x) => x.id === o.delivery?.providerId); return m && o.deliveryFee ? takenAtTill(m, o.deliveryFee) : 0; };
   const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
-  const [step, setStep] = useState<"list" | "pin">("list");
-  const [pinErr, setPinErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const w = pick ? list.find((x) => x.d.id === pick.id)?.w ?? null : null;
-  const member = pick ? driverOf(pick).memberId ?? "" : "";
 
   const settle = async (pin: boolean) => {
     if (!pick || !w || (!w.orders.length && !w.prepaid.length)) return false;
@@ -136,13 +131,6 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
       setBusy(false);
     }
   };
-  const checkPin = async (pin: string) => {
-    if (!restaurant || !member) return false;
-    const m = await repo.auth.verifyPin(restaurant.id, member, pin).catch(() => null);
-    if (!m) return setPinErr("الرقم السري غلط"), false;
-    setPinErr(null);
-    return settle(true);
-  };
 
   return (
     <Dialog open onClose={onClose} size="lg" title={pick ? `توريد ${pick.name}` : "توريد المندوبين"}>
@@ -184,15 +172,11 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
             {w.keep ? <div className="flex justify-between text-muted"><span>خدمة التوصيل لصالحه</span><span className="num">{money(w.keep)}</span></div> : null}
           </div>
           <div className={cn("grid justify-items-center rounded-2xl py-3", w.balance < 0 ? "bg-ok-soft" : "bg-brass-soft")}><span className="text-[14px] font-bold">{w.balance < 0 ? "ادفعله من الصندوق" : "استلم منه"}</span><span className={cn("num text-[38px] font-black", w.balance < 0 ? "text-ok" : "text-brass-text")}>{money(Math.abs(w.balance))}</span></div>
-          {step === "pin" && member ? (
-            <div className="grid justify-items-center gap-2"><p className="text-[14px] font-semibold">المندوب يكتب رقمه السري</p><PinPad size="md" onComplete={checkPin} error={pinErr} disabled={busy} /></div>
-          ) : (
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" onClick={() => setPick(null)}>رجوع</Button>
-              {member ? <Button onClick={() => setStep("pin")}>المندوب يأكّد برقمه السري</Button> : <Button loading={busy} onClick={() => void settle(false)}>استلمت المبلغ</Button>}
-            </div>
-          )}
-          {!member ? <p className="text-[12.5px] text-muted">المندوب مش مربوط بحساب دخول، فالتوريد من غير رقم سري. اربطه من اعدادات التشغيل &gt; التوصيل.</p> : null}
+          {/* من غير رقم المندوب السري (Saqr 2026-12-22): الكاشير ما بيورّد إلا لما يستلم الفلوس بإيده */}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPick(null)}>رجوع</Button>
+            <Button loading={busy} onClick={() => void settle(false)}>{w.balance < 0 ? "دفعتله المبلغ" : "استلمت المبلغ"}</Button>
+          </div>
         </div>
       ) : null}
     </Dialog>
