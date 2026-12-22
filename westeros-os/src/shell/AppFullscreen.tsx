@@ -12,12 +12,19 @@ const android = () => /Android/i.test(navigator.userAgent);
 export function AppFullscreen() {
   useEffect(() => {
     if (!installed() || !android() || !document.documentElement.requestFullscreen) return;
-    const go = () => {
-      if (document.fullscreenElement) return;
+    // once per opening (Saqr 2026-12-22 11:00: asking on every touch made the screen blink when the keyboard opened, since
+    // the keyboard can leave full screen). A touch on a text field never asks.
+    let asked = false;
+    const editable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
+    const go = (e: PointerEvent) => {
+      if (asked || document.fullscreenElement || editable(e.target)) return;
+      asked = true;
       void document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
     };
+    const back = () => { if (document.visibilityState === "hidden") asked = false; };
     window.addEventListener("pointerdown", go, { capture: true, passive: true });
-    return () => window.removeEventListener("pointerdown", go, { capture: true });
+    document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("pointerdown", go, { capture: true }); document.removeEventListener("visibilitychange", back); };
   }, []);
   return null;
 }
