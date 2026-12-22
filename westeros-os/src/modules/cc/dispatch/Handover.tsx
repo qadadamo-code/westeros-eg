@@ -22,6 +22,7 @@ import { openCashDrawer } from "@/modules/pos/drawer";
 import { closeCheck, takePayment } from "@/modules/pos/sale";
 import { DRIVER, driverOf, methodOfOrder, methodsOf, takenAtTill } from "../finance/delivery";
 import { driverRulesOf } from "./rules";
+import { needsProvider, ProviderPick, useProviders } from "@/modules/pos/components/ProviderPick";
 import { useDispatch, type DRow } from "./useDispatch";
 import { cashLevel, walletOf } from "./wallet";
 
@@ -82,6 +83,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
   const [busy, setBusy] = useState(false);
+  const providers = useProviders();
   const w = pick ? list.find((x) => x.d.id === pick.id)?.w ?? null : null;
 
   const settle = async (pin: boolean) => {
@@ -158,6 +160,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
                 <span className="num text-end">{money(r.due)}</span>
                 <span className="num text-end text-muted">{f ? `-${money(f)}` : "—"}</span>
                 <span className="num text-end font-semibold">{money(r.due - f)}</span>
+                {needsProvider(r.o, providers) ? <div className="col-span-4 justify-self-start"><ProviderPick order={r.o} /></div> : null}
               </div>
             ); })}
             {w.prepaid.map((r) => { const f = Math.max(0, share(r.o)); return (
@@ -175,7 +178,7 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
           {/* من غير رقم المندوب السري (Saqr 2026-12-22): الكاشير ما بيورّد إلا لما يستلم الفلوس بإيده */}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setPick(null)}>رجوع</Button>
-            <Button loading={busy} onClick={() => void settle(false)}>{w.balance < 0 ? "دفعتله المبلغ" : "استلمت المبلغ"}</Button>
+            <Button loading={busy} disabled={[...w.orders, ...w.prepaid].some((r) => needsProvider(r.o, providers))} onClick={() => void settle(false)}>{w.balance < 0 ? "دفعتله المبلغ" : "استلمت المبلغ"}</Button>
           </div>
         </div>
       ) : null}

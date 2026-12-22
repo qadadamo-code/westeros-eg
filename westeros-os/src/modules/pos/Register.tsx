@@ -35,6 +35,7 @@ import { SplitDialog } from "./components/SplitDialog";
 import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
 import DriverPush from "@/modules/cc/dispatch/DriverPush";
+import { needsProvider, ProviderPick, useProviders } from "./components/ProviderPick";
 import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
 import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
 import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
@@ -227,6 +228,9 @@ export default function Register() {
   const [chFilter, setChFilter] = useState<string | null>(null);
 
   const order = orders[0] ?? null;
+  // طلب توصيل من غير مقدم خدمة: الكاشير يحدده قبل الدفع (Saqr 2026-12-22 20:30)
+  const provList = useProviders();
+  const noProv = orders.find((x) => x.mode === "delivery" && needsProvider(x, provList)) ?? null;
   const live = check && (check.status === "open" || check.status === "bill_requested");
   const kind: Kind = check ? (order?.pickupAt ? "pickup" : (order?.mode ?? "dine_in")) : draft.pickup ? "pickup" : draft.mode;
   const tableIds = check ? check.tableIds : draft.tableIds;
@@ -1673,10 +1677,16 @@ export default function Register() {
           requireShift(() => void owner.guard("الدفع").then((ok) => ok && setDlg("pay")));
         }}
       />
+      <Dialog open={dlg === "pay" && !!noProv} onClose={() => setDlg(null)} size="sm" title={L("حدد مقدم خدمة التوصيل", "Pick the delivery provider")}>
+        <div className="grid gap-3">
+          <p className="text-[14px] text-ink-2">{L("طلب التوصيل ده ما اتحددلوش مقدم خدمة، فنصيب المندوب من الرسوم مش هيتحسب. حدده الأول وبعدين كمّل الدفع.", "This delivery order has no provider; pick one first.")}</p>
+          {noProv ? <ProviderPick order={noProv} /> : null}
+        </div>
+      </Dialog>
       <PaymentDialog
         channelId={channel?.id ?? null}
         providerId={order?.delivery?.providerId ?? null}
-        open={dlg === "pay"}
+        open={dlg === "pay" && !noProv}
         onClose={() => setDlg(null)}
         check={check}
         payments={payments}
