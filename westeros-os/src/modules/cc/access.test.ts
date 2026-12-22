@@ -49,7 +49,7 @@ describe("detailed permissions", () => {
   it("the screens follow the tabs ticked for مشاهدة", () => {
     expect(screensFromAccess(["mfg.log:view", "stores.count:add"])).toEqual(["cc-mfg"]);
     const patch = rolePatch(new Set(["acc:mfg.make:view", "acc:mfg.make:add", "supply.handle"]));
-    expect([patch.screens, patch.access, patch.perms, patch.accessVer]).toEqual([["cc-mfg"], ["mfg.make:view", "mfg.make:add"], ["supply.handle"], 2]);
+    expect([patch.screens, patch.access, patch.perms, patch.accessVer]).toEqual([["cc-mfg"], ["mfg.make:view", "mfg.make:add"], ["supply.handle", "data.v1"], 2]);
     expect(permsOfRole({ ...chef, ...patch }).has("acc:mfg.make:add")).toBe(true);
   });
 });

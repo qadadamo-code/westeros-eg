@@ -1,11 +1,11 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1"; // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
+const VERSION = "sufra-os-v1"; // 2026-12-22: item photos kept on the device // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== IMG && k !== "sw-auth").map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("message", (e) => {
   if (e.data === "skip-waiting") self.skipWaiting();
@@ -16,6 +16,16 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // صور الأصناف (Saqr 2026-12-22): photos from other sites (the menu photos, uploaded pictures) are kept on the device and
+  // shown from there next time, so the cashier doesn't download them again every day. Asked with CORS so the stored copy
+  // is a real one (an opaque copy fills the device's storage); a site that refuses is just loaded as before.
+  if (req.destination === "image" && url.origin !== location.origin && url.protocol === "https:") {
+    e.respondWith(caches.open(IMG).then((c) => c.match(req.url).then((hit) => hit || fetch(req.url, { mode: "cors", credentials: "omit" }).then((res) => {
+      if (res.ok) { c.put(req.url, res.clone()).then(trimImages); return res; }
+      return fetch(req);
+    }, () => fetch(req)))));
+    return;
+  }
   if (url.origin !== location.origin || !url.pathname.startsWith("/app/")) return;
   // Pages: network first so updates show immediately; offline → cached shell.
   if (req.mode === "navigate") {
@@ -29,6 +39,14 @@ self.addEventListener("fetch", (e) => {
 });
 // Every update of the app brings new file names; without a limit the old ones piled up on the device forever.
 // Keep the newest files only (the cache lists entries oldest first).
+const IMG = "sufra-img-v1";
+const MAX_IMAGES = 1500;
+let trimmingImg = false;
+function trimImages() {
+  if (trimmingImg) return;
+  trimmingImg = true;
+  caches.open(IMG).then((c) => c.keys().then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGES)).map((k) => c.delete(k))))).finally(() => { trimmingImg = false; });
+}
 const MAX_FILES = 600; // a little over one whole build (about 420 files)
 let trimming = false;
 function trim() {
