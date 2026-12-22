@@ -60,7 +60,8 @@ export interface PromotionRule {
   /** empty/undefined = every order type */
   modes?: OrderMode[];
   firstOrderOnly?: boolean;
-  limits?: { total?: number | null; perCustomer?: number | null } | null;
+  /** salesChannels (Saqr 2026-12-22): ids of the sales channels (الحسابات > قنوات البيع) plus "qr" / "online"; empty = everywhere (kept in the limits json, no column) */
+  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null } | null;
   /** may combine with other stackable promotions */
   stackable: boolean;
   /** lower runs first */
@@ -87,6 +88,8 @@ export interface PromoLine {
 export interface PromoCart {
   lines: PromoLine[];
   channel: PromoChannel;
+  /** the order's sales channel id (POS); qr/online carts use their channel */
+  salesChannelId?: string | null;
   mode: OrderMode;
   deliveryFee: Units;
   at: Date;

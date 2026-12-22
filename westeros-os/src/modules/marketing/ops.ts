@@ -98,6 +98,7 @@ function cartOf(items: OrderItem[], menu: MenuItem[], applied: PromoRedemption[]
       .filter((i) => i.status !== "void")
       .map((i) => ({ id: i.id, itemId: i.itemId, categoryId: menu.find((m) => m.id === i.itemId)?.categoryId ?? null, qty: i.qty, unitPrice: lineUnitPrice(i), discount: Math.max(0, i.discount - (promoShare[i.id] ?? 0)) })),
     channel,
+    salesChannelId: order ? (order.channelId ?? (order.source === "aggregator" ? null : order.mode)) : null,
     mode: order?.mode ?? "dine_in",
     deliveryFee: (order?.deliveryFee ?? 0) + delivery,
     at,

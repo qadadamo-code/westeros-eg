@@ -2,14 +2,15 @@ import { useMemo, useState, type ComponentType } from "react";
 import { BadgePercent, Clock3, Copy, KeyRound, Pencil, Plus, Ticket, Zap } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
-import type { Localized, OrderMode, Promotion } from "@/data/types";
+import type { Localized, Promotion } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major } from "@/lib/money";
-import { normalizeCode, referralCode, windowCheck, type PromoChannel, type PromoType } from "@/lib/promo";
+import { normalizeCode, referralCode, windowCheck, type PromoType } from "@/lib/promo";
 import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
 import { Help } from "@/modules/cc/Help";
 import { TargetPicker } from "./TargetPicker";
+import { channelsOf } from "@/data/channels";
 import { isoToLocalInput, localInputToIso } from "@/lib/localInput";
 
 export const TYPE_LABEL: Record<PromoType, Localized> = {
@@ -165,6 +166,7 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   const segments = useLive("segments").data;
   const program = useLive("loyaltyPrograms").data[0];
+  const salesChannels = channelsOf(useLive("settings").data[0] ?? null);
   const [d, setD] = useState<Draft | null>(draft);
   const [lastDraft, setLastDraft] = useState(draft);
   if (draft !== lastDraft) {
@@ -262,8 +264,17 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
           <div className="grid gap-2">
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("فين (فاضي = كله)", "Where (empty = everywhere)")}<Help>{L("الكاشير أو منيو QR أو الطلب أونلاين، ونوع الطلب (صالة، تيك أواي، دليفري). فاضي = في كل مكان.", "Where and which order types. Empty = everywhere.")}</Help></span>
             <div className="flex flex-wrap gap-1.5">
-              {(["pos", "qr", "online"] as PromoChannel[]).map((c) => chip(d.channels.includes(c), c === "pos" ? L("الكاشير", "POS") : c === "qr" ? L("منيو QR", "QR menu") : L("أونلاين", "Online"), () => set({ channels: toggle(d.channels, c) as PromoChannel[] })))}
-              {(["dine_in", "takeaway", "delivery"] as OrderMode[]).map((m) => chip(!!d.modes?.includes(m), m === "dine_in" ? L("صالة", "Dine-in") : m === "takeaway" ? L("تيك أواي", "Takeaway") : L("دليفري", "Delivery"), () => set({ modes: toggle(d.modes ?? [], m) as OrderMode[] })))}
+              {/* قنوات البيع المعرّفة + منيو QR + الموقع أونلاين (Saqr 2026-12-22) */}
+              {[...salesChannels.map((c) => ({ id: c.id, name: c.name })), { id: "qr", name: L("منيو QR", "QR menu") }, { id: "online", name: L("الموقع أونلاين", "Online site") }].map((c) => {
+                const sc = d.limits?.salesChannels ?? [];
+                return chip(sc.includes(c.id), c.name, () => set({ limits: { ...d.limits, salesChannels: toggle(sc, c.id) } }));
+              })}
+              {/* عروض قديمة اتحددت بالطريقة القديمة: بتفضل ظاهرة لحد ما تتشال */}
+              {(d.channels.length || d.modes?.length) ? (
+                <button type="button" onClick={() => set({ channels: [], modes: [] })} className="h-9 rounded-full border border-warn/50 bg-warn-soft px-3 text-[12.5px] font-semibold text-warn">
+                  {L("قديم", "Old")}: {[...d.channels.map((c) => (c === "pos" ? "الكاشير" : c === "qr" ? "QR" : "أونلاين")), ...(d.modes ?? []).map((m) => (m === "dine_in" ? "صالة" : m === "takeaway" ? "تيك أواي" : "دليفري"))].join("، ")} ✕
+                </button>
+              ) : null}
             </div>
           </div>
           <div className="grid gap-2">
