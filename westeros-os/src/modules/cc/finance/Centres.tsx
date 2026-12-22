@@ -1,4 +1,5 @@
 /** مراكز التكلفة: تعريف المراكز، توزيع مصروف مشترك على الفروع أو المراكز، وتوزيع مصروفات المطبخ المركزي كل شهر. */
+import { fmtCode } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { ChefHat, Pencil, Plus, Split, Target, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -71,7 +72,7 @@ function List({ fin }: { fin: Fin }) {
               <tbody>
                 {rows.map(({ c, depth }) => (
                   <tr key={c.id} className="border-t border-line/60">
-                    <td className="num px-3 py-2 text-muted" dir="ltr">{c.code}</td>
+                    <td className="num px-3 py-2 text-muted" dir="ltr">{fmtCode("centre", c.code)}</td>
                     <td className="px-3 py-2 font-semibold" style={{ paddingInlineStart: 12 + depth * 22 }}>{c.name.ar}</td>
                     <td className="px-3 py-2">{fin.branchName(c.branchId)}</td>
                     <td className="px-3 py-2"><Amount value={spent.get(c.id) ?? 0} /></td>
@@ -106,7 +107,7 @@ function CentreDialog({ fin, row, onClose }: { fin: Fin; row: FinCentre | null; 
       footer={<div className="flex items-center justify-end gap-2">{problem && d.nameAr ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-3">
         <div className="grid grid-cols-[110px_1fr] gap-2">
-          <Input label="الكود" dir="ltr" value={d.code} onChange={(e) => setD({ ...d, code: e.target.value })} />
+          <Input label="الكود" dir="ltr" hint={d.code ? `بيظهر ${fmtCode("centre", d.code)}` : undefined} value={d.code} onChange={(e) => setD({ ...d, code: e.target.value.replace(/^[A-Za-z]{3}[\s-]*/, "") })} />
           <Input label="اسم المركز" autoFocus value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} />
         </div>
         <Select label="يتبع مركز" value={d.parentId} onChange={(e) => setD({ ...d, parentId: e.target.value })} options={[{ value: "", label: "مركز رئيسي" }, ...fin.centres.filter((c) => !c.parentId && c.id !== row?.id).map((c) => ({ value: c.id, label: c.name.ar }))]} />

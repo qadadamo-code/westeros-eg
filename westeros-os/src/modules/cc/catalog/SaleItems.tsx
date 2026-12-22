@@ -1,5 +1,6 @@
 /** 3.3 أصناف البيع: the same items as المنيو (one table), each with its general info and its components for the cost.
  * No Excel import here (Mohammed 2026-11-23): items come from the menu. */
+import { codeHit, fmtCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
 import { useMemo, useState } from "react";
@@ -74,7 +75,7 @@ export default function SaleItems() {
   const costOf = (id: string, kind: "dine" | "pickup" = "dine") => linesCost(recipeOf(id)?.lines ?? [], cc.prod.unitCost, kind);
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return cat === SIDES ? [] : items.filter((i) => (!cat || i.categoryId === cat) && searchHit(n, i.name.ar, i.sku));
+    return cat === SIDES ? [] : items.filter((i) => (!cat || i.categoryId === cat) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "sale", i.sku)));
   }, [items, q, cat]);
   const sel = useSelection(rows, (i) => i.id);
   const move = async (categoryId: string) => {
@@ -101,7 +102,7 @@ export default function SaleItems() {
   };
   const columns: Column<MenuItem>[] = [
     ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود الصنف", cell: (i) => <span className="num text-muted">{i.sku || "—"}</span> },
+    { key: "code", header: "كود الصنف", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</span> },
     { key: "name", header: "اسم الصنف", cell: (i) => <span className="font-semibold">{i.name.ar}</span> },
     { key: "cat", header: "فئة الصنف", cell: (i) => catName(i.categoryId) },
     { key: "comp", header: "مكونات الصنف", hideOnMobile: true, cell: (i) => { const n = recipeOf(i.id)?.lines.length ?? 0; return n ? <span className="num">{n} مكون</span> : <span className="text-faint">—</span>; } },

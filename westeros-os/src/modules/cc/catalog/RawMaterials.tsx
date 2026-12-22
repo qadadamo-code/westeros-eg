@@ -1,4 +1,5 @@
 /** 3.1 مواد الخام: the list, add and edit, and the Excel import matched by the raw material code. */
+import { codeHit, fmtCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
 import { useMemo, useState } from "react";
@@ -66,7 +67,7 @@ export default function RawMaterials() {
   const cats = cc.lists.rawCategories;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return cc.raws.filter((i) => (!cat || specOf(i, cc.lists).category === cat) && searchHit(n, i.name.ar, i.sku));
+    return cc.raws.filter((i) => (!cat || specOf(i, cc.lists).category === cat) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "raw", i.sku)));
   }, [cc.raws, cc.lists, q, cat]);
   const recipes = useLive("recipes").data;
   const sel = useSelection(rows, (i) => i.id);
@@ -96,7 +97,7 @@ export default function RawMaterials() {
   };
   const columns: Column<StockItem>[] = [
     ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود الخام", cell: (i) => <span className="num text-muted">{i.sku}</span> },
+    { key: "code", header: "كود الخام", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("raw", i.sku)}</span> },
     { key: "name", header: "اسم الخام", cell: (i) => <span className="font-semibold">{i.name.ar}{i.mfg === false ? <Badge tone="neutral" size="sm" className="ms-2">مخزن ومشتريات فقط</Badge> : null}</span> },
     { key: "cat", header: "فئة الخام", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).category || "—" },
     { key: "st", header: "نوع التخزين", hideOnMobile: true, cell: (i) => (storeType(specOf(i, cc.lists).storeType) ? storeTypeName(specOf(i, cc.lists).storeType) : <span className="text-faint">—</span>) },
@@ -170,7 +171,7 @@ export default function RawMaterials() {
         <Input icon={<Search />} placeholder="ابحث باسم الخام أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c, label: c }))]} />
         <ExportButton file="مواد الخام" head={["كود الخام", "اسم الخام", "فئة الخام", "نوع التخزين", "وحدة التخزين", "اخر سعر شراء", "تاريخ اخر عملية شراء", "تاريخ الصلاحية", "وحدة التصنيع", "الكمية في وحدة التخزين", "معامل التحويل", "سعر وحدة التصنيع"]}
-          rows={() => rows.map((i) => { const s = specOf(i, cc.lists); return [i.sku, i.name.ar, s.category, storeType(s.storeType)?.name ?? "", s.storageUnit, s.lastPrice / 100, s.lastPurchaseDate ?? "", s.expiryDate ?? "", s.mfgUnit, s.perStorage, Math.round(conversionOf(s.perStorage) * 1e5) / 1e5, mfgUnitPrice(s.lastPrice, s.perStorage) / 100]; })} />
+          rows={() => rows.map((i) => { const s = specOf(i, cc.lists); return [fmtCode("raw", i.sku), i.name.ar, s.category, storeType(s.storeType)?.name ?? "", s.storageUnit, s.lastPrice / 100, s.lastPurchaseDate ?? "", s.expiryDate ?? "", s.mfgUnit, s.perStorage, Math.round(conversionOf(s.perStorage) * 1e5) / 1e5, mfgUnitPrice(s.lastPrice, s.perStorage) / 100]; })} />
         {manage ? <ExcelImport fields={FIELDS} run={importRows} /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة مادة خام</Button> : null}
       </div>

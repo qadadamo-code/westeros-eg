@@ -1,4 +1,5 @@
 /** استيراد وتصدير الموردين من إكسل (Saqr 2026-12-18): المطابقة بالكود (كود موجود يتحدّث، كود جديد يتضاف)، مع شاشة ربط الأعمدة والمعاينة قبل الحفظ */
+import { bareCode, fmtCode } from "@/lib/codes";
 import { useDb } from "@/data/hooks";
 import type { FinDoc } from "@/data/financeTypes";
 import { ExcelImport, type ImportPlan } from "../catalog/Import";
@@ -19,10 +20,10 @@ export function SuppliersExcel({ docs, can }: { docs: FinDoc[]; can: boolean }) 
   const suppliers = docs.filter((d) => d.kind === SUPPLIER).sort((a, b) => (Number(a.code) || 0) - (Number(b.code) || 0));
   const run = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
-    const byCode = new Map(suppliers.map((d) => [String(d.code ?? "").trim(), d]));
+    const byCode = new Map(suppliers.map((d) => [bareCode(d.code), d]));
     for (const [ri, r] of sheet.entries()) {
       await importTick(ri, sheet.length);
-      const code = (r["الكود"] ?? "").trim();
+      const code = bareCode(r["الكود"]);
       const name = (r["الاسم"] ?? "").trim();
       if (!code) { plan.skipped++; continue; }
       const hit = byCode.get(code);
@@ -37,7 +38,7 @@ export function SuppliersExcel({ docs, can }: { docs: FinDoc[]; can: boolean }) 
         withholdBp: r["خصم من المنبع %"]?.trim() ? Math.max(0, Math.round((Number(r["خصم من المنبع %"]) || 0) * 100)) : (cur?.withholdBp ?? 0),
       };
       const active = yes(r["نشط"], hit ? hit.status !== "stopped" : true);
-      (hit ? plan.updated : plan.added).push({ code, name: name || hit!.name });
+      (hit ? plan.updated : plan.added).push({ code: fmtCode("supplier", code), name: name || hit!.name });
       if (dry) continue;
       const doc = await saveSupplier(db, hit ?? null, { name: name || hit!.name, active, data });
       // المورد الجديد بياخد الكود اللي في الشيت
@@ -50,7 +51,7 @@ export function SuppliersExcel({ docs, can }: { docs: FinDoc[]; can: boolean }) 
     <>
       <ExportButton file="الموردين" head={HEAD} rows={() => suppliers.map((d) => {
         const s = supplierOf(d);
-        return [d.code ?? "", d.name, s.phone, s.contact, s.taxId, s.address, s.credit === false ? "لا" : "نعم", s.termsDays, s.withholdBp / 100, d.status === "stopped" ? "لا" : "نعم", s.note];
+        return [fmtCode("supplier", d.code), d.name, s.phone, s.contact, s.taxId, s.address, s.credit === false ? "لا" : "نعم", s.termsDays, s.withholdBp / 100, d.status === "stopped" ? "لا" : "نعم", s.note];
       })} />
       {can ? (
         <ExcelImport noun="موردين" run={run} skipNote="سطر من غير كود، أو كود جديد من غير اسم. المورد الموجود بيتعرف بالكود."

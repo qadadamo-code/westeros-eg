@@ -1,5 +1,6 @@
 /** Shared pieces of the Cost Control screens. */
 import { useAreaOrNull } from "./useAccess";
+import { itemCode } from "@/lib/codes";
 import { useRef, type ReactNode } from "react";
 import { Camera, Download, Trash2 } from "lucide-react";
 import type { StockItem } from "@/data/types";
@@ -41,7 +42,7 @@ export function StockLines({ items, itemById, lines, onChange, available, qtyLab
                 if (!it) return null;
                 return (
                   <tr key={l.itemId} className="border-t border-line">
-                    <td className="num px-3 py-1.5 text-muted">{it.sku}</td>
+                    <td className="num px-3 py-1.5 text-muted" dir="ltr">{itemCode(it)}</td>
                     <td className="px-3 py-1.5 font-semibold">{it.name.ar}</td>
                     {available ? <td className="num px-3 py-1.5 text-end">{num(toLine(available(l.itemId), it))}</td> : null}
                     <td className="px-3 py-1.5"><Num className="ms-auto w-28" value={l.qty} onChange={(qty) => onChange(lines.map((x, j) => (j === i ? { ...x, qty } : x)))} /></td>

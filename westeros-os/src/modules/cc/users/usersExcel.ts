@@ -5,6 +5,7 @@
  * one. The code decides the role (each role has its own code range); a role column that names another role leaves
  * the row out. A new employee has no PIN: it is set from his card. The owner has no code and is never imported.
  */
+import { fmtCode } from "@/lib/codes";
 import type { Db } from "@/data/hooks";
 import type { Membership, MfgSettings, MfgUserType } from "@/data/types";
 import type { ContractType, StaffProfile } from "@/data/hrTypes";
@@ -41,7 +42,7 @@ export function exportUsers(ctx: Ctx, members: Membership[]): Cell[][] {
   const lists = listsOf(ctx.settings);
   const codes = ctx.settings.chefCodes ?? {};
   return members.map((m) => [
-    codes[m.id] ?? "", m.name, m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
+    fmtCode("staff", codes[m.id]), m.name, m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
     m.phone ?? "", m.email ?? "", m.active ? "نشط" : "غير نشط",
   ]);
 }

@@ -1,4 +1,5 @@
 /** الفروع: the branches of the restaurant; every warehouse sits in one of them. */
+import { fmtCode } from "@/lib/codes";
 import { coordsOf } from "../finance/delivery";
 import { useArea } from "../useAccess";
 import { useEffect, useState } from "react";
@@ -34,7 +35,7 @@ export default function Branches() {
   const rows = branchRows(cc);
   const under = (r: BranchRow) => rows.filter((x) => x.branch && x.path.includes(r.key));
   const columns: Column<BranchRow>[] = [
-    { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? branchCode(r.branch, cc.branches) : ""}</span> },
+    { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? fmtCode("branch", branchCode(r.branch, cc.branches)) : ""}</span> },
     { key: "name", header: "اسم الفرع", cell: (r) => (
       <TreeName depth={r.depth} path={pathText(r.path, (k) => nodeName(cc, k))} icon={r.group ? <GroupIcon /> : <Store />}>
         {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}
@@ -142,7 +143,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim()} onClick={() => (row ? void save() : setConfirm(true))}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم الفرع" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-        <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{code}</span></ReadOnly>
+        <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{fmtCode("branch", code)}</span></ReadOnly>
         {(cc.lists.branchGroups ?? []).length ? <Select label="تابع لـ" value={d.parent} onChange={(e) => setD({ ...d, parent: e.target.value })} options={groupOptions(cc, row ? bid(row.id) : null)} /> : null}
         <Input label="عنوان الفرع" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
         <Input label="موقع الفرع (لينك لوكيشن أو الإحداثيات)" dir="ltr" placeholder="30.0626, 31.3417" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })}

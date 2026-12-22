@@ -2,6 +2,7 @@
  * شاشة المخزن من الـ QR (Saqr 2026-12-22): بتفتح لما حد يمسح كرت المخزن، بعد الدخول بالرقم السري.
  * الحرارة (store.qrTemp، صورة إجبارية لو برا المسموح)، المحتويات (store.qrContents)، جرد أعمى (store.qrCount).
  */
+import { fmtCode, itemCode } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { Boxes, Camera, ClipboardCheck, Home, Lock, Thermometer } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -42,7 +43,7 @@ export default function WarehouseQr() {
   return (
     <Shell onHome={() => nav("/")}>
       <div className="grid gap-1 rounded-3xl bg-[#121212] p-5 text-white shadow-lg">
-        <span className="text-[12.5px] text-white/60"><span className="num" dir="ltr">{loc.code ?? ""}</span> · {cc.branchName(loc.branchId)}</span>
+        <span className="text-[12.5px] text-white/60"><span className="num" dir="ltr">{fmtCode("warehouse", loc.code)}</span> · {cc.branchName(loc.branchId)}</span>
         <h1 className="text-[22px] font-extrabold leading-tight">{loc.name.ar}</h1>
         <div className="mt-1 flex flex-wrap gap-1.5">
           <Badge tone="brass">{storeTypeName(loc.type)}</Badge>
@@ -113,7 +114,7 @@ function ItemsTab({ loc }: { loc: StorageLocation }) {
         <h3 className="text-[14px] font-bold text-ink-2">الأصناف اللي في المخزن <span className="num text-muted">({rows.length})</span></h3>
         {!rows.length ? <p className="text-[13px] text-muted">المخزن فاضي.</p> : rows.map(({ l, it }) => (
           <div key={l.id} className="flex items-center justify-between gap-3 border-t border-line py-2 text-[14px] first-of-type:border-t-0">
-            <span className="grid"><b>{it!.name.ar}</b><span className="num text-[12px] text-muted">{it!.sku}</span></span>
+            <span className="grid"><b>{it!.name.ar}</b><span className="num text-[12px] text-muted" dir="ltr">{itemCode(it)}</span></span>
             <span className="whitespace-nowrap"><b className="num" dir="ltr">{num(toLine(l.qty, it!))}</b> <span className="text-[12.5px] text-muted">{lineUnit(it!).label}</span></span>
           </div>
         ))}

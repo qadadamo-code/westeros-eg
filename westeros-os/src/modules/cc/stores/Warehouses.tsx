@@ -2,6 +2,7 @@
  * 2.1 المخازن: the list of warehouses with edit and delete; opening one shows its data and what it holds now
  * (the products, the quantity with its unit, and when each last moved), with an Excel export.
  */
+import { fmtCode, itemCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
@@ -34,7 +35,7 @@ export default function Warehouses() {
   const rows = useMemo(() => treeRows(cc), [cc]);
   const dash = <span className="text-muted">—</span>;
   const columns: Column<TreeRow>[] = [
-    { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{l?.code ?? ""}</span> },
+    { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{fmtCode("warehouse", l?.code)}</span> },
     { key: "name", header: "الشجرة", cell: (r) => (
       <TreeName depth={r.depth} path="" icon={r.loc ? <Warehouse /> : r.branch ? <Store /> : <GroupIcon />}>
         {r.loc ? r.loc.name.ar : r.branch ? <>{r.branch.name.ar} <span className="text-[11.5px] font-normal text-muted">(فرع · {r.count} مخزن)</span></> : <>{r.group!.name} <span className="text-[11.5px] font-normal text-muted">(تسمية)</span></>}
@@ -123,7 +124,7 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim() || !d.type || !d.branchId} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم المخزن" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-        <ReadOnly label="كود المخزن (ترقيم تلقائي)"><span className="num">{code}</span></ReadOnly>
+        <ReadOnly label="كود المخزن (ترقيم تلقائي)"><span className="num">{fmtCode("warehouse", code)}</span></ReadOnly>
         <Select label="الفرع الموجود فيه المخزن" value={d.branchId} onChange={(e) => setD({ ...d, branchId: e.target.value })} options={cc.branches.length ? cc.branches.map((b) => ({ value: b.id, label: b.name.ar })) : [{ value: "", label: "لا يوجد فرع" }]} />
         <Select label="نوع المخزن" value={d.type} onChange={(e) => setD({ ...d, type: e.target.value })} options={[...(d.type ? [] : [{ value: "", label: "اختر نوع المخزن" }]), ...storeTypeOptions()]} />
         <Input label="عنوان المخزن" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
@@ -148,7 +149,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
     [cc.levels, cc.itemById, row.id],
   );
   const info: [string, React.ReactNode][] = [
-    ["كود المخزن", <span className="num">{row.code ?? "—"}</span>],
+    ["كود المخزن", <span className="num">{fmtCode("warehouse", row.code) || "—"}</span>],
     ["الفرع", cc.branchName(row.branchId)],
     ["نوع المخزن", storeTypeName(row.type)],
     ["درجة الحرارة", <span className="num" dir="ltr">{storeTemp(row.type)}</span>],
@@ -164,7 +165,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
         </div>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-[15px] font-bold">رصيد المخزن <span className="num text-muted">({rows.length})</span></h3>
-          <ExportButton size="sm" file={`رصيد ${row.name.ar}`} head={["الكود", "المنتج", "الكمية", "وحدة الكمية", "تاريخ ووقت اخر حركة"]} rows={() => rows.map(({ level, item }) => [item!.sku, item!.name.ar, toLine(level.qty, item!), lineUnit(item!).label, last.get(level.itemId) ? fmtAt(last.get(level.itemId)!) : ""])} />
+          <ExportButton size="sm" file={`رصيد ${row.name.ar}`} head={["الكود", "المنتج", "الكمية", "وحدة الكمية", "تاريخ ووقت اخر حركة"]} rows={() => rows.map(({ level, item }) => [itemCode(item), item!.name.ar, toLine(level.qty, item!), lineUnit(item!).label, last.get(level.itemId) ? fmtAt(last.get(level.itemId)!) : ""])} />
         </div>
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[560px] text-[14px]">
@@ -172,7 +173,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
             <tbody>
               {rows.map(({ level, item }) => (
                 <tr key={level.id} className="border-t border-line">
-                  <td className="num px-3 py-2 text-muted">{item!.sku}</td>
+                  <td className="num px-3 py-2 text-muted" dir="ltr">{itemCode(item)}</td>
                   <td className="px-3 py-2 font-semibold">{item!.name.ar}</td>
                   <td className="num px-3 py-2 text-end" dir="ltr">{num(toLine(level.qty, item!))}</td>
                   <td className="px-3 py-2 text-muted">{lineUnit(item!).label}</td>

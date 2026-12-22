@@ -1,5 +1,6 @@
 /** 2.2 الحركات المخزنية: the list of movements and adding one (opening balance, damage, transfer). */
 import { storePath } from "./branchTree";
+import { itemCode } from "@/lib/codes";
 import { useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { useMemo, useState } from "react";
@@ -43,7 +44,7 @@ export default function Moves() {
   const exportRows = () => rows.map((m) => {
     const it = cc.itemById.get(m.itemId);
     const l = locById.get(m.locationId);
-    return [fmtAt(m.at), KIND_LABEL[m.kind] ?? "", l?.name.ar ?? "", l ? cc.branchName(l.branchId) : "", it?.sku ?? "", it?.name.ar ?? "", it ? toLine(m.qty, it) : m.qty, it ? lineUnit(it).label : "", cc.memberById.get(m.by ?? "")?.name ?? ""];
+    return [fmtAt(m.at), KIND_LABEL[m.kind] ?? "", l?.name.ar ?? "", l ? cc.branchName(l.branchId) : "", itemCode(it), it?.name.ar ?? "", it ? toLine(m.qty, it) : m.qty, it ? lineUnit(it).label : "", cc.memberById.get(m.by ?? "")?.name ?? ""];
   });
   const columns: Column<StockMove>[] = [
     { key: "at", header: "التاريخ والوقت", cell: (m) => <span className="num whitespace-nowrap text-[13px]">{fmtAt(m.at)}</span> },
@@ -69,7 +70,7 @@ export default function Moves() {
           <span className="text-[13px] font-semibold text-ink-2">المخزون</span>
           {picked ? (
             <div className="flex h-11 items-center justify-between gap-2 rounded-xl border border-primary/60 bg-surface px-3">
-              <span className="truncate font-semibold">{picked.name.ar} <span className="num text-[12.5px] text-muted">{picked.sku}</span></span>
+              <span className="truncate font-semibold">{picked.name.ar} <span className="num text-[12.5px] text-muted" dir="ltr">{itemCode(picked)}</span></span>
               <button type="button" aria-label="إلغاء فلتر المخزون" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" onClick={() => setItemId("")}><X className="size-4" /></button>
             </div>
           ) : (

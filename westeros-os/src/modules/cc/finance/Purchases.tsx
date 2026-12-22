@@ -1,4 +1,5 @@
 /** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
+import { fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Trash2, Undo2, X } from "lucide-react";
@@ -93,9 +94,10 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
       {tab === "suppliers" ? (
         suppliers.length ? (
           <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
-            <thead><tr className="text-[12.5px] text-muted">{["المورد", "التليفون", "مدة السداد", "الرصيد المستحق", "متأخر", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i >= 3 && i < 5 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
+            <thead><tr className="text-[12.5px] text-muted">{["الكود", "المورد", "التليفون", "مدة السداد", "الرصيد المستحق", "متأخر", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i >= 4 && i < 6 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
             <tbody>{suppliers.map((s) => (
               <tr key={s.doc.id} className="border-t border-line/60">
+                <td className="num whitespace-nowrap px-3 py-2 text-muted" dir="ltr">{fmtCode("supplier", s.doc.code)}</td>
                 <td className="px-3 py-2 font-semibold">{s.doc.name}{s.doc.status !== "active" ? <Badge size="sm" tone="neutral" className="ms-2">موقوف</Badge> : null}</td>
                 <td className="num px-3 py-2 text-muted" dir="ltr">{s.data.phone || "—"}</td>
                 <td className="px-3 py-2">{s.data.credit === false ? "نقدي بس (لا يقبل آجل)" : s.data.termsDays ? `${s.data.termsDays} يوم` : "نقدي"}</td>

@@ -1,5 +1,6 @@
 /** 2.3 جرد المخزن: previous counts, a new count, and its result (surplus / deficit) once saved. */
 import { useArea } from "../useAccess";
+import { itemCode, itemHit } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Circle, ClipboardCheck, Eye, EyeOff, Layers, ListChecks, Plus, Rows3, Star, Zap } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -159,7 +160,7 @@ export function CountDialog({ cc, onClose, onSaved, fixed }: { cc: Cc; onClose: 
                         {counted ? <CheckCircle2 className="size-4 shrink-0 text-ok" /> : <Circle className="size-4 shrink-0 text-line-strong" />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px] font-semibold">{it.name.ar}{quick.has(it.id) ? <Zap className="ms-1 inline size-3.5 text-brass-text" /> : null}</span>
-                          <span className="num block text-[12px] text-muted">{it.sku}{blind ? "" : ` · النظام: ${num(toLine(cc.onHand(it.id, where), it))}`}</span>
+                          <span className="num block text-[12px] text-muted">{itemCode(it)}{blind ? "" : ` · النظام: ${num(toLine(cc.onHand(it.id, where), it))}`}</span>
                         </span>
                         <Input aria-label={`كمية ${it.name.ar}`} inputMode="decimal" dir="ltr" wrapClassName="w-24" className="num text-center font-bold" placeholder="—"
                           value={v} onChange={(e) => { const t = e.target.value.replace(",", ".").replace(/[^\d.]/g, ""); setTyped((p) => ({ ...p, [it.id]: t })); }} />
@@ -188,7 +189,7 @@ function ShelfSetup({ cc, loc, items, onClose }: { cc: Cc; loc: { id: string; na
   const [quick, setQuick] = useState<Set<string>>(() => new Set(cc.lists.quickCount ?? []));
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const shown = items.filter((i) => !q.trim() || i.name.ar.includes(q.trim()) || i.sku.includes(q.trim()));
+  const shown = items.filter((i) => !q.trim() || i.name.ar.includes(q.trim()) || i.sku.includes(q.trim()) || itemHit(q, i));
   const save = async () => {
     if (!cc.prod.settings) return;
     setBusy(true);

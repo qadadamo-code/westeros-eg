@@ -1,3 +1,4 @@
+import { CODE_PREFIX } from "@/lib/codes";
 /**
  * Reads the first sheet of an Excel file (.xlsx) or a CSV file into rows of text, in the browser, without a library:
  * an .xlsx file is a zip of XML parts, inflated with the platform's DecompressionStream.
@@ -115,8 +116,10 @@ export function sheetNumber(s: string | undefined): number {
 }
 
 /** A code read from a sheet, as the system stores it: Arabic digits become 0-9, and Excel's "10001.0" is 10001. This is what an existing item is matched on. */
+const PREFIX_RE = new RegExp(`^(?:${Object.entries(CODE_PREFIX).filter(([k]) => k !== "device").map(([, v]) => v).join("|")})[\\s\\-_]*(?=\\d)`, "i");
 export function sheetCode(s: string | undefined): string {
-  return String(s ?? "").trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/^(\d+)\.0+$/, "$1");
+  // «WHS-003» / «RAW-1001» (Saqr 2026-12-22): our own prefixes are dropped, the stored code is the number
+  return String(s ?? "").trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/^(\d+)\.0+$/, "$1").replace(PREFIX_RE, "");
 }
 
 /* ───────── تصدير اكسل: writes a real .xlsx (one sheet, right to left) without a library ───────── */

@@ -3,6 +3,7 @@
  * branch's stock against them in colour. Under the minimum = red alert; the auto supply request fills up to the ideal.
  */
 import { useMemo, useState } from "react";
+import { itemCode, itemHit } from "@/lib/codes";
 import { AlertTriangle, CheckCircle2, Gauge, PackageMinus, Search, Target } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { StockItem } from "@/data/types";
@@ -40,7 +41,7 @@ export default function Levels() {
   }), [cc.all, kind, branchId, qty]);
   const count = (s: LevelState[]) => rows.filter((r) => s.includes(r.state)).length;
   const shown = rows.filter((r) => (show === "all" || (show === "low" ? ["empty", "below_min", "below_par"].includes(r.state) && r.state !== "unset" : r.state === "unset"))
-    && (!q.trim() || r.item.name.ar.includes(q.trim()) || r.item.sku.includes(q.trim())))
+    && (!q.trim() || r.item.name.ar.includes(q.trim()) || r.item.sku.includes(q.trim()) || itemHit(q, r.item)))
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.item.name.ar.localeCompare(b.item.name.ar, "ar"));
   return (
     <div className="grid gap-5">
@@ -95,7 +96,7 @@ function LevelRow({ cc, item, branchId, have, state, editable }: { cc: Cc; item:
       <span aria-hidden className="absolute inset-y-0 start-0 w-1.5" style={{ background: LEVEL_STATE[state].color }} />
       <span className="min-w-0">
         <span className="block truncate text-[14.5px] font-bold">{item.name.ar}</span>
-        <span className="num block text-[12px] text-muted">{item.sku} · {item.kind === "raw" ? "خامة" : "مصنع"}</span>
+        <span className="num block text-[12px] text-muted">{itemCode(item)} · {item.kind === "raw" ? "خامة" : "مصنع"}</span>
       </span>
       <span className="grid gap-1">
         <span className="flex items-center justify-between text-[12.5px]"><span className="num font-bold">{num(toLine(have, item))} {unit}</span><Badge size="sm" tone={LEVEL_STATE[state].tone}>{LEVEL_STATE[state].label}</Badge></span>

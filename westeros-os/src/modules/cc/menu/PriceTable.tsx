@@ -7,6 +7,7 @@
  * وتصدير واستيراد اكسل بالكود (ربط الأعمدة، مراجعة، اعتماد): الكود الموجود بيتعدل، والكود الجديد اللي معاه اسم بيتضاف صنف جديد (Saqr 2026-12-20).
  */
 import { costNum, costText } from "./itemCost";
+import { codeHit } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { Columns3, PencilLine, Search } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -113,7 +114,7 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40, branch
     const n = q.trim().toLowerCase();
     const order = new Map(cats.map((c) => [c.id, c.sort]));
     return items
-      .filter((i) => (!cat || i.categoryId === cat) && (!n || i.name.ar.toLowerCase().includes(n) || i.name.en.toLowerCase().includes(n) || (i.sku ?? "") === n))
+      .filter((i) => (!cat || i.categoryId === cat) && (!n || i.name.ar.toLowerCase().includes(n) || i.name.en.toLowerCase().includes(n) || (i.sku ?? "") === n || codeHit(n, "sale", i.sku)))
       .sort((a, b) => (order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0) || a.sort - b.sort);
   }, [items, cats, cat, q]);
   const save = async (i: MenuItem, patch: Partial<MenuItem>) => {

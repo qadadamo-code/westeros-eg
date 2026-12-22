@@ -4,6 +4,7 @@
  * وكل خيار بسعره). الكاشير بيعرض المجموعات دي ويزود سعر كل خيار على الصنف.
  */
 import { inChunks } from "@/lib/batch";
+import { codeHit, fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Eye, EyeOff, Flame, Pencil, Plus, Search, Settings2, Star, Trash2, TrendingUp } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -138,7 +139,7 @@ function Body() {
   const current = cats.find((c) => c.id === catId) ?? cats[0] ?? null;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    const hit = (i: MenuItem) => !n || i.name.ar.toLowerCase().includes(n) || i.name.en.toLowerCase().includes(n) || (i.sku ?? "") === n;
+    const hit = (i: MenuItem) => !n || i.name.ar.toLowerCase().includes(n) || i.name.en.toLowerCase().includes(n) || (i.sku ?? "") === n || codeHit(n, "sale", i.sku);
     if (view === "recommended") return branchItems.filter((i) => i.recommended && hit(i));
     if (view === "discount") return branchItems.filter((i) => (i.discount ?? 0) > 0 && hit(i));
     if (view === "off") return branchItems.filter((i) => (!i.active || !i.available) && hit(i));
@@ -300,7 +301,7 @@ function Body() {
                       {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" /> : <span className="size-16 shrink-0 rounded-xl bg-surface-3" />}
                       <div className="min-w-0 flex-1">
                         <div className="text-[14.5px] font-semibold leading-tight">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} /></div>
-                        <div className="num mt-0.5 text-[12px] text-muted">{i.sku ? `كود ${i.sku}` : "بدون كود"}</div>
+                        <div className="num mt-0.5 text-[12px] text-muted">{i.sku ? `كود ${fmtCode("sale", i.sku)}` : "بدون كود"}</div>
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px]">
                           <span className="num font-semibold">{egp(i.price)}</span>
                           {i.discount ? <span className="num text-success">بعد الخصم {egp(i.price - i.discount)} ({pctOf(i)}%)</span> : null}
@@ -353,7 +354,7 @@ function Body() {
                             </div>
                           </td>
                         ) : null}
-                        <td className="num p-2 font-semibold text-muted">{i.sku || "—"}</td>
+                        <td className="num p-2 font-semibold text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</td>
                         <td className="p-2">{i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-12 rounded-lg object-cover" /> : <span className="block size-12 rounded-lg bg-surface-3" />}</td>
                         <td className="p-2 font-semibold">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} />{i.name.en && i.name.en !== i.name.ar ? <span className="block text-[12px] font-medium text-muted" dir="ltr">{i.name.en}</span> : null}</td>
                         <td className="num p-2 font-semibold">{egp(i.price)}{i.discount ? <span className="block text-[12px] text-success">{egp(i.price - i.discount)}</span> : null}</td>

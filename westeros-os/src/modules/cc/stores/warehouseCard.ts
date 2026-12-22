@@ -2,6 +2,7 @@
  * كرت المخزن (Saqr 2026-12-22): كرت A6 لكل مخزن فيه بياناته و QR بيفتح شاشة المخزن (/w/<id>): تسجيل الحرارة،
  * المحتويات، والجرد الأعمى حسب صلاحيات الدور.
  */
+import { fmtCode } from "@/lib/codes";
 import type { StorageLocation } from "@/data/types";
 import { getBrand } from "@/lib/brand";
 import { qrSvg } from "@/lib/receipt/qr";
@@ -27,7 +28,7 @@ function cardHtml(l: StorageLocation, ctx: CardCtx): string {
   const box = (k: string, v: string, wide = false) => `<div class="b${wide ? " w" : ""}"><span>${k}</span><b>${v}</b></div>`;
   return `<section class="card">
     <div class="ch">${brand.logo ? `<i><img src="${esc(brand.logo)}" alt=""></i>` : ""}<div><b>${esc(brand.nameAr || "المخازن")}</b><span>كرت مخزن</span></div></div>
-    <div class="cn"><div class="nm">${esc(l.name.ar)}</div>${l.code ? `<div class="cd">كود المخزن ${esc(l.code)}</div>` : ""}</div>
+    <div class="cn"><div class="nm">${esc(l.name.ar)}</div>${l.code ? `<div class="cd">كود المخزن ${esc(fmtCode("warehouse", l.code))}</div>` : ""}</div>
     <div class="qr">${qrSvg(warehouseQrUrl(l.id), { level: "M" })}</div>
     <div class="scan">امسح لتسجيل حرارة المخزن<small>ولعرض محتوياته</small></div>
     <div class="info">

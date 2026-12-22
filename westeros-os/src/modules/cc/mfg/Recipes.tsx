@@ -1,5 +1,6 @@
 /** 5.2 الوصفات: every defined recipe in one list; a recipe is defined for a product chosen from the manufactured products. */
 import { cardOf, cleanCard, emptyCard, RecipeCardEditor, StepsButton } from "./RecipeCard";
+import { codeHit, fmtCode } from "@/lib/codes";
 import type { RecipeCard } from "@/data/types";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
@@ -53,13 +54,13 @@ export default function Recipes() {
   const names = cc.lists.recipeNames;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return prod.products.filter((p) => hasRecipe(p) && (!cat || p.category === cat) && (!rtype || p.recipeType === rtype) && searchHit(n, p.name.ar, p.code));
+    return prod.products.filter((p) => hasRecipe(p) && (!cat || p.category === cat) && (!rtype || p.recipeType === rtype) && (searchHit(n, p.name.ar, p.code) || codeHit(n, "made", p.code)));
   }, [prod.products, q, cat, rtype]);
   // only the categories that have products, in the order of the constants
   const cats = useMemo(() => prod.categories.filter((c) => prod.products.some((p) => p.category === c.id)), [prod.categories, prod.products]);
   const free = prod.products.some((p) => p.active && !hasRecipe(p));
   const columns: Column<MfgProduct>[] = [
-    { key: "code", header: "كود المنتج", cell: (p) => <span className="num text-muted">{p.code}</span> },
+    { key: "code", header: "كود المنتج", cell: (p) => <span className="num text-muted" dir="ltr">{fmtCode("made", p.code)}</span> },
     { key: "name", header: "اسم المنتج", cell: (p) => <span className="font-semibold">{p.name.ar}</span> },
     { key: "cat", header: "فئة المنتج", hideOnMobile: true, cell: (p) => categoryName(prod.categories, p.category).ar },
     { key: "type", header: "نوع الوصفة", cell: (p) => <Badge tone={p.recipeType === "main" ? "primary" : "brass"} size="sm">{names[p.recipeType]}</Badge> },
@@ -152,7 +153,7 @@ function RecipeDialog({ product, cc, readOnly, onClose }: { product: MfgProduct 
         {p ? (
           <>
             <div className="grid gap-x-6 gap-y-1.5 rounded-2xl border border-line bg-surface-2 p-4 text-[13.5px] sm:grid-cols-2">
-              <Info k="كود المنتج" v={p.code} />
+              <Info k="كود المنتج" v={fmtCode("made", p.code)} />
               <Info k="فئة المنتج" v={categoryName(prod.categories, p.category).ar} />
               <Info k="وحدة التصنيع" v={p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة")} />
               <Info k="طريقة التخزين" v={p.storageMethod ? `${p.storageMethod}${p.storageQty ? ` (${p.storageQty})` : ""}` : "—"} />

@@ -1,4 +1,5 @@
 /** الصلاحيات التفصيلية: every tab has its actions, old roles keep what they had, مشاهدة comes first. */
+import { fmtCode } from "@/lib/codes";
 import { describe, expect, it } from "vitest";
 import { LocalAdapter } from "@/data/local/LocalAdapter";
 import { makeDb } from "@/data/hooks";
@@ -85,7 +86,7 @@ describe("employees to Excel and back", async () => {
     const m3 = c3.members.find((x) => x.id === m.id)!;
     expect([m3.name, m3.phone]).toEqual(["موظف تجربة 2", "0100"]);
     const sheet = exportUsers(c3, [m3]);
-    expect(sheet[0][USER_HEAD.indexOf("الكود")]).toBe(from);
+    expect(sheet[0][USER_HEAD.indexOf("الكود")]).toBe(fmtCode("staff", from));
     expect(USER_HEAD.includes("تاريخ التعيين")).toBe(false);
   });
 });

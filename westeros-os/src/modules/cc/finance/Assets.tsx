@@ -1,4 +1,5 @@
 /** الأصول الثابتة: سجل الأصول، إهلاك الشهر بقيد واحد، جدول إهلاك كل أصل، والبيع أو الاستبعاد. */
+import { fmtCode } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { Armchair, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -40,7 +41,7 @@ export default function Assets() {
   const list = assets.filter((d) => !type || assetOf(d).typeKey === type);
   const sum = live.reduce((s, d) => { const a = assetOf(d); return { cost: s.cost + a.cost, acc: s.acc + accumulated(a) }; }, { cost: 0, acc: 0 });
   const head = ["كود", "الأصل", "النوع", "الفرع", "تاريخ الشراء", "التكلفة", "مجمع الإهلاك", "القيمة الدفترية", "الحالة"];
-  const cells = (d: FinDoc) => { const a = assetOf(d); return [d.code, d.name, typeLabel(a.typeKey), fin.branchName(d.branchId), fmtDay(a.bought), a.cost, accumulated(a), bookValue(a), d.status === "active" ? "في الخدمة" : "مستبعد"] as const; };
+  const cells = (d: FinDoc) => { const a = assetOf(d); return [fmtCode("asset", d.code), d.name, typeLabel(a.typeKey), fin.branchName(d.branchId), fmtDay(a.bought), a.cost, accumulated(a), bookValue(a), d.status === "active" ? "في الخدمة" : "مستبعد"] as const; };
   const run = async () => {
     setBusy(true);
     try { const made = await runDepreciation(db, month, today()); toast({ tone: "success", title: made.length ? `تم ترحيل ${made.length} قيد إهلاك` : "لا يوجد إهلاك مستحق" }); setAsk(false); }

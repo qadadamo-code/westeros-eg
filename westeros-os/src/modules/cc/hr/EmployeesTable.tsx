@@ -2,6 +2,7 @@
  * قائمة الموظفين كجدول (Saqr 2026-12-17): المعلومات الأساسية (رقم الموظف، مكان العمل، الراتب الأساسي، النقاط) وكل بيانات
  * الموظف، مع اختيار الأعمدة المعروضة (بيتحفظ على الجهاز) وتعديل مباشر في الخانة.
  */
+import { fmtCode } from "@/lib/codes";
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Columns3, ExternalLink } from "lucide-react";
@@ -47,7 +48,7 @@ export function EmployeesTable({ hrx, rows, canEdit }: { hrx: Hrx; rows: Members
   };
   const fin = (m: Membership) => hrx.finById.get(hrx.fileOfMember(m.id).finEmployeeId ?? "");
   const cols: Col[] = [
-    { id: "no", label: "رقم الموظف", def: true, ltr: true, show: (m) => hrx.fileOfMember(m.id).employeeNo || "—" },
+    { id: "no", label: "رقم الموظف", def: true, ltr: true, show: (m) => fmtCode("staff", hrx.fileOfMember(m.id).employeeNo) || "—" },
     { id: "branch", label: "مكان العمل", def: true, kind: "select", show: (m) => hrx.workplace(m), raw: (m) => m.branchIds[0] ?? "",
       options: () => [{ value: "", label: "كل الفروع" }, ...hrx.branches.map((b) => ({ value: b.id, label: b.name.ar }))],
       save: async (m, v) => { await db.update("memberships", m.id, { branchIds: v ? [v] : [] }); } },

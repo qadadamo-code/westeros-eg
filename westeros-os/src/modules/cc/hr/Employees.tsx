@@ -1,4 +1,5 @@
 /** الموظفين: everyone with their department, job, manager, status and missing papers; each one opens their file. */
+import { codeHit, fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, IdCard, Loader2, Merge, Plus, Users } from "lucide-react";
@@ -58,11 +59,11 @@ export default function Employees() {
     if (job && f.jobId !== job) return false;
     if (branch && !(m.branchIds.includes(branch) || !m.branchIds.length)) return false;
     const s = q.trim();
-    return !s || m.name.includes(s) || (m.phone ?? "").includes(s) || f.employeeNo.includes(s) || (hrx.profileBy.get(m.id)?.nationalId ?? "").includes(s);
+    return !s || m.name.includes(s) || (m.phone ?? "").includes(s) || codeHit(s, "staff", f.employeeNo) || (hrx.profileBy.get(m.id)?.nationalId ?? "").includes(s);
   }), sort, { hireOf: (id) => hrx.profileBy.get(id)?.hireDate, codeOf: (id) => hrx.fileOfMember(id).employeeNo, manual: hrx.settings.staffOrder ?? [] }), [hrx, q, dept, job, status, branch, sort]);
   // التالي/السابق في ملف الموظف (Saqr 2026-12-19) بيمشي على نفس ترتيب وفلتر القايمة اللي فتح منها
   useEffect(() => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(rows.map((m) => m.id))); } catch { /* private mode */ } }, [rows]);
-  const exportRows = () => rows.map((m) => { const f = hrx.fileOfMember(m.id); const p = hrx.profileBy.get(m.id); return [f.employeeNo, m.name, hrx.deptOf(m.id)?.name ?? "", hrx.jobOf(m.id)?.name ?? p?.position.ar ?? "", hrx.name(f.managerId), hrx.workplace(m), m.phone ?? f.phone, p?.nationalId ?? "", p?.hireDate ?? "", EMP_STATUS[m.active ? f.empStatus : "ended"].label]; });
+  const exportRows = () => rows.map((m) => { const f = hrx.fileOfMember(m.id); const p = hrx.profileBy.get(m.id); return [fmtCode("staff", f.employeeNo), m.name, hrx.deptOf(m.id)?.name ?? "", hrx.jobOf(m.id)?.name ?? p?.position.ar ?? "", hrx.name(f.managerId), hrx.workplace(m), m.phone ?? f.phone, p?.nationalId ?? "", p?.hireDate ?? "", EMP_STATUS[m.active ? f.empStatus : "ended"].label]; });
   const counts = useMemo(() => {
     const emp = hrx.visible.filter((m) => hrx.isEmployee(m.id));
     return { current: emp.filter((m) => m.active && hrx.fileOfMember(m.id).empStatus !== "ended").length, all: emp.length, users: hrx.visible.filter((m) => !hrx.isEmployee(m.id) && m.role !== "owner").length };
@@ -121,7 +122,7 @@ export default function Employees() {
           const d = hrx.deptOf(m.id)?.name;
           const years = p?.hireDate ? serviceYears(p.hireDate, hrx.today) : null;
           return <PersonRow key={m.id} name={m.name} photo={p?.photoUrl} onClick={() => nav(`/hr/e/${m.id}`)}
-            line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, f.employeeNo ? `رقم ${f.employeeNo}` : m.phone, years != null ? `${years.toFixed(1)} سنة` : null].filter(Boolean).join(" · ") || undefined}
+            line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, f.employeeNo ? `رقم ${fmtCode("staff", f.employeeNo)}` : m.phone, years != null ? `${years.toFixed(1)} سنة` : null].filter(Boolean).join(" · ") || undefined}
             chip={d ? <Chip dot={dotOf(d)}>{d}</Chip> : undefined}
             end={status === "users" ? (rights.edit ? <Button size="sm" onClick={(e) => { e.stopPropagation(); void makeEmployee(db, hrx, m.id, true).then(() => toast({ tone: "success", title: `${m.name} اتعتمد كموظف` })); }}>اعتماد كموظف</Button> : null)
               : <><Badge size="sm" tone={st.tone}>{st.label}</Badge>{miss.length && m.active ? <Badge size="sm" tone="warn" icon={<AlertTriangle />}><span className="hidden sm:inline">{miss.length} مستند ناقص</span><span className="sm:hidden">{miss.length}</span></Badge> : null}</>} />;
@@ -279,7 +280,7 @@ function Dups({ hrx, canEdit }: { hrx: Hrx; canEdit: boolean }) {
                 <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 hover:bg-surface-2">
                   <button className="min-w-0 flex-1 text-start" onClick={() => nav(`/hr/e/${m.id}`)}>
                     <b className="block truncate text-[14px]">{m.name}</b>
-                    <span className="block text-[12px] text-muted">{[f.employeeNo ? `كود ${f.employeeNo}` : "بدون كود", hrx.roleName(hrx.ctx.roleOf(m.id)), m.phone, m.hasPin ? "عنده رقم سري" : "بدون رقم سري", hrx.isEmployee(m.id) ? "ملف موظف" : "مستخدم بس", `آخر دخول ${seen(m.lastSeenAt)}`].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-[12px] text-muted">{[f.employeeNo ? `كود ${fmtCode("staff", f.employeeNo)}` : "بدون كود", hrx.roleName(hrx.ctx.roleOf(m.id)), m.phone, m.hasPin ? "عنده رقم سري" : "بدون رقم سري", hrx.isEmployee(m.id) ? "ملف موظف" : "مستخدم بس", `آخر دخول ${seen(m.lastSeenAt)}`].filter(Boolean).join(" · ")}</span>
                   </button>
                   {canEdit ? <Button size="sm" variant="outline" onClick={() => setStop(m)}>وقّف ده</Button> : null}
                 </div>

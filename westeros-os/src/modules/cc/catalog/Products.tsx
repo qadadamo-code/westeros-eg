@@ -1,5 +1,6 @@
 /** 3.2 المنتجات المصنعة: the table of products, add and edit. The recipe itself is defined under التصنيع > الوصفات. */
 import { useArea } from "../useAccess";
+import { codeHit, fmtCode, itemCode } from "@/lib/codes";
 import { searchHit } from "@/lib/search";
 import { useMemo, useState } from "react";
 import { ChefHat, Plus, Search, Trash2 } from "lucide-react";
@@ -63,12 +64,12 @@ export default function Products() {
   const manage = can("production.manage");
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return prod.products.filter((p) => (!cat || p.category === cat) && searchHit(n, p.name.ar, p.code));
+    return prod.products.filter((p) => (!cat || p.category === cat) && (searchHit(n, p.name.ar, p.code) || codeHit(n, "made", p.code)));
   }, [prod.products, q, cat]);
   const sel = useSelection(rows, (p) => p.id);
   const columns: Column<MfgProduct>[] = [
     ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود المنتج", cell: (p) => <span className="num text-muted">{p.code}</span> },
+    { key: "code", header: "كود المنتج", cell: (p) => <span className="num text-muted" dir="ltr">{fmtCode("made", p.code)}</span> },
     { key: "name", header: "اسم المنتج", cell: (p) => <span className="font-semibold">{p.name.ar}</span> },
     { key: "cat", header: "فئة المنتج", cell: (p) => categoryName(prod.categories, p.category).ar },
     { key: "unit", header: "وحدة التصنيع", hideOnMobile: true, cell: (p) => p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة") },
@@ -175,7 +176,7 @@ export default function Products() {
         <Input icon={<Search />} placeholder="ابحث باسم المنتج أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...prod.categories.map((c) => ({ value: c.id, label: c.name.ar }))]} />
         <ExportButton file="المنتجات المصنعة" head={["كود المنتج", "اسم المنتج", "فئة المنتج", "وحدة التصنيع", "طريقة التخزين", "كمية وحدة التخزين", "نوع المخزن", "درجة حرارة التخزين", "صلاحية المنتج (يوم)", "وزن الحصة (جم)", "طريقة التصنيع"]}
-          rows={() => rows.map((p) => [p.code, p.name.ar, categoryName(prod.categories, p.category).ar, p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة"), p.storageMethod, p.storageQty, storeTypeName(productStoreType(p)), storeTemp(productStoreType(p)), p.shelfLifeDays, p.portionGrams, methodLabel(p)])} />
+          rows={() => rows.map((p) => [fmtCode("made", p.code), p.name.ar, categoryName(prod.categories, p.category).ar, p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة"), p.storageMethod, p.storageQty, storeTypeName(productStoreType(p)), storeTemp(productStoreType(p)), p.shelfLifeDays, p.portionGrams, methodLabel(p)])} />
         {manage ? <ExcelImport fields={FIELDS} run={importRows} skipNote="من غير كود، أو منتج جديد من غير اسم أو من غير فئة معرفة في ثوابت النظام." /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة منتج</Button> : null}
       </div>
@@ -254,7 +255,7 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم المنتج" value={d.name} onChange={(e) => set({ name: e.target.value })} />
-          <ReadOnly label="كود المنتج"><span className="num">{product?.code ?? (nextCode || "أكواد الفئة خلصت")}</span></ReadOnly>
+          <ReadOnly label="كود المنتج"><span className="num" dir="ltr">{product?.code ? fmtCode("made", product.code) : nextCode ? fmtCode("made", nextCode) : "أكواد الفئة خلصت"}</span></ReadOnly>
         </div>
         <ImageField value={d.imageUrl} onChange={(imageUrl) => set({ imageUrl })} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -285,7 +286,7 @@ function MethodQuestions({ cc, method, category, selfStockId, setup, onChange }:
   const lists = cc.lists;
   const made = new Set(prod.products.map((p) => p.stockItemId));
   const raws = cc.raws.filter((i) => i.active && !made.has(i.id));
-  const rawOpt = (i: (typeof raws)[number]) => ({ value: i.id, label: `${i.name.ar} · ${i.sku}` });
+  const rawOpt = (i: (typeof raws)[number]) => ({ value: i.id, label: `${i.name.ar} · ${itemCode(i)}` });
   const ofKinds = (...k: Parameters<typeof rawCatsOf> extends [unknown, ...infer R] ? R : never) => { const cats = rawCatsOf(lists, ...k); return raws.filter((i) => cats.has(rawCatOf(i))); };
   const keep = (list: { value: string; label: string }[], id: string | null) => (id && !list.some((o) => o.value === id) && cc.itemById.get(id) ? [...list, { value: id, label: cc.itemById.get(id)!.name.ar }] : list);
   const productOpts = (filter: (p: MfgProduct) => boolean) => prod.products.filter((p) => p.active && p.stockItemId !== selfStockId && filter(p) && cc.itemById.has(p.stockItemId)).map((p) => ({ value: p.stockItemId, label: `${p.name.ar} · ${p.code} (منتج مصنع)` }));

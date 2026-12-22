@@ -3,6 +3,7 @@
  * wanted) and the month's waste by reason, by item and by who recorded it.
  */
 import { useMemo, useState } from "react";
+import { itemHit } from "@/lib/codes";
 import { AlertOctagon, Camera, CircleSlash, Clock3, Flame, PackageX, Plus, RotateCcw, Search, Trash2, TrendingUp, Undo2, User, Wallet, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { StockMove, WasteReason } from "@/data/types";
@@ -110,7 +111,7 @@ export function WasteDialog({ cc, onClose, locationId }: { cc: Cc; onClose: () =
   const [busy, setBusy] = useState(false);
   const loc = cc.warehouses.find((l) => l.id === where);
   const stocked = useMemo(() => cc.all.filter((i) => i.active && cc.onHand(i.id, where) > 0), [cc, where]);
-  const shown = stocked.filter((i) => !q.trim() || i.name.ar.includes(q.trim()) || i.sku.includes(q.trim())).slice(0, 40);
+  const shown = stocked.filter((i) => !q.trim() || i.name.ar.includes(q.trim()) || i.sku.includes(q.trim()) || itemHit(q, i)).slice(0, 40);
   const item = cc.itemById.get(itemId);
   const have = item ? toLine(cc.onHand(item.id, where), item) : 0;
   const n = Number(qty);

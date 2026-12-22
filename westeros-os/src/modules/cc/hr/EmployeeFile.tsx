@@ -1,4 +1,5 @@
 /** ملف الموظف: البيانات، الوظيفة والقسم والمدير، الراتب وربطه بالرواتب، المستندات، وكل سجله في الموارد البشرية. */
+import { fmtCode } from "@/lib/codes";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlarmClock, Fingerprint, KeyRound, ArrowLeft, ArrowRight, Award, Building2, CalendarDays, FileText, HandCoins, History, Inbox, PackageCheck, Plus, Save, Shield, StickyNote, Trash2, UserRound, Wallet } from "lucide-react";
@@ -61,7 +62,7 @@ export default function EmployeeFile() {
         <Link to="/hr/employees" className="inline-flex w-max flex-1 items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
         <EmpNav hrx={hrx} memberId={m.id} />
       </div>
-      <HeroCard photo={p?.photoUrl} name={m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${f.employeeNo}` : "ملف الموظف"}
+      <HeroCard photo={p?.photoUrl} name={m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${fmtCode("staff", f.employeeNo)}` : "ملف الموظف"}
         line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.workplace(m)].filter(Boolean).join(" · ")}
         chips={<>
           {dept ? <HeroChip icon={<Building2 />}>{dept}</HeroChip> : null}
@@ -130,7 +131,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
         <Sel label="الوظيفة" disabled={!edit || !canJob} hint={!canJob ? "تغيير الوظيفة محتاج صلاحية" : job && hrx.settings.jobSetsRole && hrx.jobData(job).roleId ? `الصلاحيات: ${hrx.roleName(hrx.jobData(job).roleId)}` : undefined} value={f.jobId ?? ""} onChange={(x) => { const j = hrx.jobs.find((y) => y.id === x); set({ jobId: x || null, ...(j && !f.departmentId ? { departmentId: hrx.jobData(j).departmentId } : {}), ...(j && hrx.jobData(j).gradeId ? { gradeId: hrx.jobData(j).gradeId } : {}) }); }} options={[{ value: "", label: "—" }, ...hrx.jobs.map((j) => ({ value: j.id, label: j.name }))]} />
         <Sel label="المدير المباشر" disabled={!edit} value={f.managerId ?? ""} onChange={(x) => set({ managerId: x || null })} options={[{ value: "", label: "—" }, ...hrx.members.filter((x) => x.active && x.id !== memberId).map((x) => ({ value: x.id, label: x.name }))]} />
         <Sel label="حالة الموظف" disabled={!edit} value={f.empStatus} onChange={(x) => set({ empStatus: x as FileData["empStatus"] })} options={Object.entries(EMP_STATUS).filter(([k]) => k !== "ended").map(([value, s]) => ({ value, label: s.label }))} />
-        <Result label="رقم الموظف">{code || <span className="text-[13px] font-normal text-muted">من كود المستخدم: اديله دور من المستخدمين</span>}</Result>
+        <Result label="رقم الموظف">{fmtCode("staff", code) || <span className="text-[13px] font-normal text-muted">من كود المستخدم: اديله دور من المستخدمين</span>}</Result>
         {c("hireDate", "تاريخ التعيين", "date")}
         <Input label="نهاية فترة التجربة" type="date" dir="ltr" disabled={!edit} value={f.probationEnd ?? ""} onChange={(e) => set({ probationEnd: e.target.value || null })} />
         <div className="grid gap-1.5">

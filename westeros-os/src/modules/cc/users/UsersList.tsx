@@ -3,6 +3,7 @@
  * stopped ones, ticking several rows for one action, and the account card (role and code, workplace, sign-in,
  * permissions). Employee data lives in the HR employee file; a user becomes an employee from the «موظف» column.
  */
+import { fmtCode } from "@/lib/codes";
 import { useNavigate } from "react-router-dom";
 import { useHrx } from "../hr/useHrx";
 import { makeEmployee } from "../hr/ops";
@@ -68,7 +69,7 @@ export default function UsersList() {
         .filter((m) => !hide || m.active)
         .filter((m) => role === ALL || (role === "owner" ? m.role === "owner" : m.role !== "owner" && userTypeOf(m, cc.lists)?.id === role))
         .filter((m) => branch === ALL || m.branchIds.length === 0 || m.branchIds.includes(branch))
-        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), roleName(cc, m)))
+        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), fmtCode("staff", codes[m.id]), roleName(cc, m)))
         .filter(Boolean), // the order comes after: ترتيب حسب الأقدمية أو اختيار المستخدم (Saqr 2026-12-15)
     [members, hide, role, branch, q, cc.lists, codes, profileOf],
   );
@@ -99,7 +100,7 @@ export default function UsersList() {
   const columns: Column<Membership>[] = [
     sel.column,
     { key: "name", header: "الاسم", cell: (m) => <span><span className="font-semibold">{m.name}</span><span className="block text-[12.5px] text-muted">{roleName(cc, m)}</span></span> },
-    { key: "code", header: "الكود", cell: (m) => <span className="num">{codes[m.id] || "—"}</span> },
+    { key: "code", header: "الكود", cell: (m) => <span className="num" dir="ltr">{fmtCode("staff", codes[m.id]) || "—"}</span> },
     { key: "role", header: "الدور", cell: (m) => roleName(cc, m) },
     { key: "branch", header: "مكان العمل", hideOnMobile: true, cell: (m) => workplace(cc, m) },
     { key: "phone", header: "الموبايل", hideOnMobile: true, cell: (m) => <span className="num" dir="ltr">{m.phone || "—"}</span> },
@@ -260,7 +261,7 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
             ) : (
               <div className="grid gap-3 grid-cols-[minmax(0,1fr)_110px]">
                 <Select label="الدور" value={typeId} onChange={(e) => { setTypeId(e.target.value); setTyped(null); }} options={[...(type ? [] : [{ value: "", label: "—" }]), ...types.map((t) => ({ value: t.id, label: t.name }))]} />
-                <Input label="الكود" inputMode="numeric" dir="ltr" disabled={!type} value={typed ?? (auto ? String(auto) : "")} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
+                <Input label="الكود" inputMode="numeric" dir="ltr" disabled={!type} hint={(typed ?? (auto ? String(auto) : "")) ? fmtCode("staff", typed ?? auto) : undefined} value={typed ?? (auto ? String(auto) : "")} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
               </div>
             )}
             <Select label="مكان العمل (الفرع)" value={branch} onChange={(e) => setBranch(e.target.value)} options={[{ value: ALL, label: "كل الفروع" }, ...cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />
