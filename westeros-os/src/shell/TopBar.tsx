@@ -1,4 +1,5 @@
-import { Languages, Menu, Moon, Search, Sun } from "lucide-react";
+import { Languages, Menu, Moon, RotateCw, Search, Sun } from "lucide-react";
+import { hardReload } from "./ErrorBoundary";
 import { openMobileMenu } from "./Sidebar";
 import { useT } from "@/i18n/i18n";
 import { useTheme } from "@/theme/theme";
@@ -66,6 +67,10 @@ export function TopBar({ title }: { title?: string }) {
           </IconButton>
           <IconButton label={t("shell.theme")} onClick={theme.toggle} className="hidden sm:inline-flex">
             {theme.dark ? <Sun /> : <Moon />}
+          </IconButton>
+          {/* تحديث الشاشة (Saqr 2026-12-22): السحب لتحت اتقفل، فالتحديث من الزرار ده */}
+          <IconButton label={loc({ ar: "تحديث الشاشة", en: "Refresh" })} onClick={() => hardReload()}>
+            <RotateCw />
           </IconButton>
           <InstallApp />
           {FULL_SYSTEM ? <NotificationsBell /> : <CenterBell />}

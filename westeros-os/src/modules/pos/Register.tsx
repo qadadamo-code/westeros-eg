@@ -11,7 +11,7 @@ const ShiftOps = lazy(() => import("./ShiftPage"));
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
+import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, RotateCw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -42,6 +42,7 @@ import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
 import { PrintStatusChip } from "@/modules/cc/print/status";
+import { hardReload } from "@/shell/ErrorBoundary";
 import { pageZoomed, usePosWide, usePosZoom } from "@/shell/posView";
 import { ScreenSize } from "@/shell/ScreenSize";
 import { useMay } from "@/modules/cc/useAccess";
@@ -1378,6 +1379,8 @@ export default function Register() {
         <KitchenStrip onOpen={(c) => (c.id === activeId ? undefined : leave(() => setActiveId(c.id)))} />
         <div className="flex-1" />
         <ScreenSize wide={wide} zoom={zoomSet} />
+        {/* تحديث الشاشة (Saqr 2026-12-22): بدل السحب لتحت */}
+        <button type="button" onClick={() => hardReload()} title={L("تحديث الشاشة", "Refresh")} aria-label={L("تحديث الشاشة", "Refresh")} className="grid size-9 place-items-center rounded-full border border-line bg-surface hover:bg-surface-2"><RotateCw className="size-4" /></button>
         <PrintStatusChip iconOnly />
         <ShiftBranch iconOnly />
         {/* إقفال اليوم: قفل جنب الوردية (Saqr 2026-12-06) */}

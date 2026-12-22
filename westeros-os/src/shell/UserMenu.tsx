@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Feather, House, Fingerprint, KeyRound, Keyboard, Languages, Lock, LogOut, Monitor, Moon, RotateCcw, Sparkles, Sun, Timer, Users } from "lucide-react";
+import { Bell, Feather, House, Fingerprint, KeyRound, Keyboard, Languages, Lock, LogOut, Monitor, Moon, RotateCcw, RotateCw, Sparkles, Sun, Timer, Users } from "lucide-react";
 import { BioDialog, ChangePinDialog, LockTimeDialog, NotifyDialog } from "./AccountDialogs";
 import { liteChoice, setLiteChoice } from "@/lib/device";
 import { useSession } from "@/auth/session";
@@ -11,6 +11,7 @@ import { useTheme } from "@/theme/theme";
 import { cn } from "@/lib/cn";
 import { Avatar, Badge, MenuItem, MenuSeparator, Popover, Segmented, useToast } from "@/ui";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { hardReload } from "./ErrorBoundary";
 
 export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top" | "bottom"; align?: "start" | "end"; full?: boolean }) {
   const s = useSession();
@@ -114,6 +115,9 @@ export function UserMenu({ side = "bottom", align = "end", full }: { side?: "top
                 {lang === "ar" ? "الدخول بالبصمة" : "Fingerprint sign-in"}
               </MenuItem>
             ) : null}
+            <MenuItem icon={<RotateCw />} onClick={() => (close(), hardReload())}>
+              {lang === "ar" ? "تحديث الشاشة" : "Refresh"}
+            </MenuItem>
             <MenuItem icon={<House />} onClick={() => (close(), go("/home"))}>
               {lang === "ar" ? "الشاشة الرئيسية (الأزرار)" : "Home buttons"}
             </MenuItem>
