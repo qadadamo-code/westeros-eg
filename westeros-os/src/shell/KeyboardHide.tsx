@@ -10,12 +10,12 @@ const typing = (el: Element | null): el is HTMLElement =>
 
 export function KeyboardHide() {
   const [on, setOn] = useState(false);
-  const [lift, setLift] = useState(0);
+  const [top, setTop] = useState(0);
   useEffect(() => {
-    if (!window.matchMedia?.("(pointer: coarse)").matches) return;
+    if (!window.matchMedia?.("(pointer: coarse)").matches && !(navigator.maxTouchPoints > 0)) return;
     const sync = () => setOn(typing(document.activeElement));
     const vv = window.visualViewport;
-    const place = () => setLift(vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0);
+    const place = () => setTop(vv ? Math.max(0, vv.offsetTop) : 0);
     document.addEventListener("focusin", sync);
     const out = () => setTimeout(sync, 0);
     document.addEventListener("focusout", out);
@@ -41,10 +41,13 @@ export function KeyboardHide() {
       }}
       aria-label="إخفاء الكيبورد"
       title="إخفاء الكيبورد"
-      style={{ bottom: lift + 8 }}
-      className="fixed end-2 z-[95] grid size-11 place-items-center rounded-full border border-line bg-surface text-ink-2 shadow-lg"
+      // Saqr 2026-12-22 (video): the tablet's floating keyboard doesn't shrink the viewport, so a button at the bottom sat
+      // under it. Top centre is never covered by any keyboard (docked or floating).
+      style={{ top: top + 8 }}
+      className="fixed inset-x-0 z-[200] mx-auto flex h-10 w-fit items-center gap-2 rounded-full border border-line bg-surface px-4 text-[13.5px] font-semibold text-ink shadow-lg"
     >
       <KeyboardOff className="size-5" />
+      إخفاء الكيبورد
     </button>
   );
 }
