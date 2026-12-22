@@ -88,7 +88,7 @@ export const MenuPanel = forwardRef<HTMLInputElement, MenuPanelProps>(function M
         </label>
       </div>
       {/* الفئات كلها ظاهرة من غير سكرول (Saqr 2026-12-03) */}
-      <div ref={catWheel} className="flex flex-wrap gap-1.5 px-3 pb-2 @3xl:px-4 [&>button]:min-h-9 [&>button]:gap-1.5 [&>button]:px-3 [&>button]:text-[13.5px] [&>button_svg]:size-4" role="tablist" aria-label={L("الأقسام", "Categories")}>
+      <div ref={catWheel} className="flex flex-wrap gap-1 px-3 pb-1.5 @3xl:px-4 [&>button]:min-h-8 [&>button]:gap-1 [&>button]:px-2.5 [&>button]:text-[13px] [&>button_svg]:size-3.5" role="tablist" aria-label={L("الأقسام", "Categories")}>
         {discounted.length ? (
           <Chip active={cat === "discounts" && !q} color="var(--sf-danger)" onClick={() => (setCat("discounts"), setQ(""))} count={discounted.length}>
             <Percent aria-hidden />
