@@ -16,6 +16,7 @@ import { normalizePhone } from "@/modules/guest/api/service";
 import { applyToCheck, clearCheckPromos, evaluateCheck, inputFromApplied, isPointsCode, pointsCodeInfo, rulesOf, type CheckPromoInput } from "../ops";
 import { SellGiftCardDialog } from "../GiftCardsPage";
 import { captureLead } from "@/modules/customers/crm";
+import { usePosRedeem } from "./CustomerPoints";
 
 /** `onReward`: a كود مكافأة الاستطلاع typed or scanned in the coupon box is redeemed by the till (returns an error or null) */
 export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }: { open: boolean; onClose: () => void; check: Check | null; onAttachCustomer: (customerId: string) => Promise<void> | void; onReward?: (code: string) => Promise<string | null> }) {
@@ -25,6 +26,7 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
   const applied = useLive("promoRedemptions", { where: { checkId: check?.id ?? "-", status: "applied" } }, { enabled: !!check }).data;
   const program = useLive("loyaltyPrograms").data[0] ?? null;
   const rules = rulesOf(program);
+  const posRedeem = usePosRedeem();
   const customers = useLive("customers").data;
   const customer = customers.find((c) => c.id === check?.customerId) ?? null;
   const [input, setInput] = useState<CheckPromoInput>({ codes: [], rewards: [], points: 0 });
@@ -77,6 +79,8 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
       }
     }
     // كود نقاط من غير زبون على الفاتورة: صاحب الكود بيتسجل عليها (عشان زيارته ونقاطه)
+    // استخدام النقاط من الكاشير مقفول (Saqr 2026-12-22): كود النقاط بيتصرف أونلاين بس
+    if (isPointsCode(c) && !posRedeem) return setErr(L("استخدام النقاط من الكاشير مقفول (من إعدادات الولاء)", "Using points at the till is off (loyalty settings)"));
     if (isPointsCode(c) && check && !check.customerId) {
       const info = await pointsCodeInfo(db, c, check.id).catch(() => null);
       if (info?.row?.customerId) await onAttachCustomer(info.row.customerId);
@@ -159,7 +163,10 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
             )}
           </section>
 
-          {customer && rules.enabled ? (
+          {customer && rules.enabled && !posRedeem ? (
+            <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] font-semibold text-muted">{L("الزبون بيكسب نقاط على الفاتورة دي. استخدام النقاط من الكاشير مقفول.", "The guest earns points on this bill. Using points at the till is off.")}</p>
+          ) : null}
+          {customer && rules.enabled && posRedeem ? (
             <section className="grid gap-2">
               <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-2"><Gift className="size-4 text-brass" />{L("مكافآت", "Rewards")}</p>
               <div className="flex flex-wrap gap-2">

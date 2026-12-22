@@ -102,11 +102,13 @@ export interface LoyaltyRules {
   challenge?: MonthlyChallenge;
   /** نقاط لما الزبون المسجل يجاوب استطلاع ما بعد الطلب */
   surveyPoints?: number;
+  /** استخدام النقاط (خصم بالنقاط، مكافآت بالنقاط، تحويلها لكود) من الكاشير؛ مقفول لحد ما يتفتح (Saqr 2026-12-22) */
+  posRedeem?: boolean;
 }
 
 /** the rules kept outside the program row (mfgSettings.lists.loyaltyX) */
-export type LoyaltyExtras = Pick<LoyaltyRules, "earnSalesChannels" | "tierBasis" | "tierMonths" | "boosts" | "challenge" | "surveyPoints">;
-export const EXTRA_KEYS = ["earnSalesChannels", "tierBasis", "tierMonths", "boosts", "challenge", "surveyPoints"] as const;
+export type LoyaltyExtras = Pick<LoyaltyRules, "earnSalesChannels" | "tierBasis" | "tierMonths" | "boosts" | "challenge" | "surveyPoints" | "posRedeem">;
+export const EXTRA_KEYS = ["earnSalesChannels", "tierBasis", "tierMonths", "boosts", "challenge", "surveyPoints", "posRedeem"] as const;
 
 /** what a tier's threshold counts (points; spend in Units; visits) over the basis' window */
 export function tierMeasure(

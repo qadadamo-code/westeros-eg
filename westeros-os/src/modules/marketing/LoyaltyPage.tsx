@@ -91,6 +91,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
         <Section title={L("البرنامج", "Program")} icon={<Coins />} action={editable ? <Button icon={<Save className="size-4" />} onClick={save}>{L("احفظ", "Save")}</Button> : null}>
           <div className="grid gap-4">
             <Switch checked={p.enabled} onChange={(v) => set({ enabled: v })} label={L("برنامج الولاء شغّال", "Loyalty program on")} description={L("الكاشير والطلب أونلاين بيكسبوا ويصرفوا نقاط", "POS and online orders earn and redeem points")} />
+            <Switch checked={!!p.posRedeem} onChange={(v) => set({ posRedeem: v })} label="استخدام النقاط من الكاشير" description="مقفول: الكاشير بيكسّب الزبون نقاط بس، وما بيقدرش يخصم بيها ولا يصرف مكافآت ولا يحوّلها لكود. الزبون بيستخدمها أونلاين." />
             <LocalizedInput label={L("اسم البرنامج", "Program name")} value={p.name} onChange={(v) => set({ name: v })} />
             <div className="grid gap-3 sm:grid-cols-3">
               <NumberInput label={L("نقاط", "Points")} value={p.earnPoints} onChange={(n) => set({ earnPoints: Math.round(n) })} hint={L("بتتكسب على كل…", "earned for every…")} />
