@@ -1,4 +1,4 @@
-import { Languages, Menu, Moon, RotateCw, Search, Sun } from "lucide-react";
+import { ChevronRight, House, Languages, Menu, Moon, RotateCw, Search, Sun } from "lucide-react";
 import { hardReload } from "./ErrorBoundary";
 import { openMobileMenu } from "./Sidebar";
 import { useT } from "@/i18n/i18n";
@@ -14,7 +14,7 @@ import { ScreenSize } from "./ScreenSize";
 import { pageZoomed, usePosZoom } from "./posView";
 import { InstallApp } from "./InstallApp";
 import { OpsTopBarPtt } from "@/modules/ops/shell";
-import { matchPath, useLocation } from "react-router-dom";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { modules } from "@/modules/registry";
 import { useBranch } from "@/auth/session";
 import { PlanetTopButtons } from "./PlanetLayout";
@@ -25,15 +25,30 @@ export function TopBar({ title }: { title?: string }) {
   const palette = useCommandPalette();
   const branch = useBranch();
   const zoom = usePosZoom();
+  // زر رجوع + زر الرئيسية على كل الجوالات (Saqr 2026-12-23): تطبيق الآيفون ما فيه زر رجوع للنظام
+  const nav = useNavigate();
+  const loc2 = useLocation();
+  const atHome = loc2.pathname === "/home" || loc2.pathname === "/";
+  const back = () => (loc2.key !== "default" && window.history.length > 1 ? nav(-1) : nav("/home"));
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 md:px-5">
       <div className="sf-glass flex h-[60px] items-center gap-2 rounded-[22px] px-3 md:px-5">
         {/* phone: brand + branch */}
         <div className="flex min-w-0 items-center gap-2.5 md:hidden">
-          <IconButton label="القائمة" onClick={openMobileMenu} className="-ms-1">
+          {atHome ? null : (
+            <IconButton label="رجوع" onClick={back} className="-ms-1">
+              <ChevronRight className="ltr:rotate-180" />
+            </IconButton>
+          )}
+          {atHome ? null : (
+            <IconButton label="الرئيسية" onClick={() => nav("/home")}>
+              <House />
+            </IconButton>
+          )}
+          <IconButton label="القائمة" onClick={openMobileMenu} className={atHome ? "-ms-1" : undefined}>
             <Menu />
           </IconButton>
-          <Mark className="hidden size-8 min-[400px]:block" />
+          {atHome ? <Mark className="hidden size-8 min-[400px]:block" /> : null}
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[15px] font-bold">{title}</p>
             {branch ? <p className="truncate text-[11.5px] text-muted">{loc(branch.name)}</p> : null}
