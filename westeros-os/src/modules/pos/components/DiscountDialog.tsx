@@ -24,7 +24,7 @@ export function DiscountDialog({ open, onClose, base, current, currentReason, li
 }) {
   const { L, lang } = useT();
   const [kind, setKind] = useState<"percent" | "amount">("percent");
-  const [val, setVal] = useState("10");
+  const [val, setVal] = useState("");
   const [reason, setReason] = useState("");
   const [code, setCode] = useState("");
   const [codeErr, setCodeErr] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function DiscountDialog({ open, onClose, base, current, currentReason, li
     setCode("");
     setCodeErr(null);
     setKind(current?.kind ?? "percent");
-    setVal(current ? (current.kind === "percent" ? String(current.rate / 100) : String(current.value / 100_000)) : "10");
+    setVal(current ? (current.kind === "percent" ? String(current.rate / 100) : String(current.value / 100_000)) : "");
     setReason(currentReason ?? "");
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const d: Discount | null = useMemo(() => {

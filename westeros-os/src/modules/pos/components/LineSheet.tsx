@@ -49,7 +49,7 @@ export function LineSheet({ item, guests, startTab = "edit", last = false, onOpt
   const [reason, setReason] = useState("");
   const [waste, setWaste] = useState<boolean | null>(null);
   const [dKind, setDKind] = useState<"percent" | "amount">("percent");
-  const [dVal, setDVal] = useState("10");
+  const [dVal, setDVal] = useState("");
   useEffect(() => {
     if (!item) return;
     setWaste(null);
