@@ -10,7 +10,7 @@ import type { Units } from "@/lib/money";
 import { uuid } from "@/lib/id";
 import { journalContext, postSystem } from "../finance/journalOps";
 import { linkedAccount } from "../finance/sales";
-import type { Partner } from "./model";
+import { partsOf, type Partner } from "./model";
 
 export const SETTLE_SRC = "partner-settle";
 
@@ -75,4 +75,46 @@ export async function recordSettlement(db: Db, p: Partner, x: SettleInput): Prom
   const e = await postSystem(db, { date: x.date, memo, lines, branchId: x.branchId, kind: "auto", sourceType: SETTLE_SRC, sourceId: `${p.id}:${uuid()}`, meta: { partnerId: p.id } }, j);
   if (!e) throw new Error("القيد ما اتعملش");
   void db.audit("partner.settle", "finEntries", e.id, { partner: p.name, total });
+}
+
+/** دفعة لشركة توصيل (Saqr 2026-12-23: سبيد ديلفري بياخدوا رسومهم من المناديب، والاشتراك الشهري بيتدفع دفعات): Dr حساب الشركة / Cr الخزينة أو البنك */
+export const PAY_SRC = "partner-pay";
+export async function recordPartnerPayment(db: Db, p: Partner, x: { date: string; moneyId: string; amount: Units; note: string }): Promise<void> {
+  if (!p.receivableId) throw new Error("الشركة مالهاش حساب: فعّلها الأول");
+  if (!x.moneyId) throw new Error("اختار الحساب اللي الفلوس طلعت منه");
+  if (x.amount <= 0) throw new Error("اكتب المبلغ");
+  const j = await journalContext(db);
+  const memo = `دفعة لـ ${p.name}${x.note.trim() ? `: ${x.note.trim()}` : ""}`.slice(0, 480);
+  const lines: FinLine[] = [{ account: p.receivableId, debit: x.amount, credit: 0 as Units, memo }, { account: x.moneyId, debit: 0 as Units, credit: x.amount, memo }];
+  if (lines.some((l) => !j.byId.has(l.account))) throw new Error("فيه حساب مش موجود في شجرة الحسابات");
+  const e = await postSystem(db, { date: x.date, memo, lines, branchId: null, kind: "auto", sourceType: PAY_SRC, sourceId: `${p.id}:${uuid()}`, meta: { partnerId: p.id } }, j);
+  if (!e) throw new Error("القيد ما اتعملش");
+  void db.audit("partner.pay", "finEntries", e.id, { partner: p.name, amount: x.amount });
+}
+
+/**
+ * الاشتراك الشهري لشركة التوصيل بيتسجل لوحده أول كل شهر (Saqr 2026-12-23): Dr مصروف توصيل الشركة / Cr حساب الشركة.
+ * من يناير 2027 (ديسمبر كان بيتضاف يدوي من التسوية). Safe to run again: one entry per company per month.
+ */
+export const MONTHLY_SRC = "partner-monthly";
+export const MONTHLY_FROM = "2027-01";
+export async function postPartnerMonthly(db: Db, partners: Partner[], now = new Date()): Promise<number> {
+  const month = new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 7);
+  if (month < MONTHLY_FROM) return 0;
+  const due = partners.filter((p) => p.kind === "fleet" && p.active && p.receivableId && (p.expenseId ?? p.commissionId) && (partsOf(p).monthly ?? 0) > 0);
+  if (!due.length) return 0;
+  let j = await journalContext(db);
+  let n = 0;
+  for (const p of due) {
+    const sourceId = `${p.id}:${month}`;
+    if (j.entries.some((e) => e.sourceType === MONTHLY_SRC && e.sourceId === sourceId && !e.reversedBy)) continue;
+    const amount = partsOf(p).monthly! as Units;
+    const memo = `الاشتراك الشهري ${p.name} · ${month}`;
+    const exp = (p.expenseId ?? p.commissionId)!;
+    if (!j.byId.has(exp) || !j.byId.has(p.receivableId!)) continue;
+    await postSystem(db, { date: `${month}-01`, memo, lines: [{ account: exp, debit: amount, credit: 0 as Units, memo }, { account: p.receivableId!, debit: 0 as Units, credit: amount, memo }], branchId: null, kind: "auto", sourceType: MONTHLY_SRC, sourceId, meta: { partnerId: p.id, month } }, j);
+    n++;
+    j = await journalContext(db);
+  }
+  return n;
 }

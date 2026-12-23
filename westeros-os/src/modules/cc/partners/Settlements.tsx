@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useExcelRight } from "../useAccess";
-import { AlertTriangle, Bike, FileSpreadsheet, MessageCircle, Smartphone, Wallet } from "lucide-react";
+import { AlertTriangle, Bike, FileSpreadsheet, HandCoins, MessageCircle, Smartphone, Wallet } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { Units } from "@/lib/money";
 import { cn } from "@/lib/cn";
@@ -17,7 +17,7 @@ import { AccountSelect, addDays, fmt, today } from "../finance/ui";
 import { useFinance } from "../finance/useFinance";
 import { major } from "@/lib/money";
 import { APP_MODE_LABEL, CYCLE_LABEL, aging, commissionOf, costPerOrder, fleetFee, matchStatement, partsOf, partsText, type MatchRow, type Partner } from "./model";
-import { partnerOrders, recordSettlement, settledTotal, type PartnerOrder } from "./settle";
+import { MONTHLY_FROM, partnerOrders, recordPartnerPayment, recordSettlement, settledTotal, type PartnerOrder } from "./settle";
 import { usePartnerDebts, usePartners } from "./usePartnerDebts";
 
 const STATUS: Record<MatchRow["status"], { label: string; tone: "ok" | "warn" | "danger" | "info" }> = {
@@ -38,6 +38,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
   const [orders, setOrders] = useState<PartnerOrder[] | null>(null);
   const [theirs, setTheirs] = useState<{ code: string; total: number }[] | null>(null);
   const [pay, setPay] = useState(false);
+  const [payOut, setPayOut] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const xlsOk = useExcelRight("import");
   const { toast } = useToast();
@@ -103,7 +104,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
             <button key={x.id} type="button" onClick={() => { setId(x.id); setTheirs(null); }} className={cn("grid gap-1 rounded-2xl border bg-surface p-3 text-start", x.id === p?.id ? "border-primary ring-2 ring-primary/30" : "border-line", d?.level === "over" && "border-danger", d?.level === "near" && "border-warn")}>
               <span className="flex items-center gap-2"><b className="flex-1 truncate text-[14.5px]">{x.name}</b>{x.active ? null : <Badge size="sm">متوقفة</Badge>}</span>
               <span className="text-[12px] text-muted">{x.kind === "app" ? APP_MODE_LABEL[x.appMode ?? "full"] : partsText(x, (u) => fmt(u as Units))} · {CYCLE_LABEL[x.cycle ?? "weekly"]}</span>
-              <span className={cn("text-[13px]", d?.level === "over" ? "font-semibold text-danger" : d?.level === "near" ? "text-warn" : "")}>الرصيد عليهم: <b className="num">{fmt((d?.debt ?? 0) as Units)}</b></span>
+              <span className={cn("text-[13px]", d?.level === "over" ? "font-semibold text-danger" : d?.level === "near" ? "text-warn" : "")}>{(d?.debt ?? 0) < 0 ? "الرصيد لهم" : "الرصيد عليهم"}: <b className="num">{fmt(Math.abs(d?.debt ?? 0) as Units)}</b></span>
             </button>
           ); })}
         </div>
@@ -123,7 +124,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
           <Input label="إلى" type="date" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} wrapClassName="w-40" />
         </div>
         <div className="grid gap-2 sm:grid-cols-4">
-          <Stat label="الرصيد عليهم" value={d?.debt ?? 0} tone={d?.level === "over" ? "danger" : d?.level === "near" ? "warn" : undefined} hint={p.maxDebt ? `الحد ${fmt(p.maxDebt)}` : undefined} />
+          <Stat label={(d?.debt ?? 0) < 0 ? "الرصيد لهم (مستحق علينا)" : "الرصيد عليهم"} value={Math.abs(d?.debt ?? 0)} tone={d?.level === "over" ? "danger" : d?.level === "near" ? "warn" : undefined} hint={p.maxDebt ? `الحد ${fmt(p.maxDebt)}` : undefined} />
           <Stat label="فواتير لسه ما اترحّلتش" value={d?.unposted.total ?? 0} hint={`${d?.unposted.count ?? 0} فاتورة`} />
           <Stat label={`طلبات الفترة (${orders?.length ?? "…"})`} value={gross} />
           <Stat label={p.kind === "app" ? "العمولة المتوقعة + الضريبة" : "رسومهم في الفترة"} value={comm ? comm.total : fees} />
@@ -142,6 +143,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
           <Button size="sm" variant="outline" icon={<MessageCircle />} onClick={statement}>كشف واتساب</Button>
           {xlsOk ? <Button size="sm" variant="outline" icon={<FileSpreadsheet />} onClick={() => file.current?.click()}>مطابقة كشفهم (إكسل)</Button> : null}
           {readOnly ? null : <Button size="sm" icon={<Wallet />} onClick={() => setPay(true)}>{p.kind === "app" ? "تسجيل تحويل" : "تسجيل توريد"}</Button>}
+          {readOnly || p.kind !== "fleet" ? null : <Button size="sm" variant="secondary" icon={<HandCoins />} onClick={() => setPayOut(true)}>دفعة للشركة</Button>}
           <input ref={file} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         </div>
       </Card>
@@ -167,6 +169,7 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
         </Card>
       ) : null}
       {p.kind === "fleet" ? <FleetCostReport list={list.filter((x) => x.kind === "fleet")} /> : null}
+      {payOut ? <PayOutDialog p={p} owed={Math.max(0, -(d?.debt ?? 0))} onClose={() => setPayOut(false)} onDone={() => { setPayOut(false); setBump((x) => x + 1); }} /> : null}
       {pay ? <PayDialog p={p} debt={d?.debt ?? 0} suggest={{ gross: gross as Units, commission: comm?.commission ?? (0 as Units), vat: comm?.vat ?? (0 as Units), fees: fees as Units }} onClose={() => setPay(false)} onDone={() => { setPay(false); setBump((x) => x + 1); }} /> : null}
     </div>
   );
@@ -222,10 +225,42 @@ function PayDialog({ p, debt, suggest, onClose, onDone }: { p: Partner; debt: nu
             {p.discountBearer !== "them" ? <MoneyInput label="خصومات علينا" value={discounts} onChange={setDiscounts} /> : null}
           </> : p.deductFees !== false ? <MoneyInput label="رسومهم المخصومة (على الطلبات)" value={fees} onChange={setFees} /> : null}
         </div>
-        {!app && monthlyFee > 0 && p.deductFees !== false ? (
+        {!app && monthlyFee > 0 && p.deductFees !== false && date.slice(0, 7) < MONTHLY_FROM ? (
           <Switch label={`ضيف الاشتراك الشهري ${fmt(monthlyFee as Units)} للتسوية دي (مرة في الشهر)`} checked={withMonthly} onChange={(v) => { setWithMonthly(v); setFees((x) => Math.max(0, x + (v ? monthlyFee : -monthlyFee)) as Units); setReceived((x) => Math.max(0, x - (v ? monthlyFee : -monthlyFee)) as Units); }} />
         ) : null}
         <Input label="ملاحظة (رقم التحويل / الفترة)" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** دفعة لشركة توصيل (Saqr 2026-12-23): الاشتراك الشهري بيتسجل لوحده أول كل شهر على حسابها، والدفعات بتنزّله */
+function PayOutDialog({ p, owed, onClose, onDone }: { p: Partner; owed: number; onClose: () => void; onDone: () => void }) {
+  const db = useDb();
+  const fin = useFinance();
+  const { toast } = useToast();
+  const [date, setDate] = useState(today());
+  const [moneyId, setMoneyId] = useState(p.bankAccountId ?? "");
+  const [amount, setAmount] = useState<Units>(owed as Units);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await recordPartnerPayment(db, p, { date, moneyId, amount, note });
+      toast({ tone: "success", title: `اتسجلت دفعة ${fmt(amount)} لـ ${p.name}` });
+      onDone();
+    } catch (e) { toast({ tone: "error", title: e instanceof Error ? e.message : "حصلت مشكلة" }); }
+    setBusy(false);
+  };
+  return (
+    <Dialog open onClose={onClose} title={`دفعة لـ ${p.name}`} description="بيتعمل قيد: من الخزينة أو البنك على حساب الشركة، فالمستحق لهم بيقل." size="md"
+      footer={<div className="flex w-full items-center gap-2"><span className="flex-1 text-[13px]">المستحق لهم دلوقتي: <b className="num">{fmt(owed as Units)}</b></span><Button loading={busy} onClick={save}>تسجيل الدفعة</Button></div>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input label="التاريخ" type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} />
+        <AccountSelect fin={fin} label="الفلوس طلعت من" value={moneyId} onChange={setMoneyId} filter={(a) => a.kind === "bank" || a.kind === "cash" || a.kind === "wallet"} noOpen />
+        <MoneyInput label="المبلغ" value={amount} onChange={setAmount} />
+        <Input label="ملاحظة (رقم التحويل / الشهر)" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Dialog>
   );

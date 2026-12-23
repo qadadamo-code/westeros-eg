@@ -6,6 +6,8 @@
  * The cashier cannot write the journal, so a manager's or accountant's open app posts the waiting shifts (like the
  * warehouses' sync). Safe to run again: a shift is posted once.
  */
+import { postPartnerMonthly } from "../partners/settle";
+import { partnersOf } from "../partners/model";
 import type { Db } from "@/data/hooks";
 import type { FinAccount, FinEntry, FinLine } from "@/data/financeTypes";
 import type { PaymentMethod, Receipt, Shift } from "@/data/types";
@@ -355,6 +357,12 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     out.posted += await postSafeMoves(db, j);
   } catch (e) {
     out.problems.push(`ترحيلات الصناديق: ${errText(e)}`);
+  }
+  // الاشتراك الشهري لشركات التوصيل (Saqr 2026-12-23)
+  try {
+    out.posted += await postPartnerMonthly(db, partnersOf(finData as never));
+  } catch (e) {
+    out.problems.push(`اشتراك شركات التوصيل: ${errText(e)}`);
   }
   return out;
 }
