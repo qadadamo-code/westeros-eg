@@ -41,6 +41,7 @@ import { SafeMoveDialog, useSafeMoveFlow } from "./components/SafeParts";
 import { boxOf, boxWarn, type SafeDir } from "./safeMoves";
 import { useDevices } from "@/modules/cc/devices/model";
 import { AdvanceDialog } from "@/modules/cc/advances/AdvanceDialog";
+import { CashMoveSlipView, type CashMoveSlip } from "./components/CashMoveSlip";
 
 // فئات العملة من ثوابت النظام > الحسابات (Saqr 2026-11-24), biggest first
 
@@ -294,6 +295,14 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
       approver = who.id;
     }
     await cashMove(db, shift, kind, amount, reason, approver);
+    // وصل صغير لحركة الإيداع والصرف على طابعة الفواتير (Saqr 2026-12-23)
+    if (kind !== "no_sale") try {
+      const slip: CashMoveSlip = { restaurant: restaurant?.name.ar ?? "", kind, amount, reason, cashier: staff?.name ?? "", approver: approver ? (names.get(approver)?.name ?? null) : null, shift: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null, at: new Date().toISOString() };
+      const node = <CashMoveSlipView s={slip} />;
+      const printer = viaStation(opsSetup, opsSetup.receiptPrinterId);
+      if (!printer) printNode(node, "80");
+      else void queueNodePrint(db, printer, node, staff?.id ?? null).catch(() => printNode(node, printer.paper ?? "80"));
+    } catch { /* الطباعة ما توقفش الحركة */ }
     // إيداع وصرف وفتح بدون بيع بيفتحوا الدرج المربوط في طابعة الفواتير (Saqr 2026-12-04)
     void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined);
     setDlg(null);
