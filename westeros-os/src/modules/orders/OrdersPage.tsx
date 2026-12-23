@@ -276,7 +276,7 @@ export default function OrdersPage() {
           <div className="flex-1" />
           <span className="num rounded-xl bg-surface-3 px-3 py-1.5 text-[13px] font-semibold text-ink-2">
             {rows.length} {L("طلب", "orders")}
-            {seeTotals ? <> · {L("الإجمالي", "Total")} <b className="text-ink"><Money value={shownTotals.bills} /></b>{payF.length ? <> · {L("بالطرق المختارة", "By picked methods")} <b className="text-brass-text"><Money value={shownTotals.byPick} /></b></> : null}</> : null}
+            {seeTotals ? <> · {L("الإجمالي", "Total")} <b className="text-ink"><Money value={payF.length ? shownTotals.byPick : shownTotals.bills} /></b></> : null}
           </span>
           {xlsOut ? <Button size="sm" variant="outline" icon={<FileSpreadsheet className="size-4" />} disabled={!rows.length} onClick={exportRows}>{L("تصدير إكسل", "Export to Excel")}</Button> : null}
         </div>
