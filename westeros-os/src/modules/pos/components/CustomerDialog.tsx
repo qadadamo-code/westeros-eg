@@ -111,7 +111,9 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
   const digits = latinDigits(phone).replace(/\D/g, "");
   // البحث عن الزبون بالموبايل أو بالاسم (Saqr 2026-11-29)
   const nameQ = name.trim();
-  const matches = useMemo(() => (picked ? [] : digits.length >= 3 || nameQ.length >= 2 ? customers.filter((c) => (digits.length >= 3 && c.phone.includes(digits)) || (nameQ.length >= 2 && c.name.includes(nameQ))).slice(0, 6) : []), [customers, digits, nameQ, picked]);
+  // رقم كامل (10 أرقام وأكتر) هو اللي بيحدد الزبون: الاسم بعده ما بيدورش على زباين تانيين (Saqr 2026-12-23)
+  const fullPhone = digits.length >= 10;
+  const matches = useMemo(() => (picked ? [] : digits.length >= 3 || nameQ.length >= 2 ? customers.filter((c) => (digits.length >= 3 && (fullPhone ? c.phone === digits || phoneKey(c.phone) === phoneKey(digits) : c.phone.includes(digits))) || (!fullPhone && nameQ.length >= 2 && c.name.includes(nameQ))).slice(0, 6) : []), [customers, digits, nameQ, picked, fullPhone]);
   // the same number written another way (+20 / spaces) is the same customer (Saqr 2026-12-21: الاسم ما اتعدلش)
   const exact = digits.length >= 10 ? customers.find((c) => c.phone === digits || phoneKey(c.phone) === phoneKey(digits)) ?? null : null;
   // الموظف بيتختار زي الزبون: برقم موبايله، أو «موظف» واسمه (Saqr 2026-12-04)
