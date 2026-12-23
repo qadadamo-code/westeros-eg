@@ -60,6 +60,7 @@ final class Station {
         new Thread(this::serve, "station-http").start();
         new Thread(this::pollForever, "station-poll").start();
         new Thread(this::fingerForever, "station-finger").start();
+        new Thread(this::commandsForever, "station-names").start();
         log("المحطة شغالة");
     }
 
@@ -202,7 +203,8 @@ final class Station {
                 Map<String, String> names = new LinkedHashMap<>();
                 JSONArray us = data.optJSONArray("users");
                 for (int k = 0; us != null && k < us.length(); k++) { JSONObject u = us.optJSONObject(k); if (u != null && !u.optString("u").isEmpty()) names.put(u.optString("u"), u.optString("name")); }
-                Zk.SetResult x = Zk.setNames(parts[0], port, key, names, data.optString("enc", "utf8"));
+                Zk.SetResult x;
+                synchronized (zkLock) { x = Zk.setNames(parts[0], port, key, names, data.optString("enc", "utf8")); }
                 res.put("added", x.added).put("updated", x.updated).put("same", x.same).put("failed", x.failed);
                 // صور الموظفين: الجهاز ده بيتقري ويتكتب عليه من الشبكة ببروتوكول ZKTeco، والبروتوكول ده ما فيهوش رفع صور
                 if (data.optBoolean("photos")) res.put("photos", "unsupported");
@@ -211,6 +213,22 @@ final class Station {
             try { rpc("attendance_station_command_done", new JSONObject().put("p_token", token).put("p_id", c.opt("id")).put("p_result", res).put("p_error", err == null ? JSONObject.NULL : err)); }
             catch (Exception e) { logOnce("أسماء البصمة: " + e.getMessage()); }
             log("أسماء البصمة " + c.optString("serial") + ": " + (err != null ? err : res.toString()));
+        }
+    }
+
+    /** one talk with a terminal at a time: the names and the punch reads share the device's single connection */
+    private final Object zkLock = new Object();
+
+    /**
+     * ابعت بيانات الموظف أسرع (Saqr 2026-12-23): the names a manager sends are checked every 8 s on their own thread,
+     * no longer behind the punch reads (it was every 30 s, after a full read of the log)
+     */
+    private void commandsForever() {
+        sleep(5000);
+        while (true) {
+            try { if (cfg != null && fingerDevs != null && fingerDevs.length() > 0) fingerCommands(cfg.getString("token")); }
+            catch (Throwable t) { logOnce("أسماء البصمة: " + t.getMessage()); }
+            sleep(8000);
         }
     }
 
@@ -234,7 +252,6 @@ final class Station {
             devsAt = now;
         }
         if (fingerDevs.length() == 0) return 60000;
-        if (now - cmdsAt > 30000) { cmdsAt = now; try { fingerCommands(token); } catch (Exception e) { logOnce("أسماء البصمة: " + e.getMessage()); } }
         for (int i = 0; i < fingerDevs.length(); i++) {
             JSONObject d = fingerDevs.optJSONObject(i);
             if (d == null || d.optString("serial").isEmpty() || d.optString("lan").isEmpty()) continue;
@@ -246,7 +263,8 @@ final class Station {
             boolean full = !lastFull.containsKey(serial) || now - lastFull.get(serial) > 180000;
             if (!full) {
                 try {
-                    int n = Zk.count(parts[0], port, key);
+                    int n;
+                    synchronized (zkLock) { n = Zk.count(parts[0], port, key); }
                     Integer was = lastCount.get(serial);
                     // a terminal that doesn't tell its count (-1) is read on the 3-minute round only
                     if (n >= 0 && (was == null || n != was)) full = true;
@@ -254,7 +272,8 @@ final class Station {
             }
             if (!full) continue;
             try {
-                List<Zk.Punch> rows = Zk.attendance(parts[0], port, key);
+                List<Zk.Punch> rows;
+                synchronized (zkLock) { rows = Zk.attendance(parts[0], port, key); }
                 String since = d.isNull("since") ? "" : d.optString("since");
                 JSONArray fresh = new JSONArray();
                 for (Zk.Punch p : rows)
