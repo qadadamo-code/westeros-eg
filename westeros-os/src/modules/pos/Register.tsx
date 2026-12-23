@@ -1357,6 +1357,12 @@ export default function Register() {
 
   const itemCount = items.filter((i) => i.status !== "void").reduce((a, i) => a + i.qty, 0);
 
+  // العرض الغامق في الكاشير بألوان أوضح للأزرار والحدود (Saqr 2026-12-23)
+  useEffect(() => {
+    const r = document.documentElement;
+    r.dataset.pos = "1";
+    return () => void delete r.dataset.pos;
+  }, []);
   return (
     <div className={wide ? "-mx-1.5 -mt-1.5 -mb-2 flex min-h-0 flex-col" : zoom !== 1 ? "-mx-4 -mt-5 -mb-10 flex min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 xl:-mx-8" : "-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8"}
       style={wide || zoom !== 1 ? { zoom, height: `calc((100dvh - ${wide ? "0px" : typeof window !== "undefined" && window.innerWidth >= 768 ? "4rem" : "5rem - env(safe-area-inset-bottom)"}) / ${zoom})` } : undefined}>

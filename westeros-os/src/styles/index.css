@@ -325,3 +325,15 @@ tr.sf-flash > td { background-color: color-mix(in srgb, var(--sf-brass) 14%, tra
 @media (min-width: 1024px) { .sf-masonry { columns: 2; } }
 .sf-masonry > * { break-inside: avoid; margin-bottom: 1.25rem; width: 100%; }
 .sf-masonry > *:last-child { margin-bottom: 0; }
+
+/* الكاشير في العرض الغامق (Saqr 2026-12-23): أزرار وحدود أوضح، والنوافذ اللي بتفتح منه كمان */
+@media (prefers-color-scheme: dark) {
+  :root[data-pos]:not([data-theme="light"]) {
+    --sf-surface: #1e1e1e; --sf-surface-2: #282828; --sf-surface-3: #333333;
+    --sf-line: #474747; --sf-line-strong: #636363; --sf-muted: #b5b3ad; --sf-faint: #8f8d88;
+  }
+}
+:root[data-pos][data-theme="dark"] {
+  --sf-surface: #1e1e1e; --sf-surface-2: #282828; --sf-surface-3: #333333;
+  --sf-line: #474747; --sf-line-strong: #636363; --sf-muted: #b5b3ad; --sf-faint: #8f8d88;
+}
