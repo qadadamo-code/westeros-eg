@@ -198,9 +198,9 @@ const ItemTile = memo(function ItemTile({ item, cat, count, onPick, lang, fame, 
     if (!touch) return;
     press.current = setTimeout(() => {
       long.current = true;
-      // Saqr 2026-11-25: a long press shows the ingredients and what the branch has (the card has the options button)
-      if (touch && onPeek) onPeek({ item, rect: el.getBoundingClientRect(), pinned: true });
-      else onPick(item, { forceSheet: true });
+      // Saqr 2026-12-23: الضغط المطوّل بيفتح شاشة التعديلات والإضافات على طول (كان بيفتح كارت المكونات)
+      void el;
+      onPick(item, { forceSheet: true });
     }, 480);
   };
   const end = () => press.current && clearTimeout(press.current);
@@ -232,6 +232,7 @@ const ItemTile = memo(function ItemTile({ item, cat, count, onPick, lang, fame, 
         onContextMenu={(e) => {
           e.preventDefault();
           end();
+          if (long.current) return; // touch long press already opened it
           onPick(item, { forceSheet: true });
         }}
         className={cn(
