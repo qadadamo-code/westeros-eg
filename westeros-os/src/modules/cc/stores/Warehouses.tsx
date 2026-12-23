@@ -5,7 +5,7 @@
 import { fmtCode, itemCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowLeftRight, ArrowUp, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, ChevronLeft, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -32,7 +32,13 @@ export default function Warehouses() {
   const nextCode = Math.max(0, ...cc.locations.map((l) => l.code ?? 0)) + 1;
   // شجرة المخازن (Saqr 2026-12-14): تسميات بس (دولة، محافظة…) وآخر تسمية الفرع، وتحت الفرع المخازن اللي بتقبل حركات.
   // من غير رفوف، ومن غير مخزن جوه مخزن، ومن غير مستويات جوه الفرع
-  const rows = useMemo(() => treeRows(cc), [cc]);
+  const allRows = useMemo(() => treeRows(cc), [cc]);
+  // تضييق وتوسيع الشجرة (Saqr 2026-12-23): محفوظ على الجهاز
+  const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("westeros.storeTreeShut") ?? "[]") as string[]); } catch { return new Set(); } });
+  useEffect(() => { try { localStorage.setItem("westeros.storeTreeShut", JSON.stringify([...shut])); } catch { /* */ } }, [shut]);
+  const toggle = (k: string) => setShut((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const parents = useMemo(() => new Set(allRows.flatMap((r) => r.anc)), [allRows]);
+  const rows = useMemo(() => allRows.filter((r) => !r.anc.some((a) => shut.has(a))), [allRows, shut]);
   const db = useDb();
   const { toast } = useToast();
   /** يحرّك المخزن خطوة لفوق أو لتحت جوه فرعه ويعيد ترقيم ترتيب مخازن الفرع */
@@ -51,9 +57,12 @@ export default function Warehouses() {
   const columns: Column<TreeRow>[] = [
     { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{fmtCode("warehouse", l?.code)}</span> },
     { key: "name", header: "الشجرة", cell: (r) => (
+      <span className="inline-flex items-start gap-1">
+      {!r.loc && parents.has(r.key) ? <button type="button" aria-label={shut.has(r.key) ? "وسّع" : "ضيّق"} onClick={(e) => { e.stopPropagation(); toggle(r.key); }} className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-3 hover:text-ink">{shut.has(r.key) ? <ChevronLeft className="size-4" /> : <ChevronDown className="size-4" />}</button> : <span className="size-5 shrink-0" />}
       <TreeName depth={r.depth} path="" icon={r.loc ? <Warehouse /> : r.branch ? <Store /> : <GroupIcon />}>
         {r.loc ? <>{r.loc.name.ar}{cc.lists.storeNotes?.[r.loc.id] ? <span className="block text-[12px] font-normal text-muted">{cc.lists.storeNotes[r.loc.id]}</span> : null}</> : r.branch ? <>{r.branch.name.ar} <span className="text-[11.5px] font-normal text-muted">(فرع · {r.count} مخزن)</span></> : <>{r.group!.name} <span className="text-[11.5px] font-normal text-muted">(تسمية)</span></>}
       </TreeName>
+      </span>
     ) },
     { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (!l ? null : storeType(l.type) ? `${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}` : <span className="text-warn">غير محدد</span>) },
     { key: "address", header: "عنوان المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l ? l.address || dash : null) },
@@ -76,6 +85,7 @@ export default function Warehouses() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[17px] font-bold">شجرة المخازن</h2>
         <div className="flex flex-wrap gap-2">
+          {parents.size ? <Button variant="ghost" icon={shut.size ? <ChevronDown /> : <ChevronLeft />} onClick={() => setShut(shut.size ? new Set() : new Set(parents))}>{shut.size ? "وسّع الكل" : "ضيّق الكل"}</Button> : null}
           <Button variant="secondary" icon={<GroupIcon />} onClick={() => nav("/stores/branches")}>التسميات والفروع</Button>
           {cc.warehouses.length ? <Button variant="secondary" icon={<Printer />} onClick={() => printWarehouseCards(cc.warehouses, cardCtx(cc))}>اطبع كروت المخازن</Button> : null}
           {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>انشاء مخزن</Button> : null}
@@ -95,7 +105,7 @@ export default function Warehouses() {
 
 /** ترتيب المخازن جوه الفرع (Saqr 2026-12-23): بالترتيب اللي اتحدد، وبعده الكود */
 const byOrder = (l: StorageLocation[]) => [...l].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || (a.code ?? 0) - (b.code ?? 0));
-interface TreeRow { key: string; depth: number; group?: BranchGroup; branch?: Branch; loc?: StorageLocation; count?: number }
+interface TreeRow { key: string; depth: number; anc: string[]; group?: BranchGroup; branch?: Branch; loc?: StorageLocation; count?: number }
 /** التسميات ← الفرع ← مخازنه، بنفس ترتيب شجرة الفروع (التسميات اللي ما تحتها فرع في المعروض بتختفي) */
 function treeRows(cc: Cc): TreeRow[] {
   // كل الفروع ومخازنها، مش الفرع المعروض بس (Saqr 2026-12-15 17:12: الفروع مش ظاهرة في شجرة المخازن)
@@ -105,10 +115,10 @@ function treeRows(cc: Cc): TreeRow[] {
   const out: TreeRow[] = [];
   for (const r of base) {
     if (!shown.has(r.key)) continue;
-    if (r.group) { out.push({ key: r.key, depth: r.depth, group: r.group }); continue; }
+    if (r.group) { out.push({ key: r.key, depth: r.depth, anc: r.path, group: r.group }); continue; }
     const mine = byOrder(list.filter((l) => l.branchId === r.branch!.id));
-    out.push({ key: r.key, depth: r.depth, branch: r.branch, count: mine.length });
-    for (const l of mine) out.push({ key: l.id, depth: r.depth + 1, loc: l });
+    out.push({ key: r.key, depth: r.depth, anc: r.path, branch: r.branch, count: mine.length });
+    for (const l of mine) out.push({ key: l.id, depth: r.depth + 1, anc: [...r.path, r.key], loc: l });
   }
   return out;
 }
