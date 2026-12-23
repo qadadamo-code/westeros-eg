@@ -20,6 +20,8 @@ export interface CardRead {
   /** the card itself, made smaller to keep (jpeg data url) */
   image: string;
   raw: string;
+  /** ضهر البطاقة اتصور بدل الوش (Saqr 2026-12-23) */
+  side?: "front" | "back";
 }
 
 const HEADER = /جمهورية|مصر العربية|بطاقة|تحقيق|الشخصية|الشخصيه|العربيه/;
@@ -34,8 +36,10 @@ export function parseEgCard(text: string, today?: string): { name: string; addre
     const digits = asciiDigits(l).replace(/\D/g, "").length;
     return arabicShare(l) >= 0.6 && digits < 6 && l.replace(/\s/g, "").length >= 3;
   });
-  const name = words.slice(0, 2).join(" ").trim();
-  const address = words.slice(2, 4).join(" - ").trim();
+  // الاسم حروف بس (Saqr 2026-12-23: «الاسم حط فيه رقم»)، وكلمة من حرف واحد غالباً نقطة أو ضل اتقرا غلط
+  const tidy = (l: string, keepDigits: boolean) => l.split(" ").map((w) => (keepDigits ? w : w.replace(/[0-9٠-٩\-/]/g, ""))).filter((w) => keepDigits ? !!w : w.length >= 2).join(" ");
+  const name = words.slice(0, 2).map((l) => tidy(l, false)).filter(Boolean).join(" ").trim();
+  const address = words.slice(2, 4).map((l) => tidy(l, true)).filter(Boolean).join(" - ").trim();
   return { name, address, id };
 }
 
@@ -239,18 +243,40 @@ async function readTurned(img: HTMLCanvasElement, kind: "national" | "passport",
   } finally { await ara.terminate(); }
   const text = lines.join("\n");
   let { name, address, id } = parseEgCard(text);
+  // ضهر البطاقة (المهنة، الديانة، الحالة، «سارية حتى»): الرقم القومي فوق، ومفيش اسم ولا عنوان
+  const back = BACK.test(text) && !/محافظ|قسم|مركز|ش /.test(address);
+  if (back) { name = ""; address = ""; }
   // the number line: the one with most digits, else the lowest line; read again with the digits model at 3 sizes
   const digitsIn = (s: string) => asciiDigits(s).replace(/\D/g, "").length;
   let k = lines.reduce((best, l, i) => (digitsIn(l) > digitsIn(lines[best] ?? "") ? i : best), -1);
   if (k < 0 || digitsIn(lines[k]) < 6) k = bands.length - 1;
-  if (k >= 0) {
+  {
     const num = await worker("ara_number", onProgress);
     const reads: string[] = [];
     try {
       await num.setParameters({ tessedit_pageseg_mode: "7" as never });
-      for (const t of [28, 36, 48]) reads.push((await num.recognize(bandImage(bin.canvas, bands[k], t))).data.text);
+      if (!back && k >= 0) for (const t of [28, 36, 48]) reads.push((await num.recognize(bandImage(bin.canvas, bands[k], t))).data.text);
+      // the number's own place on the card (Saqr 2026-12-23: the line finder missed it on a clear photo): a few
+      // windows around where it is printed, each read at a few sizes; the reads vote
+      for (const z of back ? BACK_ZONES : FRONT_ZONES) for (const t of [48, 56, 64]) reads.push((await num.recognize(zoneImage(img, W, H, z, t))).data.text);
     } finally { await num.terminate(); }
-    id = repairEgId([...reads, lines[k]]) ?? id;
+    id = repairEgId([...reads, lines[k] ?? ""]) ?? id;
   }
-  return { name, address, number: id?.id ?? "", id, birthDate: id?.birthDate ?? null, gender: id?.gender ?? null, face, image, raw: text };
+  return { name, address, number: id?.id ?? "", id, birthDate: id?.birthDate ?? null, gender: id?.gender ?? null, face: back ? null : face, image, raw: text, side: back ? "back" : "front" };
+}
+
+const BACK = /سارية|ساريه|متزوج|اعزب|أعزب|مطلق|ارمل|أرمل|مسلم|مسيحي|حاصل|دبلوم|بكالوريوس|ليسانس/;
+/** where the national id is printed: bottom right of the front, top middle of the back ([x, y, w, h] of the card) */
+const FRONT_ZONES: Box[] = [[0.38, 0.68, 0.6, 0.15], [0.4, 0.72, 0.58, 0.14], [0.4, 0.76, 0.58, 0.14]];
+const BACK_ZONES: Box[] = [[0.47, 0.03, 0.36, 0.1], [0.49, 0.05, 0.32, 0.09], [0.47, 0.08, 0.36, 0.1]];
+
+/** a part of the card in grey with more contrast, `tall` pixels high (the digits model likes ~56px lines) */
+function zoneImage(img: CanvasImageSource, W: number, H: number, [x, y, w, h]: Box, tall: number): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  const s = tall / (h * H);
+  c.width = Math.max(1, Math.round(w * W * s)); c.height = tall;
+  const g = c.getContext("2d")!;
+  g.filter = "grayscale(1) contrast(1.6)";
+  g.drawImage(img, x * W, y * H, w * W, h * H, 0, 0, c.width, c.height);
+  return c;
 }

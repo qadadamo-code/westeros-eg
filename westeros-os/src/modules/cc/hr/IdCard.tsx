@@ -32,7 +32,9 @@ export function IdCardField({ kind, front, back, edit, onKind, onImages, onRead 
     setBusy({ step: "بنجهز الصورة", pct: 0 });
     try {
       const r = await readCard(f, kind, setBusy);
-      onImages(r.image, back);
+      // ضهر البطاقة اتصور مكان الوش (Saqr 2026-12-23): يتحط في خانة الضهر، والرقم القومي بيتقرا منه
+      if (r.side === "back") { onImages(front, r.image); toast({ title: "دي ضهر البطاقة", description: "اتحطت في خانة الضهر وقرينا منها الرقم القومي. صوّر الوش علشان الاسم والعنوان." }); }
+      else onImages(r.image, back);
       setReview({ ...r, useName: false, useFace: !!r.face });
     } catch (e) {
       // reading failed (no internet the first time, old phone…): keep the picture anyway
