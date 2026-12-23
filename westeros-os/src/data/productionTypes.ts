@@ -409,6 +409,8 @@ export interface MfgLists {
   storeGroups?: { id: string; name: string; parentId: string | null; branchId: string }[];
   /** warehouse id → "g:<group id>" it sits under (older rows: a warehouse id of the same branch) */
   storeParent?: Record<string, string>;
+  /** وصف كل مخزن (Saqr 2026-12-23): warehouse id → text, بيظهر تحت اسمه في الشجرة والكرت */
+  storeNotes?: Record<string, string>;
   /** وحدة التخزين لمواد الخام */
   storageUnits: string[];
   /** وحدة التصنيع لمواد الخام */

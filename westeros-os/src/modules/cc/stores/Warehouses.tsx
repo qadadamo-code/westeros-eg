@@ -5,19 +5,19 @@
 import { fmtCode, itemCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ExternalLink, Pencil, Plus, Printer, Store, Trash2, Warehouse } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { Branch, StorageLocation } from "@/data/types";
-import { Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
+import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, Textarea, useToast, type Column } from "@/ui";
 import { fmtAt, lineUnit, num, storeTypeOptions, storeTemp, storeType, storeTypeName, toLine } from "../lib";
 import { ExportButton, ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
-import { branchRows, GroupIcon, TreeName, type BranchGroup } from "./branchTree";
+import { branchRows, GroupIcon, TreeName, useSaveLists, type BranchGroup } from "./branchTree";
 import { printWarehouseCards, type CardCtx } from "./warehouseCard";
 
-const cardCtx = (cc: Cc): CardCtx => ({ branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges, times: cc.lists.tempTimes });
+const cardCtx = (cc: Cc): CardCtx => ({ note: (id) => cc.lists.storeNotes?.[id] ?? "", branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges, times: cc.lists.tempTimes });
 
 export default function Warehouses() {
   const cc = useCc();
@@ -33,12 +33,26 @@ export default function Warehouses() {
   // شجرة المخازن (Saqr 2026-12-14): تسميات بس (دولة، محافظة…) وآخر تسمية الفرع، وتحت الفرع المخازن اللي بتقبل حركات.
   // من غير رفوف، ومن غير مخزن جوه مخزن، ومن غير مستويات جوه الفرع
   const rows = useMemo(() => treeRows(cc), [cc]);
+  const db = useDb();
+  const { toast } = useToast();
+  /** يحرّك المخزن خطوة لفوق أو لتحت جوه فرعه ويعيد ترقيم ترتيب مخازن الفرع */
+  const shift = async (l: StorageLocation, dir: -1 | 1) => {
+    const list = byOrder(cc.warehouses.filter((x) => x.branchId === l.branchId));
+    const i = list.findIndex((x) => x.id === l.id), j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    try {
+      for (const [k, x] of list.entries()) if ((x.sort ?? 0) !== k + 1) await db.update("storageLocations", x.id, { sort: k + 1 });
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الترتيب", description: String((e as Error).message ?? e) });
+    }
+  };
   const dash = <span className="text-muted">—</span>;
   const columns: Column<TreeRow>[] = [
     { key: "code", header: "كود المخزن", cell: ({ loc: l }) => <span className="num text-muted">{fmtCode("warehouse", l?.code)}</span> },
     { key: "name", header: "الشجرة", cell: (r) => (
       <TreeName depth={r.depth} path="" icon={r.loc ? <Warehouse /> : r.branch ? <Store /> : <GroupIcon />}>
-        {r.loc ? r.loc.name.ar : r.branch ? <>{r.branch.name.ar} <span className="text-[11.5px] font-normal text-muted">(فرع · {r.count} مخزن)</span></> : <>{r.group!.name} <span className="text-[11.5px] font-normal text-muted">(تسمية)</span></>}
+        {r.loc ? <>{r.loc.name.ar}{cc.lists.storeNotes?.[r.loc.id] ? <span className="block text-[12px] font-normal text-muted">{cc.lists.storeNotes[r.loc.id]}</span> : null}</> : r.branch ? <>{r.branch.name.ar} <span className="text-[11.5px] font-normal text-muted">(فرع · {r.count} مخزن)</span></> : <>{r.group!.name} <span className="text-[11.5px] font-normal text-muted">(تسمية)</span></>}
       </TreeName>
     ) },
     { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (!l ? null : storeType(l.type) ? `${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}` : <span className="text-warn">غير محدد</span>) },
@@ -48,6 +62,8 @@ export default function Warehouses() {
     ...(manage && (area.edit || area.delete)
       ? [{ key: "act", header: "", align: "end" as const, cell: (r: TreeRow) => (r.loc ? (
           <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
+            {area.edit ? <IconButton size="sm" variant="outline" label="لفوق" onClick={() => void shift(r.loc!, -1)}><ArrowUp /></IconButton> : null}
+            {area.edit ? <IconButton size="sm" variant="outline" label="لتحت" onClick={() => void shift(r.loc!, 1)}><ArrowDown /></IconButton> : null}
             {area.edit ? <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEdit(r.loc!)}>تعديل</Button> : null}
             {area.edit && cc.branches.length > 1 ? <Button size="sm" variant="outline" icon={<ArrowLeftRight className="size-4" />} onClick={() => setMove(r.loc!)}>نقل لفرع</Button> : null}
             {area.delete ? <Button size="sm" variant="outline" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDel(r.loc!)}>حذف</Button> : null}
@@ -77,6 +93,8 @@ export default function Warehouses() {
   );
 }
 
+/** ترتيب المخازن جوه الفرع (Saqr 2026-12-23): بالترتيب اللي اتحدد، وبعده الكود */
+const byOrder = (l: StorageLocation[]) => [...l].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || (a.code ?? 0) - (b.code ?? 0));
 interface TreeRow { key: string; depth: number; group?: BranchGroup; branch?: Branch; loc?: StorageLocation; count?: number }
 /** التسميات ← الفرع ← مخازنه، بنفس ترتيب شجرة الفروع (التسميات اللي ما تحتها فرع في المعروض بتختفي) */
 function treeRows(cc: Cc): TreeRow[] {
@@ -88,7 +106,7 @@ function treeRows(cc: Cc): TreeRow[] {
   for (const r of base) {
     if (!shown.has(r.key)) continue;
     if (r.group) { out.push({ key: r.key, depth: r.depth, group: r.group }); continue; }
-    const mine = list.filter((l) => l.branchId === r.branch!.id).sort((a, b) => (a.code ?? 0) - (b.code ?? 0));
+    const mine = byOrder(list.filter((l) => l.branchId === r.branch!.id));
     out.push({ key: r.key, depth: r.depth, branch: r.branch, count: mine.length });
     for (const l of mine) out.push({ key: l.id, depth: r.depth + 1, loc: l });
   }
@@ -98,19 +116,25 @@ function treeRows(cc: Cc): TreeRow[] {
 function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | null; code: number; cc: Cc; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
+  const saveLists = useSaveLists(cc);
+  const [note, setNote] = useState(row ? cc.lists.storeNotes?.[row.id] ?? "" : "");
   const [d, setD] = useState({ name: row?.name.ar ?? "", address: row?.address ?? "", mapUrl: row?.mapUrl ?? "", type: storeType(row?.type)?.id ?? "", keeperId: row?.keeperId ?? "", branchId: row?.branchId ?? (cc.branchById.has(cc.branchId) ? cc.branchId : cc.branches[0]?.id ?? "") });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
       const fields = { name: { ar: d.name.trim(), en: row?.name.en && row.name.en !== row.name.ar ? row.name.en : d.name.trim() }, address: d.address.trim(), mapUrl: d.mapUrl.trim(), type: d.type, keeperId: d.keeperId || null, code, branchId: d.branchId };
+      let id = row?.id ?? "";
       if (row) {
         await db.update("storageLocations", row.id, fields);
         // what the warehouse holds follows it to its branch
         if (row.branchId !== d.branchId) {
           for (const l of cc.levels.filter((x) => x.locationId === row.id)) await db.update("stockLevels", l.id, { branchId: d.branchId });
         }
-      } else await db.insert("storageLocations", { ...fields, kind: "store", sort: code, active: true });
+      } else id = (await db.insert("storageLocations", { ...fields, kind: "store", sort: code, active: true })).id;
+      const notes = { ...(cc.lists.storeNotes ?? {}) };
+      if (note.trim()) notes[id] = note.trim(); else delete notes[id];
+      if ((cc.lists.storeNotes?.[id] ?? "") !== (notes[id] ?? "")) await saveLists({ storeNotes: notes });
       toast({ tone: "success", title: "تم حفظ المخزن" });
       onClose();
     } catch (e) {
@@ -129,6 +153,7 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
         <Select label="نوع المخزن" value={d.type} onChange={(e) => setD({ ...d, type: e.target.value })} options={[...(d.type ? [] : [{ value: "", label: "اختر نوع المخزن" }]), ...storeTypeOptions()]} />
         <Input label="عنوان المخزن" value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} />
         <Input label="موقع المخزن (لينك لوكيشن)" dir="ltr" placeholder="https://maps.google.com/…" value={d.mapUrl} onChange={(e) => setD({ ...d, mapUrl: e.target.value })} />
+        <div className="sm:col-span-2"><Textarea label="وصف المخزن (بيظهر تحت اسمه في الشجرة والكرت)" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <Select label="امين المخزن" value={d.keeperId} onChange={(e) => setD({ ...d, keeperId: e.target.value })} options={[{ value: "", label: "اختر من المستخدمين" }, ...cc.members.map((m) => ({ value: m.id, label: m.name }))]} />
       </div>
     </Dialog>
@@ -150,6 +175,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
   );
   const info: [string, React.ReactNode][] = [
     ["كود المخزن", <span className="num">{fmtCode("warehouse", row.code) || "—"}</span>],
+    ...(cc.lists.storeNotes?.[row.id] ? [["الوصف", cc.lists.storeNotes[row.id]] as [string, React.ReactNode]] : []),
     ["الفرع", cc.branchName(row.branchId)],
     ["نوع المخزن", storeTypeName(row.type)],
     ["درجة الحرارة", <span className="num" dir="ltr">{storeTemp(row.type)}</span>],

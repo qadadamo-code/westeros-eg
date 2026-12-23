@@ -17,6 +17,8 @@ export interface CardCtx {
   keeperName: (id: string | null | undefined) => string;
   ranges?: Record<string, { min: number; max: number }>;
   times?: [string, string];
+  /** وصف المخزن تحت اسمه (Saqr 2026-12-23) */
+  note?: (id: string) => string;
 }
 
 const hm12 = (hm: string) => { const [h, m] = hm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "ص" : "م"}`; };
@@ -28,7 +30,7 @@ function cardHtml(l: StorageLocation, ctx: CardCtx): string {
   const box = (k: string, v: string, wide = false) => `<div class="b${wide ? " w" : ""}"><span>${k}</span><b>${v}</b></div>`;
   return `<section class="card">
     <div class="ch">${brand.logo ? `<i><img src="${esc(brand.logo)}" alt=""></i>` : ""}<div><b>${esc(brand.nameAr || "المخازن")}</b><span>كرت مخزن</span></div></div>
-    <div class="cn"><div class="nm">${esc(l.name.ar)}</div>${l.code ? `<div class="cd">كود المخزن ${esc(fmtCode("warehouse", l.code))}</div>` : ""}</div>
+    <div class="cn"><div class="nm">${esc(l.name.ar)}</div>${ctx.note?.(l.id) ? `<div class="ds">${esc(ctx.note(l.id))}</div>` : ""}${l.code ? `<div class="cd">كود المخزن ${esc(fmtCode("warehouse", l.code))}</div>` : ""}</div>
     <div class="qr">${qrSvg(warehouseQrUrl(l.id), { level: "M" })}</div>
     <div class="scan">امسح لتسجيل حرارة المخزن<small>ولعرض محتوياته</small></div>
     <div class="info">
@@ -52,6 +54,7 @@ const CSS = `
   .ch b{display:block;font-size:16px;line-height:1.25}.ch span{display:block;font-size:11px;color:#f8bb18;font-weight:700}
   .cn{padding:3mm 4mm 1mm;text-align:center}
   .nm{font-size:23px;font-weight:900;line-height:1.25}
+  .ds{font-size:12px;color:#444;font-weight:600;line-height:1.35;margin-top:.5mm}
   .cd{display:inline-block;margin-top:1.5mm;background:#f8bb18;color:#000;font-weight:800;padding:.6mm 4mm;border-radius:99px;font-size:12px}
   .qr{margin:2.5mm auto 2mm;width:50mm;height:50mm;padding:1.5mm;border:2.5px solid #111;border-radius:3.5mm;flex:none}.qr svg{display:block;width:100%;height:100%}
   .scan{text-align:center;font-weight:800;font-size:13px;line-height:1.35}.scan small{display:block;font-weight:600;color:#666;font-size:11px}
