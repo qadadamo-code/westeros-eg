@@ -5,7 +5,7 @@
  */
 import { inChunks } from "@/lib/batch";
 import { codeHit, fmtCode } from "@/lib/codes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Eye, EyeOff, Flame, Pencil, Plus, Search, Settings2, Star, Trash2, TrendingUp } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -22,6 +22,7 @@ import { AreaGate, useArea } from "../useAccess";
 import { Confirm } from "../finance/ui";
 import { GroupDialog } from "./GroupDialog";
 import { ItemDialog } from "./ItemDialog";
+import { PrevNext } from "../catalog/tableTools";
 import { channelsOf, itemChKey, soldOn } from "@/data/channels";
 import { SideOptions } from "./SideOptions";
 import { OptionGroups } from "./OptionGroups";
@@ -377,7 +378,8 @@ function Body() {
       {costSet ? <CostSettings warn={warnPct} onClose={() => setCostSet(false)} /> : null}
       {cat ? <CategoryDialog key={cat === "new" ? "new" : cat.id} cat={cat === "new" ? null : cat} cats={cats} sort={cats.length + 1} count={cat === "new" ? 0 : items.filter((i) => i.categoryId === cat.id).length} onClose={() => setCat(null)} /> : null}
       {item ? <ItemDialog key={item === "new" ? "new" : item.id} item={item === "new" ? null : item} cats={cats} items={items} defaultCat={current?.id ?? ""} sort={items.length + 1} onClose={() => setItem(null)} onSaved={(id) => setDetail(id)} /> : null}
-      {open ? <ItemDetail item={open} cats={cats} groups={groups} mods={mods} manage={manage} canDelete={area.delete} onEdit={() => setItem(open)} onClose={() => setDetail(null)} /> : null}
+      {open ? <ItemDetail key={open.id} item={open} cats={cats} groups={groups} mods={mods} manage={manage} canDelete={area.delete} onEdit={() => setItem(open)} onClose={() => setDetail(null)}
+        nav={<PrevNext list={rows} current={open} idOf={(i) => i.id} onGo={(i) => setDetail(i.id)} />} /> : null}
     </div>
     </MenuBranchCtx.Provider>
   );
@@ -445,7 +447,7 @@ function CostHead({ admin, warn }: { admin: boolean; warn: number }) {
   );
 }
 
-function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClose }: { item: MenuItem; cats: MenuCategory[]; groups: ModifierGroup[]; mods: Modifier[]; manage: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void }) {
+function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClose, nav }: { item: MenuItem; cats: MenuCategory[]; groups: ModifierGroup[]; mods: Modifier[]; manage: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void; nav?: ReactNode }) {
   const db = useDb();
   const { toast } = useToast();
   const channels = channelsOf(useLive("settings").data[0]);
@@ -535,7 +537,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
   return (
     <Dialog open onClose={onClose} size="xl" title={item.name.ar} description={item.name.en !== item.name.ar ? item.name.en : undefined}
       footer={<div className="flex w-full flex-wrap justify-between gap-2">
-        <div>{manage && canDelete ? <Button variant="danger-soft" icon={<Trash2 />} onClick={() => setDropItem(true)}>حذف الصنف</Button> : null}</div>
+        <div className="flex flex-wrap items-center gap-2">{manage && canDelete ? <Button variant="danger-soft" icon={<Trash2 />} onClick={() => setDropItem(true)}>حذف الصنف</Button> : null}{nav}</div>
         <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>إغلاق</Button>{manage ? <Button icon={<Pencil />} onClick={onEdit}>تعديل الصنف</Button> : null}</div>
       </div>}>
       <div className="grid gap-5">

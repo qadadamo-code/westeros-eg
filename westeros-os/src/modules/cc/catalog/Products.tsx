@@ -2,7 +2,7 @@
 import { useArea } from "../useAccess";
 import { codeHit, fmtCode, itemCode } from "@/lib/codes";
 import { searchHit } from "@/lib/search";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChefHat, Plus, Search, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -11,7 +11,7 @@ import { rawCatOf, rawCatsOf, setupOf } from "@/modules/production/methodSetup";
 import { uuid } from "@/lib/id";
 import { Num } from "@/modules/production/ui";
 import { categoryName } from "@/modules/production/useProduction";
-import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, Textarea, useToast, type Column } from "@/ui";
+import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, Textarea, useToast } from "@/ui";
 import { codeRanges, nextCodeIn, num, productStoreType, storeTypeOptions, storeTemp, storeTypeName, tempOfStoreType } from "../lib";
 import { ExportButton, ImageField, ReadOnly } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
@@ -21,6 +21,7 @@ import { ExcelImport, type ImportField, type ImportMatch, type ImportPlan } from
 import { HAS_MOVES, IN_REQUEST, stockItemUse } from "./usage";
 import { deleteVoidBatch } from "@/modules/production/ops";
 import { importTick } from "../importProgress";
+import { CellInput, CellSelect, EditModeButton, PrevNext, useColumnPicker, type PickCol } from "./tableTools";
 
 const FIELDS: ImportField[] = [
   { key: "كود المنتج", aliases: ["الكود", "كود", "رقم الصنف", "كود الصنف", "code", "sku"] },
@@ -67,20 +68,42 @@ export default function Products() {
     return prod.products.filter((p) => (!cat || p.category === cat) && (searchHit(n, p.name.ar, p.code) || codeHit(n, "made", p.code)));
   }, [prod.products, q, cat]);
   const sel = useSelection(rows, (p) => p.id);
-  const columns: Column<MfgProduct>[] = [
-    ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود المنتج", cell: (p) => <span className="num text-muted" dir="ltr">{fmtCode("made", p.code)}</span> },
-    { key: "name", header: "اسم المنتج", cell: (p) => <span className="font-semibold">{p.name.ar}</span> },
-    { key: "cat", header: "فئة المنتج", cell: (p) => categoryName(prod.categories, p.category).ar },
+  // تعديل مباشر على الجدول (Saqr 2026-12-23)
+  const canEdit = manage && area.edit;
+  const [editing, setEditing] = useState(false);
+  const live = editing && canEdit;
+  const { toast } = useToast();
+  const put = async (p: MfgProduct, patch: Partial<MfgProduct>) => {
+    try {
+      await db.update("mfgProducts", p.id, patch);
+      if (patch.name) await db.update("stockItems", p.stockItemId, { name: patch.name });
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
+    }
+  };
+  const cols: PickCol<MfgProduct>[] = [
+    ...(manage ? [{ ...sel.column, fixed: true }] : []),
+    { key: "code", fixed: true, header: "كود المنتج", cell: (p) => <span className="num text-muted" dir="ltr">{fmtCode("made", p.code)}</span> },
+    { key: "name", fixed: true, header: "اسم المنتج", cell: (p) => <span className="font-semibold">{p.name.ar}</span>,
+      edit: (p) => <CellInput value={p.name.ar} onSave={(v) => v.trim() && put(p, { name: { ar: v.trim(), en: p.name.en && p.name.en !== p.name.ar ? p.name.en : v.trim() } })} /> },
+    { key: "cat", header: "فئة المنتج", cell: (p) => categoryName(prod.categories, p.category).ar,
+      edit: (p) => <CellSelect value={p.category} options={prod.categories.map((c) => ({ value: c.id, label: c.name.ar }))} onSave={(v) => put(p, { category: v, categoryCode: prod.categories.find((c) => c.id === v)?.code ?? p.categoryCode })} /> },
     { key: "unit", header: "وحدة التصنيع", hideOnMobile: true, cell: (p) => p.mfgUnit ?? (p.unit === "kg" ? "كيلو" : "قطعة") },
-    { key: "sm", header: "طريقة التخزين", hideOnMobile: true, cell: (p) => p.storageMethod || "—" },
-    { key: "sq", header: "كمية وحدة التخزين", align: "end", hideOnMobile: true, cell: (p) => (p.storageQty ? <span className="num">{num(p.storageQty)}</span> : "—") },
-    { key: "stype", header: "نوع المخزن", hideOnMobile: true, cell: (p) => storeTypeName(productStoreType(p)) },
+    { key: "sm", header: "طريقة التخزين", hideOnMobile: true, cell: (p) => p.storageMethod || "—", edit: (p) => <CellInput value={p.storageMethod} onSave={(v) => put(p, { storageMethod: v.trim() })} /> },
+    { key: "sq", header: "كمية وحدة التخزين", align: "end", hideOnMobile: true, cell: (p) => (p.storageQty ? <span className="num">{num(p.storageQty)}</span> : "—"),
+      edit: (p) => <CellInput type="number" min={0} value={p.storageQty ?? ""} onSave={(v) => put(p, { storageQty: Number(v) || null })} /> },
+    { key: "stype", header: "نوع المخزن", hideOnMobile: true, cell: (p) => storeTypeName(productStoreType(p)),
+      edit: (p) => <CellSelect value={productStoreType(p)} options={storeTypeOptions()} onSave={(v) => put(p, { storeType: v, storageTemp: tempOfStoreType(v) })} /> },
     { key: "temp", header: "درجة حرارة التخزين", hideOnMobile: true, cell: (p) => <span className="num" dir="ltr">{storeTemp(productStoreType(p))}</span> },
-    { key: "life", header: "صلاحية المنتج", align: "end", cell: (p) => <span className="num">{p.shelfLifeDays} يوم</span> },
-    { key: "por", header: "وزن الحصة", align: "end", hideOnMobile: true, cell: (p) => (p.portionGrams ? <span className="num">{p.portionGrams} جم</span> : "—") },
+    { key: "life", header: "صلاحية المنتج", align: "end", cell: (p) => <span className="num">{p.shelfLifeDays} يوم</span>,
+      edit: (p) => <CellInput type="number" min={0} value={p.shelfLifeDays} onSave={(v) => put(p, { shelfLifeDays: Math.round(Number(v) || 0) })} /> },
+    { key: "por", header: "وزن الحصة", align: "end", hideOnMobile: true, cell: (p) => (p.portionGrams ? <span className="num">{p.portionGrams} جم</span> : "—"),
+      edit: (p) => <CellInput type="number" min={0} value={p.portionGrams ?? ""} onSave={(v) => put(p, { portionGrams: Number(v) || null })} /> },
     { key: "m", header: "طريقة التصنيع", hideOnMobile: true, cell: (p) => <span className="text-[13px]">{methodLabel(p)}</span> },
+    { key: "ing", off: true, header: "المكونات (نص)", hideOnMobile: true, cell: (p) => <span className="line-clamp-2 text-[12.5px]">{p.ingredientsText || "—"}</span>,
+      edit: (p) => <CellInput value={p.ingredientsText} onSave={(v) => put(p, { ingredientsText: v })} /> },
   ];
+  const { columns, picker } = useColumnPicker("products", cols, live);
   // من غير كود أو بكود مش عندنا (Saqr 2026-12-22): the next free code of the row's category (ثوابت النظام)
   const match: ImportMatch = {
     known: prod.products.map((p) => ({ code: p.code.toUpperCase(), name: p.name.ar })),
@@ -191,16 +214,18 @@ export default function Products() {
         {manage ? <ExcelImport fields={FIELDS} run={importRows} match={match} skipNote="من غير كود، أو منتج جديد من غير اسم أو من غير فئة معرفة في ثوابت النظام." /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة منتج</Button> : null}
       </div>
+      <div className="flex flex-wrap justify-end gap-2">{picker}{canEdit ? <EditModeButton on={editing} onChange={setEditing} /> : null}</div>
       {manage ? <BulkBar count={sel.rows.length} noun="منتج" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={prod.categories.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(p) => p.id} dense onRowClick={(p) => setEdit(p)} empty={<EmptyState compact icon={<ChefHat />} title="لا توجد منتجات مصنعة" />} />
+        <Table columns={columns} rows={rows} rowKey={(p) => p.id} dense onRowClick={live ? undefined : (p) => setEdit(p)} empty={<EmptyState compact icon={<ChefHat />} title="لا توجد منتجات مصنعة" />} />
       </Card>
-      {edit ? <ProductDialog key={edit === "new" ? "new" : edit.id} product={edit === "new" ? null : edit} cc={cc} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)} /> : null}
+      {edit ? <ProductDialog key={edit === "new" ? "new" : edit.id} product={edit === "new" ? null : edit} cc={cc} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)}
+        nav={edit === "new" ? undefined : <PrevNext list={rows} current={edit} idOf={(p) => p.id} onGo={setEdit} />} /> : null}
     </div>
   );
 }
 
-function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct | null; cc: Cc; readOnly: boolean; onClose: () => void }) {
+function ProductDialog({ product, cc, readOnly, onClose, nav }: { product: MfgProduct | null; cc: Cc; readOnly: boolean; onClose: () => void; nav?: ReactNode }) {
   const db = useDb();
   const { toast } = useToast();
   const prod = cc.prod;
@@ -262,7 +287,7 @@ function ProductDialog({ product, cc, readOnly, onClose }: { product: MfgProduct
   };
   return (
     <Dialog open onClose={onClose} size="xl" title={product ? "تعديل منتج" : "اضافة منتج"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!d.name.trim() || !d.category || (!product && !nextCode)} onClick={save}>حفظ</Button>}</div>}>
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-2"><div>{nav}</div><div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!d.name.trim() || !d.category || (!product && !nextCode)} onClick={save}>حفظ</Button>}</div></div>}>
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم المنتج" value={d.name} onChange={(e) => set({ name: e.target.value })} />

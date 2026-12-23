@@ -2,7 +2,7 @@
 import { codeHit, fmtCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Boxes, Plus, Search } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -10,7 +10,7 @@ import type { RawSpec, StockItem } from "@/data/types";
 import { formatMoney, major } from "@/lib/money";
 import { MoneyInput } from "@/modules/marketing/ui";
 import { Num } from "@/modules/production/ui";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast } from "@/ui";
 import { conversionOf, fmtDay, mfgUnitPrice, nextCodeIn, num, rawRanges, specOf, stockFieldsOf, storeTypeOptions, allStoreTypes, storeType, storeTypeName } from "../lib";
 import { ExportButton, ImageField, Result } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
@@ -19,6 +19,7 @@ import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
 import { ExcelImport, type ImportField, type ImportMatch, type ImportPlan } from "./Import";
 import { stockItemUse } from "./usage";
 import { importTick } from "../importProgress";
+import { CellInput, CellSelect, EditModeButton, PrevNext, useColumnPicker, type PickCol } from "./tableTools";
 
 const FIELDS: ImportField[] = [
   { key: "كود الخام", aliases: ["الكود", "كود", "رقم الصنف", "كود الصنف", "code", "sku"] },
@@ -62,6 +63,7 @@ export default function RawMaterials() {
   const [cat, setCat] = useState("");
   const [edit, setEdit] = useState<StockItem | "new" | null>(null);
   const area = useArea();
+  const { toast } = useToast();
   const manage = can("inventory.manage");
   // فئة الخام: القائمة المعرفة في ثوابت النظام
   const cats = cc.lists.rawCategories;
@@ -95,20 +97,44 @@ export default function RawMaterials() {
     }
     return out;
   };
-  const columns: Column<StockItem>[] = [
-    ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود الخام", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("raw", i.sku)}</span> },
-    { key: "name", header: "اسم الخام", cell: (i) => <span className="font-semibold">{i.name.ar}{i.mfg === false ? <Badge tone="neutral" size="sm" className="ms-2">مخزن ومشتريات فقط</Badge> : null}</span> },
-    { key: "cat", header: "فئة الخام", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).category || "—" },
-    { key: "st", header: "نوع التخزين", hideOnMobile: true, cell: (i) => (storeType(specOf(i, cc.lists).storeType) ? storeTypeName(specOf(i, cc.lists).storeType) : <span className="text-faint">—</span>) },
-    { key: "su", header: "وحدة التخزين", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).storageUnit },
-    { key: "price", header: "اخر سعر شراء", align: "end", cell: (i) => <span className="num">{money(specOf(i, cc.lists).lastPrice)}</span> },
-    { key: "date", header: "تاريخ اخر شراء", hideOnMobile: true, cell: (i) => <span className="num">{fmtDay(specOf(i, cc.lists).lastPurchaseDate)}</span> },
-    { key: "mu", header: "وحدة التصنيع", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).mfgUnit },
-    { key: "per", header: "الكمية في وحدة التخزين", align: "end", hideOnMobile: true, cell: (i) => <span className="num">{num(specOf(i, cc.lists).perStorage)}</span> },
+  // تعديل مباشر على الجدول (Saqr 2026-12-23): كل خانة بتتحفظ لما تخرج منها
+  const canEdit = manage && area.edit;
+  const [editing, setEditing] = useState(false);
+  const live = editing && canEdit;
+  const saveSpec = async (i: StockItem, patch: Partial<RawSpec>, extra: Partial<StockItem> = {}) => {
+    const spec = { ...specOf(i, cc.lists), ...patch };
+    try {
+      await db.update("stockItems", i.id, { note: spec.category, spec, ...stockFieldsOf(spec, cc.lists), ...extra });
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
+    }
+  };
+  const unitsFor = (i: StockItem) => { const moved = cc.levels.some((l) => l.itemId === i.id); return cc.lists.mfgUnits.filter((u) => !moved || u.base === i.baseUnit).map((u) => ({ value: u.name, label: u.name })); };
+  const cols: PickCol<StockItem>[] = [
+    ...(manage ? [{ ...sel.column, fixed: true }] : []),
+    { key: "code", fixed: true, header: "كود الخام", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("raw", i.sku)}</span> },
+    { key: "name", fixed: true, header: "اسم الخام", cell: (i) => <span className="font-semibold">{i.name.ar}{i.mfg === false ? <Badge tone="neutral" size="sm" className="ms-2">مخزن ومشتريات فقط</Badge> : null}</span>,
+      edit: (i) => <CellInput value={i.name.ar} onSave={(v) => v.trim() && saveSpec(i, {}, { name: { ar: v.trim(), en: i.name.en && i.name.en !== i.name.ar ? i.name.en : v.trim() } })} /> },
+    { key: "cat", header: "فئة الخام", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).category || "—", edit: (i) => <CellSelect value={specOf(i, cc.lists).category} options={cats.map((c) => ({ value: c, label: c }))} onSave={(category) => saveSpec(i, { category })} /> },
+    { key: "st", header: "نوع التخزين", hideOnMobile: true, cell: (i) => (storeType(specOf(i, cc.lists).storeType) ? storeTypeName(specOf(i, cc.lists).storeType) : <span className="text-faint">—</span>),
+      edit: (i) => <CellSelect value={specOf(i, cc.lists).storeType ?? ""} options={[{ value: "", label: "—" }, ...storeTypeOptions()]} onSave={(v) => saveSpec(i, { storeType: v || undefined })} /> },
+    { key: "su", header: "وحدة التخزين", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).storageUnit, edit: (i) => <CellSelect value={specOf(i, cc.lists).storageUnit} options={cc.lists.storageUnits.map((u) => ({ value: u, label: u }))} onSave={(storageUnit) => saveSpec(i, { storageUnit })} /> },
+    { key: "price", header: "اخر سعر شراء", align: "end", cell: (i) => <span className="num">{money(specOf(i, cc.lists).lastPrice)}</span>,
+      edit: (i) => <CellInput type="number" min={0} value={specOf(i, cc.lists).lastPrice / 100} onSave={(v) => saveSpec(i, { lastPrice: major(Number(v) || 0) })} /> },
+    { key: "date", header: "تاريخ اخر شراء", hideOnMobile: true, cell: (i) => <span className="num">{fmtDay(specOf(i, cc.lists).lastPurchaseDate)}</span>,
+      edit: (i) => <CellInput type="date" value={specOf(i, cc.lists).lastPurchaseDate} onSave={(v) => saveSpec(i, { lastPurchaseDate: v || null })} /> },
+    { key: "exp", off: true, header: "تاريخ الصلاحية", hideOnMobile: true, cell: (i) => <span className="num">{fmtDay(specOf(i, cc.lists).expiryDate)}</span>,
+      edit: (i) => <CellInput type="date" value={specOf(i, cc.lists).expiryDate} onSave={(v) => saveSpec(i, { expiryDate: v || null })} /> },
+    { key: "mu", header: "وحدة التصنيع", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).mfgUnit, edit: (i) => <CellSelect value={specOf(i, cc.lists).mfgUnit} options={unitsFor(i)} onSave={(mfgUnit) => saveSpec(i, { mfgUnit })} /> },
+    { key: "per", header: "الكمية في وحدة التخزين", align: "end", hideOnMobile: true, cell: (i) => <span className="num">{num(specOf(i, cc.lists).perStorage)}</span>,
+      edit: (i) => <CellInput type="number" min={0} value={specOf(i, cc.lists).perStorage} onSave={(v) => Number(v) > 0 && saveSpec(i, { perStorage: Number(v) })} /> },
     { key: "conv", header: "معامل التحويل", align: "end", hideOnMobile: true, cell: (i) => <span className="num">{num(conversionOf(specOf(i, cc.lists).perStorage), 5)}</span> },
     { key: "mp", header: "سعر وحدة التصنيع", align: "end", cell: (i) => { const s = specOf(i, cc.lists); return <span className="num font-semibold">{money(mfgUnitPrice(s.lastPrice, s.perStorage))}</span>; } },
+    { key: "home", off: true, header: "المخزن التلقائي", hideOnMobile: true, cell: (i) => cc.warehouses.find((l) => i.defaultLocationIds.includes(l.id))?.name.ar ?? "—" },
+    { key: "mfg", off: true, header: "يدخل في التصنيع", hideOnMobile: true, cell: (i) => (i.mfg === false ? "لا" : "نعم"),
+      edit: (i) => <CellSelect value={i.mfg === false ? "no" : "yes"} options={[{ value: "yes", label: "نعم" }, { value: "no", label: "لا" }]} onSave={(v) => saveSpec(i, {}, { mfg: v === "yes" })} /> },
   ];
+  const { columns, picker } = useColumnPicker("raws", cols, live);
   // `dry`: only say what the file would add and edit (the review step); nothing is written
   const importRows = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
@@ -186,16 +212,18 @@ export default function RawMaterials() {
         {manage ? <ExcelImport fields={FIELDS} run={importRows} match={match} /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>اضافة مادة خام</Button> : null}
       </div>
+      <div className="flex flex-wrap justify-end gap-2">{picker}{canEdit ? <EditModeButton on={editing} onChange={setEditing} /> : null}</div>
       {manage ? <BulkBar count={sel.rows.length} noun="خام" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c, label: c }))} onMove={move} onDelete={remove} /> : null}
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(i) => i.id} dense onRowClick={(i) => setEdit(i)} empty={<EmptyState compact icon={<Boxes />} title="لا توجد مواد خام" />} />
+        <Table columns={columns} rows={rows} rowKey={(i) => i.id} dense onRowClick={live ? undefined : (i) => setEdit(i)} empty={<EmptyState compact icon={<Boxes />} title="لا توجد مواد خام" />} />
       </Card>
-      {edit ? <RawDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} cc={cc} cats={cats} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)} /> : null}
+      {edit ? <RawDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} cc={cc} cats={cats} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)}
+        nav={edit === "new" ? undefined : <PrevNext list={rows} current={edit} idOf={(i) => i.id} onGo={setEdit} />} /> : null}
     </div>
   );
 }
 
-export function RawDialog({ item, cc, cats, readOnly, onClose, onSaved }: { item: StockItem | null; cc: Cc; cats: string[]; readOnly: boolean; onClose: () => void; onSaved?: (item: StockItem) => void }) {
+export function RawDialog({ item, cc, cats, readOnly, onClose, onSaved, nav }: { item: StockItem | null; cc: Cc; cats: string[]; readOnly: boolean; onClose: () => void; onSaved?: (item: StockItem) => void; nav?: ReactNode }) {
   const db = useDb();
   const { toast } = useToast();
   const [name, setName] = useState(item?.name.ar ?? "");
@@ -237,7 +265,7 @@ export function RawDialog({ item, cc, cats, readOnly, onClose, onSaved }: { item
   };
   return (
     <Dialog open onClose={onClose} size="xl" title={item ? "تعديل مادة خام" : "اضافة مادة خام"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button>}</div>}>
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-2"><div>{nav}</div><div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button>}</div></div>}>
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم الخام" value={name} onChange={(e) => setName(e.target.value)} />

@@ -3,7 +3,7 @@
 import { codeHit, fmtCode } from "@/lib/codes";
 import { useArea } from "../useAccess";
 import { searchHit } from "@/lib/search";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Search, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -19,6 +19,7 @@ import { mainBranchOf, onMenuOf, sameItem } from "../menu/menuBranch";
 import { useCc, type Cc } from "../useCc";
 import { allSideOptions, type SideOpt } from "../menu/sideOptions";
 import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
+import { CellInput, CellSelect, EditModeButton, PrevNext, useColumnPicker, type PickCol } from "./tableTools";
 
 const money = (u: number) => formatMoney(u, { lang: "ar" });
 const SIDES = "__sides";
@@ -100,15 +101,34 @@ export default function SaleItems() {
     }
     return out;
   };
-  const columns: Column<MenuItem>[] = [
-    ...(manage ? [sel.column] : []),
-    { key: "code", header: "كود الصنف", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</span> },
-    { key: "name", header: "اسم الصنف", cell: (i) => <span className="font-semibold">{i.name.ar}</span> },
-    { key: "cat", header: "فئة الصنف", cell: (i) => catName(i.categoryId) },
+  // تعديل مباشر على الجدول + اختيار الأعمدة (Saqr 2026-12-23)
+  const canEdit = manage && area.edit;
+  const [editing, setEditing] = useState(false);
+  const live = editing && canEdit;
+  const { toast } = useToast();
+  const put = async (i: MenuItem, patch: Partial<MenuItem>) => {
+    try {
+      await db.update("menuItems", i.id, patch);
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
+    }
+  };
+  const cols: PickCol<MenuItem>[] = [
+    ...(manage ? [{ ...sel.column, fixed: true }] : []),
+    { key: "code", fixed: true, header: "كود الصنف", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</span> },
+    { key: "name", fixed: true, header: "اسم الصنف", cell: (i) => <span className="font-semibold">{i.name.ar}</span>,
+      edit: (i) => <CellInput value={i.name.ar} onSave={(v) => v.trim() && put(i, { name: { ar: v.trim(), en: i.name.en && i.name.en !== i.name.ar ? i.name.en : v.trim() } })} /> },
+    { key: "en", off: true, header: "الاسم بالإنجليزي", hideOnMobile: true, cell: (i) => <span dir="ltr">{i.name.en || "—"}</span>,
+      edit: (i) => <CellInput dir="ltr" value={i.name.en} onSave={(v) => put(i, { name: { ar: i.name.ar, en: v.trim() || i.name.ar } })} /> },
+    { key: "cat", header: "فئة الصنف", cell: (i) => catName(i.categoryId), edit: (i) => <CellSelect value={i.categoryId} options={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onSave={(categoryId) => put(i, { categoryId })} /> },
+    { key: "price", off: true, header: "سعر البيع", align: "end", cell: (i) => <span className="num">{money(i.price)}</span> },
+    { key: "act", off: true, header: "ظاهر في المنيو", hideOnMobile: true, cell: (i) => (i.active ? "نعم" : "لا") },
     { key: "comp", header: "مكونات الصنف", hideOnMobile: true, cell: (i) => { const n = recipeOf(i.id)?.lines.length ?? 0; return n ? <span className="num">{n} مكون</span> : <span className="text-faint">—</span>; } },
     { key: "cost", header: "تكلفة محلي", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length ? <span className="num font-semibold">{money(costOf(i.id, "dine"))}</span> : <span className="text-faint">—</span>) },
     { key: "costOut", header: "تكلفة استلام", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length ? <span className="num font-semibold">{money(costOf(i.id, "pickup"))}</span> : <span className="text-faint">—</span>) },
+    { key: "pct", off: true, header: "نسبة التكلفة", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length && i.price > 0 ? <span className="num">{Math.round((costOf(i.id, "dine") / i.price) * 100)}%</span> : <span className="text-faint">—</span>) },
   ];
+  const { columns, picker } = useColumnPicker("saleItems", cols, live);
   const sideCost = (id: string, kind: "dine" | "pickup") => linesCost(sideRecipeOf(id)?.lines ?? [], cc.prod.unitCost, kind);
   const sideColumns: Column<SideOpt>[] = [
     { key: "name", header: "اسم الإضافة", cell: (o) => <span className="font-semibold">{o.nameAr || o.name}</span> },
@@ -125,9 +145,10 @@ export default function SaleItems() {
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar })), ...(sides.length ? [{ value: SIDES, label: "الخيارات الإضافية" }] : [])]} />
         <ExportButton file="أصناف البيع" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات", "تكلفة محلي", "تكلفة استلام"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0, costOf(i.id, "dine") / 100_000, costOf(i.id, "pickup") / 100_000])} />
       </div>
+      <div className="flex flex-wrap justify-end gap-2">{picker}{canEdit ? <EditModeButton on={editing} onChange={setEditing} /> : null}</div>
       {manage ? <BulkBar count={sel.rows.length} noun="صنف" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(i) => i.id} dense onRowClick={(i) => setEdit(i)} empty={<EmptyState compact icon={<UtensilsCrossed />} title="لا توجد أصناف بيع" body="أصناف البيع وفئاتها بتتضاف من المنيو بس، وبتظهر هنا لوحدها علشان تحدد مكوناتها" />} />
+        <Table columns={columns} rows={rows} rowKey={(i) => i.id} dense onRowClick={live ? undefined : (i) => setEdit(i)} empty={<EmptyState compact icon={<UtensilsCrossed />} title="لا توجد أصناف بيع" body="أصناف البيع وفئاتها بتتضاف من المنيو بس، وبتظهر هنا لوحدها علشان تحدد مكوناتها" />} />
       </Card>
       {sideRows.length ? (
         <div className="grid gap-2">
@@ -139,12 +160,13 @@ export default function SaleItems() {
         </div>
       ) : null}
       {editSide ? <SideDialog key={editSide.id} opt={editSide} recipe={sideRecipeOf(editSide.id)} cc={cc} readOnly={!manage || !area.edit} onClose={() => setEditSide(null)} /> : null}
-      {edit ? <SaleDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} recipe={edit === "new" ? null : recipeOf(edit.id)} cats={cats} items={items} cc={cc} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)} /> : null}
+      {edit ? <SaleDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} recipe={edit === "new" ? null : recipeOf(edit.id)} cats={cats} items={items} cc={cc} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)}
+        nav={edit === "new" ? undefined : <PrevNext list={rows} current={edit} idOf={(i) => i.id} onGo={setEdit} />} /> : null}
     </div>
   );
 }
 
-function SaleDialog({ item, recipe, cats, items, cc, readOnly, onClose }: { item: MenuItem | null; recipe: Recipe | null; cats: MenuCategory[]; items: MenuItem[]; cc: Cc; readOnly: boolean; onClose: () => void }) {
+function SaleDialog({ item, recipe, cats, items, cc, readOnly, onClose, nav }: { item: MenuItem | null; recipe: Recipe | null; cats: MenuCategory[]; items: MenuItem[]; cc: Cc; readOnly: boolean; onClose: () => void; nav?: ReactNode }) {
   const db = useDb();
   const { toast } = useToast();
   const prod = cc.prod;
@@ -182,7 +204,7 @@ function SaleDialog({ item, recipe, cats, items, cc, readOnly, onClose }: { item
   };
   return (
     <Dialog open onClose={onClose} size="xl" title={item ? "تعديل صنف" : "اضافة صنف"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!d.name.trim() || !d.categoryId || dupe} onClick={save}>حفظ</Button>}</div>}>
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-2"><div>{nav}</div><div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!d.name.trim() || !d.categoryId || dupe} onClick={save}>حفظ</Button>}</div></div>}>
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="اسم الصنف" value={d.name} onChange={(e) => set({ name: e.target.value })} />
