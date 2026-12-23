@@ -1,3 +1,4 @@
+import { shortName } from "@/lib/shortName";
 /**
  * Receipt model: everything a printed receipt / invoice shows, computed once from a frozen bill and the restaurant's
  * settings. The renderer (ReceiptView) only lays it out, so 58 mm, 80 mm and A4 always say the same thing.
@@ -172,13 +173,13 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
   if (f.table && src.tableLabels.length) all.push({ key: "table", label: L("ترابيزة", "Table"), value: src.tableLabels.join(" + "), mono: true });
   if (f.guests && src.guests && src.mode === "dine_in") all.push({ key: "guests", label: L("أفراد", "Guests"), value: String(src.guests), mono: true });
   if (f.cashier && src.device) all.push({ key: "cashier", label: L("الجهاز", "Device"), value: src.device });
-  if (src.invoice.showWaiter && src.waiter) all.push({ key: "waiter", label: L("الجرسون", "Waiter"), value: src.waiter });
+  if (src.invoice.showWaiter && src.waiter) all.push({ key: "waiter", label: L("الجرسون", "Waiter"), value: shortName(src.waiter) });
   if (f.customer && src.customer && (src.customer.name || src.customer.phone)) {
     all.push({ key: "customer", label: L("العميل", "Customer"), value: src.customer.name || src.customer.phone });
     if (src.customer.phone) all.push({ key: "phone", label: L("موبايل", "Phone"), value: src.customer.phone, mono: true });
   }
   if (on("customerAddress") && src.customer?.address) all.push({ key: "address", label: L("العنوان", "Address"), value: src.customer.address });
-  if (on("driver") && src.driver) all.push({ key: "driver", label: L("الطيار", "Driver"), value: src.driver });
+  if (on("driver") && src.driver) all.push({ key: "driver", label: L("الطيار", "Driver"), value: shortName(src.driver) });
   // ترتيب الحقول ومكانها
   const lay = layoutOf(design);
   const rank = (r: MetaRow) => lay.order.indexOf(r.key ?? "");

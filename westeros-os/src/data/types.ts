@@ -97,6 +97,8 @@ export interface Branch extends TenantRow {
 export interface Membership extends TenantRow {
   userId: string | null;
   name: string;
+  /** Screens get `name` as the two-name form (lib/shortName); the stored full name is here (employee file, edit forms). */
+  fullName?: string;
   role: Role;
   /** empty = all branches */
   branchIds: string[];

@@ -23,5 +23,5 @@ export async function applyCardRead(db: Db, hrx: Hrx, memberId: string, r: CardA
   if (p) await db.update("staffProfiles", p.id, { ...c, documents: docs });
   else await db.insert("staffProfiles", { nationalId: null, birthDate: null, address: null, photoUrl: null, emergencyContact: null, deviceUserId: null, ...c, membershipId: memberId, hireDate: hrx.today, contractType: "permanent", position: { ar: hrx.jobOf(memberId)?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs, weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
   const mem = hrx.memberById.get(memberId);
-  if (r.useName && r.name.trim() && mem && r.name.trim() !== mem.name) await db.update("memberships", memberId, { name: r.name.trim() });
+  if (r.useName && r.name.trim() && mem && r.name.trim() !== (mem.fullName ?? mem.name)) await db.update("memberships", memberId, { name: r.name.trim() });
 }

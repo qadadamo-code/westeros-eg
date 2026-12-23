@@ -62,7 +62,7 @@ export default function EmployeeFile() {
         <Link to="/hr/employees" className="inline-flex w-max flex-1 items-center gap-1 text-[13.5px] font-semibold text-muted hover:text-ink"><ArrowRight className="size-4" />كل الموظفين</Link>
         <EmpNav hrx={hrx} memberId={m.id} />
       </div>
-      <HeroCard photo={p?.photoUrl} name={m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${fmtCode("staff", f.employeeNo)}` : "ملف الموظف"}
+      <HeroCard photo={p?.photoUrl} name={m.fullName ?? m.name} kicker={f.employeeNo ? `ملف الموظف · رقم ${fmtCode("staff", f.employeeNo)}` : "ملف الموظف"}
         line={[hrx.jobOf(m.id)?.name ?? p?.position.ar, hrx.workplace(m)].filter(Boolean).join(" · ")}
         chips={<>
           {dept ? <HeroChip icon={<Building2 />}>{dept}</HeroChip> : null}
@@ -94,7 +94,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
   const [f, setF] = useState<FileData>(() => { const x = hrx.fileOfMember(memberId); return { ...x, phone: x.phone || hrx.memberById.get(memberId)?.phone || "" }; });
   const [card, setCard] = useState({ nationalId: p?.nationalId || hrx.fileOfMember(memberId).passportNo || "", birthDate: p?.birthDate ?? "", hireDate: p?.hireDate ?? "", address: p?.address ?? "", deviceUserId: fingerNo(p?.deviceUserId), nationality: p?.nationality ?? "EG", emName: p?.emergencyContact?.name ?? "", emPhone: p?.emergencyContact?.phone ?? "", emRelation: p?.emergencyContact?.relation ?? "", photoUrl: p?.photoUrl ?? null as string | null });
   const [busy, setBusy] = useState(false);
-  const [rename, setRename] = useState(hrx.memberById.get(memberId)?.name ?? "");
+  const [rename, setRename] = useState(hrx.memberById.get(memberId)?.fullName ?? hrx.memberById.get(memberId)?.name ?? "");
   const [fingerSend, setFingerSend] = useState(false);
   const set = (x: Partial<FileData>) => setF({ ...f, ...x });
   const job = hrx.jobs.find((j) => j.id === f.jobId);
@@ -113,7 +113,7 @@ function Info({ hrx, memberId }: { hrx: Hrx; memberId: string }) {
       const docs = o.doc ? [...(p?.documents ?? []).filter((d) => !(d.kind === o.doc!.kind && (d.number === o.doc!.number || d.note === CARD_NOTE))), o.doc] : null;
       if (p) await db.update("staffProfiles", p.id, { ...c, ...(card.hireDate ? { hireDate: card.hireDate } : {}), ...(docs ? { documents: docs } : {}) });
       else await db.insert("staffProfiles", { ...c, membershipId: memberId, hireDate: card.hireDate || hrx.today, contractType: "permanent", position: { ar: job?.name ?? "", en: "" }, nationality: "EG", contractEnd: null, station: null, foodHandler: true, documents: docs ?? [], weeklyOff: [5], terminatedAt: null, terminationReason: null, notes: "" } as never);
-      if (rename.trim() && mem && rename.trim() !== mem.name) await db.update("memberships", memberId, { name: rename.trim() });
+      if (rename.trim() && mem && rename.trim() !== (mem.fullName ?? mem.name)) await db.update("memberships", memberId, { name: rename.trim() });
       toast({ tone: "success", title: "تم الحفظ", description: r.roleChanged ? `الموظف خد صلاحيات دور "${hrx.roleName(job ? hrx.jobData(job).roleId : null)}"` : undefined });
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };

@@ -8,9 +8,10 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ChangeEvent, Insertable, Patch, Query, Repo, SyncStatus } from "./repo";
-import type { CollectionName, RowOf } from "./types";
+import type { CollectionName, Membership, RowOf } from "./types";
 import { applyChange } from "./query";
 import { nowIso } from "@/lib/time";
+import { shortName } from "@/lib/shortName";
 
 const RepoCtx = createContext<Repo | null>(null);
 const ScopeCtx = createContext<{ restaurantId: string | null; branchId: string | null; actorId: string | null }>({ restaurantId: null, branchId: null, actorId: null });
@@ -207,7 +208,11 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
   const draft = useContext(DraftCtx);
   const drafted = draft?.tables.has(c) ? draft : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const data = useMemo(() => (drafted ? state.data.map((r) => withDraft(drafted, c, r)) : state.data), [state.data, drafted, drafted?.version]);
+  const data = useMemo(() => {
+    const rows = drafted ? state.data.map((r) => withDraft(drafted, c, r)) : state.data;
+    // employees show by their two names everywhere; the full name stays in `fullName` for the employee file
+    return c === "memberships" ? (rows as unknown as Membership[]).map((m) => ({ ...m, fullName: m.fullName ?? m.name, name: shortName(m.fullName ?? m.name) })) as unknown as RowOf<C>[] : rows;
+  }, [state.data, drafted, drafted?.version]);
   return { data: enabled ? data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: fetchNow };
 }
 const EMPTY: never[] = [];

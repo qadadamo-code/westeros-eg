@@ -42,7 +42,7 @@ export function exportUsers(ctx: Ctx, members: Membership[]): Cell[][] {
   const lists = listsOf(ctx.settings);
   const codes = ctx.settings.chefCodes ?? {};
   return members.map((m) => [
-    fmtCode("staff", codes[m.id]), m.name, m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
+    fmtCode("staff", codes[m.id]), m.fullName ?? m.name, m.role === "owner" ? "صاحب الحساب" : userTypeOf(m, lists)?.name ?? "", branchesText(ctx, m),
     m.phone ?? "", m.email ?? "", m.active ? "نشط" : "غير نشط",
   ]);
 }
@@ -84,7 +84,7 @@ export async function importUsers(db: Db, ctx: Ctx, rows: Record<string, string>
     if (named && norm(named) !== norm(type.name)) { skip(`الكود ${code} من أكواد "${type.name}" والملف كاتب "${named}"`); continue; }
     const id = byCode.get(code);
     const old = id ? ctx.members.find((m) => m.id === id) : undefined;
-    const name = (r["الاسم"] ?? "").trim() || old?.name || "";
+    const name = (r["الاسم"] ?? "").trim() || old?.fullName || old?.name || "";
     if (!name) { skip(`الكود ${code} جديد ومن غير اسم`); continue; }
     if (old?.role === "owner") { skip("صاحب الحساب مش بيتعدل من الاستيراد"); continue; }
     // مكان العمل: "كل الفروع" or empty = all, else branch names

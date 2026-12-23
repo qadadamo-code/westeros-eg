@@ -171,7 +171,7 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
   const owner = member?.role === "owner";
   const types = userTypesOf(cc.lists);
   const settings = cc.prod.settings;
-  const [name, setName] = useState(member?.name ?? "");
+  const [name, setName] = useState(member?.fullName ?? member?.name ?? "");
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
   // a new employee saved once (then a PIN problem) is updated on the next try, never inserted twice

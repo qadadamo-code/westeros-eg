@@ -7,6 +7,7 @@
  *    (automatically in local demo mode; by a manager's email sign-in in cloud mode) and any staff member
  *    with a PIN can take it over. "Lock" returns to the staff picker without signing the device out.
  */
+import { shortName } from "@/lib/shortName";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { setDefaultCurrency } from "@/lib/money";
 import { useRepo, ScopeProvider } from "@/data/hooks";
@@ -302,7 +303,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const role = s.staff?.role ?? null;
   const api = useMemo<SessionApi>(
-    () => ({ ...s, role, can: (p) => can(role, p), signIn, linkDevice, pinSignIn, lock, rest, wake, signOut, switchRestaurant, switchBranch }),
+    () => ({ ...s, staff: s.staff ? { ...s.staff, fullName: s.staff.fullName ?? s.staff.name, name: shortName(s.staff.fullName ?? s.staff.name) } : null, role, can: (p) => can(role, p), signIn, linkDevice, pinSignIn, lock, rest, wake, signOut, switchRestaurant, switchBranch }),
     [s, role, signIn, linkDevice, pinSignIn, lock, rest, wake, signOut, switchRestaurant, switchBranch],
   );
 
