@@ -137,7 +137,7 @@ export interface ReceiptModel {
 const pct = (bp: number) => `${(bp / 100).toFixed(bp % 100 ? 2 : 0).replace(/\.?0+$/, "")}%`;
 
 export function receiptTitle(kind: ReceiptSource["kind"], vatRegistered: boolean): Localized {
-  if (kind === "prebill") return L("شيك مبدئي — ليس فاتورة", "Pre-bill — not a receipt");
+  if (kind === "prebill") return L("شيك مبدئي", "Pre-bill");
   if (kind === "RC") return L("إيصال مرتجع", "Return receipt");
   return vatRegistered ? L("إيصال ضريبي إلكتروني", "Electronic tax receipt") : L("إيصال", "Receipt");
 }
