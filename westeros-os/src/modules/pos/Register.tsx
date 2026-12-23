@@ -402,6 +402,8 @@ export default function Register() {
     return channelsOf(settings).filter((c) => n.get(c.id) || visibleChannels.some((v) => v.id === c.id)).map((c) => ({ c, n: n.get(c.id) ?? 0 }));
   }, [openChecks, openOrders, settings, visibleChannels]);
   const askChannel = () => (visibleChannels.length === 1 ? startChannel(visibleChannels[0]) : visibleChannels.length ? setChOpen(true) : newTicket(kind, true));
+  /** «طلب جديد» بيفضّي الفاتورة اللي على الشاشة وهو بيفتح اختيار نوع الطلب (Saqr 2026-12-23) */
+  const askFresh = () => { newTicket(kind); askChannel(); };
   const channel = check ? channelFor(settings, order) : channelsOf(settings).find((c) => c.id === draft.channelId) ?? channelFor(settings, { mode: draft.mode, channelId: null });
   /** the menu of the channel: items switched off for it are gone, and each shows the channel's price */
   const channelItems = useMemo(() => {
@@ -1180,8 +1182,8 @@ export default function Register() {
     fn();
   };
   // لوحة الأرقام في الكيبورد (Saqr 2026-12-07): «-» يدخّل الطلب للمطبخ، «+» طلب جديد. Not inside a dialog or while typing (the menu search is fine).
-  const numpadRef = useRef({ send: () => void send(), fresh: () => leave(askChannel) });
-  numpadRef.current = { send: () => void send(), fresh: () => leave(askChannel) };
+  const numpadRef = useRef({ send: () => void send(), fresh: () => leave(askFresh) });
+  numpadRef.current = { send: () => void send(), fresh: () => leave(askFresh) };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "NumpadSubtract" && e.code !== "NumpadAdd") return;
@@ -1199,7 +1201,7 @@ export default function Register() {
   useHotkeys(
     {
       s: k(() => searchRef.current?.focus()),
-      n: k(() => leave(askChannel)),
+      n: k(() => leave(askFresh)),
       k: k(() => void send()),
       h: k(() => void hold()),
       p: k(pay),
@@ -1226,7 +1228,7 @@ export default function Register() {
   );
   useCommands(
     [
-      { id: "pos.new", group: "actions", title: { ar: "طلب جديد", en: "New order" }, icon: <Plus />, shortcut: "n", perform: () => leave(askChannel) },
+      { id: "pos.new", group: "actions", title: { ar: "طلب جديد", en: "New order" }, icon: <Plus />, shortcut: "n", perform: () => leave(askFresh) },
       { id: "pos.checks", group: "actions", title: { ar: "الشيكات المفتوحة", en: "Open checks" }, icon: <ClipboardList />, shortcut: "o", perform: () => setDlg("checks") },
     ],
     [kind],
@@ -1366,7 +1368,7 @@ export default function Register() {
       ) : null}
       {/* toolbar */}
       <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface/70 px-3 py-2 backdrop-blur md:px-4">
-        <Button size="sm" variant="brass" icon={<Plus className="size-4" />} onClick={() => leave(askChannel)}>
+        <Button size="sm" variant="brass" icon={<Plus className="size-4" />} onClick={() => leave(askFresh)}>
           {L("طلب جديد", "New")}
         </Button>
         {/* فواتير مفتوحة: القنوات بقت فلتر جوه الشاشة بعددها (Saqr 2026-12-02) */}

@@ -1,6 +1,6 @@
 /** Customer by phone (find or create), delivery address + fee, pickup time. The fee follows مقدم خدمة التوصيل: by the area, by the straight distance from the branch, fixed or typed (خدمة التوصيل, 2026-11-23). */
 import { useEffect, useMemo, useState } from "react";
-import { Bike, Check, Clock, MapPin, Pencil, Phone, Plus, Trash2, UserPlus, UserRound, X } from "lucide-react";
+import { Bike, Check, Clock, MapPin, Phone, Plus, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { Confirm } from "@/modules/cc/finance/ui";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -236,13 +236,8 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
           <Input label={L("الاسم", "Name")} icon={<UserRound />} value={name} onChange={(e) => (setName(e.target.value), picked && e.target.value !== picked.name && phoneKey(latinDigits(phone).replace(/\D/g, "")) !== phoneKey(picked.phone) && setPicked(null))} hint={L("اكتب الموبايل أو الاسم للبحث عن الزبون، أو «موظف» واسمه", "Type the mobile or the name to search, or «موظف» and a name")} />
         </div>
         {saved && !staffNow && !readOnly && canRename && saved.name ? (
-          renaming == null ? (
-            <div className="flex items-center gap-2 rounded-xl border border-line px-3 py-2">
-              <UserRound className="size-4 text-muted" />
-              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{saved.name}</span>
-              <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setRenaming(saved.name)}>{L("تعديل الاسم", "Rename")}</Button>
-            </div>
-          ) : (
+          // الاسم ظاهر مرة واحدة في خانة الاسم، والتعديل منها نفسها (Saqr 2026-12-23: كان بيظهر مرتين)
+          renaming == null ? null : (
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Input label={L("الاسم الجديد للزبون", "Customer's new name")} value={renaming} onChange={(e) => setRenaming(e.target.value)} autoFocus />
