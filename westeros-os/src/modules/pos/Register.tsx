@@ -1173,6 +1173,8 @@ export default function Register() {
       await run(() => db.update("checks", check.id, { status: "bill_requested" }));
       for (const tid of check.tableIds) await db.update("tables", tid, { status: "bill" });
     }
+    // قيمة الشيك المبدئي بتتحفظ، عشان تدقيق البيع يبيّن الفاتورة لو اتقفلت على أقل منه (Saqr 2026-12-23)
+    void db.audit("check.prebill", "checks", check.id, { total: check.total, items: items.filter((i) => i.status !== "void").length }).catch(() => undefined);
     setReceipt({ model: m, etaError: null, title: L("شيك مبدئي", "Pre-bill"), share: true });
   };
 

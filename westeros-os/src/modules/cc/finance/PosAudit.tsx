@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BadgePercent, BookOpen, CircleDollarSign, RefreshCw, Scale, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, BadgePercent, BookOpen, ReceiptText, CircleDollarSign, RefreshCw, Scale, Undo2, XCircle } from "lucide-react";
 import type { Shift } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
 import { closesForDevice, dayCloseOf } from "@/modules/pos/workDays";
@@ -25,7 +25,7 @@ const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-EG-u-nu-
 const inF = (day: string, branchId: string | null, f: { from: string | null; to: string | null; branchId: string | null }) => (!f.from || day >= f.from) && (!f.to || day <= f.to) && (!f.branchId || branchId === f.branchId);
 
 interface Row { s: Shift; z: ZReportU | null; docId: string | null; entryId: string | null }
-interface Check { id: string; kind: "discount" | "void" | "return"; at: string; ref: string; what: string; amount: number; reason: string; by: string }
+interface Check { id: string; kind: "discount" | "void" | "return" | "prebill"; at: string; ref: string; what: string; amount: number; reason: string; by: string }
 
 export default function PosAudit() {
   const fin = useFinance();
@@ -41,6 +41,8 @@ export default function PosAudit() {
   const members = useLive("memberships").data;
   const checks = useLive("checks").data;
   const items = useLive("orderItems", { where: { status: "void" } }).data;
+  // فواتير اتطبعلها شيك مبدئي واتقفلت على أقل منه (Saqr 2026-12-23): الصنف اللي ما دخلش المطبخ بيتشال من غير سبب
+  const prebills = useLive("auditLog", { where: { action: "check.prebill" }, ...(f.from ? { gte: { createdAt: `${f.from}T00:00:00` } } : {}) }).data;
   const receipts = useLive("receipts", { where: { kind: "RC" } }).data;
   const dayCloses = useLive("staffRequests", { where: { kind: "dayclose" } }).data;
   const who = (id: string | null) => (id ? members.find((m) => m.id === id)?.name ?? "—" : "—");
@@ -78,10 +80,14 @@ export default function PosAudit() {
       out.push({ id: `d${c.id}`, kind: "discount", at: c.closedAt ?? c.openedAt, ref: c.receiptNo ?? "شيك مفتوح", what: c.discount.kind === "percent" ? `خصم ${c.discount.rate / 100}%` : "خصم مبلغ", amount: c.discountTotal, reason: c.discountReason ?? "", by: c.discountApprovedBy ? `بموافقة ${who(c.discountApprovedBy)}` : "" });
     for (const i of items) { const at = i.updatedAt ?? i.createdAt; if (inF(cairoDay(at), null, { ...f, branchId: null }) && okCheck(orderCheck.get(i.orderId)))
       out.push({ id: `v${i.id}`, kind: "void", at, ref: i.firedAt ? "بعد الإرسال للمطبخ" : "قبل الإرسال", what: `${i.qty} × ${i.name.ar}`, amount: Math.round(i.qty * i.unitPrice), reason: i.voidReason ?? "", by: who(i.voidedBy) }); }
+    const shown = new Map<string, { total: number; by: string | null; at: string }>();
+    for (const p of prebills) { const t = Number((p.data as { total?: number }).total ?? 0); const was = p.entityId ? shown.get(p.entityId) : undefined; if (p.entityId && (!was || t > was.total)) shown.set(p.entityId, { total: t, by: p.actorId, at: p.createdAt }); }
+    for (const c of checks) { const pb = shown.get(c.id); if (pb && c.status === "paid" && c.total < pb.total && inF(cairoDay(c.closedAt ?? c.openedAt), c.branchId, f) && okCheck(c.id))
+      out.push({ id: `p${c.id}`, kind: "prebill", at: c.closedAt ?? c.openedAt, ref: c.receiptNo ?? "—", what: `شيك مبدئي ${fmt(pb.total as never)} ← اتقفلت على ${fmt(c.total as never)}`, amount: pb.total - c.total, reason: "", by: who(pb.by) }); }
     for (const r of receipts) if (inF(cairoDay(r.issuedAt), r.branchId, f) && (!filtered || okShifts.has(r.shiftId ?? "")))
       out.push({ id: `r${r.id}`, kind: "return", at: r.issuedAt, ref: r.receiptNo, what: r.bill.lines.map((l) => `${l.qty} × ${l.name.ar}`).join("، "), amount: r.bill.payable, reason: "", by: who(r.issuedBy) });
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [checks, items, receipts, f, members, filtered, okShifts, checkShift, orderCheck]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [checks, items, receipts, prebills, f, members, filtered, okShifts, checkShift, orderCheck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closed = rows.filter((r) => r.z);
   const sum = (g: (z: ZReportU) => number) => closed.reduce((s, r) => s + g(r.z!), 0);
@@ -92,7 +98,7 @@ export default function PosAudit() {
   const empty = (r: Row) => !!r.z && !r.z.sales.count && !r.z.returns.count;
   const waiting = closed.filter((r) => !r.docId && !empty(r) && cairoDay(r.s.openedAt) >= POS_FROM && dayClosed(r.s)).length;
 
-  const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> } };
+  const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> }, prebill: { label: "أقل من الشيك المبدئي", tone: "danger" as const, icon: <ReceiptText /> } };
 
   const cols: Column<Row>[] = [
     { key: "z", header: "الوردية", cell: (r) => <div><div className="flex items-center gap-2 font-semibold"><span>{devName(r.s.device)}</span>{r.s.zNumber ? <span className="num text-[12.5px] text-muted" dir="ltr">Z{r.s.zNumber}</span> : null}</div><div className="num text-[12px] text-muted">{time(r.s.openedAt)} ← {time(r.s.closedAt)}</div></div> },
