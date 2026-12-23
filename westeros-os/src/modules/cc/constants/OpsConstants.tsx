@@ -322,8 +322,8 @@ function KitchenTimeEdit({ setup, save, readOnly }: Props) {
   const t = kitchenTimeOf(setup.kitchenTime);
   const set = (p: Partial<KitchenTime>) => void save({ kitchenTime: { ...t, ...p } });
   const num = (label: string, key: keyof KitchenTime, unit: string) => (
-    <Input key={key} label={`${label} (${unit})`} type="number" inputMode="numeric" min={0} dir="ltr" className="num" defaultValue={String(t[key])} disabled={readOnly}
-      onBlur={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); if (v !== t[key]) set({ [key]: v }); }} />
+    <Input key={key} label={`${label} (${unit})`} type="number" inputMode="numeric" min={0} dir="ltr" className="num" defaultValue={String(t[key] ?? 0)} disabled={readOnly}
+      onBlur={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); if (v !== (t[key] ?? 0)) set({ [key]: v }); }} />
   );
   const ex = [1, 2, 3, 4, 5, 6].map((n) => `الأوردر ${n} = ${orderMinutes(n, 0, t)} د`).join("، ");
   return (
@@ -334,7 +334,10 @@ function KitchenTimeEdit({ setup, save, readOnly }: Props) {
         {num("لحد كام أوردر في المطبخ", "baseOrders", "أوردر")}
         {num("زيادة لكل أوردر بعدهم", "perOrder", "دقيقة")}
         {num("زيادة لكل فئة مختلفة في الأوردر", "perCategory", "دقيقة")}
+        {num("عدد الأصناف: كل كام صنف", "itemsEvery", "صنف")}
+        {num("يزود كام دقيقة", "itemsMin", "دقيقة")}
       </div>
+      <p className="text-[13px] text-muted">{t.itemsEvery && t.itemsMin ? `كل ${t.itemsEvery} صنف في الأوردر (بالكمية) بيزود ${t.itemsMin} دقيقة، مثلاً ${t.itemsEvery * 2} أصناف = +${(t.itemsMin) * 2} د.` : "عدد الأصناف مش مفعّل: حط كل كام صنف وكام دقيقة."}</p>
       <p className="text-[13px] text-muted">مثال من غير زيادة الفئات: {ex}</p>
     </Card>
   );

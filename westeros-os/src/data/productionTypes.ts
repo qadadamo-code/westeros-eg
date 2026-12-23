@@ -596,6 +596,9 @@ export interface KitchenTime {
   baseOrders: number;
   perOrder: number;
   perCategory: number;
+  /** عدد الأصناف (Saqr 2026-12-23): كل itemsEvery صنف (بالكمية) يزود itemsMin دقيقة؛ 0 = مش مفعّل */
+  itemsEvery?: number;
+  itemsMin?: number;
 }
 
 /** نظام الصالة (Saqr 2026-11-29): خدمة ذاتية، شبه ذاتية، أو خدمة كاملة */

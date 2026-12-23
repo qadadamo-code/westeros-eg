@@ -157,9 +157,10 @@ export async function voidLine(db: Db, checkId: string, it: OrderItem, reason: s
 
 /**
  * الوقت المتوقع لتجهيز الأوردر (Saqr 2026-11-26, both kitchen modes): its place among the orders still cooking in the
- * branch (fired in the last 3 hours and not ready), plus one minute per distinct category. Never throws (null).
+ * branch (fired in the last 3 hours and not ready), plus one minute per distinct category, plus the items count
+ * extra (Saqr 2026-12-23). Never throws (null).
  */
-export async function kitchenEstimate(db: Db, branchId: string, lines: Pick<OrderItem, "orderId" | "itemId">[], at = nowIso()): Promise<{ minutes: number; kitchenPrint: boolean } | null> {
+export async function kitchenEstimate(db: Db, branchId: string, lines: (Pick<OrderItem, "orderId" | "itemId"> & { qty?: number })[], at = nowIso()): Promise<{ minutes: number; kitchenPrint: boolean } | null> {
   try {
     const since = new Date(Date.parse(at) - 3 * 3600_000).toISOString();
     const ids = [...new Set(lines.map((l) => l.itemId))];
@@ -177,7 +178,8 @@ export async function kitchenEstimate(db: Db, branchId: string, lines: Pick<Orde
     const catIds = [...new Set(menu.map((m) => m.categoryId ?? m.id))];
     const t = kitchenTimeOf(setup.kitchenTime);
     const base = setup.kitchenPrint ? orderBase(catIds, t, setup.catPrepMin) : t.baseMin;
-    return { minutes: orderMinutes(others + 1, catIds.length, t, base), kitchenPrint: !!setup.kitchenPrint };
+    const count = lines.reduce((n, l) => n + Math.max(1, Math.round(l.qty ?? 1)), 0);
+    return { minutes: orderMinutes(others + 1, catIds.length, t, base, count), kitchenPrint: !!setup.kitchenPrint };
   } catch {
     return null;
   }

@@ -538,11 +538,11 @@ export default function Register() {
   // الوقت المتوقع للأوردر الجديد فوق زر الإرسال (Saqr 2026-11-26): refreshed as lines change and every 20s
   const [eta, setEta] = useState<number | null>(null);
   const toSend = items.filter((i) => i.status === "new");
-  const etaKey = toSend.map((i) => i.itemId).sort().join(",");
+  const etaKey = toSend.map((i) => `${i.itemId}x${i.qty}`).sort().join(",");
   useEffect(() => {
     if (!etaKey || !check) return setEta(null);
     let off = false;
-    const lines = toSend.map((i) => ({ orderId: i.orderId, itemId: i.itemId }));
+    const lines = toSend.map((i) => ({ orderId: i.orderId, itemId: i.itemId, qty: i.qty }));
     const look = () => void kitchenEstimate(db, check.branchId, lines).then((e) => !off && setEta(e?.minutes ?? null));
     look();
     const t = setInterval(look, 20_000);
