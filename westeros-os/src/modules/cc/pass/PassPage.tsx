@@ -24,7 +24,7 @@ import { hallOf } from "../hall/setup";
 import { printOf } from "../print/setup";
 import { useCallWaiter } from "../hall/staffUi";
 import { DRIVER, driverOf } from "../finance/delivery";
-import { assignDriver, callDriverAt, pickUp } from "../dispatch/ops";
+import { assignDriver, callDriverAt, pickUp, undoPickUp } from "../dispatch/ops";
 import { notifyMembers } from "../hall/staffPush";
 
 
@@ -215,7 +215,12 @@ export default function PassPage() {
     await serve(t);
     setPick(null);
     const name = drivers.find((d) => d.id === driverId)?.name ?? "";
-    toast({ title: L(`طلب #${t.order.number} اتسلم للمندوب ${name}`, "Handed to the driver"), tone: "success" });
+    // اتسلم بالغلط (Saqr 2026-12-23): تراجع يرجّعه جاهز هنا
+    toast({ title: L(`طلب #${t.order.number} اتسلم للمندوب ${name}`, "Handed to the driver"), tone: "success", duration: 10_000, action: { label: L("تراجع", "Undo"), onClick: () => void (async () => {
+      await undoPickUp(db, o);
+      const served = (await db.list("orderItems", { where: { orderId: o.id } })).filter((i) => i.status === "served");
+      if (served.length) await applyAction(db, served, "recall");
+    })() } });
   };
 
   const body = (

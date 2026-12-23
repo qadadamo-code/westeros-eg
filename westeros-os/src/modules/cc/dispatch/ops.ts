@@ -31,6 +31,15 @@ export const deliver = (db: Db, o: Order, x?: { collected?: number; at?: { lat: 
 export const markDelivered = (db: Db, o: Order) =>
   db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: disp(o, { pickedUpAt: o.dispatch?.pickedUpAt ?? at(), deliveredAt: at(), problem: null }) });
 
+/**
+ * تراجع المشرف (Saqr 2026-12-23): «اتسلم للمندوب» بالغلط يرجع الطلب للمطعم (جاهز للتسليم ولسه ما استلمش)،
+ * و«اتسلم للزبون» بالغلط يرجعه في الطريق.
+ */
+export const undoPickUp = (db: Db, o: Order) =>
+  db.update("orders", o.id, { deliveryStatus: o.driverId ? "assigned" : "pending", dispatch: disp(o, { pickedUpAt: null, arrivedAt: null, etaAt: null }) });
+export const undoDelivered = (db: Db, o: Order) =>
+  db.update("orders", o.id, { deliveryStatus: "picked_up", dispatch: disp(o, { deliveredAt: null }) });
+
 export const PROBLEMS = { no_answer: { icon: "📵", label: "الزبون مش بيرد" }, address: { icon: "📍", label: "العنوان غلط" }, refused: { icon: "✋", label: "رفض الطلب" } } as const;
 export type ProblemKind = keyof typeof PROBLEMS;
 /** زر «مشكلة»: بيظهر للمشرف فورًا. الحل (null) من المشرف أو لما المندوب يكمّل */

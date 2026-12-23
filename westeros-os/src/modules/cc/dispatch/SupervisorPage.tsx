@@ -12,7 +12,8 @@ import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
 import { driverOf, methodOfOrder, methodsOf, driverKeeps, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
-import { assignDriver, markDelivered, PROBLEMS, reportProblem } from "./ops";
+import { assignDriver, markDelivered, PROBLEMS, reportProblem, undoDelivered, undoPickUp } from "./ops";
+import { applyAction } from "@/modules/kitchen/ops";
 import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wallet";
 import { AllowancePost } from "./AllowancePost";
 import { TrackButton } from "./TrackButton";
@@ -177,8 +178,20 @@ export default function SupervisorPage() {
                 ) : null; })()}
                 {/* الطلب اتسلم والمندوب ماداسش «سلّمت»: المشرف يقفله (Saqr 2026-12-11 21:13)، دوستين للتأكيد */}
                 {canEdit && (r.stage === "road" || (r.stage === "pass" && r.o.driverId)) ? (
-                  <button type="button" onClick={(e) => { e.stopPropagation(); if (sure !== r.o.id) return setSure(r.o.id); setSure(null); void markDelivered(db, r.o).then(() => toast({ tone: "success", title: `#${r.o.number} اتسجل إنه اتسلم` })); }}
+                  <button type="button" onClick={(e) => { e.stopPropagation(); if (sure !== r.o.id) return setSure(r.o.id); setSure(null); const o = r.o; void markDelivered(db, o).then(() => toast({ tone: "success", title: `#${o.number} اتسجل إنه اتسلم`, duration: 10_000, action: { label: "تراجع", onClick: () => void undoDelivered(db, o).then(() => toast({ title: `#${o.number} رجع في الطريق` })) } })); }}
                     className={cn("rounded-xl px-3 py-1.5 text-[14px] font-bold", sure === r.o.id ? "bg-ok text-white" : "border border-ok text-ok")}>{sure === r.o.id ? "دوس تاني للتأكيد: اتسلم ✓" : "✅ اتسلم للزبون"}</button>
+                ) : null}
+                {/* اتسلم للمندوب بالغلط (Saqr 2026-12-23): يرجع جاهز في المطعم، وبعدها يتغير المندوب */}
+                {canEdit && r.stage === "road" ? (
+                  <button type="button" onClick={async (e) => {
+                    e.stopPropagation();
+                    if (sure !== `back:${r.o.id}`) return setSure(`back:${r.o.id}`);
+                    setSure(null);
+                    await undoPickUp(db, r.o);
+                    const served = (await db.list("orderItems", { where: { orderId: r.o.id } })).filter((i) => i.status === "served");
+                    if (served.length) await applyAction(db, served, "recall");
+                    toast({ tone: "success", title: `#${r.o.number} رجع للمطعم: لسه ما اتسلمش للمندوب` });
+                  }} className={cn("rounded-xl px-3 py-1.5 text-[14px] font-bold", sure === `back:${r.o.id}` ? "bg-warn text-white" : "border border-warn text-warn")}>{sure === `back:${r.o.id}` ? "دوس تاني للتأكيد: رجّعه" : "↩ تراجع: لسه ما استلمش"}</button>
                 ) : null}
                 <Select aria-label="المندوب" value={r.o.driverId ?? ""} disabled={r.stage === "road"} onChange={(e) => void assign(r.o, e.target.value)} options={[{ value: "", label: "من غير مندوب" }, ...drivers.map((x) => { const lv = cashLevel(walletFor(x.id).cash, rules.maxCash ?? 0); return { value: x.id, label: `${x.name}${lv === "over" ? " (يورّد الأول)" : ""}` }; })]} />
               </Card>
