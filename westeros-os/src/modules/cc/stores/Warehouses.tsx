@@ -88,7 +88,7 @@ export default function Warehouses() {
         <div className="flex flex-wrap gap-2">
           {parents.size ? <Button variant="ghost" icon={shut.size ? <ChevronDown /> : <ChevronLeft />} onClick={() => setShut(shut.size ? new Set() : new Set(parents))}>{shut.size ? "وسّع الكل" : "ضيّق الكل"}</Button> : null}
           <Button variant="secondary" icon={<GroupIcon />} onClick={() => nav("/stores/branches")}>التسميات والفروع</Button>
-          {cc.warehouses.length ? <Button variant="secondary" icon={<Printer />} onClick={() => printWarehouseCards(cc.warehouses, cardCtx(cc))}>اطبع كروت المخازن</Button> : null}
+          {cc.warehouses.length ? <PrintCards list={cc.warehouses} cc={cc} label="اطبع كروت المخازن" /> : null}
           {manage && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>انشاء مخزن</Button> : null}
         </div>
       </div>
@@ -195,7 +195,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
     ["موقع المخزن", row.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={row.mapUrl} target="_blank" rel="noreferrer">لوكيشن <ExternalLink className="size-3.5" /></a> : "—"],
   ];
   return (
-    <Dialog open onClose={onClose} size="xl" title={row.name.ar} footer={<div className="flex justify-end gap-2"><Button variant="secondary" icon={<Printer />} onClick={() => printWarehouseCards([row], cardCtx(cc))}>اطبع كرت المخزن</Button><Button onClick={onClose}>إغلاق</Button></div>}>
+    <Dialog open onClose={onClose} size="xl" title={row.name.ar} footer={<div className="flex justify-end gap-2"><PrintCards list={[row]} cc={cc} label="اطبع كرت المخزن" /><Button onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-x-6 gap-y-1.5 rounded-2xl border border-line bg-surface-2 p-4 text-[13.5px] sm:grid-cols-2">
           {info.map(([k, v]) => <p key={k} className="flex justify-between gap-3"><span className="text-muted">{k}</span><span className="font-semibold">{v}</span></p>)}
@@ -299,5 +299,30 @@ function MoveDialog({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onClos
         <p className="text-[13px] text-muted">{held ? `الرصيد اللي جواه (${held} صنف) بينتقل معاه.` : "المخزن فاضي."} الحركات القديمة بتفضل مسجلة على الفرع اللي حصلت فيه.</p>
       </div>
     </Dialog>
+  );
+}
+
+/** اطبع الكرت: A6 (كرت صغير) أو A4 (صفحة كاملة)، والاختيار بيتحفظ على الجهاز (Saqr 2026-12-23) */
+function PrintCards({ list, cc, label }: { list: StorageLocation[]; cc: Cc; label: string }) {
+  const [open, setOpen] = useState(false);
+  const go = (paper: "A6" | "A4") => {
+    try { localStorage.setItem("westeros.cardPaper", paper); } catch { /* private mode */ }
+    setOpen(false);
+    printWarehouseCards(list, cardCtx(cc), paper);
+  };
+  let last = "A4";
+  try { last = localStorage.getItem("westeros.cardPaper") ?? "A4"; } catch { /* private mode */ }
+  return (
+    <>
+      <Button variant="secondary" icon={<Printer />} onClick={() => setOpen(true)}>{label}</Button>
+      {open ? (
+        <Dialog open onClose={() => setOpen(false)} size="sm" title="مقاس الورق" description="اختار نفس الورق اللي بالطابعة">
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="lg" variant={last === "A4" ? "primary" : "secondary"} onClick={() => go("A4")}>A4<span className="block text-[12px] font-normal opacity-80">صفحة كاملة</span></Button>
+            <Button size="lg" variant={last === "A6" ? "primary" : "secondary"} onClick={() => go("A6")}>A6<span className="block text-[12px] font-normal opacity-80">كرت صغير</span></Button>
+          </div>
+        </Dialog>
+      ) : null}
+    </>
   );
 }

@@ -65,7 +65,9 @@ const CSS = `
 `;
 
 /** prints one card per warehouse, each on its own A6 page */
-export function printWarehouseCards(list: StorageLocation[], ctx: CardCtx) {
+export function printWarehouseCards(list: StorageLocation[], ctx: CardCtx, paper: "A6" | "A4" = "A6") {
   if (!list.length) return;
-  printDoc(list.length === 1 ? `كرت ${list[0].name.ar}` : "كروت المخازن", list.map((l) => cardHtml(l, ctx)).join(""), { page: "A6", noBrand: true, css: CSS });
+  // ورق A4 (Saqr 2026-12-23): the same card, twice as big, filling the page
+  const css = paper === "A4" ? `${CSS}@page{size:A4;margin:5mm}.card{zoom:2}` : CSS;
+  printDoc(list.length === 1 ? `كرت ${list[0].name.ar}` : "كروت المخازن", list.map((l) => cardHtml(l, ctx)).join(""), { page: paper, noBrand: true, css });
 }
