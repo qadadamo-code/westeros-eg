@@ -226,7 +226,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const creditSc = new Set(recent.filter((r) => r.kind === "SC" && isCredit(r)).map((r) => r.id));
   const shiftCache = new Map<string, Shift | null>();
   const recentShiftIds = [...new Set(recent.map((r) => r.shiftId).filter((x): x is string => !!x))];
-  const shiftDev = new Map((recentShiftIds.length ? await db.list("shifts", { where: { id: recentShiftIds } }) : []).map((x) => [x.id, x.device ?? ""]));
+  const recentShifts = recentShiftIds.length ? await db.list("shifts", { where: { id: recentShiftIds } }) : [];
+  const shiftDev = new Map(recentShifts.map((x) => [x.id, x.device ?? ""]));
+  const shiftClosed = new Map(recentShifts.map((x) => [x.id, x.closedAt ?? ""]));
   for (const r of recent) {
     if (credit.has(r.id) || !r.shiftId || done.has(r.shiftId)) continue;
     if (!(isCredit(r) || (r.kind === "RC" && r.refundOf && (creditSc.has(r.refundOf) || credit.has(r.refundOf))))) continue;
@@ -318,7 +320,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   for (const c of closes.sort((a, b) => a.toAt.localeCompare(b.toAt))) {
     // فاتورة اتعملت من جهاز مساعد (إدخال طلبات) على وردية الكاشير بتتبع جهاز الوردية (Saqr 2026-12-23: ورديات فضلت مستنية الترحيل)
     const devOk = (r: Receipt) => !c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase() || (!!r.shiftId && (shiftDev.get(r.shiftId) ?? "").toUpperCase() === c.device.toUpperCase());
-    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && devOk(r))
+    // فاتورة برّه وقت اليوم بس ورديتها اتقفلت جواه بتترحّل معاه (Saqr 2026-12-23: وردية POS2 فضلت مستنية)
+    const inDay = (r: Receipt) => (r.issuedAt >= c.fromAt && r.issuedAt < c.toAt) || (!!r.shiftId && !!shiftClosed.get(r.shiftId) && shiftClosed.get(r.shiftId)! >= c.fromAt && shiftClosed.get(r.shiftId)! <= c.toAt);
+    const rows = recent.filter((r) => inDay(r) && (!c.branchId || r.branchId === c.branchId) && devOk(r))
       .filter((r) => !sold.has(r.id) && !credit.has(r.id) && !(r.shiftId && done.has(r.shiftId)));
     const branches = [...new Set(rows.map((r) => r.branchId ?? ""))];
     for (const branch of branches) {

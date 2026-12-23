@@ -3,7 +3,6 @@
  * and what needs a second look: discounts, lines cancelled after they went to the kitchen, and returns.
  */
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { AlertTriangle, BadgePercent, BookOpen, ReceiptText, CircleDollarSign, RefreshCw, Scale, Undo2, XCircle } from "lucide-react";
 import type { Shift } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
@@ -19,6 +18,7 @@ import { useFilter, Tiles } from "./Summaries";
 import { fmt, GroupTitle } from "./ui";
 import { runShiftSync, useShiftSyncState } from "./useStockSync";
 import { useFinance } from "./useFinance";
+import { EntryView } from "./Journal";
 import { deviceOf, useDevices } from "../devices/model";
 
 const time = (iso: string | null) => (iso ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
@@ -52,6 +52,9 @@ export default function PosAudit() {
   const [dev, setDev] = useState("");
   const [emp, setEmp] = useState("");
   const [st, setSt] = useState("");
+  // القيد بيفتح هنا من غير ما يروح لشاشة القيود (Saqr 2026-12-23)
+  const [entryId, setEntryId] = useState<string | null>(null);
+  const entry = entryId ? fin.entries.find((e) => e.id === entryId) ?? null : null;
   const [ck, setCk] = useState("");
   const [cb, setCb] = useState("");
   const filtered = !!(dev || emp);
@@ -117,7 +120,7 @@ export default function PosAudit() {
     { key: "cash", header: "الدرج: المتوقع / المعدود", align: "end", hideOnMobile: true, cell: (r) => r.z ? <span className="num" dir="ltr">{fmt(r.z.cash.expected)} / {r.z.cash.counted == null ? "—" : fmt(r.z.cash.counted)}</span> : "—" },
     { key: "diff", header: "عجز / زيادة", align: "end", cell: (r) => { const d = r.z?.cash.difference ?? 0; return r.z ? <span className={`num font-semibold ${d < 0 ? "text-danger" : d > 0 ? "text-ok" : "text-muted"}`} dir="ltr">{fmt(d, "—")}</span> : "—"; } },
     { key: "st", header: "الحسابات", cell: (r) => r.s.status === "open" ? <Badge size="sm" tone="primary">مفتوحة</Badge>
-      : r.entryId ? <Link to={`/finance/journal?entry=${r.entryId}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline"><BookOpen className="size-3.5" />اترحلت</Link>
+      : r.entryId && fin.entries.some((e) => e.id === r.entryId) ? <button type="button" onClick={(ev) => { ev.stopPropagation(); setEntryId(r.entryId); }} className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2 py-0.5 text-[12.5px] font-semibold text-ok hover:brightness-95"><BookOpen className="size-3.5" />اترحلت</button>
       : r.docId ? <Badge size="sm" tone="ok">اترحلت</Badge>
       : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : empty(r) ? <Badge size="sm" tone="neutral">ما فيها مبيعات</Badge> : dayClosed(r.s) ? <Badge size="sm" tone="warn">مستنية الترحيل</Badge> : <Badge size="sm" tone="neutral">بتترحل مع إقفال اليوم</Badge> },
   ];
@@ -187,6 +190,7 @@ export default function PosAudit() {
             : <Card><EmptyState compact icon={<BadgePercent />} title="لا يوجد خصم أو إلغاء أو مرتجع في الفترة دي" /></Card>}
         </>
       )}
+      {entry ? <EntryView fin={fin} entry={entry} onClose={() => setEntryId(null)} /> : null}
     </div>
   );
 }
