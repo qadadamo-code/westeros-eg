@@ -51,6 +51,9 @@ export default function PosAudit() {
   const devName = (code: string) => { const r = regs.find((x) => (deviceOf(x).code ?? "").toUpperCase() === code.toUpperCase()); return r ? `${deviceOf(r).name} (${code})` : code; };
   const [dev, setDev] = useState("");
   const [emp, setEmp] = useState("");
+  const [st, setSt] = useState("");
+  const [ck, setCk] = useState("");
+  const [cb, setCb] = useState("");
   const filtered = !!(dev || emp);
   const since = f.from ? { gte: { issuedAt: `${f.from}T00:00:00` } } : {};
   const sales = useLive("receipts", { where: { kind: "SC" }, ...since }, { enabled: filtered }).data;
@@ -98,6 +101,11 @@ export default function PosAudit() {
   const empty = (r: Row) => !!r.z && !r.z.sales.count && !r.z.returns.count;
   const waiting = closed.filter((r) => !r.docId && !empty(r) && cairoDay(r.s.openedAt) >= POS_FROM && dayClosed(r.s)).length;
 
+  // فلاتر القايمتين (Saqr 2026-12-23)
+  const stateOf = (r: Row): "open" | "posted" | "waiting" | "later" | "none" => r.s.status === "open" ? "open" : r.docId ? "posted" : cairoDay(r.s.openedAt) < POS_FROM || empty(r) ? "none" : dayClosed(r.s) ? "waiting" : "later";
+  const shownRows = rows.filter((r) => !st || stateOf(r) === st);
+  const byList = [...new Set(review.map((c) => c.by).filter((x) => x && x !== "—"))].sort((a, b) => a.localeCompare(b, "ar"));
+  const shownReview = review.filter((c) => (!ck || c.kind === ck) && (!cb || c.by === cb));
   const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> }, prebill: { label: "أقل من الشيك المبدئي", tone: "danger" as const, icon: <ReceiptText /> } };
 
   const cols: Column<Row>[] = [
@@ -110,6 +118,7 @@ export default function PosAudit() {
     { key: "diff", header: "عجز / زيادة", align: "end", cell: (r) => { const d = r.z?.cash.difference ?? 0; return r.z ? <span className={`num font-semibold ${d < 0 ? "text-danger" : d > 0 ? "text-ok" : "text-muted"}`} dir="ltr">{fmt(d, "—")}</span> : "—"; } },
     { key: "st", header: "الحسابات", cell: (r) => r.s.status === "open" ? <Badge size="sm" tone="primary">مفتوحة</Badge>
       : r.entryId ? <Link to={`/finance/journal?entry=${r.entryId}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline"><BookOpen className="size-3.5" />اترحلت</Link>
+      : r.docId ? <Badge size="sm" tone="ok">اترحلت</Badge>
       : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : empty(r) ? <Badge size="sm" tone="neutral">ما فيها مبيعات</Badge> : dayClosed(r.s) ? <Badge size="sm" tone="warn">مستنية الترحيل</Badge> : <Badge size="sm" tone="neutral">بتترحل مع إقفال اليوم</Badge> },
   ];
   const ccols: Column<Check>[] = [
@@ -155,18 +164,26 @@ export default function PosAudit() {
         <Segmented label="العرض" value={tab} onChange={(v) => setTab(v as typeof tab)} options={[{ value: "shifts", label: "الورديات" }, { value: "checks", label: `الخصومات والإلغاءات والمرتجعات (${review.length})` }]} />
         {tab === "shifts"
           ? <ExportButton size="sm" file="ورديات الكاشير" head={["الجهاز", "رقم Z", "فتحت", "قفلت", "الكاشير", "المبيعات", "عدد الفواتير", "الخصومات", "المرتجعات", "المتوقع في الدرج", "المعدود", "عجز / زيادة", "الحسابات"]}
-              rows={() => rows.map((r) => [r.s.device, r.s.zNumber ?? "", time(r.s.openedAt), time(r.s.closedAt), who(r.s.openedBy), (r.z?.sales.total ?? 0) / 100000, r.z?.sales.count ?? 0, (r.z?.sales.discount ?? 0) / 100000, (r.z?.returns.total ?? 0) / 100000, (r.z?.cash.expected ?? 0) / 100000, r.z?.cash.counted == null ? "" : r.z.cash.counted / 100000, (r.z?.cash.difference ?? 0) / 100000, r.s.status === "open" ? "مفتوحة" : r.docId ? "اترحلت" : "مستنية"])} />
+              rows={() => shownRows.map((r) => [r.s.device, r.s.zNumber ?? "", time(r.s.openedAt), time(r.s.closedAt), who(r.s.openedBy), (r.z?.sales.total ?? 0) / 100000, r.z?.sales.count ?? 0, (r.z?.sales.discount ?? 0) / 100000, (r.z?.returns.total ?? 0) / 100000, (r.z?.cash.expected ?? 0) / 100000, r.z?.cash.counted == null ? "" : r.z.cash.counted / 100000, (r.z?.cash.difference ?? 0) / 100000, r.s.status === "open" ? "مفتوحة" : r.docId ? "اترحلت" : "مستنية"])} />
           : <ExportButton size="sm" file="تدقيق البيع" head={["النوع", "الوقت", "الفاتورة", "التفاصيل", "السبب", "القيمة", "بواسطة"]}
-              rows={() => review.map((c) => [KIND[c.kind].label, time(c.at), c.ref, c.what, c.reason, c.amount / 100000, c.by])} />}
+              rows={() => shownReview.map((c) => [KIND[c.kind].label, time(c.at), c.ref, c.what, c.reason, c.amount / 100000, c.by])} />}
       </div>
 
       {tab === "shifts" ? (
-        rows.length ? <Card className="overflow-hidden"><Table columns={cols} rows={rows} rowKey={(r) => r.s.id} /></Card>
+        rows.length ? <>
+          <div className="flex flex-wrap items-end gap-3"><Select label="حالة الترحيل" className="w-56" value={st} onChange={(e) => setSt(e.target.value)} options={[{ value: "", label: `الكل (${rows.length})` }, ...([["waiting", "مستنية الترحيل"], ["posted", "اترحلت"], ["later", "بتترحل مع إقفال اليوم"], ["open", "مفتوحة"], ["none", "ما فيها مبيعات / قبل الربط"]] as const).map(([v, l]) => ({ value: v, label: `${l} (${rows.filter((r) => stateOf(r) === v).length})` }))]} /></div>
+          {shownRows.length ? <Card className="overflow-hidden"><Table columns={cols} rows={shownRows} rowKey={(r) => r.s.id} /></Card> : <Card className="p-4 text-[13.5px] text-muted">ما فيه ورديات بالحالة دي.</Card>}
+        </>
           : <Card><EmptyState compact icon={<Scale />} title="لا توجد ورديات في الفترة دي" body="الوردية بتتفتح من الكاشير، ولما تتقفل بتترحل للحسابات لوحدها." /></Card>
       ) : (
         <>
           <GroupTitle>كل خصم وإلغاء ومرتجع في الفترة</GroupTitle>
-          {review.length ? <Card className="overflow-hidden"><Table columns={ccols} rows={review} rowKey={(c) => c.id} /></Card>
+          {review.length ? <div className="flex flex-wrap items-end gap-3">
+            <Select label="النوع" className="w-56" value={ck} onChange={(e) => setCk(e.target.value)} options={[{ value: "", label: `الكل (${review.length})` }, ...(Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => ({ value: k, label: `${KIND[k].label} (${review.filter((c) => c.kind === k).length})` }))]} />
+            <Select label="بواسطة" className="w-56" value={cb} onChange={(e) => setCb(e.target.value)} options={[{ value: "", label: "كل الموظفين" }, ...byList.map((b) => ({ value: b, label: b }))]} />
+            {ck || cb ? <Button variant="ghost" size="sm" onClick={() => { setCk(""); setCb(""); }}>امسح الفلتر</Button> : null}
+          </div> : null}
+          {review.length ? <Card className="overflow-hidden"><Table columns={ccols} rows={shownReview} rowKey={(c) => c.id} /></Card>
             : <Card><EmptyState compact icon={<BadgePercent />} title="لا يوجد خصم أو إلغاء أو مرتجع في الفترة دي" /></Card>}
         </>
       )}
