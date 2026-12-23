@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { translate, type Lang } from "@/i18n/i18n";
 import { Button, EmptyState } from "@/ui";
@@ -41,6 +41,31 @@ export function hardReload() {
   }
 }
 
+const TRIES_KEY = "westeros.stale-tries";
+export const isStale = (error: unknown) => STALE.test(error instanceof Error ? error.message : String(error ?? ""));
+
+/**
+ * الشاشة ما بتوقفش على «حصلت مشكلة» (Saqr 2026-12-23): a stale build or a network blip while loading a page keeps
+ * retrying by itself (10s, 20s, 40s… at most every minute), and at once when the device is back online or shown again.
+ */
+function AutoRetry() {
+  const [tries] = useState(() => { try { return Number(sessionStorage.getItem(TRIES_KEY) ?? 0); } catch { return 0; } });
+  const wait = Math.min(60, 10 * 2 ** Math.min(tries, 3));
+  const [left, setLeft] = useState(wait);
+  useEffect(() => {
+    const go = () => { try { sessionStorage.setItem(TRIES_KEY, String(tries + 1)); } catch { /* private mode */ } hardReload(); };
+    const t = setInterval(() => setLeft((n) => { if (n <= 1) { clearInterval(t); go(); return 0; } return n - 1; }), 1000);
+    const now = () => { if (navigator.onLine && document.visibilityState === "visible") go(); };
+    window.addEventListener("online", now);
+    document.addEventListener("visibilitychange", now);
+    return () => { clearInterval(t); window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now); };
+  }, [tries]);
+  return <span className="mt-2 block text-[13px] text-muted">بنحاول تاني لوحدنا بعد <span className="num">{left}</span> ثانية…</span>;
+}
+
+/** a page that opened fine clears the retry count */
+export function clearStaleTries() { try { sessionStorage.removeItem(TRIES_KEY); } catch { /* private mode */ } }
+
 export class ErrorBoundary extends Component<{ children: ReactNode; lang: Lang; resetKey?: string }, { error: Error | null }> {
   override state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
@@ -62,7 +87,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; lang: Lang; 
       <EmptyState
         icon={<AlertTriangle />}
         title={translate(l, "error.title")}
-        body={<>{translate(l, "error.body")}<span dir="ltr" className="mt-2 block break-all font-mono text-[11px] text-muted">{String(this.state.error?.message ?? this.state.error).slice(0, 240)}</span></>}
+        body={<>{translate(l, "error.body")}<span dir="ltr" className="mt-2 block break-all font-mono text-[11px] text-muted">{String(this.state.error?.message ?? this.state.error).slice(0, 240)}</span>{isStale(this.state.error) ? <AutoRetry /> : null}</>}
         action={<Button onClick={() => hardReload()}>{translate(l, "common.retry")}</Button>}
       />
     );

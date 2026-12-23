@@ -5,7 +5,7 @@ import "@/styles/index.css";
 import { initLatinDigits } from "@/lib/latinInput";
 import { initPwa } from "@/lib/pwa";
 import { applyLite } from "@/lib/device";
-import { reloadIfStale } from "@/shell/ErrorBoundary";
+import { clearStaleTries, reloadIfStale } from "@/shell/ErrorBoundary";
 import { AutoUpdate } from "@/lib/autoUpdate";
 
 // the fresh mark a stale-build reload adds (shell/ErrorBoundary hardReload) leaves the address once loaded
@@ -22,6 +22,9 @@ initLatinDigits();
 window.addEventListener("vite:preloadError", (e) => {
   if (reloadIfStale((e as Event & { payload?: unknown }).payload)) e.preventDefault();
 });
+
+// a load that stayed up for a minute resets the auto-retry backoff of the error screen
+setTimeout(clearStaleTries, 60_000);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
