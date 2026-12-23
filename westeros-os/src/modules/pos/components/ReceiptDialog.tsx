@@ -53,8 +53,10 @@ export function ReceiptDialog({ open, onClose, model, title, etaError, actions, 
   const canPrint = useCanPrint();
   const print = () => {
     if (!m || !canPrint) return;
-    if (station) return void queuePrint(db, { printer: station, kind: "receipt", payload: { model: m } }, staff?.id ?? null, setup).then(() => toast({ title: L(`اتبعتت للطباعة على ${station.name}`, `Sent to ${station.name}`), tone: "success", duration: 1800 }), () => printNode(<ReceiptView model={m} />, paper));
-    return printNode(<ReceiptView model={m} />, paper);
+    // زر الطباعة وإعادة الطباعة بيقفلوا شاشة الشيك بعد ما يبعتوا للطابعة (Saqr 2026-12-23)
+    if (station) void queuePrint(db, { printer: station, kind: "receipt", payload: { model: m } }, staff?.id ?? null, setup).then(() => toast({ title: L(`اتبعتت للطباعة على ${station.name}`, `Sent to ${station.name}`), tone: "success", duration: 1800 }), () => printNode(<ReceiptView model={m} />, paper));
+    else printNode(<ReceiptView model={m} />, paper);
+    onClose();
   };
   useHotkeys({ "mod+p": (e) => (e.preventDefault(), print()) }, { enabled: open });
   return (

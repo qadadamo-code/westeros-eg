@@ -266,7 +266,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
                 {a.etaDelivery ? "🛵" : "⏱"} {a.etaDelivery ? L(`يوصل في حوالي ${a.eta} دقيقة`, `Arrives in ~${a.eta} min`) : L(`حوالي ${a.eta} دقيقة`, `~${a.eta} min`)}
               </span>
             ) : null}
-            <Button size="lg" variant={sendable ? "primary" : "secondary"} icon={sendable ? <Send className="size-5 flip-rtl" /> : <PauseCircle className="size-5" />} onClick={sendable ? a.onSend : a.onHold} disabled={busy || !check} className="px-3">
+            <Button size="lg" variant={sendable ? "primary" : "secondary"} icon={sendable ? <Send className="size-5 flip-rtl" /> : <PauseCircle className="size-5" />} onClick={sendable ? a.onSend : a.onHold} disabled={busy || !check} className={cn("px-3", sendable && "!bg-ok !text-white")}>
               {sendable ? (
                 <>
                   {L("ابعت", "Send")} <span className="num rounded-full bg-white/20 px-1.5 text-[13px]">{sendable}</span>

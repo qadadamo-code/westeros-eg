@@ -786,7 +786,7 @@ export default function Register() {
     if (!t) return;
     const n = await sendNow(t);
     if (n) {
-      toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" });
+      // من غير إشعار (كان بيغطي زر الدفع): زر «ابعت» الأخضر بيطفي ويرجع «ابعت تاني» (Saqr 2026-12-23)
       // الفاتورة بتفضل معروضة بعد ما تدخل المطبخ لحد ما تتدفع (Saqr 2026-12-22)، لكل أنواع الطلبات
     }
   };
