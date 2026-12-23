@@ -56,7 +56,8 @@ export function useCenterAlerts(): CenterAlert[] {
   const stores = !!staff && may("stores.warehouses", "view");
   const boss = isManagement(staff);
   const hrBoss = !!staff && (staff.role === "owner" || staff.role === "admin" || (staff.role === "manager" && memberCan(staff, cc.lists, "hr.approve")));
-  const writer = FINANCE_ON && !!role && WRITERS.has(role);
+  // تنبيهات الحسابات للي داخل فعلاً (Saqr 2026-12-23: كاشير على جهاز مربوط بحساب المالك شاف «ما اترحلتش»)
+  const writer = FINANCE_ON && !!role && WRITERS.has(role) && !!staff && WRITERS.has(staff.role);
 
   const requests = useLive("stockRequests", {}, { enabled: !!staff }).data;
   const batches = useLive("mfgBatches", { orderBy: [{ field: "madeAt", dir: "desc" }], limit: 1500 }, { enabled: stores }).data;
