@@ -15,6 +15,7 @@ import { fmtAt, lineUnit, num, storeTypeOptions, storeTemp, storeType, storeType
 import { ExportButton, ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { branchRows, GroupIcon, TreeName, useSaveLists, type BranchGroup } from "./branchTree";
+import { StoreTypeIcon } from "./StoreTypeIcon";
 import { printWarehouseCards, type CardCtx } from "./warehouseCard";
 
 const cardCtx = (cc: Cc): CardCtx => ({ note: (id) => cc.lists.storeNotes?.[id] ?? "", branchName: cc.branchName, keeperName: (id) => cc.memberById.get(id ?? "")?.name ?? "—", ranges: cc.lists.tempRanges, times: cc.lists.tempTimes });
@@ -59,12 +60,12 @@ export default function Warehouses() {
     { key: "name", header: "الشجرة", cell: (r) => (
       <span className="inline-flex items-start gap-1">
       {!r.loc && parents.has(r.key) ? <button type="button" aria-label={shut.has(r.key) ? "وسّع" : "ضيّق"} onClick={(e) => { e.stopPropagation(); toggle(r.key); }} className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-3 hover:text-ink">{shut.has(r.key) ? <ChevronLeft className="size-4" /> : <ChevronDown className="size-4" />}</button> : <span className="size-5 shrink-0" />}
-      <TreeName depth={r.depth} path="" icon={r.loc ? <Warehouse /> : r.branch ? <Store /> : <GroupIcon />}>
+      <TreeName depth={r.depth} path="" icon={r.loc ? <StoreTypeIcon type={r.loc.type} /> : r.branch ? <Store /> : <GroupIcon />}>
         {r.loc ? <>{r.loc.name.ar}{cc.lists.storeNotes?.[r.loc.id] ? <span className="block text-[12px] font-normal text-muted">{cc.lists.storeNotes[r.loc.id]}</span> : null}</> : r.branch ? <>{r.branch.name.ar} <span className="text-[11.5px] font-normal text-muted">(فرع · {r.count} مخزن)</span></> : <>{r.group!.name} <span className="text-[11.5px] font-normal text-muted">(تسمية)</span></>}
       </TreeName>
       </span>
     ) },
-    { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (!l ? null : storeType(l.type) ? `${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}` : <span className="text-warn">غير محدد</span>) },
+    { key: "type", header: "نوع المخزن", cell: ({ loc: l }) => (!l ? null : storeType(l.type) ? <span className="inline-flex items-center gap-1.5"><StoreTypeIcon type={l.type} className="size-3.5" />{`${storeTypeName(l.type)}${storeType(l.type)!.temp != null ? ` ${storeTemp(l.type)}` : ""}`}</span> : <span className="text-warn">غير محدد</span>) },
     { key: "address", header: "عنوان المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l ? l.address || dash : null) },
     { key: "map", header: "موقع المخزن", hideOnMobile: true, cell: ({ loc: l }) => (!l ? null : l.mapUrl ? <a className="inline-flex items-center gap-1 font-semibold text-primary" href={l.mapUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>لوكيشن <ExternalLink className="size-3.5" /></a> : dash) },
     { key: "keeper", header: "امين المخزن", hideOnMobile: true, cell: ({ loc: l }) => (l ? cc.memberById.get(l.keeperId ?? "")?.name ?? "—" : null) },
@@ -187,7 +188,7 @@ function WarehouseView({ row, cc, onClose }: { row: StorageLocation; cc: Cc; onC
     ["كود المخزن", <span className="num">{fmtCode("warehouse", row.code) || "—"}</span>],
     ...(cc.lists.storeNotes?.[row.id] ? [["الوصف", cc.lists.storeNotes[row.id]] as [string, React.ReactNode]] : []),
     ["الفرع", cc.branchName(row.branchId)],
-    ["نوع المخزن", storeTypeName(row.type)],
+    ["نوع المخزن", <span className="inline-flex items-center gap-1.5"><StoreTypeIcon type={row.type} className="size-3.5" />{storeTypeName(row.type)}</span>],
     ["درجة الحرارة", <span className="num" dir="ltr">{storeTemp(row.type)}</span>],
     ["امين المخزن", cc.memberById.get(row.keeperId ?? "")?.name ?? "—"],
     ["عنوان المخزن", row.address || "—"],
