@@ -3,12 +3,13 @@
  * (مجاني) ويطلع الاسم والعنوان والرقم القومي والصورة الشخصية، ومن الرقم القومي: تاريخ الميلاد والمحافظة والجنس.
  * كل اللي اتقرا بيظهر للمراجعة والتعديل قبل ما يتحط في الملف.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { IdCard, ScanText } from "lucide-react";
 import { Badge, Button, Dialog, Input, Segmented, useToast } from "@/ui";
 import { decodeEgId, GENDER_LABEL, type Gender } from "./egId";
 import { readCard, shrinkImage, type CardRead } from "./idOcr";
 import { Sel } from "./ui";
+import { CardScanner } from "./CardScanner";
 
 export interface CardApply {
   kind: "national" | "passport";
@@ -24,11 +25,10 @@ export function IdCardField({ kind, front, back, edit, onKind, onImages, onRead 
   onRead: (r: CardApply) => void;
 }) {
   const { toast } = useToast();
-  const frontIn = useRef<HTMLInputElement>(null);
-  const backIn = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<{ step: string; pct: number } | null>(null);
+  const [scan, setScan] = useState<"front" | "back" | null>(null);
   const [review, setReview] = useState<(CardRead & { useName: boolean; useFace: boolean }) | null>(null);
-  const pickFront = async (f: File) => {
+  const pickFront = async (f: Blob) => {
     setBusy({ step: "بنجهز الصورة", pct: 0 });
     try {
       const r = await readCard(f, kind, setBusy);
@@ -58,15 +58,17 @@ export function IdCardField({ kind, front, back, edit, onKind, onImages, onRead 
         {kind === "national" ? shot(back, "ضهر البطاقة") : null}
         {edit ? (
           <div className="grid gap-2">
-            <input ref={frontIn} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pickFront(f); }} />
-            <input ref={backIn} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onImages(front, await shrinkImage(f)); }} />
-            <Button type="button" size="sm" icon={<ScanText />} loading={!!busy} onClick={() => frontIn.current?.click()}>{kind === "national" ? "صورة وش البطاقة واقراها" : "صورة الجواز واقراها"}</Button>
-            {kind === "national" ? <Button type="button" size="sm" variant="secondary" onClick={() => backIn.current?.click()}>صورة ضهر البطاقة</Button> : null}
+            <Button type="button" size="sm" icon={<ScanText />} loading={!!busy} onClick={() => setScan("front")}>{kind === "national" ? "صورة وش البطاقة واقراها" : "صورة الجواز واقراها"}</Button>
+            {kind === "national" ? <Button type="button" size="sm" variant="secondary" onClick={() => setScan("back")}>صورة ضهر البطاقة</Button> : null}
             {front || back ? <Button type="button" size="sm" variant="ghost" onClick={() => onImages(null, null)}>حذف الصور</Button> : null}
           </div>
         ) : null}
       </div>
-      {busy ? <p className="text-[13px] text-muted">{busy.step}… {busy.pct ? `${busy.pct}%` : ""}</p> : edit ? <p className="text-[12.5px] text-muted">صوّر الكارت لوحده وهو مالي الصورة، في نور كويس ومن غير لمعة. القراءة بتتم على الجهاز نفسه ومجانية؛ أول مرة بتحمّل برنامج القراءة (حوالي 3 ميجا).</p> : null}
+      {scan ? (
+        <CardScanner kind={kind} title={scan === "back" ? "صوّر ضهر البطاقة" : kind === "national" ? "صوّر وش البطاقة" : "صوّر صفحة الصورة في الجواز"} onClose={() => setScan(null)}
+          onShot={(b) => { const side = scan; setScan(null); if (side === "back") void shrinkImage(b).then((x) => onImages(front, x)); else void pickFront(b); }} />
+      ) : null}
+      {busy ? <p className="text-[13px] text-muted">{busy.step}… {busy.pct ? `${busy.pct}%` : ""}</p> : edit ? <p className="text-[12.5px] text-muted">الكاميرا بتفتح هنا: حط الكارت جوه الإطار وثبّته، والصورة بتتلقط وتتقرا لوحدها. نور كويس ومن غير لمعة. القراءة بتتم على الجهاز نفسه ومجانية؛ أول مرة بتحمّل برنامج القراءة (حوالي 3 ميجا).</p> : null}
       {review ? (
         <Dialog open onClose={() => setReview(null)} title={`اللي اتقرا من ${label}`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setReview(null)}>إلغاء</Button><Button onClick={() => { onRead({ kind, front: review.image, back, name: review.name.trim(), address: review.address.trim(), number: review.number.trim(), birthDate: info?.birthDate ?? review.birthDate, gender: info?.gender ?? review.gender, face: review.face, useName: review.useName && !!review.name.trim(), useFace: review.useFace }); setReview(null); }}>احفظها في الملف</Button></div>}>
           <div className="grid gap-3">

@@ -172,7 +172,37 @@ async function worker(lang: "ara" | "eng" | "ara_number", onProgress?: Progress)
 /** read one card photo: kind "national" = Egyptian national id (front), "passport" = the passport photo page */
 export async function readCard(file: Blob, kind: "national" | "passport", onProgress?: Progress): Promise<CardRead> {
   const img = await loadImage(file);
-  const W = img.naturalWidth, H = img.naturalHeight;
+  // صورة مقلوبة أو بالطول (Saqr 2026-12-23): the card is read upright first; when nothing sensible comes out the
+  // picture is turned and read again
+  const tall = img.naturalHeight > img.naturalWidth;
+  const turns = tall ? [90, 270] : [0, 180];
+  let best: CardRead | null = null;
+  for (const deg of turns) {
+    const r = await readTurned(turned(img, deg), kind, onProgress);
+    if (!best || score(r) > score(best)) best = r;
+    if (score(best) >= 2) break;
+  }
+  return best!;
+}
+
+/** how much of a read makes sense: a valid id / passport number counts most */
+const score = (r: CardRead) => (r.number ? 2 : 0) + (r.name.trim().split(/\s+/).length >= 2 ? 1 : 0);
+
+/** the picture turned by 0/90/180/270 degrees clockwise */
+function turned(img: HTMLImageElement, deg: number): HTMLCanvasElement {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const side = deg % 180 !== 0;
+  const c = document.createElement("canvas");
+  c.width = side ? h : w; c.height = side ? w : h;
+  const g = c.getContext("2d")!;
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate((deg * Math.PI) / 180);
+  g.drawImage(img, -w / 2, -h / 2);
+  return c;
+}
+
+async function readTurned(img: HTMLCanvasElement, kind: "national" | "passport", onProgress?: Progress): Promise<CardRead> {
+  const W = img.width, H = img.height;
   const image = canvasOf(img, W, H, [0, 0, 1, 1], Math.min(1100, W)).toDataURL("image/jpeg", 0.82);
   if (kind === "passport") {
     const face = canvasOf(img, W, H, [0.03, 0.22, 0.3, 0.5], 360).toDataURL("image/jpeg", 0.85);
