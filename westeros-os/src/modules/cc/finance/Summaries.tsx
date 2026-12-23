@@ -1,4 +1,6 @@
 /** ملخص كل قسم من أقسام الحسابات: أرقام الفترة، رسم آخر ستة شهور، وأهم التفاصيل، وروابط لصفحات القسم. */
+import { CashNow } from "./CashNow";
+import { DeviceDays } from "./DeviceDays";
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -229,6 +231,8 @@ export function SellingSummary() {
         <Ranked title="المبيعات حسب القناة" rows={data.channels} empty="لا توجد مبيعات في الفترة" />
       </div>
       {data.waiting.length ? <Ranked title="مبالغ تحت التسوية" rows={data.waiting} empty="" /> : null}
+      <CashNow branchId={f.branchId ?? null} />
+      <DeviceDays branch={f.branchId ?? null} />
     </Page>
   );
 }

@@ -31,7 +31,7 @@ const WHERE: Record<string, string> = {
   "/stores/supply": "المخازن › طلب توريد",
   "/stores/purchase": "المخازن › طلب شراء",
   "/stores/temps": "المخازن › حرارة الثلاجات",
-  "/finance/day": "الحسابات › إقفال اليوم",
+  "/finance/pos-audit": "الحسابات › تدقيق البيع والورديات",
   "/finance/journal": "الحسابات › القيود",
   "/hr/devices": "الموارد البشرية › أجهزة الموظفين",
   "/hr/payslips": "الموارد البشرية › الرواتب",
@@ -39,7 +39,7 @@ const WHERE: Record<string, string> = {
 export const whereOf = (a: CenterAlert) => WHERE[a.path] ?? a.group;
 const ICON: Record<string, ReactNode> = {
   "/stores/expiry": <AlarmClock />, "/stores/levels": <Warehouse />, "/stores/supply": <Truck />, "/stores/purchase": <Truck />,
-  "/stores/temps": <Thermometer />, "/constants/company": <Building2 />, "/finance/day": <Landmark />, "/finance/journal": <Landmark />,
+  "/stores/temps": <Thermometer />, "/constants/company": <Building2 />, "/finance/pos-audit": <Landmark />, "/finance/journal": <Landmark />,
 };
 const iconOf = (a: CenterAlert) => ICON[a.path] ?? (a.group === "الموظفين" ? <Users /> : <Bell />);
 

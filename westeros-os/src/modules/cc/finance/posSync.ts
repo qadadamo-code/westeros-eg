@@ -223,6 +223,8 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   if (!giftIssues.length && recent.some((r) => r.payments.some((p) => p.method === "gift_card"))) { await ensureKeyAccounts(db, ["giftcards"]); j = await journalContext(db); }
   const creditSc = new Set(recent.filter((r) => r.kind === "SC" && isCredit(r)).map((r) => r.id));
   const shiftCache = new Map<string, Shift | null>();
+  const recentShiftIds = [...new Set(recent.map((r) => r.shiftId).filter((x): x is string => !!x))];
+  const shiftDev = new Map((recentShiftIds.length ? await db.list("shifts", { where: { id: recentShiftIds } }) : []).map((x) => [x.id, x.device ?? ""]));
   for (const r of recent) {
     if (credit.has(r.id) || !r.shiftId || done.has(r.shiftId)) continue;
     if (!(isCredit(r) || (r.kind === "RC" && r.refundOf && (creditSc.has(r.refundOf) || credit.has(r.refundOf))))) continue;
@@ -312,7 +314,9 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
   const sold = new Set(postedReceipts(j.entries).keys());
   const closes = (await db.list("staffRequests", { where: { kind: "dayclose" } })).filter((r) => r.kind === "dayclose" && r.status !== "cancelled").map((r) => ({ id: r.id, branchId: r.branchId, ...(r.data as { day: string; fromAt: string; toAt: string; device?: string }) })).filter((c) => c.day >= from && c.fromAt && c.toAt);
   for (const c of closes.sort((a, b) => a.toAt.localeCompare(b.toAt))) {
-    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && (!c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase()))
+    // فاتورة اتعملت من جهاز مساعد (إدخال طلبات) على وردية الكاشير بتتبع جهاز الوردية (Saqr 2026-12-23: ورديات فضلت مستنية الترحيل)
+    const devOk = (r: Receipt) => !c.device || (r.device ?? "").toUpperCase() === c.device.toUpperCase() || (!!r.shiftId && (shiftDev.get(r.shiftId) ?? "").toUpperCase() === c.device.toUpperCase());
+    const rows = recent.filter((r) => r.issuedAt >= c.fromAt && r.issuedAt < c.toAt && (!c.branchId || r.branchId === c.branchId) && devOk(r))
       .filter((r) => !sold.has(r.id) && !credit.has(r.id) && !(r.shiftId && done.has(r.shiftId)));
     const branches = [...new Set(rows.map((r) => r.branchId ?? ""))];
     for (const branch of branches) {

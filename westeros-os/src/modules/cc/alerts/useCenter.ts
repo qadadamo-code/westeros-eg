@@ -141,7 +141,7 @@ export function useCenterAlerts(): CenterAlert[] {
 
     // ٥ الحسابات: اللي ما اترحلش، والقيود المستنية اعتماد
     if (writer) {
-      if (sync.problems.length) out.push({ id: "posting", sig: sync.problems.join("|"), level: "high", group: "الحسابات", title: `${sync.problems.length} حاجة ما اترحلتش للحسابات`, detail: sync.problems[0] ?? "", path: "/finance/day" });
+      if (sync.problems.length) out.push({ id: "posting", sig: sync.problems.join("|"), level: "high", group: "الحسابات", title: `${sync.problems.length} حاجة ما اترحلتش للحسابات`, detail: sync.problems[0] ?? "", path: "/finance/pos-audit" });
       if (pendingEntries.length) out.push({ id: "entries:pending", sig: pendingEntries.map((e) => e.id).join(), level: "warn", group: "الحسابات", title: `${pendingEntries.length} قيد أو مصروف مستني الاعتماد`, detail: names(pendingEntries.map((e) => e.memo)), path: "/finance/journal", focus: pendingEntries[0]?.memo });
     }
 

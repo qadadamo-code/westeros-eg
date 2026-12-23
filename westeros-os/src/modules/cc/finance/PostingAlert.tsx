@@ -27,7 +27,7 @@ function Inner() {
   const ack = () => { try { sessionStorage.setItem(KEY, sig); } catch { /* private mode */ } bump((n) => n + 1); };
   return (
     <Dialog open onClose={ack} size="sm" title="⚠️ في حاجات ما اترحلتش للحسابات"
-      footer={<div className="flex w-full gap-2"><Button className="flex-1" variant="secondary" onClick={ack}>شفتها</Button><Button className="flex-1" onClick={() => { ack(); nav("/finance/day"); }}>افتح قفل اليوم</Button></div>}>
+      footer={<div className="flex w-full gap-2"><Button className="flex-1" variant="secondary" onClick={ack}>شفتها</Button><Button className="flex-1" onClick={() => { ack(); nav("/finance/pos-audit"); }}>افتح تدقيق الورديات</Button></div>}>
       <p className="mb-3 text-[13.5px] text-ink-2">الترحيل بيحاول تاني لوحده مع كل حركة. صلّح السبب وهي بتترحل لحالها.</p>
       <ul className="grid max-h-[50vh] gap-2 overflow-auto">
         {s.problems.slice(0, 30).map((p, i) => (

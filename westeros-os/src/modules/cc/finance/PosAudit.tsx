@@ -88,7 +88,9 @@ export default function PosAudit() {
   const diff = sum((z) => z.cash.difference ?? 0);
   // مستنية الترحيل بجد = يومها اتقفل وهي لسه ما اترحلتش. وردية في اليوم المفتوح بتترحل مع إقفال اليوم، فمش تنبيه (Saqr 2026-12-19)
   const dayClosed = (s: Row["s"]) => !!s.closedAt && closesForDevice(dayCloses.filter((r) => r.branchId === s.branchId), s.device).some((r) => dayCloseOf(r).toAt >= s.closedAt!);
-  const waiting = closed.filter((r) => !r.docId && cairoDay(r.s.openedAt) >= POS_FROM && dayClosed(r.s)).length;
+  // وردية من غير ولا فاتورة ما لهاش قيد مبيعات أصلاً، فمش «مستنية» (Saqr 2026-12-23)
+  const empty = (r: Row) => !!r.z && !r.z.sales.count && !r.z.returns.count;
+  const waiting = closed.filter((r) => !r.docId && !empty(r) && cairoDay(r.s.openedAt) >= POS_FROM && dayClosed(r.s)).length;
 
   const KIND = { discount: { label: "خصم", tone: "warn" as const, icon: <BadgePercent /> }, void: { label: "إلغاء صنف", tone: "danger" as const, icon: <XCircle /> }, return: { label: "مرتجع", tone: "neutral" as const, icon: <Undo2 /> } };
 
@@ -102,7 +104,7 @@ export default function PosAudit() {
     { key: "diff", header: "عجز / زيادة", align: "end", cell: (r) => { const d = r.z?.cash.difference ?? 0; return r.z ? <span className={`num font-semibold ${d < 0 ? "text-danger" : d > 0 ? "text-ok" : "text-muted"}`} dir="ltr">{fmt(d, "—")}</span> : "—"; } },
     { key: "st", header: "الحسابات", cell: (r) => r.s.status === "open" ? <Badge size="sm" tone="primary">مفتوحة</Badge>
       : r.entryId ? <Link to={`/finance/journal?entry=${r.entryId}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline"><BookOpen className="size-3.5" />اترحلت</Link>
-      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : dayClosed(r.s) ? <Badge size="sm" tone="warn">مستنية الترحيل</Badge> : <Badge size="sm" tone="neutral">بتترحل مع إقفال اليوم</Badge> },
+      : cairoDay(r.s.openedAt) < POS_FROM ? <Badge size="sm" tone="neutral">قبل الربط</Badge> : empty(r) ? <Badge size="sm" tone="neutral">ما فيها مبيعات</Badge> : dayClosed(r.s) ? <Badge size="sm" tone="warn">مستنية الترحيل</Badge> : <Badge size="sm" tone="neutral">بتترحل مع إقفال اليوم</Badge> },
   ];
   const ccols: Column<Check>[] = [
     { key: "k", header: "النوع", cell: (c) => <Badge size="sm" tone={KIND[c.kind].tone}>{KIND[c.kind].label}</Badge> },

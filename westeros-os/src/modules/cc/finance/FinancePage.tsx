@@ -18,7 +18,6 @@ import { useReviews } from "./reviews";
 import { useFinPerms } from "./perms";
 import { AreaGate } from "../useAccess";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
-import DayClose from "./DayClose";
 import DeliveryRecon from "./DeliveryRecon";
 import VisaMachines from "./VisaMachines";
 import PartnerSettlements from "../partners/Settlements";
@@ -124,7 +123,7 @@ export default function FinancePage() {
         <Route path="pay-methods" element={<Navigate to="/finance/settings?tab=pay" replace />} />
         <Route path="sales-pay" element={<Navigate to="/finance/settings?tab=pay" replace />} />
         <Route path="buying-pay" element={<Navigate to="/finance/settings?tab=pay&side=buying" replace />} />
-        <Route path="day" element={gate("finance.sales", <DayClose />)} />
+        <Route path="day" element={<Navigate to="/finance/selling" replace />} />
         <Route path="delivery-recon" element={gate("finance.sales", <DeliveryRecon />)} />
         <Route path="visa" element={gate("finance.sales", <VisaMachines />)} />
         <Route path="partners" element={gate("finance.sales", <PartnerSettlements readOnly={false} />)} />
