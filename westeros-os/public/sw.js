@@ -1,5 +1,5 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1"; // 2026-12-22: item photos kept on the device // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
+const VERSION = "sufra-os-v1"; // 2026-12-23: answered approvals close everywhere // 2026-12-22: item photos kept on the device // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -81,6 +81,8 @@ async function decide(d, action) {
   if (!row) return false;
   if (row.status !== "pending") {
     await self.registration.showNotification("الطلب اتقفل قبل كده", { body: row.status === "approved" ? "حد وافق عليه" : row.status === "declined" ? "حد رفضه" : "اتلغى", tag: "approval-" + row.id, silent: true });
+    await new Promise((r) => setTimeout(r, 2500));
+    (await self.registration.getNotifications({ tag: "approval-" + row.id })).forEach((n) => n.close());
     return true;
   }
   const m = Array.isArray(ms) ? ms[0] : null;
@@ -94,6 +96,9 @@ async function decide(d, action) {
   const act = row.data && row.data.action && row.data.action.kind ? row.data.action.kind : "action";
   fetch(a.url + "/rest/v1/audit_log", { method: "POST", headers: h, body: JSON.stringify({ restaurant_id: row.restaurant_id, actor_id: m.id, action: action === "approve" ? "approval." + act : "approval.declined", entity: "approval", data: { action: row.data.action, label: row.data.label, remote: true, notification: true, requestedBy: row.data.by, reason: row.data.reason } }) }).catch(() => undefined);
   await self.registration.showNotification(action === "approve" ? "✅ اتوافق على الطلب" : "❌ اترفض الطلب", { body: (row.data && row.data.label) || "", tag: "approval-" + row.id, silent: true });
+  // the answer shows a moment and goes away by itself (Saqr 2026-12-23)
+  await new Promise((r) => setTimeout(r, 2500));
+  (await self.registration.getNotifications({ tag: "approval-" + row.id })).forEach((n) => n.close());
   return true;
 }
 self.addEventListener("notificationclick", (e) => {

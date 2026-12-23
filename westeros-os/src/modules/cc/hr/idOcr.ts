@@ -5,7 +5,7 @@
  * - جواز السفر: السطرين اللي تحت (MRZ) فيهم الاسم بالإنجليزي وتاريخ الميلاد والنوع ورقم الجواز.
  * The parsing helpers are pure so they are tested without a browser.
  */
-import { asciiDigits, findEgId, repairEgId, type EgIdInfo, type Gender } from "./egId";
+import { asciiDigits, cardDigits, findEgId, repairEgId, type EgIdInfo, type Gender } from "./egId";
 
 export interface CardRead {
   name: string;
@@ -238,7 +238,7 @@ async function readTurned(img: HTMLCanvasElement, kind: "national" | "passport",
         if (text && data.confidence > best.conf) best = { text, conf: data.confidence };
         if (best.conf >= 70) break;
       }
-      lines.push(best.text);
+      lines.push(cardDigits(best.text));
     }
   } finally { await ara.terminate(); }
   const text = lines.join("\n");
@@ -260,7 +260,7 @@ async function readTurned(img: HTMLCanvasElement, kind: "national" | "passport",
       // windows around where it is printed, each read at a few sizes; the reads vote
       for (const z of back ? BACK_ZONES : FRONT_ZONES) for (const t of [48, 56, 64]) reads.push((await num.recognize(zoneImage(img, W, H, z, t))).data.text);
     } finally { await num.terminate(); }
-    id = repairEgId([...reads, lines[k] ?? ""]) ?? id;
+    id = repairEgId([...reads.map(cardDigits), lines[k] ?? ""]) ?? id;
   }
   return { name, address, number: id?.id ?? "", id, birthDate: id?.birthDate ?? null, gender: id?.gender ?? null, face: back ? null : face, image, raw: text, side: back ? "back" : "front" };
 }

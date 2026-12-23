@@ -1,3 +1,5 @@
+import type { Repo } from "@/data/repo";
+import { closeApprovalRing } from "../hall/staffPush";
 /**
  * موافقة المدير من موبايله (Saqr 2026-12-04): الكاشير بيطلب، موبايلات المديرين اللي معاهم «يستقبل طلبات الموافقة على
  * موبايله» بترن كل 3 ثواني (وإشعار لو مقفول)، والمدير يشوف مين طلب والسبب ويوافق بالرقم السري أو يرفض. مدة الرنين
@@ -23,6 +25,15 @@ export interface ApprovalData {
   approvedBy?: { id: string; name: string; role: string } | null;
   decidedBy?: string | null;
   decidedAt?: string | null;
+}
+/**
+ * الرد وصل (Saqr 2026-12-23): whoever answers closes the request's notification on every approver's and the requester's phone,
+ * not only the requester's screen (it may be closed)
+ */
+export function ringOff(repo: Repo, restaurantId: string | undefined, req: Pick<StaffRequest, "id" | "data">, status: "approved" | "declined", decidedBy: string): void {
+  if (!restaurantId) return;
+  const d = approvalOf(req);
+  closeApprovalRing(repo, restaurantId, [...new Set([...(d.to ?? []), d.byId].filter(Boolean))], { id: req.id, status, data: { ...req.data, decidedBy } });
 }
 export const approvalOf = (r: Pick<StaffRequest, "data">) => r.data as unknown as ApprovalData;
 

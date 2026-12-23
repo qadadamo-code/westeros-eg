@@ -102,3 +102,16 @@ function bestFix(s: string, today?: string): { info: EgIdInfo; cost: number } | 
   }
   return null;
 }
+
+/**
+ * أرقام البطاقة المصرية مكتوبة بالهندي (Saqr 2026-12-23): «٥» شكلها دايرة فالقارئ بيطلعها صفر إنجليزي (0 / O)،
+ * و«٠» نقطة صغيرة. In a read that is mostly Arabic-Indic digits, a Latin 0/O is the ٥ and a dot between digits is the ٠.
+ */
+export function cardDigits(s: string): string {
+  return s.split("\n").map((line) => {
+    const indic = (line.match(/[٠-٩]/g) ?? []).length;
+    const latin = (line.match(/[1-9]/g) ?? []).length;
+    if (!indic || indic < latin) return line;
+    return line.replace(/[0OoΟо]/g, "٥").replace(/(?<=[٠-٩])\s*[.·•]\s*(?=[٠-٩])/g, "٠");
+  }).join("\n");
+}

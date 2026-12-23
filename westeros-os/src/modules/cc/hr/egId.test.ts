@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeEgId, findEgId } from "./egId";
+import { cardDigits, decodeEgId, findEgId } from "./egId";
 
 describe("decodeEgId", () => {
   it("decodes century, birth date, governorate and gender", () => {
@@ -26,5 +26,18 @@ describe("repairEgId", () => {
   it("fixes zeros read as fives and votes between reads", async () => {
     const { repairEgId } = await import("./egId");
     expect(repairEgId(["29551510112345", "29541510112345", "39551565162345"], "2026-12-12")?.id).toBe("29501010112345");
+  });
+});
+
+describe("cardDigits", () => {
+  it("reads a Latin 0 among Arabic-Indic digits as ٥", () => {
+    expect(cardDigits("٢٩0٠١٠١")).toBe("٢٩٥٠١٠١");
+    expect(cardDigits("٣ O ١")).toBe("٣ ٥ ١");
+  });
+  it("leaves a read in Latin digits alone", () => {
+    expect(cardDigits("29501010101234")).toBe("29501010101234");
+  });
+  it("reads a dot between Arabic-Indic digits as ٠", () => {
+    expect(cardDigits("٢٩.١")).toBe("٢٩٠١");
   });
 });

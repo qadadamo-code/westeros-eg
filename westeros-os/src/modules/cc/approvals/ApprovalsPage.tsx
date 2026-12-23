@@ -15,7 +15,7 @@ import { PageHeader } from "@/shell/PageHeader";
 import { Badge, Button, Card, Dialog, EmptyState, PinPad, useToast } from "@/ui";
 import { listsOf } from "../lib";
 import { verifyApprover } from "./ApprovalInbox";
-import { approvalOf, fresh } from "./remote";
+import { ringOff, approvalOf, fresh } from "./remote";
 import { requestOf } from "../staffbuy/model";
 import { answerRequest } from "../staffbuy/ops";
 import { formatMoney } from "@/lib/money";
@@ -119,6 +119,7 @@ export default function ApprovalsPage() {
       return true;
     }
     await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
+    ringOff(repo, restaurant?.id, req, "approved", m.name);
     void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
     toast({ tone: "success", title: `تمت الموافقة (${m.name})` });
     setOpen(null);
@@ -129,12 +130,14 @@ export default function ApprovalsPage() {
     const cur = await db.get("staffRequests", req.id);
     if (!cur || cur.status !== "pending") return void toast({ title: "الطلب اتلغى أو حد تاني رد عليه", tone: "warn" });
     await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
+    ringOff(repo, restaurant?.id, req, "approved", m.name);
     void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, notification: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
     toast({ tone: "success", title: `تمت الموافقة (${m.name})` });
   };
   const decline = async (req: StaffRequest) => {
     const d = approvalOf(req);
     await db.update("staffRequests", req.id, { status: "declined", data: { ...req.data, decidedBy: staff?.name ?? "", decidedAt: new Date().toISOString() } });
+    ringOff(repo, restaurant?.id, req, "declined", staff?.name ?? "");
     void db.audit("approval.declined", "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, staff?.id ?? null).catch(() => undefined);
     setOpen(null);
   };

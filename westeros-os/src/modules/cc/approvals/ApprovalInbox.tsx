@@ -13,7 +13,7 @@ import { Button, Dialog, PinPad, useToast } from "@/ui";
 import { pushSupported, subscribeStaff } from "../hall/staffPush";
 import { listsOf } from "../lib";
 import { memberCan } from "../perms";
-import { approvalOf, fresh } from "./remote";
+import { ringOff, approvalOf, fresh } from "./remote";
 import type { Repo } from "@/data/repo";
 import type { Membership, MfgLists } from "@/data/types";
 import { approverIdsFor, permFor } from "@/auth/approval";
@@ -205,6 +205,7 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
     }
     answered.add(req.id);
     await db.update("staffRequests", req.id, { status: "approved", data: { ...req.data, approvedBy: { id: m.id, name: m.name, role: m.role }, decidedBy: m.name, decidedAt: new Date().toISOString() } });
+    ringOff(repo, restaurant?.id, req, "approved", m.name);
     void db.audit(`approval.${String(d.action.kind ?? "action")}`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, m.id).catch(() => undefined);
     toast({ tone: "success", title: "تمت الموافقة" });
     return true;
@@ -215,6 +216,7 @@ function Ask({ req, more }: { req: StaffRequest; more: number }) {
     try {
       answered.add(req.id);
       await db.update("staffRequests", req.id, { status: "declined", data: { ...req.data, decidedBy: staff.name, decidedAt: new Date().toISOString() } });
+    ringOff(repo, restaurant?.id, req, "declined", staff.name);
       void db.audit(`approval.declined`, "approval", null, { action: d.action, label: d.label, remote: true, requestedBy: d.by, reason: d.reason }, staff.id).catch(() => undefined);
     } finally {
       setBusy(false);
