@@ -43,7 +43,8 @@ const minLeft = (...xs: (Units | null)[]): Units | null => xs.reduce<Units | nul
 export function drawStateOf(x: { today: string; pay: PayRules; salary: number; advanceLimit: number; drawLimit: number; buyLimit: number; advances: Pick<StaffRequest, "amount" | "createdAt" | "status">[]; buys: Pick<StaffRequest, "amount" | "createdAt" | "status">[] }): DrawState {
   const period = x.pay.drawPeriod === "week" ? "week" : "month";
   const from = periodStart(x.today, period);
-  const inP = (r: Pick<StaffRequest, "createdAt">) => { const d = cairoDay(r.createdAt); return d >= from && d <= x.today; };
+  // the open work day can run past midnight (Saqr 2026-12-24), so anything after the period start counts
+  const inP = (r: Pick<StaffRequest, "createdAt">) => cairoDay(r.createdAt) >= from;
   const advT = x.advances.filter((r) => (r.status === "approved" || r.status === "used") && inP(r)).reduce((a, r) => a + r.amount, 0);
   const buyT = x.buys.filter((r) => r.status === "used" && inP(r)).reduce((a, r) => a + r.amount, 0);
   const advFrom = x.advanceLimit > 0 ? "file" : x.salary > 0 && x.pay.advancePct > 0 ? "pct" : null;

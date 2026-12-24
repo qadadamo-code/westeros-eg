@@ -112,3 +112,17 @@ function cairoHourAt(day: string, hour: number): number {
   // fixedRange gives 05:00 Cairo of that date; move from 5 to the hour
   return Date.parse(fixedRange(day).from) + (hour - 5) * 3_600_000;
 }
+
+/**
+ * يوم السلف (Saqr 2026-12-24): «يوم الخميس» بيخلص بإقفال اليوم مش بالساعة.
+ * The open day after the last close stays the same day until it is closed (past midnight and past 5 AM),
+ * for one day at most; with no close at all the clock rule stays.
+ */
+export function closeDayOf(closes: StaffRequest[], now = Date.now()): string {
+  const o = openDayStart(closes, now);
+  const last = lastCloseOf(closes);
+  if (!last) return o.day;
+  const next = addDay(last.day);
+  if (o.day > next && o.day <= addDay(next)) return next;
+  return o.day;
+}

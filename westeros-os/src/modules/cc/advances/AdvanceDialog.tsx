@@ -15,7 +15,7 @@ import type { Membership, Shift } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { Button, Dialog, PinPad, Select, useToast } from "@/ui";
 import { MoneyKeypad } from "@/modules/pos/components/bits";
-import { today } from "../finance/ui";
+import { closeDayOf, useDayCloses } from "@/modules/pos/workDays";
 import { advanceRules, askAdvance, payAdvance, type AdvanceData } from "./advance";
 import { finEmployeeOf } from "../finance/posSync";
 
@@ -36,14 +36,16 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const req = useRow("staffRequests", reqId).data;
+  // Saqr 2026-12-24: يوم السلف بيخلص بإقفال اليوم بتاع الجهاز ده مش بالساعة
+  const closes = useDayCloses(shift.branchId, shift.device);
   const who = people.find((m) => m.id === memberId) ?? null;
 
   useEffect(() => {
     if (!memberId) return setRule(null);
     let on = true;
-    const t = setTimeout(() => void advanceRules(db, memberId, amount, today()).then((r) => on && setRule(r)).catch(() => undefined), 250);
+    const t = setTimeout(() => void advanceRules(db, memberId, amount, closeDayOf(closes)).then((r) => on && setRule(r)).catch(() => undefined), 250);
     return () => { on = false; clearTimeout(t); };
-  }, [db, memberId, amount]);
+  }, [db, memberId, amount, closes]);
 
   const base = async (): Promise<AdvanceData> => ({ name: who?.name ?? "", cashier: staff?.name ?? "", cashierId: staff?.id ?? null, finEmployeeId: await finEmployeeOf(db, memberId).catch(() => null), shiftId: shift.id, device: shift.device });
   const sendToEmployee = async () => {
