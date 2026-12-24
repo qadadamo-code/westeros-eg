@@ -165,6 +165,8 @@ const MANAGERS: Role[] = ["owner", "admin", "manager"];
 
 /** Who can approve each action with their PIN. */
 export function approversFor(_a: Action): Role[] {
+  // سلفة موظف (Saqr 2026-12-24): أي حد عنده «اعتماد طلبات الموارد البشرية» من قائمة المستخدمين، مهما كان مستواه
+  if (_a.kind === "staff.advance") return [...ROLES];
   // Today every sensitive action is approved by a manager or above; kept per-action so a restaurant
   // can later let e.g. a head cashier approve small refunds.
   return MANAGERS;
