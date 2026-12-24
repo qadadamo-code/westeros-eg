@@ -2,14 +2,15 @@
  * الكاشير: «سلفة موظف» من الدرج (Mohammed 2026-12-12). يختار الموظف والمبلغ، وبعدين:
  *  - يبعت للموظف يوافق من موبايله (بيستنى هنا لحد ما يرد، من غير ريفرش)، أو
  *  - الموظف يدخل رقمه السري على جهاز الكاشير (Saqr 2026-12-18، كان المدير بالنيابة عنه).
- * بعد الموافقة «اصرف» بيطلب موافقة مدير (Saqr 2026-12-24)، وبعدين بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف
- * وبيطبع وصل استلام يمضي عليه الموظف.
+ * Saqr 2026-12-24: الرقم السري يا رقم الموظف يا رقم مدير (صلاحية «الموافقة على سلف الموظفين من الدرج»)، واحد منهم بيكفي.
+ * بعد الموافقة «اصرف» بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف، وبيطبع وصل استلام يمضي عليه الموظف.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Check, Hourglass, ShieldCheck, Smartphone, X } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useApproval } from "@/auth/approval";
-import { useDb, useRepo, useRow } from "@/data/hooks";
+import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
+import { listsOf } from "../lib";
+import { memberCan } from "../perms";
 import type { Membership, Shift } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
 import { Button, Dialog, PinPad, Select, useToast } from "@/ui";
@@ -25,7 +26,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const repo = useRepo();
   const { staff, restaurant } = useSession();
   const { toast } = useToast();
-  const approve = useApproval();
+  const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const people = useMemo(() => members.filter((m) => m.active && m.role !== "owner").sort((a, b) => a.name.localeCompare(b.name, "ar")), [members]);
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState<Units>(0);
@@ -56,17 +57,14 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
       setBusy(false);
     }
   };
-  const pay = async (id: string | null) => {
+  const pay = async (id: string | null, boss: { id: string; name: string } | null = null) => {
     const r = id ? await db.get("staffRequests", id) : null;
     if (!r) return;
-    // Saqr 2026-12-24: بعد موافقة الموظف، موافقة المدير (رقمه السري أو من موبايله) قبل ما الفلوس تطلع
-    const boss = await approve({ kind: "staff.advance" }, `سلفة ${who?.name ?? ""} · ${egp(r.amount)}`);
-    if (!boss) return;
     setBusy(true);
     try {
-      await payAdvance(db, shift, r, boss.id);
+      await payAdvance(db, shift, r, boss?.id ?? null);
       toast({ tone: "success", title: `اتصرفت سلفة ${who?.name ?? ""}`, description: egp(r.amount) });
-      onPaid({ employee: who?.name ?? "", amount: r.amount, approver: boss.name });
+      onPaid({ employee: who?.name ?? "", amount: r.amount, approver: boss?.name ?? null });
     } catch (e) {
       toast({ tone: "error", title: "ما اتصرفتش", description: String((e as Error).message ?? e) });
     } finally {
@@ -77,13 +75,17 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const employeePin = async (pin: string) => {
     if (!restaurant || !memberId) return false;
     const m = await repo.auth.verifyPin(restaurant.id, memberId, pin).catch(() => null);
-    if (!m) {
-      // Saqr 2026-12-24: دخّل رقم المدير هنا. الخطوة دي للموظف، والمدير بيوافق بعدها في شاشة لوحده
-      const other = await repo.auth.verifyAnyPin(restaurant.id, pin).catch(() => null);
-      return setErr(other && other.id !== memberId ? `ده الرقم السري بتاع ${other.name}. هنا ${who?.name ?? "الموظف"} يدخل رقمه هو، والمدير بيوافق في الخطوة اللي بعدها` : "الرقم السري غلط"), false;
+    if (m) {
+      const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: m.id, name: m.name } });
+      await pay(r.id);
+      return true;
     }
-    const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: m.id, name: m.name } });
-    await pay(r.id);
+    // أو رقم المدير (Saqr 2026-12-24 20:40): صلاحية «الموافقة على سلف الموظفين من الدرج» في الأدوار
+    const boss = await repo.auth.verifyAnyPin(restaurant.id, pin).catch(() => null);
+    if (!boss) return setErr("الرقم السري غلط"), false;
+    if (boss.role !== "owner" && !memberCan(boss, lists, "pos.advanceApprove")) return setErr(`${boss.name}: مش عنده صلاحية «الموافقة على سلف الموظفين من الدرج»`), false;
+    const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: boss.id, name: boss.name } });
+    await pay(r.id, { id: boss.id, name: boss.name });
     return true;
   };
 
@@ -94,7 +96,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
       {reqId && req ? (
         <div className="grid gap-4 text-center">
           {status === "pending" ? <><Hourglass className="mx-auto size-10 text-gold" /><p className="text-[15px] font-semibold">مستنيين {who?.name} يوافق من موبايله على {egp(req.amount)}</p><p className="text-[13px] text-muted">الشاشة دي هتتحدث لوحدها أول ما يرد.</p>
-            <div className="grid grid-cols-2 gap-2"><Button variant="secondary" icon={<ShieldCheck />} onClick={() => (setReqId(null), setMgr(true))}>يدخل رقمه السري هنا</Button><Button variant="ghost" icon={<X />} onClick={() => void db.update("staffRequests", req.id, { status: "cancelled" }).then(onClose)}>إلغاء الطلب</Button></div></> : null}
+            <div className="grid grid-cols-2 gap-2"><Button variant="secondary" icon={<ShieldCheck />} onClick={() => (setReqId(null), setMgr(true))}>رقم الموظف أو المدير هنا</Button><Button variant="ghost" icon={<X />} onClick={() => void db.update("staffRequests", req.id, { status: "cancelled" }).then(onClose)}>إلغاء الطلب</Button></div></> : null}
           {status === "approved" ? <><Check className="mx-auto size-10 text-ok" /><p className="text-[15px] font-semibold">{who?.name} وافق على {egp(req.amount)}</p><Button size="lg" loading={busy} onClick={() => void pay(req.id)}>اصرف وافتح الدرج</Button></> : null}
           {status === "declined" ? <><X className="mx-auto size-10 text-danger" /><p className="text-[15px] font-semibold">{who?.name} رفض السلفة</p><Button variant="secondary" onClick={onClose}>تمام</Button></> : null}
           {status === "used" ? <p className="text-[15px] font-semibold">اتصرفت.</p> : null}
@@ -104,7 +106,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
           <Steps at={1} />
           <p className="text-center text-[14px]"><b>{who?.name}</b> بيوافق على سلفة <b>{egp(amount)}</b></p>
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. الحد مش بيسمح بالسلفة دي.</p> : null}
-          <p className="text-center text-[13.5px] font-semibold">الموظف {who?.name} يدخل رقمه السري (مش المدير)</p>
+          <p className="text-center text-[13.5px] font-semibold">الرقم السري بتاع {who?.name} أو بتاع المدير</p>
           <PinPad onComplete={employeePin} error={err} size="md" disabled={!!rule?.problem} />
           <Button variant="ghost" onClick={() => setMgr(false)}>رجوع</Button>
         </div>
@@ -116,7 +118,7 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}</p> : rule?.left != null ? <p className="text-[13px] text-muted">المتاح له الشهر ده: {egp(rule.left)}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             <Button icon={<Smartphone />} disabled={!ready || !!rule?.problem} loading={busy} onClick={() => void sendToEmployee()}>يوافق من موبايله</Button>
-            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready || !!rule?.problem} onClick={() => setMgr(true)}>رقمه السري هنا</Button>
+            <Button variant="secondary" icon={<ShieldCheck />} disabled={!ready || !!rule?.problem} onClick={() => setMgr(true)}>رقم الموظف أو المدير هنا</Button>
           </div>
         </div>
       )}
@@ -124,9 +126,9 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   );
 }
 
-/** السلفة 3 خطوات (Saqr 2026-12-24): الموظف يوافق، وبعده المدير، وبعدين الصرف والوصل */
+/** خطوات السلفة (Saqr 2026-12-24): المبلغ، موافقة الموظف أو المدير، الصرف والوصل */
 function Steps({ at }: { at: number }) {
-  const all = ["المبلغ", "موافقة الموظف", "موافقة المدير", "الصرف والوصل"];
+  const all = ["المبلغ", "موافقة الموظف أو المدير", "الصرف والوصل"];
   return (
     <ol className="flex flex-wrap items-center justify-center gap-1.5 text-[12px]">
       {all.map((t, i) => (
