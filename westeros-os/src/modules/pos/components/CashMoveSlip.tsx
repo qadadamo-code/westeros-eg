@@ -13,8 +13,8 @@ const CSS = `
 .cms .sig span{flex:1;border-top:1px solid #000;padding-top:.5mm;text-align:center}
 `;
 
-export interface CashMoveSlip { restaurant: string; kind: "in" | "out" | "no_sale"; amount: number; reason: string; cashier: string; approver?: string | null; shift?: string | null; at: string }
-const TITLE = { in: "إيصال إيداع في الدرج", out: "إيصال صرف من الدرج", no_sale: "فتح الدرج بدون بيع" } as const;
+export interface CashMoveSlip { restaurant: string; kind: "in" | "out" | "no_sale" | "advance"; amount: number; reason: string; cashier: string; employee?: string | null; approver?: string | null; shift?: string | null; at: string }
+const TITLE = { in: "إيصال إيداع في الدرج", out: "إيصال صرف من الدرج", no_sale: "فتح الدرج بدون بيع", advance: "إيصال استلام سلفة" } as const;
 
 export function CashMoveSlipView({ s }: { s: CashMoveSlip }) {
   return (
@@ -26,11 +26,13 @@ export function CashMoveSlipView({ s }: { s: CashMoveSlip }) {
       <div className="row"><span>التاريخ</span><span className="n">{formatStamp(s.at)}</span></div>
       {s.shift ? <div className="row"><span>الوردية</span><span>{s.shift}</span></div> : null}
       {s.kind !== "no_sale" ? <div className="row big"><span>المبلغ</span><span className="n">{formatMoney(s.amount as Units, { lang: "ar", bare: true })}</span></div> : null}
+      {s.employee ? <div className="row big"><span>الموظف</span><span>{s.employee}</span></div> : null}
       {s.reason ? <div className="row"><span>السبب</span><span>{s.reason}</span></div> : null}
       <div className="hr" />
       <div className="row"><span>الكاشير</span><span>{s.cashier}</span></div>
       {s.approver && s.approver !== s.cashier ? <div className="row"><span>الموافقة</span><span>{s.approver}</span></div> : null}
-      <div className="sig"><span>المستلم</span><span>الكاشير</span></div>
+      {s.kind === "advance" ? <p style={{ margin: "2mm 0 0" }}>أقر أنا {s.employee} باستلام المبلغ أعلاه سلفة تُخصم من راتبي.</p> : null}
+      <div className="sig"><span>{s.kind === "advance" ? "توقيع الموظف" : "المستلم"}</span>{s.kind === "advance" && s.approver ? <span>المدير</span> : null}<span>الكاشير</span></div>
     </div>
   );
 }

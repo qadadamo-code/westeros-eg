@@ -2,11 +2,13 @@
  * الكاشير: «سلفة موظف» من الدرج (Mohammed 2026-12-12). يختار الموظف والمبلغ، وبعدين:
  *  - يبعت للموظف يوافق من موبايله (بيستنى هنا لحد ما يرد، من غير ريفرش)، أو
  *  - الموظف يدخل رقمه السري على جهاز الكاشير (Saqr 2026-12-18، كان المدير بالنيابة عنه).
- * بعد الموافقة «اصرف» بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف.
+ * بعد الموافقة «اصرف» بيطلب موافقة مدير (Saqr 2026-12-24)، وبعدين بيطلع الفلوس من الدرج ويترحّل على حساب سلف الموظف
+ * وبيطبع وصل استلام يمضي عليه الموظف.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Check, Hourglass, ShieldCheck, Smartphone, X } from "lucide-react";
 import { useSession } from "@/auth/session";
+import { useApproval } from "@/auth/approval";
 import { useDb, useRepo, useRow } from "@/data/hooks";
 import type { Membership, Shift } from "@/data/types";
 import { formatMoney, type Units } from "@/lib/money";
@@ -18,11 +20,12 @@ import { finEmployeeOf } from "../finance/posSync";
 
 const egp = (u: Units) => formatMoney(u, { lang: "ar" });
 
-export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shift; members: Membership[]; onClose: () => void; onPaid: () => void }) {
+export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shift; members: Membership[]; onClose: () => void; onPaid: (info: { employee: string; amount: Units; approver: string | null }) => void }) {
   const db = useDb();
   const repo = useRepo();
   const { staff, restaurant } = useSession();
   const { toast } = useToast();
+  const approve = useApproval();
   const people = useMemo(() => members.filter((m) => m.active && m.role !== "owner").sort((a, b) => a.name.localeCompare(b.name, "ar")), [members]);
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState<Units>(0);
@@ -56,11 +59,14 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const pay = async (id: string | null) => {
     const r = id ? await db.get("staffRequests", id) : null;
     if (!r) return;
+    // Saqr 2026-12-24: بعد موافقة الموظف، موافقة المدير (رقمه السري أو من موبايله) قبل ما الفلوس تطلع
+    const boss = await approve({ kind: "staff.advance" }, `سلفة ${who?.name ?? ""} · ${egp(r.amount)}`);
+    if (!boss) return;
     setBusy(true);
     try {
-      await payAdvance(db, shift, r, null);
+      await payAdvance(db, shift, r, boss.id);
       toast({ tone: "success", title: `اتصرفت سلفة ${who?.name ?? ""}`, description: egp(r.amount) });
-      onPaid();
+      onPaid({ employee: who?.name ?? "", amount: r.amount, approver: boss.name });
     } catch (e) {
       toast({ tone: "error", title: "ما اتصرفتش", description: String((e as Error).message ?? e) });
     } finally {

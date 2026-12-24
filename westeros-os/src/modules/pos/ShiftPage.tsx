@@ -286,6 +286,14 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
       back();
     }
   }, [busyOp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const printSlip = (slip: CashMoveSlip) => {
+    try {
+      const node = <CashMoveSlipView s={slip} />;
+      const printer = viaStation(opsSetup, opsSetup.receiptPrinterId);
+      if (!printer) printNode(node, "80");
+      else void queueNodePrint(db, printer, node, staff?.id ?? null).catch(() => printNode(node, printer.paper ?? "80"));
+    } catch { /* الطباعة ما توقفش الحركة */ }
+  };
   const doMove = async (kind: CashMoveKind, amount: Units, reason: string) => {
     if (!shift) return;
     let approver: string | null = moveBy.current;
@@ -298,10 +306,7 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
     // وصل صغير لحركة الإيداع والصرف على طابعة الفواتير (Saqr 2026-12-23)
     if (kind !== "no_sale") try {
       const slip: CashMoveSlip = { restaurant: restaurant?.name.ar ?? "", kind, amount, reason, cashier: staff?.name ?? "", approver: approver ? (names.get(approver)?.name ?? null) : null, shift: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null, at: new Date().toISOString() };
-      const node = <CashMoveSlipView s={slip} />;
-      const printer = viaStation(opsSetup, opsSetup.receiptPrinterId);
-      if (!printer) printNode(node, "80");
-      else void queueNodePrint(db, printer, node, staff?.id ?? null).catch(() => printNode(node, printer.paper ?? "80"));
+      printSlip(slip);
     } catch { /* الطباعة ما توقفش الحركة */ }
     // إيداع وصرف وفتح بدون بيع بيفتحوا الدرج المربوط في طابعة الفواتير (Saqr 2026-12-04)
     void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined);
@@ -369,7 +374,7 @@ export default function ShiftPage({ embed }: { embed?: { op: string; key: number
         </div>
       </Dialog>
       <SafeMoveDialog dir={safeDlg} max={safeDlg === "toSafe" && xr ? xr.cash.expected : null} onClose={() => setSafeDlg(null)} onDone={(a, n) => safeDlg && void doSafe(safeDlg, a, n)} />
-      {advOpen && shift ? <AdvanceDialog shift={shift} members={[...names.values()]} onClose={() => setAdvOpen(false)} onPaid={() => { setAdvOpen(false); void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined); }} /> : null}
+      {advOpen && shift ? <AdvanceDialog shift={shift} members={[...names.values()]} onClose={() => setAdvOpen(false)} onPaid={(a) => { setAdvOpen(false); printSlip({ restaurant: restaurant?.name.ar ?? "", kind: "advance", amount: a.amount, reason: "سلفة موظف", employee: a.employee, cashier: staff?.name ?? "", approver: a.approver, shift: shift.openedBy ? (names.get(shift.openedBy)?.name ?? null) : null, at: new Date().toISOString() }); void openCashDrawer(db, opsSetup, staff?.id ?? null).catch(() => undefined); }} /> : null}
       <MoveDialog setReasons={drawerReasons} kind={dlg === "in" || dlg === "out" || dlg === "no_sale" ? dlg : null} onClose={() => setDlg(null)} onDone={(a, r) => void doMove(dlg as CashMoveKind, a, r)} />
       <Dialog
         open={dlg === "device"}

@@ -149,7 +149,9 @@ export type Action =
   /** استلام منتج مصنع بدون ستيكر (Saqr 2026-12-18): بصلاحية «اعتماد استلام بدون ستيكر» */
   | { kind: "supply.noSticker" }
   /** شاشة الإيصالات الإلكترونية ETA (Saqr 2026-12-20): بصلاحية «شاشة الإيصالات الإلكترونية (ETA)»، وغير كده الرقم السري لحد عنده الصلاحية */
-  | { kind: "eta.open" };
+  | { kind: "eta.open" }
+  /** سلفة موظف من الدرج (Saqr 2026-12-24): بعد موافقة الموظف، موافقة مدير كمان */
+  | { kind: "staff.advance" };
 
 export type Decision = { ok: true } | { ok: false; needs: "approval"; approvers: Role[] } | { ok: false; needs: "denied" };
 
@@ -199,6 +201,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
     case "price.override":
       return isManager ? { ok: true } : can(role, "orders.edit") ? need() : { ok: false, needs: "denied" };
     case "shift.other":
+    case "staff.advance":
       return isManager ? { ok: true } : need();
     case "safe.move":
     case "safe.receive":
