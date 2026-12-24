@@ -77,7 +77,11 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const employeePin = async (pin: string) => {
     if (!restaurant || !memberId) return false;
     const m = await repo.auth.verifyPin(restaurant.id, memberId, pin).catch(() => null);
-    if (!m) return setErr("الرقم السري غلط"), false;
+    if (!m) {
+      // Saqr 2026-12-24: دخّل رقم المدير هنا. الخطوة دي للموظف، والمدير بيوافق بعدها في شاشة لوحده
+      const other = await repo.auth.verifyAnyPin(restaurant.id, pin).catch(() => null);
+      return setErr(other && other.id !== memberId ? `ده الرقم السري بتاع ${other.name}. هنا ${who?.name ?? "الموظف"} يدخل رقمه هو، والمدير بيوافق في الخطوة اللي بعدها` : "الرقم السري غلط"), false;
+    }
     const r = await askAdvance(db, { memberId, branchId: shift.branchId, amount, data: await base(), onBehalf: { id: m.id, name: m.name } });
     await pay(r.id);
     return true;
@@ -97,14 +101,16 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
         </div>
       ) : mgr ? (
         <div className="grid gap-3">
+          <Steps at={1} />
           <p className="text-center text-[14px]"><b>{who?.name}</b> بيوافق على سلفة <b>{egp(amount)}</b></p>
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}. الحد مش بيسمح بالسلفة دي.</p> : null}
-          <p className="text-center text-[13.5px] font-semibold">الرقم السري بتاع {who?.name}</p>
+          <p className="text-center text-[13.5px] font-semibold">الموظف {who?.name} يدخل رقمه السري (مش المدير)</p>
           <PinPad onComplete={employeePin} error={err} size="md" disabled={!!rule?.problem} />
           <Button variant="ghost" onClick={() => setMgr(false)}>رجوع</Button>
         </div>
       ) : (
         <div className="grid gap-3">
+          <Steps at={0} />
           <Select label="الموظف" value={memberId} onChange={(e) => setMemberId(e.target.value)} options={[{ value: "", label: "— اختار الموظف —" }, ...people.map((m) => ({ value: m.id, label: m.name }))]} />
           <MoneyKeypad value={amount} onChange={setAmount} />
           {rule?.problem ? <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-warn">{rule.problem}</p> : rule?.left != null ? <p className="text-[13px] text-muted">المتاح له الشهر ده: {egp(rule.left)}</p> : null}
@@ -115,5 +121,17 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
         </div>
       )}
     </Dialog>
+  );
+}
+
+/** السلفة 3 خطوات (Saqr 2026-12-24): الموظف يوافق، وبعده المدير، وبعدين الصرف والوصل */
+function Steps({ at }: { at: number }) {
+  const all = ["المبلغ", "موافقة الموظف", "موافقة المدير", "الصرف والوصل"];
+  return (
+    <ol className="flex flex-wrap items-center justify-center gap-1.5 text-[12px]">
+      {all.map((t, i) => (
+        <li key={t} className={i === at ? "rounded-full bg-gold/15 px-2.5 py-1 font-semibold text-gold" : i < at ? "rounded-full bg-ok/10 px-2.5 py-1 text-ok" : "rounded-full bg-surface-3 px-2.5 py-1 text-muted"}>{i + 1}. {t}</li>
+      ))}
+    </ol>
   );
 }
