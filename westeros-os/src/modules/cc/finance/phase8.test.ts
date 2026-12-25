@@ -66,7 +66,7 @@ describe("sales, payroll and tax on the books", async () => {
   await submitEntry(db, null, { date: "2026-10-01", memo: "cap", branchId: null, lines: [{ account: acc["110101"], debit: 9_000_000, credit: 0 }, { account: acc["3101"], debit: 0, credit: 9_000_000 }] }, boss);
 
   it("a sales day posts one entry; a second one for the same day is refused; cancelling reverses it", async () => {
-    const day = { date: "2026-10-05", branchId: null, ...sale({ payments: [{ accountId: acc["110101"], amount: 1_076_000 }, { accountId: acc["110401"], amount: 570_000 }] }) };
+    const day = { date: "2026-10-05", branchId: null, ...sale({ payments: [{ accountId: acc["110101"], amount: 1_076_000 }, { accountId: acc["11040101"], amount: 570_000 }] }) };
     const doc = await postSalesDay(db, day, boss);
     expect(salesOf(doc).diff).toBe(0);
     expect(await balance("4101")).toBe(-1_000_000);
@@ -80,8 +80,8 @@ describe("sales, payroll and tax on the books", async () => {
   });
 
   it("a Talabat settlement clears the receivable into the bank less the commission and its tax", async () => {
-    await postSettlement(db, { fromId: acc["110401"], toId: acc["110101"], date: "2026-10-20", received: 456_000, commission: 100_000, commissionVat: 14_000, feeId: acc["6301"], ref: "W42", note: "", branchId: null }, boss);
-    expect(await balance("110401")).toBe(0);
+    await postSettlement(db, { fromId: acc["11040101"], toId: acc["110101"], date: "2026-10-20", received: 456_000, commission: 100_000, commissionVat: 14_000, feeId: acc["6301"], ref: "W42", note: "", branchId: null }, boss);
+    expect(await balance("11040101")).toBe(0);
     expect(await balance("6301")).toBe(100_000);
     expect(await balance("1110")).toBe(14_000);
   });

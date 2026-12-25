@@ -2,7 +2,7 @@
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronsDownUp, ChevronsUpDown, FileText, ListTree, Lock, Merge, MoreVertical, Pencil, Plus, Power, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronsDownUp, ChevronsUpDown, FileText, ListTree, Lock, Merge, MoreVertical, Pencil, Plus, Power, Search, Sparkles, Trash2, Truck } from "lucide-react";
 import { useDb } from "@/data/hooks";
 import type { FinAccount } from "@/data/financeTypes";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ import { useFinPerms } from "./perms";
 import { balanceOf, CASHFLOWS, deleteProblem, duplicateOf, isDebit, KINDS, MAX_LEVEL, movement, moveProblem, nextCode, rollup, typeInfo, TYPES, usageOf } from "./tree";
 import { AccountSelect, Amount, BranchSelect, fmt, fromText, periodLabel, periodOf, PeriodPicker, PrintButton, printTable, toText, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
+import { planTidy, runTidy, GROUPS } from "../partners/chartTidy";
 import { baseOf, currencyName, isForeign } from "./currency";
 
 const err = (e: unknown) => String((e as Error).message ?? e);
@@ -37,6 +38,7 @@ export default function Chart() {
   const [move, setMove] = useState<FinAccount | null>(null);
   const [merge, setMerge] = useState<FinAccount | null>(null);
   const [del, setDel] = useState<FinAccount | null>(null);
+  const [tidy, setTidy] = useState(false);
   const [stmt, setStmt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -87,7 +89,7 @@ export default function Chart() {
 
   return (
     <div className="grid gap-4">
-      <Toolbar collapse fold actions={<>{canEdit ? <Button icon={<Plus />} onClick={() => setEdit({ row: null, parent: null })}>إضافة حساب</Button> : null}</>} more={<><Button variant="secondary" icon={<ChevronsUpDown />} onClick={() => toLevel(MAX_LEVEL)}>فتح الكل</Button><Button variant="secondary" icon={<ChevronsDownUp />} onClick={() => toLevel(1)}>قفل الكل</Button>{canEdit ? <ExcelImport fields={IMPORT_FIELDS} run={(sheet, dry) => importAccounts(db, sheet, dry)} skipNote="من غير كود صحيح، أو كود جديد من غير اسم أو من غير أب." /> : null}<ExportButton file="شجرة-الحسابات" head={["الكود", "اسم الحساب", "الاسم بالإنجليزية", "كود الأب", "المستوى", "النوع", "الطبيعة", "تجميعي أو نهائي", "الحالة", "الرصيد"]} rows={exportRows} /><PrintButton onClick={print} /></>}>
+      <Toolbar collapse fold actions={<>{canEdit ? <Button icon={<Plus />} onClick={() => setEdit({ row: null, parent: null })}>إضافة حساب</Button> : null}</>} more={<><Button variant="secondary" icon={<ChevronsUpDown />} onClick={() => toLevel(MAX_LEVEL)}>فتح الكل</Button><Button variant="secondary" icon={<ChevronsDownUp />} onClick={() => toLevel(1)}>قفل الكل</Button>{canShape ? <Button variant="secondary" icon={<Truck />} onClick={() => setTidy(true)}>ترتيب شركات التوصيل</Button> : null}{canEdit ? <ExcelImport fields={IMPORT_FIELDS} run={(sheet, dry) => importAccounts(db, sheet, dry)} skipNote="من غير كود صحيح، أو كود جديد من غير اسم أو من غير أب." /> : null}<ExportButton file="شجرة-الحسابات" head={["الكود", "اسم الحساب", "الاسم بالإنجليزية", "كود الأب", "المستوى", "النوع", "الطبيعة", "تجميعي أو نهائي", "الحالة", "الرصيد"]} rows={exportRows} /><PrintButton onClick={print} /></>}>
         <Input label="بحث" wrapClassName="fin-wide" className="w-52" icon={<Search />} placeholder="كود أو اسم" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="النوع" className="w-40" value={type} onChange={(e) => setType(e.target.value)} options={[{ value: "", label: "كل الأنواع" }, ...TYPES.map((t) => ({ value: t.id, label: t.ar }))]} />
         <Select label="الحالة" className="w-32" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: "active", label: "نشط" }, { value: "stopped", label: "موقوف" }, { value: "all", label: "الكل" }]} />
@@ -169,6 +171,7 @@ export default function Chart() {
       {move ? <MoveDialog key={move.id} fin={fin} row={move} onClose={() => setMove(null)} /> : null}
       {merge ? <MergeDialog key={merge.id} fin={fin} row={merge} onClose={() => setMerge(null)} /> : null}
       {del ? <DeleteDialog key={del.id} fin={fin} row={del} onClose={() => setDel(null)} /> : null}
+      {tidy ? <TidyDialog fin={fin} onClose={() => setTidy(false)} /> : null}
       {stmt ? (
         <Dialog open onClose={() => setStmt(null)} size="2xl" title="كشف حساب"
           footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => nav(`/finance/reports/ledger?account=${stmt}`)}>فتح في صفحة كاملة</Button><Button onClick={() => setStmt(null)}>رجوع للشجرة</Button></div>}>
@@ -296,6 +299,38 @@ function DeleteDialog({ fin, row, onClose }: { fin: Fin; row: FinAccount; onClos
     <Dialog open onClose={onClose} size="sm" title={`حذف ${row.code} · ${row.name.ar}`}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{problem ? "إغلاق" : "إلغاء"}</Button>{problem ? null : <Button variant="danger" loading={busy} onClick={() => act(() => removeAccount(db, row), "تم حذف الحساب")}>حذف</Button>}</div>}>
       <p className="text-[14.5px]">{problem || (twin ? `ده حساب مكرر وفاضي، وشغله بيتعمل على الحساب ${twin.code} · ${twin.name.ar}. هل تريد حذفه؟ تقدر ترجعه من السجل والاسترجاع.` : "الحساب ليس عليه حركات وليس تحته حسابات. هل تريد حذفه؟ تقدر ترجعه من السجل والاسترجاع.")}</p>
+    </Dialog>
+  );
+}
+
+/** ترتيب شركات التوصيل والطلبات (Saqr 2026-12-25): shows what will change, then does it */
+function TidyDialog({ fin, onClose }: { fin: Fin; onClose: () => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const plan = useMemo(() => planTidy(fin.accounts, fin.entries, fin.settings as never), [fin.accounts, fin.entries, fin.settings]);
+  const nothing = !plan.renameRoot && plan.groups.apps && plan.groups.fleets && !plan.moves.length && !plan.removes.length;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await runTidy(db);
+      toast({ tone: r.problems.length ? "warn" : "success", title: r.problems.length ? "اتعمل جزء، وفيه حاجات ما اتعملتش" : "اترتبت حسابات شركات التوصيل والطلبات", description: r.problems.join("\n") || undefined, duration: r.problems.length ? 15000 : 5000 });
+      if (!r.problems.length) onClose();
+    } catch (e) { toast({ tone: "error", title: "تعذر التنفيذ", description: err(e) }); } finally { setBusy(false); }
+  };
+  const li = "flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13.5px]";
+  return (
+    <Dialog open onClose={onClose} size="lg" title="ترتيب حسابات شركات التوصيل والطلبات" description="ده اللي هيتغيّر. الحركات والأرصدة زي ما هي، الحسابات بتتنقل بحركاتها."
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!plan.root || !!nothing} onClick={go}>نفّذ</Button></div>}>
+      {!plan.root ? <EmptyState compact icon={<Truck />} title="حساب «مستحقات شركات التوصيل» مش مربوط" body="اربطه من ربط الحسابات الأول." /> : nothing ? <EmptyState compact icon={<Truck />} title="الحسابات مترتبة بالفعل" /> : (
+        <div className="grid gap-3">
+          {plan.renameRoot ? <div className={li}><Pencil className="size-4 text-muted" />{plan.root.code} «{plan.root.name.ar}» ← «شركات التوصيل والطلبات»</div> : null}
+          {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).filter((g) => !plan.groups[g]).map((g) => <div key={g} className={li}><Plus className="size-4 text-ok" />مجموعة جديدة «{GROUPS[g].name}»</div>)}
+          {plan.moves.length ? <div className="grid gap-1.5"><b className="text-[13px] text-muted">حساب كل شركة</b>{plan.moves.map((m) => <div key={m.acc.id} className={li}><ArrowLeftRight className="size-4 text-muted" />{m.acc.code} «{m.acc.name.ar}» ← «{m.name}» تحت {GROUPS[m.to].name}</div>)}</div> : null}
+          {plan.removes.length ? <div className="grid gap-1.5"><b className="text-[13px] text-muted">حسابات فاضية مكررة هتتحذف</b>{plan.removes.map((a) => <div key={a.id} className={li}><Trash2 className="size-4 text-danger" />{a.code} «{a.name.ar}» (مفيش عليه حركات)</div>)}</div> : null}
+          {plan.keeps.length ? <div className="grid gap-1.5"><b className="text-[13px] text-muted">هتفضل زي ما هي</b>{plan.keeps.map((k) => <div key={k.acc.id} className={li}><Lock className="size-4 text-muted" />{k.acc.code} «{k.acc.name.ar}»: {k.why}</div>)}</div> : null}
+        </div>
+      )}
     </Dialog>
   );
 }

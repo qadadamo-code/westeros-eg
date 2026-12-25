@@ -15,6 +15,7 @@ import { partyAccount } from "../finance/parties";
 import { saveSettings, settingsOf } from "../finance/ops";
 import { journalContext } from "../finance/journalOps";
 import { payMethodsOf } from "../finance/payMethods";
+import { GROUPS, groupOf, isGroup, partnerAccountName } from "./chartTidy";
 import { collectViaOf, newPartner, partnersOf, partsOf, settlesLater, type Partner } from "./model";
 import type { Units } from "@/lib/money";
 
@@ -25,11 +26,17 @@ async function account(db: Db, have: string | null | undefined, key: string, lin
     const j = await journalContext(db);
     if (have && j.byId.has(have)) return have;
     if (!j.accounts.length) return null;
-    return (await partyAccount(db, { key, linkType, linkId: p.id, name, kind: key === "aggregators" ? "customer" : undefined })).id;
+    return (await partyAccount(db, { key, linkType, linkId: p.id, name, kind: key.startsWith("aggregators") ? "customer" : undefined })).id;
   } catch (e) {
     problems.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
     return have ?? null;
   }
+}
+
+async function groupKey(db: Db, p: Partner): Promise<string> {
+  const key = GROUPS[groupOf(p)].key;
+  const j = await journalContext(db);
+  return j.accounts.some((a) => a.code === j.settings.links[key] && isGroup(a, groupOf(p))) ? key : "aggregators";
 }
 
 /** activates (or saves the changes of) a company; returns it with the ids of what was made, and what could not be done */
@@ -45,7 +52,9 @@ export async function activatePartner(db: Db, input: Partner, opts: { branches: 
     p.history = [...(before.history ?? []), { from: today(), commissionPct: before.commissionPct ?? 0, fixedFee: before.fixedFee ?? 0, commissionVatPct: before.commissionVatPct ?? 0 }];
 
   // الحسابات
-  p.receivableId = await account(db, p.receivableId, "aggregators", "partner", p, `مستحقات ${p.name}`, problems);
+  // تحت «برامج الطلبات» أو «شركات خدمة التوصيل» لما يكونوا موجودين (Saqr 2026-12-25)
+  const recKey = await groupKey(db, p);
+  p.receivableId = await account(db, p.receivableId, recKey, "partner", p, partnerAccountName(p), problems);
   if (p.kind === "app") {
     p.commissionId = await account(db, p.commissionId, "exp.selling", "partner-commission", p, `عمولة ${p.name}`, problems);
     if (p.discountBearer !== "them") p.discountId = await account(db, p.discountId, "exp.selling", "partner-discount", p, `خصومات ${p.name}`, problems);
