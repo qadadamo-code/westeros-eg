@@ -16,6 +16,7 @@ import { balanceOf, CASHFLOWS, deleteProblem, duplicateOf, isDebit, KINDS, MAX_L
 import { AccountSelect, Amount, BranchSelect, fmt, fromText, periodLabel, periodOf, PeriodPicker, PrintButton, printTable, toText, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { planTidy, runTidy, GROUPS } from "../partners/chartTidy";
+import { AccountIcon } from "./AccountIcon";
 import { baseOf, currencyName, isForeign } from "./currency";
 
 const err = (e: unknown) => String((e as Error).message ?? e);
@@ -127,6 +128,7 @@ export default function Chart() {
                           </button>
                         ) : <span className="size-6 shrink-0" />}
                         <button type="button" className="flex min-w-0 items-center gap-2 text-start" onClick={() => (a.postable ? setStmt(a.id) : toggle(a.code))}>
+                          <AccountIcon a={a} linked={!!linkedTo(a, fin)} />
                           <span className="num shrink-0 text-muted" dir="ltr">{a.code}</span>
                           <span className={cn("truncate", !a.postable && "font-bold", lvl === 1 && "text-[15.5px]")}>{a.name.ar}</span>
                         </button>
