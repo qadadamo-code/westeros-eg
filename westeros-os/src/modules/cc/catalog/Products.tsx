@@ -278,7 +278,8 @@ function ProductDialog({ product, cc, readOnly, onClose, nav }: { product: MfgPr
         await db.insert("mfgProducts", { ...fields, code: nextCode, recipeType: "main", lines: [], packaging: [], stockItemId: item.id, active: true, sort: prod.products.length + 1 });
       }
       toast({ tone: "success", title: "تم حفظ المنتج" });
-      onClose();
+      // كرت صنف موجود بيضل مفتوح بعد الحفظ (الخروج بـ x، والتنقل بالسابق/التالي) — Saqr 2026-12-25
+      if (!product) onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
     } finally {

@@ -195,7 +195,8 @@ function SaleDialog({ item, recipe, cats, items, cc, readOnly, onClose, nav }: {
       if (recipe) await db.update("recipes", recipe.id, { lines: clean, updatedBy: db.actorId });
       else if (clean.length) await db.insert("recipes", { ownerType: "menu_item", ownerId: row.id, scopeItemId: null, lines: clean, yieldQty: 1, method: "", updatedBy: db.actorId });
       toast({ tone: "success", title: "تم حفظ الصنف" });
-      onClose();
+      // كرت صنف موجود بيضل مفتوح بعد الحفظ (الخروج بـ x، والتنقل بالسابق/التالي) — Saqr 2026-12-25
+      if (!item) onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
     } finally {

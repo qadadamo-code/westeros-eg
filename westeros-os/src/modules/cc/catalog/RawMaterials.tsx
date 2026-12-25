@@ -256,7 +256,8 @@ export function RawDialog({ item, cc, cats, readOnly, onClose, onSaved, nav }: {
         onSaved?.(made);
       }
       toast({ tone: "success", title: "تم حفظ مادة الخام" });
-      onClose();
+      // كرت صنف موجود بيضل مفتوح بعد الحفظ (الخروج بـ x، والتنقل بالسابق/التالي) — Saqr 2026-12-25
+      if (!item) onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
     } finally {
