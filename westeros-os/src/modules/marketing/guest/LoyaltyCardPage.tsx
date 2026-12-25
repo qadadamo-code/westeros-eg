@@ -3,6 +3,7 @@
  * refer-a-friend. Sign-in for the demo is OTP-less (phone + the number of any past order); production sends a
  * one-time code over WhatsApp (marketing/DESIGN.md → "Guest sign-in").
  */
+import { guestBase } from "@/lib/site";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Copy, Crown, Gift, LogOut, Share2, Sparkles, Ticket, Wallet } from "lucide-react";
@@ -205,7 +206,7 @@ function CardView({ card, slug, venue, api, proof, onSignOut }: { card: LoyaltyC
   const tier = card.tier;
   const color = tier?.color ?? venue?.color ?? "#0d5a53";
   const value = card.points * card.program.pointValue;
-  const link = `${window.location.origin}${import.meta.env.BASE_URL}r/${slug}/me`;
+  const link = `${window.location.origin}${guestBase()}r/${slug}/me`;
   const share = card.customer.referralCode ? clickToChatUrl(null, referralShareText(lang, venue?.name ?? "", card.customer.referralCode, link, lang === "ar" ? "٥٠ ج خصم" : "EGP 50 off")) : null;
   return (
     <>
@@ -366,7 +367,7 @@ function PointsToCode({ card, slug, api, proof }: { card: LoyaltyCard; slug: str
     }
   };
   const copy = async (code: string) => { try { await navigator.clipboard.writeText(code); setCopied(code); setTimeout(() => setCopied(""), 1500); } catch { /* the code is on screen */ } };
-  const orderLink = `${import.meta.env.BASE_URL ?? "/"}r/${slug}`;
+  const orderLink = `${guestBase()}r/${slug}`;
   return (
     <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
       <p className="inline-flex items-center gap-2 font-bold"><Ticket className="size-5 text-brass-text" />{L("حوّل نقاطك لبروموكود", "Turn points into a promo code")}</p>

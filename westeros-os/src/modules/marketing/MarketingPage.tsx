@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { lazy, Suspense, useMemo } from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { BarChart3, BadgePercent, Coins, Gift, LayoutDashboard, Megaphone, Rocket, Sparkles, Star, Workflow } from "lucide-react";
@@ -109,10 +110,10 @@ function Overview() {
       </div>
       <Section title={L("صفحات الزبون", "Guest pages")} icon={<Sparkles />}>
         <div className="flex flex-wrap gap-2 text-[14px]">
-          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${import.meta.env.BASE_URL}r/${slug}/me`} target="_blank" rel="noreferrer">{L("كارت الولاء", "Loyalty card")} ↗</a>
-          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${import.meta.env.BASE_URL}r/${slug}/gift`} target="_blank" rel="noreferrer">{L("اشتري كارت هدية", "Buy a gift card")} ↗</a>
-          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${import.meta.env.BASE_URL}r/${slug}`} target="_blank" rel="noreferrer">{L("المنيو أونلاين بالعروض", "Online menu with offers")} ↗</a>
-          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${import.meta.env.BASE_URL}r/${slug}/t/ZM05`} target="_blank" rel="noreferrer">{L("منيو QR (ترابيزة ٥)", "QR menu (table 5)")} ↗</a>
+          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${guestBase()}r/${slug}/me`} target="_blank" rel="noreferrer">{L("كارت الولاء", "Loyalty card")} ↗</a>
+          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${guestBase()}r/${slug}/gift`} target="_blank" rel="noreferrer">{L("اشتري كارت هدية", "Buy a gift card")} ↗</a>
+          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${guestBase()}r/${slug}`} target="_blank" rel="noreferrer">{L("المنيو أونلاين بالعروض", "Online menu with offers")} ↗</a>
+          <a className="rounded-full border border-line px-3 py-2 font-semibold hover:bg-surface-2" href={`${guestBase()}r/${slug}/t/ZM05`} target="_blank" rel="noreferrer">{L("منيو QR (ترابيزة ٥)", "QR menu (table 5)")} ↗</a>
         </div>
       </Section>
     </div>

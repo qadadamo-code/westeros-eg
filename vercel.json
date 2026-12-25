@@ -13,6 +13,10 @@
       "destination": "/api/attendance-push?cmd=getrequest"
     },
     {
+      "source": "/order/((?!assets/).*)",
+      "destination": "/app/index.html"
+    },
+    {
       "source": "/app/((?!assets/).*)",
       "destination": "/app/index.html"
     },

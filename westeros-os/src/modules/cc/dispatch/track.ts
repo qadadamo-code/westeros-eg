@@ -2,6 +2,7 @@
  * لينك متابعة التوصيل للزبون (Saqr 2026-12-11، المرحلة 2): /r/:slug/d/:orderId بيتبعت على واتساب ببلاش (wa.me)،
  * والزبون يشوف مرحلة طلبه، الوقت المتوقع، المندوب ومكانه، كود التسليم، وبعد ما يستلم يقيّم.
  */
+import { guestBase } from "@/lib/site";
 import type { Repo } from "@/data/repo";
 import type { Order } from "@/data/types";
 
@@ -24,7 +25,7 @@ export interface TrackInfo {
 }
 
 export const trackUrl = (slug: string, orderId: string, origin = typeof location !== "undefined" ? location.origin : "") =>
-  `${origin}${import.meta.env.BASE_URL ?? "/"}r/${slug}/d/${orderId}`;
+  `${origin}${guestBase()}r/${slug}/d/${orderId}`;
 
 const intl = (phone: string) => phone.replace(/\D/g, "").replace(/^0/, "20");
 /** رسالة واتساب جاهزة للزبون: الكاشير أو المشرف أو المندوب بيدوس «ابعت» من موبايله */

@@ -4,6 +4,7 @@
  * out by the till itself). Cloud: guest_shop / guest_online_place / guest_online_status (migration 0115).
  * Local (demo): the same rules on the browser's own rows.
  */
+import { guestBase } from "@/lib/site";
 import type { Repo } from "@/data/repo";
 import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
 import type { MfgLists, OnlineDine, OnlinePay, OnlineSetup } from "@/data/productionTypes";
@@ -53,7 +54,7 @@ export const dineUrl = (slug: string, branchId: string | null, table: string, or
   `${shopUrl(slug, origin)}?dine=${encodeURIComponent(branchId ?? "")}&t=${encodeURIComponent(table)}`;
 
 /** the ordering link of a restaurant */
-export const shopUrl = (slug: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${import.meta.env.BASE_URL ?? "/"}r/${slug}`;
+export const shopUrl = (slug: string, origin = typeof location !== "undefined" ? location.origin : "") => `${origin}${guestBase()}r/${slug}`;
 
 export type ShopZone = Pick<DeliveryZoneRow, "id" | "slug" | "branchId" | "name" | "fee" | "minOrder" | "freeOver" | "etaMin" | "etaMax" | "sort"> & { geometry?: DeliveryZoneRow["geometry"] };
 export type ShopBranch = Pick<Branch, "id" | "name" | "address" | "phone" | "isDefault" | "isCentral" | "openingHours">;

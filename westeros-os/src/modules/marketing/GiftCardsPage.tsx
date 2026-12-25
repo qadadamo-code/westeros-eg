@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { useMemo, useState } from "react";
 import { Gift, Plus, Search, Wallet } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -49,7 +50,7 @@ export default function GiftCardsPage() {
             {L("بيع كارت", "Sell a card")}
           </Button>
         ) : null}
-        <a className="inline-flex h-11 items-center rounded-xl border border-line px-4 font-semibold hover:bg-surface-2" href={`${import.meta.env.BASE_URL}r/${restaurant?.slug ?? ""}/gift`} target="_blank" rel="noreferrer">
+        <a className="inline-flex h-11 items-center rounded-xl border border-line px-4 font-semibold hover:bg-surface-2" href={`${guestBase()}r/${restaurant?.slug ?? ""}/gift`} target="_blank" rel="noreferrer">
           {L("صفحة الشراء أونلاين ↗", "Online purchase page ↗")}
         </a>
       </div>

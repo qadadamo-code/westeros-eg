@@ -5,6 +5,7 @@
  * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
+import { guestBase, isOrderSite } from "@/lib/site";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { offModsOf } from "@/data/channels";
 import { fileToDataUrl } from "@/modules/hr/image";
@@ -26,7 +27,7 @@ import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
-  ADDR_KINDS, LANG_KEY, addrOk, branchState, branchTitle, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  ADDR_KINDS, LANG_KEY, addrOk, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
 } from "./shopKit";
 
@@ -53,6 +54,16 @@ export default function ShopPage() {
   // لون العلامة من ملف الشركة (Saqr 2026-12-25)، وإلا لون المطعم
   const color = shop?.online.brand?.color || shop?.restaurant.brandColor;
   useShopTheme(color);
+  // موقع الطلب تطبيق لوحده (Saqr 2026-12-25): اسمه وأيقونته وتثبيته منفصلين عن السيستم
+  useEffect(() => {
+    if (!shop || !isOrderSite()) return;
+    const name = nmL(shop.restaurant.name, "ar");
+    document.title = name;
+    document.querySelectorAll('meta[name="apple-mobile-web-app-title"], meta[name="application-name"]').forEach((m) => m.setAttribute("content", name));
+    let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!link) { link = document.createElement("link"); link.rel = "manifest"; document.head.appendChild(link); }
+    link.href = `/api/order-manifest?slug=${encodeURIComponent(slug)}&name=${encodeURIComponent(name)}&color=${encodeURIComponent(color ?? "")}`;
+  }, [shop, slug, color]);
   // صفحة متابعة الطلب بتلبس نفس اللون
   useEffect(() => { if (shop) saveJSON(`westeros.online.brand.${slug}`, { color, ratePoints: shop.online.ratePoints ?? 10 }); }, [shop, slug, color]);
 
@@ -110,7 +121,7 @@ function HelloCard({ h, t, lang, money, slug, compact }: { h: OnlineHello | null
   const pts = Math.max(0, h.points ?? 0);
   const value = pts * (h.pointValue ?? 0);
   if (compact) return (
-    <a href={`${import.meta.env.BASE_URL ?? "/"}r/${slug}/me`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brass/15 px-2.5 py-1 text-[12.5px] font-bold">
+    <a href={`${guestBase()}r/${slug}/me`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brass/15 px-2.5 py-1 text-[12.5px] font-bold">
       <Star className="size-3.5 text-brass" />{t("أهلاً", "Hi")} {h.firstName}{tier ? ` · ${tier}` : ""} · <span className="num">{pts}</span> {t("نقطة", "pts")}
     </a>
   );
@@ -162,7 +173,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const zone = shop.zones.find((z) => z.id === (addr?.zoneId || hereZone)) ?? null;
   const [pickBranch, setPickBranchS] = useState<string>((dine && shop.branches.some((b) => b.id === dine.branchId) ? dine.branchId : null) ?? o.branchId ?? main ?? tills[0]?.id ?? "");
   const setPickBranch = (id: string) => { if (!dine) setPickBranchS(id); };
-  const branchId = mode === "delivery" ? zone?.branchId ?? o.branchId ?? main ?? null : pickBranch || main || null;
+  // an area whose branch is closed for now goes to the nearest open branch (Saqr 2026-12-25)
+  const branchId = mode === "delivery" ? openBranchFor(shop, zone?.branchId ?? o.branchId ?? main ?? null, zone?.id) : pickBranch || main || null;
   const branch = shop.branches.find((b) => b.id === branchId) ?? null;
   const menu = useMemo(() => shopMenu(shop, mode, branchId), [shop, mode, branchId]);
 
@@ -378,7 +390,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         <div dir={dir} className="grid gap-2">
           {addrs.map((a) => {
             const z = shop.zones.find((x) => x.id === a.zoneId);
-            const b = shop.branches.find((x) => x.id === z?.branchId);
+            const b = shop.branches.find((x) => x.id === openBranchFor(shop, z?.branchId ?? null, z?.id));
             return (
               <button key={a.id} type="button" onClick={() => donePick(a.id)} className={cn("grid gap-0.5 rounded-2xl border p-3 text-start", a.id === addrId ? "border-brass bg-brass/10" : "border-line bg-surface")}>
                 <span className="flex items-center gap-2 font-bold"><MapPin className="size-4 shrink-0 text-brass" />{addrTitle(a, lang)}<span className="text-[12.5px] font-semibold text-muted">· {nm(z?.name)}</span></span>

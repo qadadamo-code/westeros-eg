@@ -1,4 +1,5 @@
 /** /r/:slug/gift — buy an e-gift card: amount, from/to, message → pay (payments intent API) → the card with its QR. */
+import { guestBase } from "@/lib/site";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Gift, MessageCircle } from "lucide-react";
@@ -85,7 +86,7 @@ export default function GiftPage() {
       saveJSON(DRAFT(restaurantSlug), { ...d, code });
       const pi = await createPaymentIntent(repo, {
         restaurantId: venue.id, restaurantSlug, kind: "gift_card", purposeRef: code, amount: d.amount, currency: "EGP", customer: { name: d.buyer.name, phone: normalizePhone(d.buyer.phone)! }, note: L("كارت هدية", "Gift card"),
-        returnUrl: `${window.location.origin}${import.meta.env.BASE_URL}r/${restaurantSlug}/gift?pi={pi}`, lang,
+        returnUrl: `${window.location.origin}${guestBase()}r/${restaurantSlug}/gift?pi={pi}`, lang,
       });
       if (pi.redirectUrl) window.location.assign(pi.redirectUrl);
     } catch {

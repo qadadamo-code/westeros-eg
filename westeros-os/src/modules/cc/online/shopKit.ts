@@ -175,3 +175,16 @@ export function branchState(b: Pick<ShopBranch, "openingHours"> | null | undefin
 }
 /** «فرع مدينة نصر» من غير ما تتكرر كلمة فرع */
 export const branchTitle = (name: string, lang: Lang) => (/^(فرع|branch)\s/i.test(name.trim()) ? name.trim() : `${lang === "ar" ? "فرع" : "Branch"} ${name.trim()}`);
+
+/**
+ * إغلاق الفرع مؤقتاً (Saqr 2026-12-25): an area whose branch is closed for now is served by the nearest open branch
+ * (from the area's middle, else from the closed branch). Returns the branch itself when it is not paused.
+ */
+export function openBranchFor(shop: Pick<Shop, "zones" | "branches">, branchId: string | null, zoneId?: string | null): string | null {
+  const b = shop.branches.find((x) => x.id === branchId);
+  if (!b || !pauseOf(b)) return branchId;
+  const z = shop.zones.find((x) => x.id === zoneId);
+  const from = (z?.geometry ? geometryCenter(z.geometry) : null) ?? (branchId ? branchPoint(shop, branchId) : null);
+  const open = shop.branches.filter((x) => !x.isCentral && x.id !== branchId && !pauseOf(x));
+  return byDistance(shop, open, from)[0]?.id ?? branchId;
+}

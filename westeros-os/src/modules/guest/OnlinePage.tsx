@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { startTransition, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Bike, CalendarClock, CalendarDays, Clock3, CreditCard, MapPin, Phone, ShoppingBag, Smartphone, Store, Wallet } from "lucide-react";
@@ -153,7 +154,7 @@ function OnlineView() {
             items: cart.map((l) => `${l.qty}× ${loc(menu.items.find((i) => i.id === l.itemId)?.name)}`).join("، "),
             total: formatMoney(totals.total, { lang }),
             payment: payment === "online" ? L("أونلاين", "Online") : payment === "card" ? L("كارت عند الاستلام", "Card on delivery") : L("كاش عند الاستلام", "Cash on delivery"),
-            link: `${window.location.origin}${import.meta.env.BASE_URL}r/${slug}/o/${res.orderId}`,
+            link: `${window.location.origin}${guestBase()}r/${slug}/o/${res.orderId}`,
           },
         })
         .catch(() => undefined);

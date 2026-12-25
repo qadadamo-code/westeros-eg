@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, ImagePlus, MousePointerClick, Plus, ReceiptText, Save, Sparkles, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
@@ -62,8 +63,8 @@ export default function OwnPromosPage() {
           <EmptyState compact icon={<ImagePlus />} title={L("مفيش بانرات", "No banners")} />
         )}
         <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
-          <a className="font-semibold text-primary" href={`${import.meta.env.BASE_URL}r/${restaurant?.slug ?? ""}/t/ZM05`} target="_blank" rel="noreferrer">{L("شوفها على منيو الترابيزة ↗", "See it on a table menu ↗")}</a>
-          <a className="font-semibold text-primary" href={`${import.meta.env.BASE_URL}r/${restaurant?.slug ?? ""}`} target="_blank" rel="noreferrer">{L("وعلى الطلب أونلاين ↗", "and on online ordering ↗")}</a>
+          <a className="font-semibold text-primary" href={`${guestBase()}r/${restaurant?.slug ?? ""}/t/ZM05`} target="_blank" rel="noreferrer">{L("شوفها على منيو الترابيزة ↗", "See it on a table menu ↗")}</a>
+          <a className="font-semibold text-primary" href={`${guestBase()}r/${restaurant?.slug ?? ""}`} target="_blank" rel="noreferrer">{L("وعلى الطلب أونلاين ↗", "and on online ordering ↗")}</a>
         </div>
       </Section>
 

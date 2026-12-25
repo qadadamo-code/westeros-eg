@@ -4,6 +4,7 @@ import { PolicyGate } from "@/modules/cc/hr/PolicyGate";
 import "@/modules/cc/perms";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { routerBase } from "@/lib/site";
 import { createRepo } from "@/data";
 import type { Repo } from "@/data/repo";
 import { DataProvider } from "@/data/hooks";
@@ -116,7 +117,7 @@ function Root() {
 
 export function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    <BrowserRouter basename={routerBase()}>
       <ThemeProvider>
         <LangProvider>
           <ToastProvider>

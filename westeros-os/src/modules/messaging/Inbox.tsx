@@ -3,6 +3,7 @@
  * (bubbles with delivery ticks, quick replies, attach a menu item / offer, send an order status or a template,
  * assign, close, record consent). Click-to-chat messages waiting for a tap are listed under "To send".
  */
+import { guestBase } from "@/lib/site";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -228,7 +229,7 @@ function ConversationPane({ c, consent, onBack }: { c: Conversation; consent: Me
   const w = windowState(c.lastInboundAt);
   const cloud = ms.mode === "cloud" || ms.mode === "bsp";
   const canFreeText = ms.mode !== "off" && (!cloud || w.open) && consent?.status !== "opted_out";
-  const menuLink = `${window.location.origin}${import.meta.env.BASE_URL}r/${session.restaurant?.slug ?? ""}`;
+  const menuLink = `${window.location.origin}${guestBase()}r/${session.restaurant?.slug ?? ""}`;
 
   useEffect(() => {
     if (c.unread) void db.update("conversations", c.id, { unread: 0 });

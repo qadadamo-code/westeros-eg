@@ -7,6 +7,7 @@ import { initPwa } from "@/lib/pwa";
 import { applyLite } from "@/lib/device";
 import { clearStaleTries, reloadIfStale } from "@/shell/ErrorBoundary";
 import { AutoUpdate } from "@/lib/autoUpdate";
+import { isOrderSite, moveGuestLink } from "@/lib/site";
 
 // the fresh mark a stale-build reload adds (shell/ErrorBoundary hardReload) leaves the address once loaded
 try {
@@ -15,6 +16,10 @@ try {
 } catch {
   /* */
 }
+// a customer link inside the system moves to the ordering site (Saqr 2026-12-25)
+const moving = moveGuestLink();
+// the ordering site has its own name and install (ShopPage swaps the manifest)
+if (isOrderSite()) document.querySelector('link[rel="manifest"]')?.remove();
 initPwa();
 applyLite();
 initLatinDigits();
@@ -26,7 +31,7 @@ window.addEventListener("vite:preloadError", (e) => {
 // a load that stayed up for a minute resets the auto-retry backoff of the error screen
 setTimeout(clearStaleTries, 60_000);
 
-createRoot(document.getElementById("root")!).render(
+if (!moving) createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
     <AutoUpdate />

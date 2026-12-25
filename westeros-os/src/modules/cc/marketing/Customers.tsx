@@ -2,6 +2,7 @@
  * الزبائن والولاء (التسويق): كل زبون بنقاطه ومستواه وزياراته، وكارته (QR بموبايله يتمسح في الكاشير).
  * الموظف زبون برضه: لو موبايله في ملف شراء الموظفين بيظهر «موظف» بخصمه ووجبة ورديته.
  */
+import { guestBase } from "@/lib/site";
 import { useMemo, useState } from "react";
 import { Crown, Search, Users } from "lucide-react";
 import { useLive } from "@/data/hooks";
@@ -119,7 +120,7 @@ export default function Customers() {
 function ClubLink() {
   const { restaurant } = useSession();
   if (!restaurant?.slug) return null;
-  const url = `${location.origin}${import.meta.env.BASE_URL}r/${restaurant.slug}/me`;
+  const url = `${location.origin}${guestBase()}r/${restaurant.slug}/me`;
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-3">
       <div className="rounded-xl bg-white p-1.5"><QrSvg value={url} fg="#000" className="size-20" /></div>

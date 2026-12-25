@@ -10,6 +10,7 @@
  *
  * Every write goes through Db (tenant scoped) so other tabs/devices see it live.
  */
+import { guestBase } from "@/lib/site";
 import type { Db } from "@/data/hooks";
 import { recomputeCheck } from "@/data/ops";
 import { lineUnitPrice } from "@/data/pricing";
@@ -738,7 +739,7 @@ export async function sendCampaign(db: Db, campaign: Campaign, ctx: SendContext)
   let sent = 0;
   let queued = 0;
   let failed = 0;
-  const link = `${ctx.origin}${import.meta.env?.BASE_URL ?? "/app/"}r/${ctx.slug}`;
+  const link = `${ctx.origin}${guestBase()}r/${ctx.slug}`;
   for (const c of eligible) {
     const v = pickVariant(campaign.variants, c.id);
     let code: string | null = null;
@@ -833,8 +834,8 @@ export async function runJourneys(db: Db, ctx: SendContext, now = new Date()): P
     for (const c of fresh) {
       const code = promo ? referralCode(`${j.id}:${c.id}:${now.toISOString().slice(0, 7)}`, j.trigger.slice(0, 2).toUpperCase()) : null;
       if (promo && code) await db.insert("couponCodes", { promotionId: promo.id, code, customerId: c.id, campaignId: camp.id, usedAt: null, checkId: null, expiresAt: new Date(now.getTime() + 14 * DAY).toISOString() });
-      const text = renderText(j.text[ctx.lang] || j.text.ar, { name: c.name.split(" ")[0], restaurant: ctx.restaurantName, code, points: c.loyaltyPoints, link: `${ctx.origin}${import.meta.env?.BASE_URL ?? "/app/"}r/${ctx.slug}/me` });
-      const status = await deliver(svc, db, c, text, { code, offer: promo ? (promo.name[ctx.lang] || promo.name.ar) : "", link: `${ctx.origin}${import.meta.env?.BASE_URL ?? "/app/"}r/${ctx.slug}/me`, restaurant: ctx.restaurantName, lang: ctx.lang, channel: j.channel, dedupeKey: `journey:${j.id}:${c.id}:${now.toISOString().slice(0, 7)}` });
+      const text = renderText(j.text[ctx.lang] || j.text.ar, { name: c.name.split(" ")[0], restaurant: ctx.restaurantName, code, points: c.loyaltyPoints, link: `${ctx.origin}${guestBase()}r/${ctx.slug}/me` });
+      const status = await deliver(svc, db, c, text, { code, offer: promo ? (promo.name[ctx.lang] || promo.name.ar) : "", link: `${ctx.origin}${guestBase()}r/${ctx.slug}/me`, restaurant: ctx.restaurantName, lang: ctx.lang, channel: j.channel, dedupeKey: `journey:${j.id}:${c.id}:${now.toISOString().slice(0, 7)}` });
       await db.insert("campaignMessages", { campaignId: camp.id, variantId: "a", customerId: c.id, phone: c.phone, text, code, status, link: clickToChatUrl(c.phone, text), sentAt: status === "queued" ? null : nowIso(), readAt: null, redeemedAt: null, revenue: 0 });
       if (j.trigger === "birthday") {
         const program = await loadProgram(db);

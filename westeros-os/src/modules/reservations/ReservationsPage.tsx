@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -76,7 +77,7 @@ export default function ReservationsPage() {
 
   const copyLink = async () => {
     const slug = session.restaurant?.slug ?? "";
-    const url = `${location.origin}${import.meta.env.BASE_URL}r/${slug}/book`;
+    const url = `${location.origin}${guestBase()}r/${slug}/book`;
     try {
       await navigator.clipboard.writeText(url);
       toast({ title: r("res.copied"), description: url, tone: "success" });

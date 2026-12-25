@@ -1,3 +1,4 @@
+import { isOrderSite } from "./site";
 import { useSyncExternalStore } from "react";
 
 /** Install support for Westeros OS as a home-screen app (Android/desktop prompt, iOS Share → Add to Home Screen). */
@@ -33,7 +34,7 @@ export function initPwa() {
     deferred = null;
     emit();
   });
-  if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.BASE_URL === "/app/") {
+  if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.BASE_URL === "/app/" && !isOrderSite()) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});
       // the saved photos and data stay on the device instead of being cleared when it runs short of room (Saqr 2026-12-22)

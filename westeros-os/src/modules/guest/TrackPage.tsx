@@ -1,3 +1,4 @@
+import { guestBase } from "@/lib/site";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Bike, MapPin, MessageCircle, Phone, Smartphone, Store } from "lucide-react";
@@ -72,7 +73,7 @@ function TrackView() {
     if (!o?.customer) return;
     const ns = NOTIFY[o.stage];
     if (!ns) return;
-    const link = `${window.location.origin}${import.meta.env.BASE_URL}r/${slug}/o/${o.orderId}`;
+    const link = `${window.location.origin}${guestBase()}r/${slug}/o/${o.orderId}`;
     const base = { name: o.customer.name.split(" ")[0], number: o.number, link };
     const vars: Record<NotifyStage, Record<string, string | number>> = {
       received: {},
