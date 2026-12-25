@@ -130,7 +130,7 @@ export default function Chart() {
                           <span className="num shrink-0 text-muted" dir="ltr">{a.code}</span>
                           <span className={cn("truncate", !a.postable && "font-bold", lvl === 1 && "text-[15.5px]")}>{a.name.ar}</span>
                         </button>
-                        {a.system ? <span title="حساب نظام مربوط بقسم في السيستم"><Lock className="size-3.5 shrink-0 text-brass" /></span> : null}
+                        {a.system ? <span title="حساب نظام مربوط بقسم في السيستم"><Lock className="size-3.5 shrink-0 text-brass" /></span> : linkedTo(a, fin) ? <span title={`مربوط بـ ${linkedTo(a, fin)}`}><Lock className="size-3.5 shrink-0 text-brass" /></span> : null}
                         {!a.active ? <Badge size="sm" tone="neutral">موقوف</Badge> : null}
                         {!a.allowManual && a.postable ? <Badge size="sm" tone="info">تلقائي فقط</Badge> : null}
                         {a.branchId ? <Badge size="sm" tone="neutral">{fin.branchName(a.branchId)}</Badge> : null}
@@ -247,7 +247,7 @@ function AccountDialog({ fin, row, parent: firstParent, onClose }: { fin: Fin; r
           {!root && !row?.system ? <Switch checked={d.active} onChange={(v) => setD({ ...d, active: v })} label="نشط" description="الموقوف يختفي من قوائم الاختيار ويبقى في التقارير" /> : null}
         </div>
         <Textarea label="ملاحظات" className="sm:col-span-2" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
-        {row?.system ? <p className="text-[12.5px] text-muted sm:col-span-2">حساب نظام مربوط بقسم في السيستم: تقدر تغير اسمه وخصائصه، ولا يحذف ولا يتوقف.</p> : null}
+        {row?.system ? <p className="text-[12.5px] text-muted sm:col-span-2">حساب نظام مربوط بقسم في السيستم: تقدر تغير اسمه وخصائصه، ولا يحذف ولا يتوقف.</p> : row && linkedTo(row, fin) ? <p className="text-[12.5px] text-muted sm:col-span-2">مربوط بـ {linkedTo(row, fin)}: السيستم بيرحّل عليه لوحده. تقدر تغير اسمه، ولا يحذف طول ما هو مربوط.</p> : null}
       </div>
     </Dialog>
   );
@@ -294,7 +294,7 @@ function DeleteDialog({ fin, row, onClose }: { fin: Fin; row: FinAccount; onClos
   const db = useDb();
   const { busy, act } = useAct(onClose);
   const twin = twinOf(row, fin.accounts, { data: fin.settings } as never);
-  const problem = deleteProblem(row, usageOf(row, fin.accounts, fin.entries), !!twin);
+  const problem = deleteProblem(row, usageOf(row, fin.accounts, fin.entries), !!twin) || (linkedTo(row, fin) ? `الحساب مربوط بـ ${linkedTo(row, fin)}، لا يحذف. وقّف الشركة أو غيّر حسابها الأول.` : "");
   return (
     <Dialog open onClose={onClose} size="sm" title={`حذف ${row.code} · ${row.name.ar}`}
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{problem ? "إغلاق" : "إلغاء"}</Button>{problem ? null : <Button variant="danger" loading={busy} onClick={() => act(() => removeAccount(db, row), "تم حذف الحساب")}>حذف</Button>}</div>}>
@@ -333,4 +333,16 @@ function TidyDialog({ fin, onClose }: { fin: Fin; onClose: () => void }) {
       )}
     </Dialog>
   );
+}
+
+/** a non-system account that a company (شركات التوصيل والطلبات) posts to by itself (Saqr 2026-12-25 «ليش مش مربوط؟») */
+function linkedTo(a: Pick<FinAccount, "id">, fin: Fin): string | null {
+  const ps = (fin.settings as { partners?: { name: string; receivableId?: string | null; commissionId?: string | null; discountId?: string | null; expenseId?: string | null }[] }).partners ?? [];
+  for (const p of ps) {
+    if (p.receivableId === a.id) return `شركة ${p.name} (مستحقاتها)`;
+    if (p.commissionId === a.id) return `شركة ${p.name} (عمولتها)`;
+    if (p.discountId === a.id) return `شركة ${p.name} (خصوماتها)`;
+    if (p.expenseId === a.id) return `شركة ${p.name} (مصروف التوصيل)`;
+  }
+  return null;
 }

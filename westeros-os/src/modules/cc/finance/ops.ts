@@ -61,6 +61,8 @@ export async function removeAccount(db: Db, row: FinAccount) {
   const twin = twinOf(row, accounts, set);
   const problem = deleteProblem(row, usageOf(row, accounts, await db.list("finEntries")), !!twin);
   if (problem) throw new ChartError(problem);
+  // حساب شركة توصيل أو طلبات: السيستم بيرحّل عليه (Saqr 2026-12-25)
+  if (JSON.stringify((set?.data as { partners?: unknown })?.partners ?? []).includes(row.id)) throw new ChartError("الحساب مربوط بشركة توصيل أو طلبات، لا يحذف");
   // the job (ربط الحسابات) passes to the account that stays
   if (twin && row.system && settingsOf(set).links[row.system] === row.code) await saveSettings(db, { links: { ...(set?.data?.links ?? {}), [row.system]: twin.code } });
   await db.remove("finAccounts", row.id);
