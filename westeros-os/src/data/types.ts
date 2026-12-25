@@ -38,6 +38,15 @@ export * from "./inventoryTypes";
 export * from "./accountingTypes";
 export * from "./productionTypes";
 
+/** إغلاق الفرع مؤقتاً (Saqr 2026-12-25): صيانة / ظرف طارئ / إجازة… حتى إشعار آخر أو لحد معاد */
+export interface BranchPause {
+  reason: "maintenance" | "emergency" | "holiday" | "other";
+  note?: string;
+  from: string;
+  /** ISO; null = حتى إشعار آخر */
+  until: string | null;
+}
+
 export interface Localized {
   ar: string;
   en: string;
@@ -77,7 +86,7 @@ export interface Branch extends TenantRow {
   /** ETA branch code used on e-receipts (`0` for the main branch) */
   etaBranchCode: string;
   /** مواعيد العمل (Saqr 2026-12-05): open/close = the general hours; days = per weekday (0 = Sunday) from/to, or closed */
-  openingHours: { open: string; close: string; days?: Record<string, { open: string; close: string; closed?: boolean }> } | null;
+  openingHours: { open: string; close: string; days?: Record<string, { open: string; close: string; closed?: boolean }>; pause?: BranchPause | null } | null;
   /* المخازن والفروع (Cost Control) — optional so older rows stay valid */
   /** مطبخ مركزي: manufactured batches are stored in the warehouses of this branch */
   isCentral?: boolean;

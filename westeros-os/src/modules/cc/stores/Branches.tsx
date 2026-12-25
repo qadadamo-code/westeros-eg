@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { ExternalLink, FolderPlus, MoveRight, Pencil, Plus, Store, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb } from "@/data/hooks";
-import type { Branch } from "@/data/types";
+import type { Branch, BranchPause } from "@/data/types";
+import { PAUSE_REASONS, pauseOf, pauseText } from "@/lib/branchPause";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
 import { ReadOnly } from "../ui";
 import { useCc, type Cc } from "../useCc";
@@ -38,7 +39,7 @@ export default function Branches() {
     { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? fmtCode("branch", branchCode(r.branch, cc.branches)) : ""}</span> },
     { key: "name", header: "اسم الفرع", cell: (r) => (
       <TreeName depth={r.depth} path={pathText(r.path, (k) => nodeName(cc, k))} icon={r.group ? <GroupIcon /> : <Store />}>
-        {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}
+        {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}{r.branch && pauseOf(r.branch) ? <Badge tone="danger" size="sm" className="ms-2">مقفول مؤقتاً</Badge> : null}{r.branch && !r.branch.isCentral && !r.branch.openingHours?.open ? <Badge tone="warn" size="sm" className="ms-2">مواعيد العمل مش متسجلة</Badge> : null}
       </TreeName>
     ) },
     { key: "address", header: "عنوان الفرع", hideOnMobile: true, cell: (r) => (r.branch ? r.branch.address?.ar || "—" : <span className="text-muted">{under(r).length} فرع</span>) },
@@ -100,6 +101,8 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
   };
   // مواعيد العمل لكل يوم من / إلى (Saqr 2026-12-05)
   const [hours, setHours] = useState<WeekHours>(() => weekHoursOf(row?.openingHours ?? null));
+  // إغلاق مؤقت (Saqr 2026-12-25)
+  const [pause, setPause] = useState<BranchPause | null>(() => pauseOf(row));
   const [busy, setBusy] = useState(false);
   // فرع جديد: رسالة تأكيد، واختيار إنشاء خزنة وعهدة كاشير باسم الفرع في شجرة الحسابات (Saqr 2026-12-02)
   const [confirm, setConfirm] = useState(false);
@@ -113,7 +116,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         name: { ar: n, en: row?.name.en && row.name.en !== row.name.ar ? row.name.en : n },
         address: { ar: a, en: row?.address?.en && row.address.en !== row.address.ar ? row.address.en : a },
         mapUrl: d.mapUrl.trim(), managerId: d.managerId || null, code, isCentral: d.isCentral,
-        openingHours: hoursToSave(hours),
+        openingHours: { ...hoursToSave(hours), pause: pause ?? null },
       };
       if (row) {
         await db.update("branches", row.id, fields);
@@ -153,7 +156,8 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
           <input type="checkbox" className="size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={d.isCentral} onChange={(e) => setD({ ...d, isCentral: e.target.checked })} />
           <span>مطبخ مركزي<span className="block text-[12.5px] text-muted">التشغيلات المصنعة تتخزن في مخازن هذا الفرع</span></span>
         </label>
-        <WeekHoursEditor value={hours} onChange={setHours} />
+        <WeekHoursEditor value={hours} onChange={setHours} saved={!!row?.openingHours?.open} />
+        <PauseEditor value={pause} onChange={setPause} />
       </div>
       <Dialog open={confirm} onClose={() => (busy ? undefined : setConfirm(false))} size="sm" title={`إنشاء فرع «${d.name.trim()}»؟`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>رجوع</Button><Button loading={busy} onClick={() => void save()}>إنشاء الفرع</Button></div>}>
@@ -184,7 +188,7 @@ function hoursToSave(w: WeekHours): NonNullable<Branch["openingHours"]> {
   const first = w.find((x) => !x.closed) ?? w[0];
   return { open: first.open, close: first.close, days: Object.fromEntries(w.map((x, i) => [String(i), { open: x.open, close: x.close, ...(x.closed ? { closed: true } : {}) }])) };
 }
-function WeekHoursEditor({ value, onChange }: { value: WeekHours; onChange: (w: WeekHours) => void }) {
+function WeekHoursEditor({ value, onChange, saved }: { value: WeekHours; onChange: (w: WeekHours) => void; saved: boolean }) {
   const set = (i: number, p: Partial<WeekHours[number]>) => onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
   return (
     <div className="grid gap-2 rounded-xl border border-line p-3 sm:col-span-2">
@@ -192,6 +196,7 @@ function WeekHoursEditor({ value, onChange }: { value: WeekHours; onChange: (w: 
         <p className="text-[14px] font-semibold">مواعيد العمل<span className="block text-[12.5px] font-normal text-muted">ساعات العمل لكل يوم من / إلى. لو الإقفال بعد نص الليل اكتبه عادي (مثلاً من 13:00 إلى 01:00)</span></p>
         <Button size="sm" variant="outline" onClick={() => onChange(value.map((x) => ({ ...x, open: value[0].open, close: value[0].close })))}>نفس مواعيد الأحد لكل الأيام</Button>
       </div>
+      {!saved ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] font-semibold text-danger">المواعيد دي لسه مش متسجلة للفرع (دي مواعيد مقترحة). عدّلها واضغط «حفظ» عشان الكاشير وموقع الطلب يمشوا عليها.</p> : null}
       {value.map((x, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2">
           <span className="w-16 text-[14px] font-semibold">{WEEK_DAYS[i]}</span>
@@ -200,6 +205,34 @@ function WeekHoursEditor({ value, onChange }: { value: WeekHours; onChange: (w: 
           <label className="flex cursor-pointer items-center gap-1.5 text-[13px]"><input type="checkbox" className="size-4 accent-[var(--color-brand,#F8BB18)]" checked={x.closed} onChange={(e) => set(i, { closed: e.target.checked })} />إجازة</label>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** إغلاق الفرع مؤقتاً (Saqr 2026-12-25): بدل ما تغير المواعيد. بيتفتح تاني لوحده لما المعاد يخلص، أو بإيدك */
+function PauseEditor({ value, onChange }: { value: BranchPause | null; onChange: (p: BranchPause | null) => void }) {
+  const on = !!value;
+  const local = (iso: string | null) => (iso ? new Date(Date.parse(iso) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+  const set = (p: Partial<BranchPause>) => value && onChange({ ...value, ...p });
+  return (
+    <div className={`grid gap-2 rounded-xl border p-3 sm:col-span-2 ${on ? "border-danger/50 bg-danger/5" : "border-line"}`}>
+      <label className="flex cursor-pointer items-center gap-2.5 text-[14px] font-semibold">
+        <input type="checkbox" className="size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={on}
+          onChange={(e) => onChange(e.target.checked ? { reason: "maintenance", note: "", from: new Date().toISOString(), until: null } : null)} />
+        <span>إغلاق الفرع مؤقتاً<span className="block text-[12.5px] font-normal text-muted">صيانة أو ظرف طارئ أو إجازة، من غير ما تغير مواعيد العمل. الفرع بيرجع يفتح لوحده لما المعاد يخلص</span></span>
+      </label>
+      {value ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Select label="السبب" value={value.reason} onChange={(e) => set({ reason: e.target.value as BranchPause["reason"] })} options={PAUSE_REASONS.map((r) => ({ value: r.id, label: r.ar }))} />
+          <Input label={value.reason === "other" ? "السبب (بيظهر للزبون)" : "ملاحظة (اختياري)"} value={value.note ?? ""} maxLength={80} onChange={(e) => set({ note: e.target.value })} />
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[13.5px]"><input type="radio" checked={!value.until} onChange={() => set({ until: null })} />لحد إشعار آخر</label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[13.5px]"><input type="radio" checked={!!value.until} onChange={() => set({ until: new Date(Date.now() + 24 * 3_600_000).toISOString() })} />لحد معاد</label>
+            {value.until ? <input type="datetime-local" dir="ltr" value={local(value.until)} onChange={(e) => e.target.value && set({ until: new Date(e.target.value).toISOString() })} className="num h-9 rounded-lg border border-line bg-surface px-2 text-[14px]" /> : null}
+          </div>
+          <p className="text-[12.5px] text-muted sm:col-span-2">بيظهر للزبون: {pauseText(value)}</p>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -26,7 +26,7 @@ import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
-  ADDR_KINDS, LANG_KEY, addrOk, hoursToday, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  ADDR_KINDS, LANG_KEY, addrOk, branchState, branchTitle, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
 } from "./shopKit";
 
@@ -260,8 +260,6 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
   // الغلاف: صورة من الإعدادات، وإلا أول صنف ليه صورة
   const cover = o.cover || (() => { for (const i of menu.items) { const ph = i.imageUrl ?? menuPhoto(i.name.ar); if (ph) return ph; } return null; })();
-  const hrs = hoursToday(branch);
-  const open = isOpenNow(branch);
   const zs = shop.zones;
   const eta = mode === "delivery" ? (zone?.etaMax ? `${zone.etaMin}–${zone.etaMax}` : zs.length ? `${Math.min(...zs.map((z) => z.etaMin || 0))}–${Math.max(...zs.map((z) => z.etaMax || 0))}` : "") : "";
   const feeTxt = mode === "delivery" ? (zone ? (zone.fee ? money(zone.fee) : t("مجاناً", "Free")) : zs.length ? `${t("من", "from")} ${money(Math.min(...zs.map((z) => z.fee)))}` : "") : "";
@@ -270,7 +268,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     ...(mode === "delivery" && zone?.freeOver ? [<><Bike className="size-4" /><b>{t("توصيل مجاناً", "Free delivery")}</b> {t("فوق", "over")} {money(zone.freeOver)}</>] : []),
     ...(o.minOrder ? [<><ShoppingBag className="size-4" />{t("أقل طلب", "Min. order")} <b className="num">{money(major(o.minOrder))}</b></>] : []),
   ];
-  const sub2 = [branch ? `${t("فرع", "Branch")} ${nm(branch.name)}` : "", lang === "ar" ? o.welcome : ""].filter(Boolean).join(" · ");
+  const sub2 = [branch ? branchTitle(nm(branch.name), lang) : "", lang === "ar" ? o.welcome : ""].filter(Boolean).join(" · ");
+  const bState = branchState(branch, lang);
   // التليفون: تليفون الفرع، وإلا تليفون النشاط من ملف الشركة، وإلا تليفون المطعم
   const callNo = branch?.phone || o.brand?.phone || shop.restaurant.phone || "";
   const about = o.brand?.about || o.brand?.slogan || "";
@@ -297,12 +296,17 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
             <h1 className="mt-2 truncate text-[26px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
             {sub2 ? <p className="mt-0.5 truncate text-[13.5px] text-muted">{sub2}</p> : null}
             {about && lang === "ar" ? <p className="mt-1 line-clamp-2 text-[13px] text-ink-2">{about}</p> : null}
+            {branch && !bState.open && !dine ? (
+              <p className="mt-2 flex items-start gap-2 rounded-xl border border-danger/40 bg-danger-soft/50 px-3 py-2 text-[13px] font-semibold text-danger">
+                <Clock className="mt-0.5 size-4 shrink-0" />{branchTitle(nm(branch.name), lang)} {t("مقفول دلوقتي", "is closed now")}{bState.line ? ` · ${bState.line}` : ""}
+              </p>
+            ) : null}
             {hello?.known ? <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} compact /> : null}
             {!dine ? (
               <div className="mt-3 grid grid-flow-col divide-x divide-line rounded-2xl border border-line rtl:divide-x-reverse" style={{ gridAutoColumns: "1fr" }}>
                 {mode === "delivery" ? <Info top={eta ? <span className="num">{eta} {t("د", "min")}</span> : "—"} sub={t("التوصيل", "Delivery")} /> : <Info top={<Store className="mx-auto size-5" />} sub={t("استلام من الفرع", "Pickup")} />}
                 {mode === "delivery" ? <Info top={<span className="num">{feeTxt || "—"}</span>} sub={t("رسوم التوصيل", "Delivery fee")} /> : null}
-                <Info top={<span className={open ? "text-ok" : "text-danger"}>{open ? t("مفتوح", "Open") : t("مقفول", "Closed")}</span>} sub={hrs ? <span className="num">{open ? t("لحد", "until") : t("بيفتح", "opens")} {slotLabel(fmtMin(open ? hrs.close : hrs.open), lang)}</span> : t("طول اليوم", "All day")} />
+                <Info top={<span className={bState.open ? "text-ok" : "text-danger"}>{bState.open ? t("مفتوح", "Open") : t("مقفول", "Closed")}</span>} sub={bState.line ? <span className="num">{bState.line.split(" · ")[0]}</span> : branch ? branchTitle(nm(branch.name), lang) : "—"} />
               </div>
             ) : null}
             {offers.length && !dine ? (
@@ -320,8 +324,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brass-soft text-brass-text">{dine ? <UtensilsCrossed className="size-4" /> : mode === "delivery" ? <MapPin className="size-4" /> : <Store className="size-4" />}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-bold">{whereLine}</span>
-              {dine && branch ? <span className="block truncate text-[11.5px] text-muted">{t("فرع", "Branch")} {nm(branch.name)} · {t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")}</span> : null}
-              {mode === "delivery" && branch ? <span className="block truncate text-[11.5px] text-muted">{t("من فرع", "From")} {nm(branch.name)}{zone?.etaMax ? ` · ${zone.etaMin}-${zone.etaMax} ${t("دقيقة", "min")}` : ""}</span> : null}
+              {dine && branch ? <span className="block truncate text-[11.5px] text-muted">{branchTitle(nm(branch.name), lang)} · {t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")}</span> : null}
+              {mode === "delivery" && branch ? <span className="block truncate text-[11.5px] text-muted">{t("من", "From")} {branchTitle(nm(branch.name), lang)}{zone?.etaMax ? ` · ${zone.etaMin}-${zone.etaMax} ${t("دقيقة", "min")}` : ""}</span> : null}
             </span>
             {dine ? null : <span className="text-[12.5px] font-bold text-brass-text">{t("تغيير", "Change")}</span>}
           </button>
@@ -379,7 +383,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
               <button key={a.id} type="button" onClick={() => donePick(a.id)} className={cn("grid gap-0.5 rounded-2xl border p-3 text-start", a.id === addrId ? "border-brass bg-brass/10" : "border-line bg-surface")}>
                 <span className="flex items-center gap-2 font-bold"><MapPin className="size-4 shrink-0 text-brass" />{addrTitle(a, lang)}<span className="text-[12.5px] font-semibold text-muted">· {nm(z?.name)}</span></span>
                 <span className="truncate text-[12.5px] text-muted">{addrText(a).address}</span>
-                {b ? <span className="text-[11.5px] text-muted">{t("من فرع", "From")} {nm(b.name)}</span> : null}
+                {b ? <span className="text-[11.5px] text-muted">{t("من", "From")} {branchTitle(nm(b.name), lang)}</span> : null}
               </button>
             );
           })}
@@ -408,7 +412,6 @@ function Info({ top, sub }: { top: ReactNode; sub: ReactNode }) {
     </div>
   );
 }
-const fmtMin = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-10 place-items-center rounded-full bg-white/95 text-[#111] shadow">{children}</button>;
@@ -707,6 +710,7 @@ function WherePanel({ shop, t, lang, money, mode, setMode, addrs, setAddrs, addr
                   <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", open ? "bg-ok/15 text-ok" : "bg-surface-2 text-muted")}>{open ? t("مفتوح", "Open") : t("مقفول", "Closed")}</span>
                   {on && !bad ? <Check className="size-5 text-brass" /> : null}
                 </span>
+                {(() => { const st = branchState(b, lang); return st.line ? <span className={cn("text-[12px] font-semibold", st.open ? "text-ok" : "text-danger")}>{st.line}</span> : null; })()}
                 {nm(b.address) ? <span className="text-[12.5px] text-muted">{nm(b.address)}</span> : null}
                 {b.phone ? <span className="num text-[12.5px] text-muted" dir="ltr">{b.phone}</span> : null}
                 {bad ? <span className="text-[12.5px] font-semibold text-danger">{t("مش متاح هنا:", "Not available here:")} {miss.map((l) => nm(l.item.name)).join("، ")}</span> : null}
@@ -1182,7 +1186,7 @@ function ShopFooter({ shop, branch, t, lang }: { shop: Shop; branch: ShopBranch 
     <footer className="mx-4 mb-4 grid gap-2 rounded-2xl border border-line bg-surface p-4 text-center">
       <p className="text-[14px] font-black">{nmL(shop.restaurant.name, lang)}</p>
       {b.about && lang === "ar" ? <p className="text-[12.5px] text-muted">{b.about}</p> : null}
-      {addr ? <p className="text-[12.5px] text-muted">{branch ? `${t("فرع", "Branch")} ${nmx(branch.name)} · ` : ""}{addr}</p> : null}
+      {addr ? <p className="text-[12.5px] text-muted">{branch ? `${branchTitle(nmx(branch.name), lang)} · ` : ""}{addr}</p> : null}
       <div className="flex flex-wrap items-center justify-center gap-2">
         {phone ? <a href={`tel:${phone}`} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold"><Phone className="size-4" /><span className="num" dir="ltr">{phone}</span></a> : null}
         {waNo ? <a href={`https://wa.me/${waNo}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold">WhatsApp</a> : null}

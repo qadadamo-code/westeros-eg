@@ -3,6 +3,7 @@
  * معاد «بعدين» في مواعيد الفرع، طرق الدفع لكل فرع، أقرب فرع، واللغة. كله على جهاز الزبون لحد ما حسابات الزبائن تنزل على السيرفر.
  */
 import type { LatLng } from "@/data/types";
+import { pauseOf, pauseText } from "@/lib/branchPause";
 import type { OnlinePay, OnlineSetup } from "@/data/productionTypes";
 import { geometryCenter, haversineKm } from "@/modules/delivery/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
@@ -98,6 +99,7 @@ const hhmm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "
 /** today's open/close of a branch in minutes (close after midnight = +1440), or null when closed / unknown */
 export function hoursToday(b: Pick<ShopBranch, "openingHours"> | null | undefined, now = new Date()): { open: number; close: number } | null {
   const h = b?.openingHours;
+  if (pauseOf(b, now.getTime())) return null;
   if (!h?.open || !h?.close) return null;
   const d = h.days?.[String(now.getDay())];
   if (d?.closed) return null;
@@ -109,6 +111,7 @@ export function hoursToday(b: Pick<ShopBranch, "openingHours"> | null | undefine
 export function isOpenNow(b: Pick<ShopBranch, "openingHours"> | null | undefined, now = new Date()): boolean {
   const hrs = hoursToday(b, now);
   if (!b?.openingHours) return true;
+  if (pauseOf(b, now.getTime())) return false;
   if (!hrs) return false;
   let n = now.getHours() * 60 + now.getMinutes();
   if (n < hrs.open && n + 1440 < hrs.close) n += 1440;
@@ -143,3 +146,32 @@ export function byDistance<B extends { id: string }>(shop: Pick<Shop, "zones">, 
   const rows = branches.map((b) => { const p = from ? branchPoint(shop, b.id) : null; return { ...b, km: p && from ? Math.round(haversineKm(from, p) * 10) / 10 : null }; });
   return rows.sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
 }
+
+/**
+ * حالة الفرع للزبون (Saqr 2026-12-25): مفتوح لحد امتى، أو مقفول وبيفتح امتى، أو مقفول مؤقتاً بسببه.
+ * A branch with no hours set reads as open with no time.
+ */
+export function branchState(b: Pick<ShopBranch, "openingHours"> | null | undefined, lang: Lang, now = new Date()): { open: boolean; line: string } {
+  const ar = lang === "ar";
+  const p = pauseOf(b, now.getTime());
+  if (p) return { open: false, line: pauseText(p, lang) };
+  if (!b?.openingHours) return { open: true, line: "" };
+  const open = isOpenNow(b, now);
+  const hrs = hoursToday(b, now);
+  if (open && hrs) return { open, line: `${ar ? "لحد" : "until"} ${slotLabel(hhmm(hrs.close), lang)}` };
+  const n = now.getHours() * 60 + now.getMinutes();
+  if (hrs && n < hrs.open) return { open: false, line: `${ar ? "بيفتح" : "opens"} ${slotLabel(hhmm(hrs.open), lang)}` };
+  // the next day that has hours
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(now.getTime() + i * 86_400_000);
+    d.setHours(12, 0, 0, 0);
+    const h = hoursToday(b, d);
+    if (h) {
+      const day = i === 1 ? (ar ? "بكرة" : "tomorrow") : new Intl.DateTimeFormat(ar ? "ar-EG" : "en-GB", { weekday: "long" }).format(d);
+      return { open: false, line: `${ar ? "بيفتح" : "opens"} ${day} ${slotLabel(hhmm(h.open), lang)}` };
+    }
+  }
+  return { open: false, line: "" };
+}
+/** «فرع مدينة نصر» من غير ما تتكرر كلمة فرع */
+export const branchTitle = (name: string, lang: Lang) => (/^(فرع|branch)\s/i.test(name.trim()) ? name.trim() : `${lang === "ar" ? "فرع" : "Branch"} ${name.trim()}`);
