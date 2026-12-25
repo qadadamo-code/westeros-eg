@@ -8,7 +8,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { Membership, MfgUserType } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/cn";
-import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Switch, Table, useToast, type Column } from "@/ui";
 import { FINANCE_ON } from "../finance/flag";
 import { overlapping, rangeOf, roleForScreens, userTypeOf, userTypesOf } from "../lib";
 import { permGroups, permsOfRole, rolePatch, SCREEN_HELP } from "../perms";
@@ -33,7 +33,7 @@ export default function Roles() {
   const usersOf = (t: MfgUserType) => members.filter((m) => m.role !== "owner" && userTypeOf(m, cc.lists)?.id === t.id);
   const total = permGroups(FINANCE_ON).reduce((a, g) => a + g.items.length, 0) + areas().reduce((a, x) => a + x.acts.length, 0);
   const columns: Column<MfgUserType>[] = [
-    { key: "name", header: "الدور", cell: (t) => <span className="font-semibold">{t.name}</span> },
+    { key: "name", header: "الدور", cell: (t) => <span className="inline-flex items-center gap-2 font-semibold">{t.name}{t.driver ? <Badge tone="warn" size="sm">🛵 مناديب التوصيل</Badge> : null}</span> },
     { key: "codes", header: "الأكواد", cell: (t) => <span className="num" dir="ltr">{rangeOf(t).from} – {rangeOf(t).to}</span> },
     { key: "users", header: "المستخدمين", align: "end", cell: (t) => <span className="num">{usersOf(t).length}</span> },
     { key: "perms", header: "الصلاحيات", cell: (t) => <Badge tone="info" size="sm"><span className="num">{permsOfRole(t).size}</span> من <span className="num">{total}</span></Badge> },
@@ -94,6 +94,7 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
   // طلب موافقة المدير من موبايله لمستخدمين الدور ده (Saqr 2026-12-04)
   const [ringSec, setRingSec] = useState(String(role?.approval?.ringSec ?? 120));
   const [onTimeout, setOnTimeout] = useState<"owner" | "cancel">(role?.approval?.onTimeout ?? "owner");
+  const [driver, setDriver] = useState(!!role?.driver);
   const groups = permGroups(FINANCE_ON);
   const has = (id: string) => ids.has(id);
   const set = (list: string[], on: boolean) => setIds((s) => { const n = new Set(s); for (const id of list) (on ? n.add(id) : n.delete(id)); return n; });
@@ -118,7 +119,7 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
       const patch = rolePatch(picked);
       // the catalog tabs (now on المخازن and التصنيع) still need the level قائمة المنتجات والخامات needed
       const level = roleForScreens([...(patch.screens ?? []), ...((patch.access ?? []).some((k) => k.startsWith("catalog.")) ? ["cc-catalog"] : [])], role?.role ?? "kitchen");
-      const next: MfgUserType = { ...(role ?? { id: uuid() }), ...patch, name: name.trim(), from: f, count: c, role: level, approval: { ringSec: Math.max(15, Math.min(900, Number(ringSec) || 120)), onTimeout } } as MfgUserType;
+      const next: MfgUserType = { ...(role ?? { id: uuid() }), ...patch, name: name.trim(), from: f, count: c, role: level, approval: { ringSec: Math.max(15, Math.min(900, Number(ringSec) || 120)), onTimeout }, driver } as MfgUserType;
       const list = role ? types.map((t) => (t.id === role.id ? next : t)) : [...types, next];
       // keep each user on this role even after its level changes
       await db.update("mfgSettings", s.id, { lists: { ...cc.lists, userTypes: list, userTypeOf: { ...(cc.lists.userTypeOf ?? {}), ...Object.fromEntries(members.map((m) => [m.id, next.id])) } } });
@@ -139,7 +140,7 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
     return groups.flatMap((g) => g.items).find((i) => i.id === id)?.label ?? id;
   };
   const permChanges = [...[...ids].filter((id) => !startIds.has(id)).map((id) => `صلاحية جديدة: ${permName(id)}`), ...[...startIds].filter((id) => !ids.has(id)).map((id) => `شيل صلاحية: ${permName(id)}`)];
-  const guard = useDialogChanges({ "اسم الدور": name, "بداية الكود": from, "عدد المستخدمين": count, "مدة الرن عند المدير": ringSec, "لو محدش رد": onTimeout }, save, onClose, permChanges);
+  const guard = useDialogChanges({ "اسم الدور": name, "بداية الكود": from, "عدد المستخدمين": count, "مدة الرن عند المدير": ringSec, "لو محدش رد": onTimeout, "دور مناديب التوصيل": driver ? "أيوه" : "لا" }, save, onClose, permChanges);
   return (
     <Dialog open onClose={guard.close} size="xl" title={role ? `تعديل دور ${role.name}` : "دور جديد"}
       footer={<div className="flex items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : <span className="me-auto text-[13px] text-muted"><b className="num text-ink">{ids.size}</b> صلاحية متعلم عليها</span>}<Button variant="ghost" onClick={guard.close}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ التعديلات</Button></div>}>
@@ -151,6 +152,7 @@ function RoleDialog({ cc, role, members, onClose }: { cc: Cc; role: MfgUserType 
           <Input label="عدد المستخدمين" inputMode="numeric" dir="ltr" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))} />
           {okNums ? <p className="text-[13px] text-muted sm:col-span-3">أكواد الموظفين في الدور ده من <b className="num text-ink">{f}</b> إلى <b className="num text-ink">{f + c - 1}</b></p> : null}
         </div>
+        <div className="rounded-2xl border border-line p-3"><Switch checked={driver} onChange={setDriver} label="🛵 دور مناديب التوصيل" description="مستخدمين الدور ده بس بيظهروا في «حساب الدخول» لما تعرّف مندوب توصيل." /></div>
         <PermissionsEditor has={has} set={set} />
         <section className="grid gap-3 rounded-2xl border border-line p-3">
           <div>

@@ -7,6 +7,7 @@ import type { DeliveryMethod, FinDoc } from "@/data/financeTypes";
 import { uuid } from "@/lib/id";
 import { Badge, Button, Card, CardHeader, Dialog, IconButton, Input, Select, Switch, Textarea, useToast } from "@/ui";
 import { onInvoice } from "../finance/delivery";
+import { listsOf, userTypeOf, userTypesOf } from "../lib";
 import { BENEFICIARIES, BENEFICIARY_LABEL, COLLECTION_LABEL, FEE_BASIS_LABEL, DRIVER, driverOf, feeAccountText, methodsOf, methodProblem, newMethod, removeDriver, removeMethod, ROLE_LABEL, saveDriver, saveMethod, TYPE_LABEL, type DriverData } from "../finance/delivery";
 import { EMPLOYEE } from "../finance/payroll";
 import { netByCode } from "../finance/statements";
@@ -227,7 +228,10 @@ export function DriverDialog({ fin, row, methods, employees, onClose }: { fin: F
   const [branchId, setBranchId] = useState(row ? row.branchId ?? "" : fin.branchId ?? "");
   const [active, setActive] = useState(row ? row.status === "active" : true);
   const [d, setD] = useState<Omit<DriverData, "accountId">>({ role: x?.role ?? "driver", title: x?.title ?? "", nationalId: x?.nationalId ?? "", bike: x?.bike ?? "", phone: x?.phone ?? "", affiliation: x?.affiliation ?? (companies.length && !employees.length ? "company" : "employee"), companyMethodId: x?.companyMethodId ?? "", employeeId: x?.employeeId ?? "", note: x?.note ?? "", memberId: x?.memberId ?? "", allowance: x?.allowance ?? { mode: "none", value: 0 } });
-  const users = useLive("memberships").data.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  // بس المستخدمين اللي دورهم «دور مناديب التوصيل» (Saqr 2026-12-25)؛ الحساب المربوط حالياً بيفضل ظاهر
+  const lists = listsOf(useLive("mfgSettings").data[0]);
+  const driverRoles = userTypesOf(lists).filter((t) => t.driver);
+  const users = useLive("memberships").data.filter((m) => m.active !== false && (m.id === driverOf(row ?? ({ data: {} } as FinDoc)).memberId || !!userTypeOf(m, lists)?.driver)).sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const [busy, setBusy] = useState(false);
   const pickEmployee = (id: string) => { const e = employees.find((y) => y.id === id); setD({ ...d, employeeId: id, nationalId: d.nationalId || ((e?.data as { nationalId?: string })?.nationalId ?? ""), phone: d.phone || ((e?.data as { phone?: string })?.phone ?? "") }); if (e && !name.trim()) setName(e.name); };
   const save = async () => {
@@ -249,7 +253,7 @@ export function DriverDialog({ fin, row, methods, employees, onClose }: { fin: F
         <Input label="الرقم القومي" dir="ltr" inputMode="numeric" maxLength={14} value={d.nationalId} onChange={(e) => setD({ ...d, nationalId: e.target.value.replace(/\D/g, "") })} />
         <Input label="رقم المكنة" value={d.bike} onChange={(e) => setD({ ...d, bike: e.target.value })} />
         <Input label="التليفون" dir="ltr" inputMode="tel" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} />
-        <Select label="حساب الدخول (شاشة المندوب)" hint="المستخدم اللي المندوب بيدخل بيه علشان يشوف طلباته ويبعت موقعه" value={d.memberId ?? ""} onChange={(e) => setD({ ...d, memberId: e.target.value })} options={[{ value: "", label: "من غير حساب دخول" }, ...users.map((m) => ({ value: m.id, label: m.name }))]} />
+        <Select label="حساب الدخول (شاشة المندوب)" hint={driverRoles.length ? `بيظهر بس اللي دورهم: ${driverRoles.map((t) => t.name).join("، ")}` : "مفيش دور متعلّم «دور مناديب التوصيل»: علّمه من المستخدمين > الأدوار"} value={d.memberId ?? ""} onChange={(e) => setD({ ...d, memberId: e.target.value })} options={[{ value: "", label: "من غير حساب دخول" }, ...users.map((m) => ({ value: m.id, label: m.name }))]} />
         <BranchSelect fin={fin} label="الفرع" className="w-full" all="كل الفروع" value={branchId} onChange={setBranchId} />
         {/* بدل التوصيل (Saqr 2026-12-11): بيتحسب لوحده من طلباته اللي سلّمها، ويترحّل للمرتبات من شاشة مشرف المندوبين */}
         <Select label="بدل التوصيل" hint="بيتحسب من الطلبات اللي سلّمها ويترحّل لمرتبه" value={d.allowance?.mode ?? "none"} onChange={(e) => setD({ ...d, allowance: { mode: e.target.value as Allowance["mode"], value: d.allowance?.value ?? 0 } })} options={(Object.keys(ALLOWANCE_LABEL) as Allowance["mode"][]).map((k) => ({ value: k, label: ALLOWANCE_LABEL[k] }))} />
