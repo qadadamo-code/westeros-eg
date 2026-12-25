@@ -89,7 +89,7 @@ export function useCenterAlerts(): CenterAlert[] {
     // الفرع مقفول مؤقتاً (Saqr 2026-12-25): للمدير، وقبل ما يرجع يفتح بساعة «جهّز الفرع»
     if (boss) {
       for (const b of branches) {
-        const p = pauseOf(b, minute * 60_000);
+        const p = b.isCentral ? null : pauseOf(b, minute * 60_000);
         if (!p) continue;
         const left = p.until ? Date.parse(p.until) - minute * 60_000 : Infinity;
         const soon = left <= 3_600_000;

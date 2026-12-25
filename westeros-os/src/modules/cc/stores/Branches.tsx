@@ -39,7 +39,7 @@ export default function Branches() {
     { key: "code", header: "كود الفرع", cell: (r) => <span className="num text-muted">{r.branch ? fmtCode("branch", branchCode(r.branch, cc.branches)) : ""}</span> },
     { key: "name", header: "اسم الفرع", cell: (r) => (
       <TreeName depth={r.depth} path={pathText(r.path, (k) => nodeName(cc, k))} icon={r.group ? <GroupIcon /> : <Store />}>
-        {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}{r.branch && pauseOf(r.branch) ? <Badge tone="danger" size="sm" className="ms-2">مقفول مؤقتاً</Badge> : null}{r.branch && !r.branch.isCentral && !r.branch.openingHours?.open ? <Badge tone="warn" size="sm" className="ms-2">مواعيد العمل مش متسجلة</Badge> : null}
+        {r.group ? r.group.name : r.branch!.name.ar}{r.branch?.isCentral ? <Badge tone="info" size="sm" className="ms-2">مطبخ مركزي</Badge> : null}{r.branch && !r.branch.isCentral && pauseOf(r.branch) ? <Badge tone="danger" size="sm" className="ms-2">مقفول مؤقتاً</Badge> : null}{r.branch && !r.branch.isCentral && !r.branch.openingHours?.open ? <Badge tone="warn" size="sm" className="ms-2">مواعيد العمل مش متسجلة</Badge> : null}
       </TreeName>
     ) },
     { key: "address", header: "عنوان الفرع", hideOnMobile: true, cell: (r) => (r.branch ? r.branch.address?.ar || "—" : <span className="text-muted">{under(r).length} فرع</span>) },
@@ -116,13 +116,14 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
         name: { ar: n, en: row?.name.en && row.name.en !== row.name.ar ? row.name.en : n },
         address: { ar: a, en: row?.address?.en && row.address.en !== row.address.ar ? row.address.en : a },
         mapUrl: d.mapUrl.trim(), managerId: d.managerId || null, code, isCentral: d.isCentral,
-        openingHours: { ...hoursToSave(hours), pause: pause ?? null },
+        // المطبخ المركزي مش ظاهر للزباين، فمفيش مواعيد عمل ولا إغلاق مؤقت (Saqr 2026-12-25)
+        ...(d.isCentral ? {} : { openingHours: { ...hoursToSave(hours), pause: pause ?? null } }),
       };
       if (row) {
         await db.update("branches", row.id, fields);
         await placeIn(row.id);
       } else {
-        const b = await db.insert("branches", { ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code) });
+        const b = await db.insert("branches", { openingHours: { ...hoursToSave(hours), pause: null }, ...fields, slug: `branch-${code}-${Date.now().toString(36)}`, phone: null, isDefault: false, etaBranchCode: String(code) });
         await placeIn(b.id);
         if (accounts) {
           try {
@@ -156,8 +157,12 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
           <input type="checkbox" className="size-4.5 accent-[var(--color-brand,#F8BB18)]" checked={d.isCentral} onChange={(e) => setD({ ...d, isCentral: e.target.checked })} />
           <span>مطبخ مركزي<span className="block text-[12.5px] text-muted">التشغيلات المصنعة تتخزن في مخازن هذا الفرع</span></span>
         </label>
-        <WeekHoursEditor value={hours} onChange={setHours} saved={!!row?.openingHours?.open} />
-        <PauseEditor value={pause} onChange={setPause} />
+        {d.isCentral ? null : (
+          <>
+            <WeekHoursEditor value={hours} onChange={setHours} saved={!!row?.openingHours?.open} />
+            <PauseEditor value={pause} onChange={setPause} />
+          </>
+        )}
       </div>
       <Dialog open={confirm} onClose={() => (busy ? undefined : setConfirm(false))} size="sm" title={`إنشاء فرع «${d.name.trim()}»؟`}
         footer={<div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>رجوع</Button><Button loading={busy} onClick={() => void save()}>إنشاء الفرع</Button></div>}>
