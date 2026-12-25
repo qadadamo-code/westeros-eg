@@ -27,7 +27,8 @@ export function useColumnPicker<T>(storeKey: string, cols: PickCol<T>[], editing
   });
   useEffect(() => { try { localStorage.setItem(k, JSON.stringify([...hidden])); } catch { /* private mode */ } }, [k, hidden]);
   const [open, setOpen] = useState(false);
-  const columns = cols.filter((c) => c.fixed || !hidden.has(c.key)).map((c) => (editing && c.edit ? { ...c, cell: c.edit, hideOnMobile: false } : c));
+  // على الجوال كل الأعمدة اللي مختارها بتظهر والجدول بيتسحب يمين وشمال (Saqr 2026-12-25: جدول المواد الخام ناقص على الجوال)
+  const columns = cols.filter((c) => c.fixed || !hidden.has(c.key)).map((c) => ({ ...c, ...(editing && c.edit ? { cell: c.edit } : {}), hideOnMobile: false, className: `${c.className ?? ""} max-md:whitespace-nowrap` }));
   const choosable = cols.filter((c) => !c.fixed);
   const picker = (
     <>
