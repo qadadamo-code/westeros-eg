@@ -234,7 +234,12 @@ export default function SupervisorPage() {
                 </div>
               </Card>
             );
-          }) : <Card className="sm:col-span-2 lg:col-span-3"><EmptyState compact icon={<Users />} title="مفيش مندوبين" body={canEdit ? "ضيفهم من زرار «مندوب جديد»." : "ضيفهم من اعدادات التشغيل > التوصيل."} /></Card>}
+          }) : <Card className="sm:col-span-2 lg:col-span-3"><EmptyState compact icon={<Users />} title="مفيش مندوبين" body={[
+            d.hidden.otherBranch ? `في ${d.hidden.otherBranch} مندوب متسجلين على فرع تاني، غيّر الفرع من فوق أو عدّل فرعهم.` : "",
+            d.hidden.inactive ? `في ${d.hidden.inactive} مندوب موقوفين.` : "",
+            d.hidden.notDriver ? `في ${d.hidden.notDriver} متسجلين كمشرف مش مندوب.` : "",
+            canEdit ? "ضيفهم من زرار «مندوب جديد»." : "ضيفهم من اعدادات التشغيل > التوصيل.",
+          ].filter(Boolean).join(" ")} /></Card>}
         </div>
         {canEdit ? <DriversAdminLayer admin={admin} /> : null}
         </div>

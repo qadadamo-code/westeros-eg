@@ -53,7 +53,14 @@ export function useDispatch(days = 1) {
   const checks = useLive("checks", { where: { id: checkIds.length ? checkIds : ["-"] } }, { enabled: checkIds.length > 0 }).data;
   const items = useLive("orderItems", { where: { orderId: orders.length ? orders.map((o) => o.id) : ["-"] } }, { enabled: orders.length > 0 }).data;
   const customers = useLive("customers").data;
-  const drivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER && d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  const allDrivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER);
+  const drivers = allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  // ليش في مندوبين مش ظاهرين (Saqr 2026-12-25 «ليش كاتبلي مفيش مندوبين»)
+  const hidden = {
+    inactive: allDrivers.filter((d) => d.status !== "active").length,
+    notDriver: allDrivers.filter((d) => d.status === "active" && driverOf(d).role !== "driver").length,
+    otherBranch: allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && !!branchId && !!d.branchId && d.branchId !== branchId).length,
+  };
   const locations = useLive("driverLocations").data;
   const settings = useLive("mfgSettings").data[0];
   const rules = driverRulesOf(printOf(listsOf(settings), branchId).driverRules);
@@ -91,7 +98,7 @@ export function useDispatch(days = 1) {
       return { o, c, stage, readyAt, late, mins, due: c ? (c.status === "paid" ? 0 : Math.max(0, c.total - (c.paid ?? 0))) : (o.dispatch?.collected ? 0 : own ?? 0), total: c?.total ?? own ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "", eta, road, open };
     });
   }, [orders, checks, items, customers, appSettings, rules.lateRoadMin, rules.latePickupMin, rules.unassignedMin, now, stats, zones, shop?.lat, shop?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { rows, drivers, locations, rules, shop, branch, now };
+  return { rows, drivers, hidden, locations, rules, shop, branch, now };
 }
 
 /** the location row of a driver (by the login user linked to him) */
