@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { closedAt, pauseOf, pauseText } from "@/lib/branchPause";
 import { AlertTriangle, BadgeDollarSign, Minus, Plus, Sparkles, Users } from "lucide-react";
 import { useBranch } from "@/auth/session";
 import { useDb } from "@/data/hooks";
@@ -128,6 +129,7 @@ export function ReservationDialog({ open, onClose, editing, init, layout, tables
       const d = new Date(s.start * 60000);
       const v = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
       const label = d.toLocaleTimeString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "numeric", minute: "2-digit", hour12: lang === "ar" });
+      if (closedAt(branch, s.start * 60000)) return { value: v, label: `${label} — ${L("الفرع مقفول مؤقتاً", "branch closed")}` };
       return { value: v, label: s.ok ? label : `${label} — ${L("مفيش مكان", "full")}` };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,6 +151,8 @@ export function ReservationDialog({ open, onClose, editing, init, layout, tables
   const save = async () => {
     setTried(true);
     if (!name.trim() || !validPhone(phone) || !branch) return;
+    // الفرع مقفول مؤقتاً وقت الحجز (Saqr 2026-12-25)
+    if (!editing && closedAt(branch, Date.parse(startsAt))) return toast({ tone: "warn", title: L("الفرع مقفول مؤقتاً في المعاد ده", "The branch is closed at that time"), description: pauseOf(branch, Date.parse(startsAt)) ? pauseText(pauseOf(branch, Date.parse(startsAt))!, lang) : undefined });
     setBusy(true);
     try {
       const base = {

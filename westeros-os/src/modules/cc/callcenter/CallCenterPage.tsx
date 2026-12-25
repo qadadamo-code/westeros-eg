@@ -7,6 +7,9 @@ import { modText } from "@/lib/modCount";
 import { useEffect, useMemo, useState } from "react";
 import { Bike, Headset, Minus, Phone, Plus, RotateCcw, Send, ShoppingBag, Store, Trash2, UserRound } from "lucide-react";
 import { useSession } from "@/auth/session";
+import { openInstead, pauseOf, pauseText } from "@/lib/branchPause";
+import { geometryCenter } from "@/modules/delivery/geo";
+import { coordsOf } from "../finance/delivery";
 import { channelsOf, onInBranch, soldOn, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { useDb, useLive } from "@/data/hooks";
 import type { Customer, DeliveryInfo, MenuItem, Modifier, Order, OrderItem } from "@/data/types";
@@ -82,9 +85,12 @@ export default function CallCenterPage() {
     setCust(r);
     setAskCust(false);
     const z = r.delivery?.zoneId ? zones.find((x) => x.id === r.delivery?.zoneId) : null;
-    if (mode === "delivery" && z?.branchId && z.branchId !== branchId && tills.some((b) => b.id === z.branchId)) {
-      switchBranch(z.branchId);
-      toast({ tone: "success", title: `الفرع: ${tills.find((b) => b.id === z.branchId)?.name.ar ?? ""}`, description: "اتحدد من منطقة العنوان" });
+    // فرع المنطقة مقفول مؤقتاً (Saqr 2026-12-25): أقرب فرع مفتوح
+    const zb = z?.branchId ? openInstead(tills, z.branchId, z.geometry ? geometryCenter(z.geometry) : null, (b) => coordsOf(b.mapUrl)) : null;
+    if (mode === "delivery" && zb && zb !== branchId && tills.some((b) => b.id === zb)) {
+      switchBranch(zb);
+      const moved = zb !== z?.branchId;
+      toast({ tone: moved ? "warn" : "success", title: `الفرع: ${tills.find((b) => b.id === zb)?.name.ar ?? ""}`, description: moved ? `فرع المنطقة (${tills.find((b) => b.id === z?.branchId)?.name.ar ?? ""}) مقفول مؤقتاً، فالطلب راح لأقرب فرع مفتوح` : "اتحدد من منطقة العنوان" });
     }
   };
 
@@ -113,6 +119,8 @@ export default function CallCenterPage() {
   const editOf = (l: Line) => ({ id: String(l.key), modifiers: l.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id })), qty: l.qty, notes: l.notes, seat: null, course: 1 }) as unknown as OrderItem;
   const send = async () => {
     if (!lines.length) return toast({ tone: "warn", title: "ضيف أصناف الأول" });
+    const shut = pauseOf(tills.find((b) => b.id === branchId));
+    if (shut) return toast({ tone: "error", title: "الفرع مقفول مؤقتاً", description: `${pauseText(shut)}. اختار فرع تاني.` });
     const bad = lines.find((l) => incomplete.has(l.key));
     if (bad) { toast({ tone: "warn", title: "فيه صنف خياراته الإجبارية ناقصة", description: "اختار الخيارات الأول" }); setEditKey(bad.key); return setSheet(bad.item); }
     if (!cust?.customer) return setAskCust(true);
@@ -147,7 +155,8 @@ export default function CallCenterPage() {
         <Card className="grid gap-3 p-3">
           <div className="flex items-center gap-2 text-[17px] font-bold"><Headset className="size-5 text-primary" /> الكول سنتر</div>
           <Segmented label="نوع الطلب" block value={mode} onChange={(v) => (setMode(v), setChId(""))} options={[{ value: "delivery", label: "توصيل", icon: <Bike /> }, { value: "pickup", label: "استلام من الفرع", icon: <Store /> }]} />
-          {tills.length > 1 ? <Select label="الفرع" value={branchId ?? ""} onChange={(e) => e.target.value && switchBranch(e.target.value)} options={tills.map((b) => ({ value: b.id, label: b.name.ar || b.name.en }))} /> : null}
+          {tills.length > 1 ? <Select label="الفرع" value={branchId ?? ""} onChange={(e) => e.target.value && switchBranch(e.target.value)} options={tills.map((b) => ({ value: b.id, label: `${b.name.ar || b.name.en}${pauseOf(b) ? " (مقفول مؤقتاً)" : ""}`, disabled: !!pauseOf(b) && b.id !== branchId }))} /> : null}
+          {pauseOf(tills.find((b) => b.id === branchId)) ? <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] font-semibold text-danger">الفرع ده {pauseText(pauseOf(tills.find((b) => b.id === branchId))!)}. اختار فرع تاني.</p> : null}
           {chans.length > 1 ? <Select label="قناة البيع" value={channel?.id ?? ""} onChange={(e) => setChId(e.target.value)} options={chans.map((c) => ({ value: c.id, label: c.name }))} /> : null}
         </Card>
         <CustomerCard cust={cust} mode={mode} zoneEta={zone ? `${zone.etaMin}–${zone.etaMax} دقيقة` : null} onChange={() => setAskCust(true)} onReorder={(o) => void reorder(o)} />

@@ -2,6 +2,7 @@
  * The register: menu on one side, the current check on the other (bottom sheet on phones).
  * Keyboard: S search · N new · K send · H hold · P pay · D discount · X split · T transfer · O open checks.
  */
+import { pauseOf, pauseText } from "@/lib/branchPause";
 import { useBoxCashWarn } from "./safeMoves";
 import { channelFor, channelsOf, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
 import { DayCloseLock } from "./components/DayCloseParts";
@@ -115,6 +116,8 @@ export default function Register() {
   };
   const { toast } = useToast();
   const session = useSession();
+  // الفرع مقفول مؤقتاً (Saqr 2026-12-25): شريط أحمر فوق الكاشير
+  const pausedHere = pauseOf(session.branches.find((b) => b.id === session.branchId));
   const [buyerOpen, setBuyerOpen] = useState(false); // KSA B2B buyer (ZATCA standard invoice)
   const isMobile = useIsMobile();
   const menu = useMenu();
@@ -1369,6 +1372,11 @@ export default function Register() {
     <div className={wide ? "-mx-1.5 -mt-1.5 -mb-2 flex min-h-0 flex-col" : zoom !== 1 ? "-mx-4 -mt-5 -mb-10 flex min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 xl:-mx-8" : "-mx-4 -mt-5 -mb-10 flex h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] min-h-0 flex-col md:-mx-6 md:-mt-6 md:-mb-10 md:h-[calc(100dvh-4rem)] xl:-mx-8"}
       style={wide || zoom !== 1 ? { zoom, height: `calc((100dvh - ${wide ? "0px" : typeof window !== "undefined" && window.innerWidth >= 768 ? "4rem" : "5rem - env(safe-area-inset-bottom)"}) / ${zoom})` } : undefined}>
       <KitchenPrintAlerts issues={kitchenIssues.issues} retry={kitchenIssues.retry} dismiss={kitchenIssues.dismiss} />
+      {pausedHere ? (
+        <div className="shrink-0 bg-danger px-4 py-1.5 text-center text-[13px] font-semibold text-white">
+          {L(`⛔ الفرع ${pauseText(pausedHere)}: الطلبات أونلاين متوقفة عليه`, `⛔ Branch ${pauseText(pausedHere, "en")}: online orders are off`)}
+        </div>
+      ) : null}
       {cashWarn ? (
         <Link to="/pos/shift" className={cn("block shrink-0 px-4 py-1.5 text-center text-[13px] font-semibold", cashWarn === "max" ? "bg-danger text-white" : "bg-warn-soft text-warn")}>
           {cashWarn === "max" ? L("⚠ الكاش في الصندوق وصل الحد الأقصى: لازم يترحّل للخزينة", "⚠ Cash hit the maximum: transfer to the safe") : L("الكاش في الصندوق كتير: رحّل للخزينة", "Cash is high: transfer to the safe")}

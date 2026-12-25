@@ -1,6 +1,8 @@
 /** التأخير والخصومات: the month of each person (shifts + punches + approved leave and permissions + excused days) through lateness.ts. */
 import { dropEndedPunches } from "@/modules/hr/endedPunches";
 import { useMemo } from "react";
+import { useSession } from "@/auth/session";
+import { closedAt, pauseText } from "@/lib/branchPause";
 import { useLive } from "@/data/hooks";
 import type { LeaveType } from "@/data/hrTypes";
 import { useHr } from "@/modules/hr/useHr";
@@ -18,6 +20,7 @@ export interface PersonMonth { memberId: string; lines: DayLine[]; sum: MonthSum
 /** `only`: one person (صفحتي), else everyone `hrx.visible` */
 export function useLateness(hrx: Hrx, month: string, only?: string): { rows: PersonMonth[]; from: string; to: string } {
   const hr = useHr();
+  const { branches } = useSession();
   const { from, to } = periodBounds(month);
   const who = only ? { membershipId: only } : undefined;
   const shifts = useLive("rotaShifts", { ...(who ? { where: who } : {}), gte: { date: from }, lte: { date: to } }).data;
@@ -44,6 +47,16 @@ export function useLateness(hrx: Hrx, month: string, only?: string): { rows: Per
       m.set(x.date, String((x.data as { reason?: string }).reason ?? ""));
       excused.set(x.memberId, m);
     }
+    // الفرع مقفول مؤقتاً (Saqr 2026-12-25): يوم وردية في فرع مقفول طول اليوم مش غياب
+    for (const sh of shifts) {
+      if (!sh.membershipId) continue;
+      const b = branches.find((x) => x.id === sh.branchId);
+      const p = b?.openingHours?.pause;
+      if (!p || !closedAt(b, Date.parse(`${sh.date}T${sh.start || "12:00"}:00+02:00`))) continue;
+      const m = excused.get(sh.membershipId) ?? new Map<string, string>();
+      if (!m.has(sh.date)) m.set(sh.date, `الفرع ${pauseText(p)}`);
+      excused.set(sh.membershipId, m);
+    }
     const data = { shifts, punches, leaves: [...leaves, ...hrLeaves] };
     const people = only ? [only] : hrx.visible.filter((m) => m.active && hrx.isEmployee(m.id) && !["unpaid", "suspended", "ended"].includes(hrx.fileOfMember(m.id).empStatus)).map((m) => m.id);
     return people.map((id) => {
@@ -52,6 +65,6 @@ export function useLateness(hrx: Hrx, month: string, only?: string): { rows: Per
       const lines = monthLines(evaluateRange(id, from, to, own, hr.rules, hr.tz, hr.now), hr.rules, hrx.settings.lateness, excused.get(id) ?? new Map(), permits.get(id) ?? new Set());
       return { memberId: id, lines, sum: monthSum(lines) };
     }).filter((r) => only || r.sum.scheduled > 0 || r.sum.leave > 0);
-  }, [hrx, shifts, punches, leaves, from, to, only, hr.rules, hr.tz, hr.now]);
+  }, [hrx, shifts, punches, leaves, branches, from, to, only, hr.rules, hr.tz, hr.now]);
   return { rows, from, to };
 }

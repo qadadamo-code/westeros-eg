@@ -2,7 +2,8 @@
  * مركز التنبيهات (Saqr 2026-12-14 «برافو عليك اعمل المناسب في مركز التنبيهات»): كل الحدود والإنذارات في جرس واحد، كل
  * واحد بيشوف اللي صلاحياته بتسمحله بيه، مترتبة بالأولوية (عاجل، مهم، للعلم)، وكل تنبيه بيفتح صفحته.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { pauseOf, pauseText } from "@/lib/branchPause";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import { useCc } from "../useCc";
@@ -51,7 +52,10 @@ const names = (list: string[], n = 3) => (list.length > n ? `${list.slice(0, n).
 
 export function useCenterAlerts(): CenterAlert[] {
   const cc = useCc();
-  const { staff, role } = useSession();
+  const { staff, role, branches } = useSession();
+  // ساعة بتدق كل دقيقة عشان تنبيهات المواعيد (رجوع الفرع من الإغلاق المؤقت)
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
+  useEffect(() => { const t = setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 60_000); return () => clearInterval(t); }, []);
   const may = useMay();
   const stores = !!staff && may("stores.warehouses", "view");
   const boss = isManagement(staff);
@@ -80,6 +84,20 @@ export function useCenterAlerts(): CenterAlert[] {
       const near = soon.filter((x) => x.days >= 0);
       if (gone.length) out.push({ id: "company:expired", sig: gone.map((x) => x.id + x.expires).join(), level: "high", group: "ملف الشركة", title: `${gone.length} سجل أو مستند منتهي`, detail: gone.map((x) => x.what).slice(0, 4).join("، "), path: "/constants/company", focus: gone[0]?.what });
       if (near.length) out.push({ id: "company:soon", sig: near.map((x) => x.id + x.expires).join(), level: near.some((x) => x.days <= 7) ? "high" : "warn", group: "ملف الشركة", title: `${near.length} سجل أو مستند بينتهي قريب`, detail: near.map((x) => `${x.what} بعد ${x.days} يوم`).slice(0, 4).join("، "), path: "/constants/company", focus: near[0]?.what });
+    }
+
+    // الفرع مقفول مؤقتاً (Saqr 2026-12-25): للمدير، وقبل ما يرجع يفتح بساعة «جهّز الفرع»
+    if (boss) {
+      for (const b of branches) {
+        const p = pauseOf(b, minute * 60_000);
+        if (!p) continue;
+        const left = p.until ? Date.parse(p.until) - minute * 60_000 : Infinity;
+        const soon = left <= 3_600_000;
+        out.push({ id: `pause:${b.id}${soon ? ":soon" : ""}`, sig: `${p.from}|${p.until ?? ""}|${p.reason}`, level: soon ? "high" : "info", group: "الفروع", popup: soon,
+          title: soon ? `${b.name.ar} بيرجع يفتح خلال ${Math.max(1, Math.round(left / 60_000))} دقيقة` : `${b.name.ar} ${pauseText(p)}`,
+          detail: soon ? "جهّز الفرع: الموظفين، الكاشير، والمخزن. ولو الإغلاق هيطوّل، عدّل الميعاد من كارت الفرع." : "الطلبات أونلاين والحجوزات متوقفة على الفرع ده لحد ما يرجع يفتح.",
+          path: "/stores/branches", focus: b.name.ar });
+      }
     }
 
     // ١ الصلاحية: منتهي، النهارده، بكرة (في المخازن اللي بيشوفها)
@@ -165,5 +183,5 @@ export function useCenterAlerts(): CenterAlert[] {
       if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips", focus: payrolls[0]?.name });
     }
     return sortAlerts(out);
-  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews, kitchen]);
+  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews, kitchen, branches, minute]);
 }

@@ -26,3 +26,28 @@ export function pauseText(p: BranchPause, lang: "ar" | "en" = "ar"): string {
   const till = p.until ? (lang === "ar" ? `بيرجع يفتح ${when(p.until, lang)}` : `Reopens ${when(p.until, lang)}`) : lang === "ar" ? "لحد إشعار آخر" : "Until further notice";
   return `${why} · ${till}`;
 }
+
+/**
+ * the branch that serves instead of a closed one: the nearest open (by the branches' map points, else the first open);
+ * the branch itself when it is not paused.
+ */
+export function openInstead<B extends { id: string; isCentral?: boolean | null; mapUrl?: string | null; openingHours?: { pause?: BranchPause | null } | null }>(
+  branches: B[], branchId: string | null, point?: { lat: number; lng: number } | null, coords?: (b: B) => { lat: number; lng: number } | null,
+): string | null {
+  const b = branches.find((x) => x.id === branchId);
+  if (!b || !pauseOf(b)) return branchId;
+  const open = branches.filter((x) => !x.isCentral && x.id !== branchId && !pauseOf(x));
+  if (!open.length) return branchId;
+  const from = point ?? (coords ? coords(b) : null);
+  if (!from || !coords) return open[0].id;
+  const d = (x: B) => { const p = coords(x); return p ? (p.lat - from.lat) ** 2 + ((p.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180)) ** 2 : 1e9; };
+  return [...open].sort((a, c) => d(a) - d(c))[0].id;
+}
+
+/** is the branch closed at this moment (ms)? for future times such as a booking slot */
+export function closedAt(b: { openingHours?: { pause?: BranchPause | null } | null } | null | undefined, at: number): boolean {
+  const p = b?.openingHours?.pause;
+  if (!p) return false;
+  if (p.from && Date.parse(p.from) > at) return false;
+  return !p.until || at < Date.parse(p.until);
+}

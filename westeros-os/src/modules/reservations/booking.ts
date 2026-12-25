@@ -9,6 +9,7 @@
  * Either way the visitor never sees other guests' bookings or table ids — only which times are open.
  * Bookings arrive as `pending` + source "online" and staff confirm them on /reservations.
  */
+import { closedAt } from "@/lib/branchPause";
 import type { Repo } from "@/data/repo";
 import type { Localized, ReservationTag } from "@/data/types";
 import { bookingSlots, parseHours, type SlotReason } from "@/modules/floor/core/availability";
@@ -106,7 +107,8 @@ function localBooking(repo: Repo): GuestBookingApi {
       reservations.map(coreReservation),
       coreChecks(checks, [], []),
     );
-    return { c, slots };
+    // الفرع مقفول مؤقتاً (Saqr 2026-12-25): المواعيد اللي جوه فترة الإغلاق مش متاحة
+    return { c, slots: slots.map((x) => (closedAt(c.branch, x.start * 60000) ? { ...x, ok: false } : x)) };
   };
 
   return {
