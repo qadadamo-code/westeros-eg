@@ -18,7 +18,6 @@ import { useReviews } from "./reviews";
 import { useFinPerms } from "./perms";
 import { AreaGate } from "../useAccess";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
-import DeliveryRecon from "./DeliveryRecon";
 import VisaMachines from "./VisaMachines";
 import PartnerSettlements from "../partners/Settlements";
 import DeliveryFees from "./DeliveryFees";
@@ -124,7 +123,8 @@ export default function FinancePage() {
         <Route path="sales-pay" element={<Navigate to="/finance/settings?tab=pay" replace />} />
         <Route path="buying-pay" element={<Navigate to="/finance/settings?tab=pay&side=buying" replace />} />
         <Route path="day" element={<Navigate to="/finance/selling" replace />} />
-        <Route path="delivery-recon" element={gate("finance.sales", <DeliveryRecon />)} />
+        {/* مطابقة الفيزا والمحافظ اتشالت (Saqr 2026-12-25): الفيزا من ماكينات الفيزا، والمحافظ وانستاباي بيدخلوا حساباتهم مباشرة */}
+        <Route path="delivery-recon" element={<Navigate to="/finance/visa" replace />} />
         <Route path="visa" element={gate("finance.sales", <VisaMachines />)} />
         <Route path="partners" element={gate("finance.sales", <PartnerSettlements readOnly={false} />)} />
         <Route path="delivery-fees" element={gate("finance.sales", <DeliveryFees />)} />

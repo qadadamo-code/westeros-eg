@@ -64,7 +64,6 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/delivery-fees", label: "رسوم التوصيل الشهرية", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/partners", label: "تسويات شركات التوصيل والتطبيقات", icon: <HandCoins />, area: "finance.sales", simple: true },
       { to: "/finance/visa", label: "ماكينات الفيزا", icon: <CreditCard />, area: "finance.sales", simple: true },
-      { to: "/finance/delivery-recon", label: "مطابقة الفيزا والمحافظ", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/menu-analysis", label: "تكلفة الأكل وهندسة المنيو", icon: <ChefHat />, area: "finance.sales", simple: true },
       { to: "/finance/channels", label: "قنوات البيع", icon: <Split />, area: "finance.sales" },
       { to: "/orders", label: "الطلبات", icon: <ClipboardList />, area: "orders" },
