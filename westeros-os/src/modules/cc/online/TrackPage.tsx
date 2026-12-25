@@ -170,10 +170,12 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
 /** لوكيشن الفرع: بالاسم والعنوان على خرايط جوجل */
 const mapUrl = (s: OnlineStatus) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([nm(s.branch?.name), nm(s.branch?.address)].filter(Boolean).join(" "))}`;
 
-/** الوقت التقديري: الاستلام ~20 دقيقة من الطلب، التوصيل ~45 (تقديري، المطعم ممكن يأكد غيره) */
+/** الوقت التقديري: من تعريف الفرع (وقت المطبخ) ومنطقة التوصيل */
 function EtaCard({ s }: { s: OnlineStatus }) {
   const delivery = s.mode === "delivery";
-  const at = new Date(new Date(s.createdAt).getTime() + (delivery ? 45 : 20) * 60000);
+  // Saqr 2026-12-25: من وقت تجهيز الفرع / وقت منطقة التوصيل (اتحفظ وقت الطلب)، وإلا 20 / 45
+  const mins = loadJSON<number | null>(`westeros.online.eta.${s.id}`, null) || (delivery ? 45 : 20);
+  const at = new Date(new Date(s.createdAt).getTime() + mins * 60000);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
   const left = Math.round((at.getTime() - now) / 60000);

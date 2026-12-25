@@ -166,11 +166,19 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const branch = shop.branches.find((b) => b.id === branchId) ?? null;
   const menu = useMemo(() => shopMenu(shop, mode, branchId), [shop, mode, branchId]);
 
-  // no saved address: the customer's location (only when the browser already allows it, no prompt) picks the area → its branch's menu
+  // Saqr 2026-12-17/25: first open: a customer with saved addresses picks one (or skips); a new visitor's location is read
+  // (the browser asks once) and picks the area → the nearest branch's menu
+  const [firstPick, setFirstPick] = useState(() => !dine && o.delivery && addrs.length > 0 && !sessionStorage.getItem(`westeros.online.picked.${slug}`));
+  const donePick = (id: string | null) => { if (id) setAddrId(id); sessionStorage.setItem(`westeros.online.picked.${slug}`, "1"); setFirstPick(false); };
   useEffect(() => {
-    if (addrs.length || !o.delivery || dine) return;
-    const perm = (navigator as Navigator & { permissions?: { query: (q: { name: string }) => Promise<{ state: string }> } }).permissions;
-    perm?.query({ name: "geolocation" }).then((s) => s.state === "granted" && locate((p) => p && found(p))).catch(() => undefined);
+    if (addrs.length || dine) return;
+    if (!o.delivery && tills.length < 2) return;
+    locate((p) => {
+      if (!p) return;
+      found(p);
+      // pickup only: the nearest branch's menu
+      if (!o.delivery) { const near = byDistance(shop, tills, p)[0]; if (near?.km != null) setPickBranch(near.id); }
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const found = (p: LatLng) => {
     setHere(p);
@@ -212,6 +220,11 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
   const place = async (input: Parameters<typeof placeOnline>[2], meNow: { name: string; phone: string }) => {
     const r = await placeOnline(repo, slug, input);
+    // الوقت المتوقع (Saqr 2026-12-25): الاستلام = وقت تجهيز الفرع، التوصيل = وقت المنطقة (أو التجهيز + 25)
+    const prep = o.prep?.[input.branchId ?? branchId ?? ""] ?? 0;
+    const z = input.address ? shop.zones.find((x) => x.id === input.address?.zoneId) : null;
+    const eta = input.mode === "delivery" ? z?.etaMax || (prep ? prep + 25 : 0) : prep;
+    if (eta > 0) saveJSON(`westeros.online.eta.${r.id}`, eta);
     saveMe(meNow.name, meNow.phone);
     setMe(loadMe());
     const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
@@ -355,6 +368,23 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
       <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
+
+      <Dialog open={firstPick} onClose={() => donePick(null)} size="md" title={t("هتطلب على أنهي عنوان؟", "Deliver to which address?")}
+        footer={<Button variant="secondary" size="lg" className="w-full" onClick={() => donePick(null)}>{t("تخطي", "Skip")}</Button>}>
+        <div dir={dir} className="grid gap-2">
+          {addrs.map((a) => {
+            const z = shop.zones.find((x) => x.id === a.zoneId);
+            const b = shop.branches.find((x) => x.id === z?.branchId);
+            return (
+              <button key={a.id} type="button" onClick={() => donePick(a.id)} className={cn("grid gap-0.5 rounded-2xl border p-3 text-start", a.id === addrId ? "border-brass bg-brass/10" : "border-line bg-surface")}>
+                <span className="flex items-center gap-2 font-bold"><MapPin className="size-4 shrink-0 text-brass" />{addrTitle(a, lang)}<span className="text-[12.5px] font-semibold text-muted">· {nm(z?.name)}</span></span>
+                <span className="truncate text-[12.5px] text-muted">{addrText(a).address}</span>
+                {b ? <span className="text-[11.5px] text-muted">{t("من فرع", "From")} {nm(b.name)}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </Dialog>
 
       <Dialog open={whereOpen} onClose={() => setWhereOpen(false)} size="lg" title={t("هتستلم إزاي؟", "How do you want it?")}
         footer={<Button size="lg" className="w-full" onClick={() => setWhereOpen(false)}>{t("تمام", "Done")}</Button>}>

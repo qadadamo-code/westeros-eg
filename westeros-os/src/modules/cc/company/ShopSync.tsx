@@ -7,6 +7,8 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { CompanyProfile, OnlineBrand, OnlineSetup } from "@/data/types";
 import { listsOf } from "../lib";
+import { printOf } from "../print/setup";
+import { kitchenTimeOf } from "@/modules/kitchen/autoTime";
 
 const first = (s: string | undefined) => (s ?? "").split(/[,،;\n/|]+/).map((x) => x.trim()).filter(Boolean)[0] ?? "";
 const clean = (o: Record<string, string | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => !!v && !!String(v).trim()).map(([k, v]) => [k, String(v).trim()]));
@@ -27,19 +29,22 @@ export function ShopSync() {
   const { staff } = useSession();
   const can = !!staff && (staff.role === "owner" || staff.role === "admin");
   const mfg = useLive("mfgSettings", undefined, { enabled: can }).data[0];
+  const branches = useLive("branches", undefined, { enabled: can }).data;
   const done = useRef("");
   useEffect(() => {
-    if (!can || !mfg) return;
+    if (!can || !mfg || !branches.length) return;
     const lists = listsOf(mfg) as ReturnType<typeof listsOf> & { company?: CompanyProfile };
-    if (!lists.company) return;
-    const want = brandFromCompany(lists.company);
+    const co = brandFromCompany(lists.company);
+    // وقت التجهيز لكل فرع من «وقت المطبخ» (الوقت التقديري في صفحة متابعة الطلب)
+    const prep = Object.fromEntries(branches.filter((b) => !b.isCentral).map((b) => [b.id, Math.max(1, Math.round(kitchenTimeOf(printOf(lists, b.id).kitchenTime).baseMin || 0))]));
     const cur: Partial<OnlineSetup> = lists.online ?? {};
-    const same = (cur.logo ?? null) === want.logo && JSON.stringify(cur.brand ?? {}) === JSON.stringify(want.brand);
+    const want = lists.company ? { ...co, prep } : { logo: cur.logo ?? null, brand: cur.brand ?? {}, prep };
+    const same = (cur.logo ?? null) === want.logo && JSON.stringify(cur.brand ?? {}) === JSON.stringify(want.brand) && JSON.stringify(cur.prep ?? {}) === JSON.stringify(prep);
     if (same) return;
     const key = JSON.stringify(want);
     if (done.current === key) return;
     done.current = key;
-    void db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...cur, logo: want.logo, brand: want.brand } } } as never).catch(() => (done.current = ""));
-  }, [can, mfg, db]);
+    void db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...cur, logo: want.logo, brand: want.brand, prep } } } as never).catch(() => (done.current = ""));
+  }, [can, mfg, branches, db]);
   return null;
 }
