@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDb, useLive, type Db } from "@/data/hooks";
 import type { Check, Order, OrderItem } from "@/data/types";
 import { useSession } from "@/auth/session";
+import { useViewBranch } from "@/auth/viewBranch";
 import { startOfDay } from "@/lib/time";
 import { taxFor } from "@/data/channels";
 import { priceItems } from "@/data/pricing";
@@ -39,9 +40,13 @@ export function useRoadStats(branchId: string | null) {
 }
 
 export function useDispatch(days = 1) {
-  const { branchId, branches } = useSession();
+  const { branchId: deviceBranch, branches } = useSession();
+  // بيمشي ورا اختيار الفرع اللي فوق الشاشة، مش فرع الجهاز (Saqr 2026-12-25: «كنت مختار كل الفروع، بس معرضش مناديب مدينة نصر»)
+  const view = useViewBranch();
+  const branchId = view.value ?? (view.ids ? deviceBranch : null);
+  const scope = view.ids;
   const since = useMemo(() => new Date(startOfDay().getTime() - (days - 1) * 86_400_000).toISOString(), [days]);
-  const br = branchId ? { branchId } : {};
+  const br = scope ? { branchId: scope.length === 1 ? scope[0] : scope } : {};
   const recent = useLive("orders", { where: { mode: "delivery", ...br }, gte: { openedAt: since } }).data;
   const older = useLive("orders", { where: { mode: "delivery", status: "open", ...br } }).data;
   const orders = useMemo(() => {
@@ -54,19 +59,20 @@ export function useDispatch(days = 1) {
   const items = useLive("orderItems", { where: { orderId: orders.length ? orders.map((o) => o.id) : ["-"] } }, { enabled: orders.length > 0 }).data;
   const customers = useLive("customers").data;
   const allDrivers = useLive("finDocs", { where: { kind: DRIVER } }).data.filter((d) => d.kind === DRIVER);
-  const drivers = allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && (!branchId || !d.branchId || d.branchId === branchId));
+  const drivers = allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && view.inView(d.branchId));
   // ليش في مندوبين مش ظاهرين (Saqr 2026-12-25 «ليش كاتبلي مفيش مندوبين»)
   const hidden = {
     inactive: allDrivers.filter((d) => d.status !== "active").length,
     notDriver: allDrivers.filter((d) => d.status === "active" && driverOf(d).role !== "driver").length,
-    otherBranch: allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && !!branchId && !!d.branchId && d.branchId !== branchId).length,
+    otherBranch: allDrivers.filter((d) => d.status === "active" && driverOf(d).role === "driver" && !view.inView(d.branchId)).length,
   };
   const locations = useLive("driverLocations").data;
   const settings = useLive("mfgSettings").data[0];
-  const rules = driverRulesOf(printOf(listsOf(settings), branchId).driverRules);
+  const rules = driverRulesOf(printOf(listsOf(settings), branchId ?? deviceBranch).driverRules);
   // الفروع من الداتا مباشرة (الجلسة بتحتفظ بنسخة من وقت الدخول، فلوكيشن الفرع الجديد ما كانش بيظهر، Saqr 9:40)
   const liveBranches = useLive("branches").data;
-  const branch = liveBranches.find((b) => b.id === branchId) ?? branches.find((b) => b.id === branchId) ?? liveBranches[0] ?? branches[0] ?? null;
+  const at = branchId ?? deviceBranch;
+  const branch = liveBranches.find((b) => b.id === at) ?? branches.find((b) => b.id === at) ?? liveBranches[0] ?? branches[0] ?? null;
   const appSettings = useLive("settings").data[0];
   const origin = appSettings?.delivery?.origin ?? null;
   const shop = branchPoint(branch) ?? origin;
