@@ -63,19 +63,19 @@ export default function UsersList() {
   const area = useArea();
   const excel = { members, profiles, settings: cc.prod.settings!, branches: cc.branches };
   const stopped = members.filter((m) => !m.active).length;
+  const hrx = useHrx();
   const rows = useMemo(
     () =>
       members
         .filter((m) => !hide || m.active)
         .filter((m) => role === ALL || (role === "owner" ? m.role === "owner" : m.role !== "owner" && userTypeOf(m, cc.lists)?.id === role))
         .filter((m) => branch === ALL || m.branchIds.length === 0 || m.branchIds.includes(branch))
-        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), fmtCode("staff", codes[m.id]), roleName(cc, m)))
+        .filter((m) => searchHit(q, m.name, m.phone, m.email, String(codes[m.id] ?? ""), fmtCode(hrx.isEmployee(m.id) ? "staff" : "user", codes[m.id]), roleName(cc, m)))
         .filter(Boolean), // the order comes after: ترتيب حسب الأقدمية أو اختيار المستخدم (Saqr 2026-12-15)
-    [members, hide, role, branch, q, cc.lists, codes, profileOf],
+    [members, hide, role, branch, q, cc.lists, codes, profileOf, hrx.isEmployee],
   );
   const [sort, setSortRaw] = useState<UserSort>(() => (loadRaw(SORT_KEY) as UserSort | null) ?? "role");
   const setSort = (v: UserSort) => { setSortRaw(v); saveRaw(SORT_KEY, v); };
-  const hrx = useHrx();
   const go = useNavigate();
   // ترتيب المستخدمين: صاحب الحساب أول، وبعدين حسب الاختيار (الأقدمية للموظفين بس)
   const ordered = useMemo(() => {
@@ -100,7 +100,7 @@ export default function UsersList() {
   const columns: Column<Membership>[] = [
     sel.column,
     { key: "name", header: "الاسم", cell: (m) => <span><span className="font-semibold">{m.name}</span><span className="block text-[12.5px] text-muted">{roleName(cc, m)}</span></span> },
-    { key: "code", header: "الكود", cell: (m) => <span className="num" dir="ltr">{fmtCode("staff", codes[m.id]) || "—"}</span> },
+    { key: "code", header: "الكود", cell: (m) => <span className="num" dir="ltr">{fmtCode(hrx.isEmployee(m.id) ? "staff" : "user", codes[m.id]) || "—"}</span> },
     { key: "role", header: "الدور", cell: (m) => roleName(cc, m) },
     { key: "branch", header: "مكان العمل", hideOnMobile: true, cell: (m) => workplace(cc, m) },
     { key: "phone", header: "الموبايل", hideOnMobile: true, cell: (m) => <span className="num" dir="ltr">{m.phone || "—"}</span> },
@@ -155,7 +155,7 @@ export default function UsersList() {
         <Table columns={columns} rows={ordered} rowKey={(m) => m.id} onRowClick={(m) => setEdit(m)} empty={<EmptyState compact icon={<Users />} title={members.length ? "لا يوجد مستخدمين بالبحث ده" : "لا يوجد مستخدمين"} />} />
       </Card>
       <p className="text-[13px] text-muted">{rows.length} من {members.length} مستخدم{hide && stopped ? ` · ${stopped} غير نشط مخفي` : ""}</p>
-      {edit ? <UserDialog cc={cc} key={edit === "new" ? "new" : edit.id} readOnly={edit === "new" ? !area.add : !area.edit} member={edit === "new" ? null : edit} profile={edit === "new" ? null : profileOf.get(edit.id) ?? null} onClose={() => setEdit(null)} /> : null}
+      {edit ? <UserDialog cc={cc} isEmp={edit !== "new" && hrx.isEmployee(edit.id)} key={edit === "new" ? "new" : edit.id} readOnly={edit === "new" ? !area.add : !area.edit} member={edit === "new" ? null : edit} profile={edit === "new" ? null : profileOf.get(edit.id) ?? null} onClose={() => setEdit(null)} /> : null}
       {bulk === "role" ? <BulkRole cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "branch" ? <BulkBranch cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "delete" ? <BulkDelete cc={cc} members={picked} locked={locked} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
@@ -164,7 +164,7 @@ export default function UsersList() {
 }
 
 /** حساب المستخدم (Saqr 2026-12-15): sign-in account only; employee data lives in the HR employee file */
-function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member: Membership | null; profile: StaffProfile | null; readOnly?: boolean; onClose: () => void }) {
+function UserDialog({ cc, member, profile, readOnly, onClose, isEmp }: { cc: Cc; member: Membership | null; profile: StaffProfile | null; readOnly?: boolean; onClose: () => void; /** موظف: كوده EMP، غير هيك USR */ isEmp?: boolean }) {
   const db = useDb();
   const { toast } = useToast();
   const { staff } = useSession();
@@ -261,7 +261,7 @@ function UserDialog({ cc, member, profile, readOnly, onClose }: { cc: Cc; member
             ) : (
               <div className="grid gap-3 grid-cols-[minmax(0,1fr)_110px]">
                 <Select label="الدور" value={typeId} onChange={(e) => { setTypeId(e.target.value); setTyped(null); }} options={[...(type ? [] : [{ value: "", label: "—" }]), ...types.map((t) => ({ value: t.id, label: t.name }))]} />
-                <Input label="الكود" inputMode="numeric" dir="ltr" disabled={!type} hint={(typed ?? (auto ? String(auto) : "")) ? fmtCode("staff", typed ?? auto) : undefined} value={typed ?? (auto ? String(auto) : "")} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
+                <Input label="الكود" inputMode="numeric" dir="ltr" disabled={!type} hint={(typed ?? (auto ? String(auto) : "")) ? fmtCode(isEmp ? "staff" : "user", typed ?? auto) : undefined} value={typed ?? (auto ? String(auto) : "")} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
               </div>
             )}
             <Select label="مكان العمل (الفرع)" value={branch} onChange={(e) => setBranch(e.target.value)} options={[{ value: ALL, label: "كل الفروع" }, ...cc.branches.map((b) => ({ value: b.id, label: b.name.ar }))]} />

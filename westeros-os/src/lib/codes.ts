@@ -10,12 +10,14 @@ export const CODE_PREFIX = {
   made: "MFG",
   sale: "MNU",
   staff: "EMP",
+  /** مستخدم مش موظف (Saqr 2026-12-25) */
+  user: "USR",
   centre: "CST",
   asset: "AST",
   device: "POS",
 } as const;
 export type CodeKind = keyof typeof CODE_PREFIX;
-const PAD: Partial<Record<CodeKind, number>> = { branch: 3, warehouse: 3, supplier: 3, asset: 3, centre: 2, device: 2, staff: 3 };
+const PAD: Partial<Record<CodeKind, number>> = { branch: 3, warehouse: 3, supplier: 3, asset: 3, centre: 2, device: 2, staff: 3, user: 3 };
 
 /** «WHS-003»; empty stays empty; a code that already has letters is shown as it is */
 export function fmtCode(kind: CodeKind, code: string | number | null | undefined): string {
