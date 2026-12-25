@@ -4,6 +4,7 @@ import { AlertCenterProvider, CenterPopup } from "@/modules/cc/alerts/AlertBell"
 import { FocusOnArrive } from "./FocusOnArrive";
 import { MoneyPlacesSync, PrintBrandSync } from "@/modules/cc/finance/ui";
 import { ActivityNameSync } from "@/modules/cc/company/ActivityNameSync";
+import { ShopSync } from "@/modules/cc/company/ShopSync";
 import { BrandSync } from "@/modules/cc/company/BrandSync";
 import { EnableAlerts } from "./EnableAlerts";
 import { FirstLoginSetup } from "./FirstLoginSetup";
@@ -176,6 +177,7 @@ function MainShell() {
       <PrintBrandSync />
       <MoneyPlacesSync />
       <ActivityNameSync />
+      <ShopSync />
       <BrandSync />
       <EnableAlerts />
       <FirstLoginSetup />

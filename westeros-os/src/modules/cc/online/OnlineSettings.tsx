@@ -1,5 +1,5 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Globe, Share2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -32,12 +32,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
     const lists = listsOf(mfg);
     await db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...o, ...p } } });
   };
-  // لوجو العلامة التجارية من ملف الشركة بيتنسخ هنا عشان الموقع (من غير دخول) يقدر يعرضه
-  const co = (listsOf(mfg) as { company?: import("@/data/types").CompanyProfile }).company;
-  const brandLogo = co?.brand?.logo || co?.brand?.logoPrint || null;
-  useEffect(() => {
-    if (!readOnly && mfg && brandLogo && o.logo !== brandLogo) void put({ logo: brandLogo });
-  }, [readOnly, mfg?.id, brandLogo, o.logo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // اللوجو وبيانات النشاط بتتنسخ من ملف الشركة تلقائي (company/ShopSync)
   const url = restaurant?.slug ? shopUrl(restaurant.slug) : "";
   const channels = channelsOf(settings);
   const chOpts = (kind: "delivery" | "takeaway") => [{ value: "", label: "أول قناة من النوع ده" }, ...channels.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }))];

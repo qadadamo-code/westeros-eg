@@ -24,7 +24,7 @@ import { menuPhoto } from "@/data/westeros/menuImages";
 import { useShopTheme } from "./shopTheme";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
-import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop } from "./setup";
+import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, addrOk, hoursToday, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick,
@@ -50,9 +50,11 @@ export default function ShopPage() {
     fetchShop(repo, slug).then((s) => on && setShop(s)).catch((e) => on && (setErr(String(e?.message ?? e)), setShop(null)));
     return () => { on = false; };
   }, [repo, slug]);
-  useShopTheme(shop?.restaurant.brandColor);
+  // لون العلامة من ملف الشركة (Saqr 2026-12-25)، وإلا لون المطعم
+  const color = shop?.online.brand?.color || shop?.restaurant.brandColor;
+  useShopTheme(color);
   // صفحة متابعة الطلب بتلبس نفس اللون
-  useEffect(() => { if (shop) saveJSON(`westeros.online.brand.${slug}`, { color: shop.restaurant.brandColor, ratePoints: shop.online.ratePoints ?? 10 }); }, [shop, slug]);
+  useEffect(() => { if (shop) saveJSON(`westeros.online.brand.${slug}`, { color, ratePoints: shop.online.ratePoints ?? 10 }); }, [shop, slug, color]);
 
   if (shop === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
   if (!shop) return <Center title="الصفحة مش موجودة" body={err ? "اتأكد من اللينك وجرّب تاني" : "اتأكد من اللينك"} />;
@@ -61,9 +63,9 @@ export default function ShopPage() {
   const d = dineOf(shop.online);
   const dine = q?.has("dine") ? { branchId: q.get("dine") || d.branchId || null, table: (q.get("t") ?? "").slice(0, 20) } : null;
   if (dine && (!shop.online.on || !d.on || shop.online.takeaway === false))
-    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب من الترابيزة مش متاح دلوقتي، اطلب من الكاشير" phone={shop.restaurant.phone} />;
+    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب من الترابيزة مش متاح دلوقتي، اطلب من الكاشير" phone={shop.online.brand?.phone || shop.restaurant.phone} />;
   if (!dine && (!shop.online.on || (!shop.online.delivery && !shop.online.takeaway)))
-    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.restaurant.phone} />;
+    return <Center title={nmL(shop.restaurant.name, "ar")} body="الطلب أونلاين مش متاح دلوقتي" phone={shop.online.brand?.phone || shop.restaurant.phone} />;
   // after the order: the follow page knows the hall system (self → pickup screen, semi → bill + «انتظر طلبك», full → waiter confirms)
   const svc = dine ? `?svc=${d.system ?? "full"}${d.pickup ? "&pk=1" : ""}` : "";
   return <Store_ shop={shop} slug={slug} dine={dine} onDone={(id) => nav(`/r/${slug}/o/${id}${svc}`)} />;
@@ -256,6 +258,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     ...(o.minOrder ? [<><ShoppingBag className="size-4" />{t("أقل طلب", "Min. order")} <b className="num">{money(major(o.minOrder))}</b></>] : []),
   ];
   const sub2 = [branch ? `${t("فرع", "Branch")} ${nm(branch.name)}` : "", lang === "ar" ? o.welcome : ""].filter(Boolean).join(" · ");
+  // التليفون: تليفون الفرع، وإلا تليفون النشاط من ملف الشركة، وإلا تليفون المطعم
+  const callNo = branch?.phone || o.brand?.phone || shop.restaurant.phone || "";
+  const about = o.brand?.about || o.brand?.slogan || "";
 
   return (
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88 }}>
@@ -266,7 +271,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
           <div className="absolute inset-x-0 top-0 mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 pt-[calc(env(safe-area-inset-top)+12px)]">
             {install ? <IconBtn label={t("ثبّت التطبيق", "Install app")} onClick={install}><Download className="size-[18px]" /></IconBtn> : null}
             <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex h-10 items-center gap-1 rounded-full bg-white/95 px-3 text-[13px] font-bold text-[#111] shadow"><Globe className="size-4" />{lang === "ar" ? "EN" : "ع"}</button>
-            {shop.restaurant.phone ? <a href={`tel:${shop.restaurant.phone}`} aria-label={t("اتصل بالمطعم", "Call us")} className="grid size-10 place-items-center rounded-full bg-white/95 text-[#111] shadow"><Phone className="size-[18px]" /></a> : null}
+            {callNo ? <a href={`tel:${callNo}`} aria-label={t("اتصل بالمطعم", "Call us")} className="grid size-10 place-items-center rounded-full bg-white/95 text-[#111] shadow"><Phone className="size-[18px]" /></a> : null}
           </div>
         </div>
         <div className="relative -mt-6 rounded-t-[28px] bg-surface">
@@ -278,6 +283,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
             </div>
             <h1 className="mt-2 truncate text-[26px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
             {sub2 ? <p className="mt-0.5 truncate text-[13.5px] text-muted">{sub2}</p> : null}
+            {about && lang === "ar" ? <p className="mt-1 line-clamp-2 text-[13px] text-ink-2">{about}</p> : null}
             {hello?.known ? <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} compact /> : null}
             {!dine ? (
               <div className="mt-3 grid grid-flow-col divide-x divide-line rounded-2xl border border-line rtl:divide-x-reverse" style={{ gridAutoColumns: "1fr" }}>
@@ -310,7 +316,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </div>
 
       {tab === "home" ? (
-        <MenuView top={barH} shop={shop} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+        <MenuView top={barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
           banner={!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
             <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
               <LocateFixed className="size-5 shrink-0 text-brass-text" />
@@ -381,7 +387,7 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 type Menu = ReturnType<typeof shopMenu>;
 
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
-function MenuView({ top, shop, menu, lines, t, lang, money, onPick, banner }: { top: number; shop: Shop; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
+function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner }: { top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string | null>(menu.cats[0]?.id ?? null);
@@ -446,7 +452,7 @@ function MenuView({ top, shop, menu, lines, t, lang, money, onPick, banner }: { 
             </section>
           );
         })}
-        <p className="pb-4 text-center text-[11.5px] text-muted">{nmL(shop.restaurant.name, lang)}</p>
+        <ShopFooter shop={shop} branch={branch} t={t} lang={lang} />
       </main>
     </>
   );
@@ -672,6 +678,7 @@ function WherePanel({ shop, t, lang, money, mode, setMode, addrs, setAddrs, addr
                   {on && !bad ? <Check className="size-5 text-brass" /> : null}
                 </span>
                 {nm(b.address) ? <span className="text-[12.5px] text-muted">{nm(b.address)}</span> : null}
+                {b.phone ? <span className="num text-[12.5px] text-muted" dir="ltr">{b.phone}</span> : null}
                 {bad ? <span className="text-[12.5px] font-semibold text-danger">{t("مش متاح هنا:", "Not available here:")} {miss.map((l) => nm(l.item.name)).join("، ")}</span> : null}
               </button>
             );
@@ -1122,5 +1129,35 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
         <Button variant="ghost" onClick={forget}>{t("امسح بياناتي من الجهاز ده", "Forget me on this device")}</Button>
       </section>
     </main>
+  );
+}
+
+/** آخر الموقع (Saqr 2026-12-25): بيانات النشاط والفرع من النظام: العنوان، التليفون، واتساب، واللينكات */
+function ShopFooter({ shop, branch, t, lang }: { shop: Shop; branch: ShopBranch | null | undefined; t: T; lang: Lang }) {
+  const b = shop.online.brand ?? {};
+  const nmx = (v: unknown) => nmL(v as Shop["restaurant"]["name"], lang);
+  const addr = (branch && nmx(branch.address)) || b.address || "";
+  const phone = branch?.phone || b.phone || shop.restaurant.phone || "";
+  const wa = (b.whatsapp ?? "").replace(/[^\d]/g, "");
+  const waNo = wa.startsWith("0") ? `2${wa}` : wa;
+  const url = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^@/, "")}`);
+  const social = (u: string | undefined, base: string) => (!u ? "" : /^https?:|\./i.test(u) ? url(u) : `${base}${u.replace(/^@/, "")}`);
+  const links = [
+    { href: social(b.facebook, "https://facebook.com/"), label: "Facebook" },
+    { href: social(b.instagram, "https://instagram.com/"), label: "Instagram" },
+    { href: social(b.tiktok, "https://tiktok.com/@"), label: "TikTok" },
+    { href: b.website ? url(b.website) : "", label: t("الموقع", "Website") },
+  ].filter((l) => l.href);
+  return (
+    <footer className="mx-4 mb-4 grid gap-2 rounded-2xl border border-line bg-surface p-4 text-center">
+      <p className="text-[14px] font-black">{nmL(shop.restaurant.name, lang)}</p>
+      {b.about && lang === "ar" ? <p className="text-[12.5px] text-muted">{b.about}</p> : null}
+      {addr ? <p className="text-[12.5px] text-muted">{branch ? `${t("فرع", "Branch")} ${nmx(branch.name)} · ` : ""}{addr}</p> : null}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {phone ? <a href={`tel:${phone}`} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold"><Phone className="size-4" /><span className="num" dir="ltr">{phone}</span></a> : null}
+        {waNo ? <a href={`https://wa.me/${waNo}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold">WhatsApp</a> : null}
+        {links.map((l) => <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full border border-line px-3 text-[13px] font-bold">{l.label}</a>)}
+      </div>
+    </footer>
   );
 }

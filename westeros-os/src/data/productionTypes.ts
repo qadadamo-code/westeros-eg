@@ -280,6 +280,8 @@ export interface OnlineSetup {
   payCard: boolean;
   /** لوجو العلامة التجارية (منسوخ من ملف الشركة) عشان الموقع اللي من غير دخول يقدر يعرضه */
   logo?: string | null;
+  /** بيانات النشاط منسوخة من ملف الشركة (Saqr 2026-12-25) عشان الموقع اللي من غير دخول يعرضها */
+  brand?: OnlineBrand;
   /** نقاط تقييم طلب الأونلاين للزبون العضو (مرة لكل طلب)؛ الافتراضي 10، 0 = من غير نقاط */
   ratePoints?: number;
   /** صورة الغلاف فوق الموقع؛ فاضي = صورة أول صنف */
@@ -300,6 +302,10 @@ export interface OnlineSetup {
   dine?: OnlineDine;
   /** بوابة الدفع أونلاين (Saqr 2026-12-18): جاهزة للربط وقت التعاقد؛ المفاتيح السرية على السيرفر بس، مش هنا */
   gateway?: OnlineGateway;
+}
+export interface OnlineBrand {
+  about?: string; slogan?: string; color?: string; phone?: string; whatsapp?: string; email?: string; address?: string;
+  website?: string; facebook?: string; instagram?: string; tiktok?: string;
 }
 export interface OnlineSms {
   /** دخول الزبون بكود تحقق على الموبايل يظهر في الموقع؛ بيتفتح بس بعد ما الربط يتأكد */
