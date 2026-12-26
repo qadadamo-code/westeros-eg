@@ -33,6 +33,13 @@ export function OffersStar({ checkId, customerId, mode, sig, menuItems, onAddIte
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // بيتحسب تاني مع أي تغيير، وكل دقيقة (العروض اللي ليها وقت بتبدأ وتخلص)، وأول ما الكاشير يفتحها
+  // (Saqr 2026-12-26: «زر العروض ساعات ما بيشتغل إلا لما أطلع من الفاتورة وأرجع»)
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const iv = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(iv);
+  }, []);
   useEffect(() => {
     let off = false;
     const t = setTimeout(() => {
@@ -49,12 +56,12 @@ export function OffersStar({ checkId, customerId, mode, sig, menuItems, onAddIte
         },
         () => undefined, // a failed read keeps the offers already shown (Saqr 2026-12-22: the star vanished after sending)
       );
-    }, 400);
+    }, 150);
     return () => {
       off = true;
       clearTimeout(t);
     };
-  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, tick, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resolve = (id: string): MenuItem | null => {
     const own = menuItems.find((m) => m.id === id);

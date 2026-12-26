@@ -253,15 +253,22 @@ export function offerItems(p: Pick<Promo, "type" | "target" | "combo" | "bogo" |
  * customer conditions hold. No writes. Works on an open check, or on a new order (no check yet) with its customer and type.
  */
 export async function offersFor(db: Db, input: { checkId: string | null; customerId: string | null; mode: Order["mode"] }, channel: PromoChannel = "pos", at = new Date()): Promise<OfferNow[]> {
-  const promotions = (await db.list("promotions", { where: { active: true } })).filter((p) => p.kind === "auto");
+  // القراءات بالتوازي مش ورا بعض (Saqr 2026-12-26: حركات الكاشير تبقى سريعة)
+  const [promosAll, orders, applied, customer, segments] = await Promise.all([
+    db.list("promotions", { where: { active: true } }),
+    input.checkId ? db.list("orders", { where: { checkId: input.checkId } }) : Promise.resolve([]),
+    input.checkId ? db.list("promoRedemptions", { where: { checkId: input.checkId, status: "applied" } }) : Promise.resolve([]),
+    // بيانات الزبون (زياراته، شرايحه) لو ما اتقريتش العروض بتفضل ظاهرة من غيرها (Saqr 2026-12-22: النجمة اختفت بعد ما الزبون اتربط)
+    input.customerId ? db.get("customers", input.customerId).catch(() => null) : Promise.resolve(null),
+    input.customerId ? db.list("segments").catch(() => []) : Promise.resolve([]),
+  ]);
+  const promotions = promosAll.filter((p) => p.kind === "auto");
   if (!promotions.length) return [];
-  const orders = input.checkId ? await db.list("orders", { where: { checkId: input.checkId } }) : [];
   const items = orders.length ? await db.list("orderItems", { where: { orderId: orders.map((o) => o.id) } }) : [];
-  const applied = input.checkId ? await db.list("promoRedemptions", { where: { checkId: input.checkId, status: "applied" } }) : [];
-  const menu = items.length ? await db.list("menuItems", { where: { id: [...new Set(items.map((i) => i.itemId))] } }) : [];
-  // بيانات الزبون (زياراته، شرايحه) لو ما اتقريتش العروض بتفضل ظاهرة من غيرها (Saqr 2026-12-22: النجمة اختفت بعد ما الزبون اتربط)
-  const customer = input.customerId ? await db.get("customers", input.customerId).catch(() => null) : null;
-  const ctxCustomer = customer ? await promoCustomer(db, customer, await db.list("segments").catch(() => [])).catch(() => null) : null;
+  const [menu, ctxCustomer] = await Promise.all([
+    items.length ? db.list("menuItems", { where: { id: [...new Set(items.map((i) => i.itemId))] } }) : Promise.resolve([]),
+    customer ? promoCustomer(db, customer, segments).catch(() => null) : Promise.resolve(null),
+  ]);
   const cart = { ...cartOf(items, menu, applied, orders[0] ?? null, channel, at), mode: input.mode };
   const base = cart.lines.reduce((a, l) => a + Math.max(0, l.unitPrice * l.qty - l.discount), 0);
   const ctx = { customer: ctxCustomer, codes: [], uniqueCodes: [] };

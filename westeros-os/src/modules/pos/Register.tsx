@@ -206,7 +206,7 @@ export default function Register() {
   const flushPromos = async () => { await applyPromosNow(); await promoRun.current?.catch(() => undefined); };
   useEffect(() => {
     if (!promoSig || promoSig === promoSigRef.current || !check) return;
-    const t = setTimeout(() => void applyPromosNow(), 700);
+    const t = setTimeout(() => void applyPromosNow(), 300);
     return () => clearTimeout(t);
   }, [promoSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const tables = useLive("tables", { where: { active: true }, orderBy: [{ field: "label" }] }).data;
