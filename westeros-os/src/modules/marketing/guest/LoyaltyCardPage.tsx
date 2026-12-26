@@ -31,10 +31,39 @@ const KEY = (slug: string) => `sufra-guest.card.${slug}`;
 export default function LoyaltyCardPage() {
   const { restaurantSlug = "" } = useParams();
   const [params] = useSearchParams();
+  const svc = useGuestService();
+  const { L, loc } = useT();
+  const [venue, setVenue] = useState<{ name: string; color: string } | null>(null);
+  useEffect(() => { svc.venue(restaurantSlug).then((v) => v && setVenue({ name: loc(v.name), color: v.brandColor }), () => undefined); }, [svc, restaurantSlug]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    document.title = `${venue?.name ?? "Westeros"} · ${L("كارت الولاء", "Loyalty card")}`;
+  }, [venue, L]);
+  useShopTheme(venue?.color);
+  return (
+    <div className="min-h-dvh bg-bg pb-16">
+      <header className="mx-auto flex max-w-xl items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+14px)]">
+        <Link to={`/r/${restaurantSlug}`} className="inline-flex items-center gap-2 text-[14px] font-semibold text-muted hover:text-ink">
+          <ArrowLeft className="size-4 flip-rtl" />
+          <Mark className="size-7" />
+          <span className="max-w-[12rem] truncate">{venue?.name}</span>
+        </Link>
+        <GuestToggles />
+      </header>
+      <main className="mx-auto grid max-w-xl gap-5 px-4 pt-5">
+        <LoyaltyPanel restaurantSlug={restaurantSlug} />
+        {params.get("feedback") ? <FeedbackCard svc={svc} slug={restaurantSlug} /> : null}
+        <p className="text-center text-[12px] text-faint">{L("بنظام وستروس", "Powered by Westeros")}</p>
+      </main>
+    </div>
+  );
+}
+
+/** the card itself (sign-in → points, tier, rewards, points → code). Also shown inside the order site's «حسابي ← مكافآت» (Saqr 2026-12-26). */
+export function LoyaltyPanel({ restaurantSlug }: { restaurantSlug: string }) {
   const repo = useRepo();
   const api = useMemo(() => new PromoPublic(repo), [repo]);
   const svc = useGuestService();
-  const { L, loc } = useT();
+  const { loc } = useT();
   const [card, setCard] = useState<LoyaltyCard | null | undefined>(undefined);
   const [venue, setVenue] = useState<{ name: string; color: string } | null>(null);
 
@@ -56,9 +85,6 @@ export default function LoyaltyCardPage() {
     const again = repo.kind !== "local" && saved.proof ? api.loyaltyCard(restaurantSlug, saved.phone, saved.proof) : api.cardById(restaurantSlug, saved.customerId, saved.phone);
     again.then((c) => setCard(c), () => setCard(null));
   }, [api, svc, restaurantSlug]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    document.title = `${venue?.name ?? "Westeros"} · ${L("كارت الولاء", "Loyalty card")}`;
-  }, [venue, L]);
 
   const [proof, setProof] = useState(() => loadJSON<{ proof?: string } | null>(KEY(restaurantSlug), null)?.proof ?? "");
   const signedIn = (c: LoyaltyCard, pr?: string) => {
@@ -67,19 +93,9 @@ export default function LoyaltyCardPage() {
     setProof(keep);
     setCard(c);
   };
-  useShopTheme(venue?.color);
 
   return (
-    <div className="min-h-dvh bg-bg pb-16">
-      <header className="mx-auto flex max-w-xl items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+14px)]">
-        <Link to={`/r/${restaurantSlug}`} className="inline-flex items-center gap-2 text-[14px] font-semibold text-muted hover:text-ink">
-          <ArrowLeft className="size-4 flip-rtl" />
-          <Mark className="size-7" />
-          <span className="max-w-[12rem] truncate">{venue?.name}</span>
-        </Link>
-        <GuestToggles />
-      </header>
-      <main className="mx-auto grid max-w-xl gap-5 px-4 pt-5">
+    <>
         {card === undefined ? (
           <div className="grid h-64 place-items-center"><Spinner /></div>
         ) : card ? (
@@ -87,10 +103,7 @@ export default function LoyaltyCardPage() {
         ) : (
           <SignIn slug={restaurantSlug} api={api} onCard={signedIn} />
         )}
-        {params.get("feedback") ? <FeedbackCard svc={svc} slug={restaurantSlug} /> : null}
-        <p className="text-center text-[12px] text-faint">{L("بنظام وستروس", "Powered by Westeros")}</p>
-      </main>
-    </div>
+    </>
   );
 }
 

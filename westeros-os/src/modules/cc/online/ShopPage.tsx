@@ -12,7 +12,7 @@ import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
-  Minus, Pencil, Phone, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
+  Minus, Pencil, Phone, Crown, Flame, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
@@ -23,12 +23,13 @@ import { cn } from "@/lib/cn";
 import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { useShopTheme } from "./shopTheme";
+import { LoyaltyPanel } from "@/modules/marketing/guest/LoyaltyCardPage";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
-  ADDR_KINDS, LANG_KEY, addrOk, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
-  type Addr, type AddrKind, type Lang, type PayPick,
+  ADDR_KINDS, LANG_KEY, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  type Addr, type AddrKind, type Lang, type PayPick, type Profile,
 } from "./shopKit";
 
 type Mode = "delivery" | "takeaway";
@@ -147,7 +148,6 @@ function locate(onDone: (p: LatLng | null) => void) {
 
 function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: Dine | null; onDone: (id: string) => void }) {
   const repo = useRepo();
-  const nav = useNavigate();
   const o = shop.online;
   const [lang, setLangS] = useState<Lang>(() => loadJSON<Lang>(LANG_KEY, "ar"));
   const setLang = (l: Lang) => { setLangS(l); saveJSON(LANG_KEY, l); };
@@ -227,6 +227,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
+  const [meTab, setMeTab] = useState<MeTab>("rewards");
+  const [prof, setProfS] = useState<Profile>(() => loadProfile());
+  const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
   const [step, setStep] = useState<null | "cart" | "where" | "confirm">(null);
   const [whereOpen, setWhereOpen] = useState(false);
 
@@ -266,9 +269,6 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     return () => ro.disconnect();
   }, []);
 
-  const whereLine = dine ? `${t("طلب من جوا المطعم", "Ordering at the restaurant")}${dine.table ? ` · ${t("ترابيزة", "Table")} ${dine.table}` : ""}` : mode === "delivery"
-    ? addr ? `${addrTitle(addr, lang)} · ${nm(zone?.name)}` : zone ? `${t("حوالين موقعك", "Near you")} · ${nm(zone.name)}` : t("اختار عنوان التوصيل", "Choose delivery address")
-    : `${t("استلام من", "Pickup from")} ${nm(branch?.name)}`;
 
   // الغلاف: صورة من الإعدادات، وإلا أول صنف ليه صورة
   const cover = o.cover || (() => { for (const i of menu.items) { const ph = i.imageUrl ?? menuPhoto(i.name.ar); if (ph) return ph; } return null; })();
@@ -280,16 +280,31 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     ...(mode === "delivery" && zone?.freeOver ? [<><Bike className="size-4" /><b>{t("توصيل مجاناً", "Free delivery")}</b> {t("فوق", "over")} {money(zone.freeOver)}</>] : []),
     ...(o.minOrder ? [<><ShoppingBag className="size-4" />{t("أقل طلب", "Min. order")} <b className="num">{money(major(o.minOrder))}</b></>] : []),
   ];
-  const sub2 = [branch ? branchTitle(nm(branch.name), lang) : "", lang === "ar" ? o.welcome : ""].filter(Boolean).join(" · ");
   const bState = branchState(branch, lang);
   // التليفون: تليفون الفرع، وإلا تليفون النشاط من ملف الشركة، وإلا تليفون المطعم
   const callNo = branch?.phone || o.brand?.phone || shop.restaurant.phone || "";
-  const about = o.brand?.about || o.brand?.slogan || "";
+
+  const closedBar = branch && !bState.open && !dine ? `${branchTitle(nm(branch.name), lang)} ${t("مقفول دلوقتي", "is closed now")}${bState.line ? ` · ${bState.line}` : ""}` : "";
+  const redH = closedBar ? 24 : 0;
+  const goMe = (s: MeTab) => { setMeTab(s); setTab("me"); window.scrollTo({ top: 0 }); };
+  const line1 = dine ? `${branch ? branchTitle(nm(branch.name), lang) : ""}${dine.table ? ` · ${t("ترابيزة", "Table")} ${dine.table}` : ""}`
+    : branch ? branchTitle(nm(branch.name), lang) : t("اختار الفرع", "Choose branch");
+  const line2 = dine ? t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")
+    : mode === "delivery" ? (addr ? `${addrTitle(addr, lang)} · ${nm(zone?.name)}` : zone ? `${t("حوالين موقعك", "Near you")} · ${nm(zone.name)}` : t("اختار عنوان التوصيل", "Choose delivery address"))
+    : t("استلام من الفرع", "Pickup from the branch");
 
   return (
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88 }}>
-      <header className="relative bg-surface">
-        <div className="relative h-44 overflow-hidden bg-surface-3 sm:h-56">
+      {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
+      {closedBar ? (
+        <div className="sticky top-0 z-40 flex h-6 items-center justify-center gap-1.5 bg-danger px-3 text-[11.5px] font-bold text-white" role="status">
+          <Clock className="size-3.5 shrink-0" /><span className="truncate">{closedBar}</span>
+        </div>
+      ) : null}
+
+      {/* الغلاف كامل أول ما الصفحة تفتح، وبالسحب لفوق بيختفي ويفضل اللوجو في الشريط */}
+      {tab === "home" ? (
+        <header className="relative aspect-[16/9] max-h-[56vh] w-full overflow-hidden bg-surface-3">
           {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <div className="size-full" style={{ background: "linear-gradient(135deg, var(--sf-brass), color-mix(in srgb, var(--sf-brass) 55%, #000))" }} />}
           <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
           <div className="absolute inset-x-0 top-0 mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 pt-[calc(env(safe-area-inset-top)+12px)]">
@@ -297,65 +312,48 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
             <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex h-10 items-center gap-1 rounded-full bg-white/95 px-3 text-[13px] font-bold text-[#111] shadow"><Globe className="size-4" />{lang === "ar" ? "EN" : "ع"}</button>
             {callNo ? <a href={`tel:${callNo}`} aria-label={t("اتصل بالمطعم", "Call us")} className="grid size-10 place-items-center rounded-full bg-white/95 text-[#111] shadow"><Phone className="size-[18px]" /></a> : null}
           </div>
-        </div>
-        <div className="relative -mt-6 rounded-t-[28px] bg-surface">
-          <div className="mx-auto max-w-3xl px-4 pb-3">
-            <div className="flex items-end justify-between gap-3">
-              <div className="-mt-10 grid size-[84px] shrink-0 place-items-center overflow-hidden rounded-[22px] border-4 border-surface bg-surface shadow-sf">
-                {o.logo ? <img src={o.logo} alt="" className="size-full object-contain p-1" /> : <span className="text-[30px] font-black text-brass-text">{nm(shop.restaurant.name).slice(0, 1)}</span>}
-              </div>
-            </div>
-            <h1 className="mt-2 truncate text-[26px] font-black leading-tight">{nm(shop.restaurant.name)}</h1>
-            {sub2 ? <p className="mt-0.5 truncate text-[13.5px] text-muted">{sub2}</p> : null}
-            {about && lang === "ar" ? <p className="mt-1 line-clamp-2 text-[13px] text-ink-2">{about}</p> : null}
-            {branch && !bState.open && !dine ? (
-              <p className="mt-2 flex items-start gap-2 rounded-xl border border-danger/40 bg-danger-soft/50 px-3 py-2 text-[13px] font-semibold text-danger">
-                <Clock className="mt-0.5 size-4 shrink-0" />{branchTitle(nm(branch.name), lang)} {t("مقفول دلوقتي", "is closed now")}{bState.line ? ` · ${bState.line}` : ""}
-              </p>
-            ) : null}
-            {hello?.known ? <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} compact /> : null}
-            {!dine ? (
-              <div className="mt-3 grid grid-flow-col divide-x divide-line rounded-2xl border border-line rtl:divide-x-reverse" style={{ gridAutoColumns: "1fr" }}>
-                {mode === "delivery" ? <Info top={eta ? <span className="num">{eta} {t("د", "min")}</span> : "—"} sub={t("التوصيل", "Delivery")} /> : <Info top={<Store className="mx-auto size-5" />} sub={t("استلام من الفرع", "Pickup")} />}
-                {mode === "delivery" ? <Info top={<span className="num">{feeTxt || "—"}</span>} sub={t("رسوم التوصيل", "Delivery fee")} /> : null}
-                <Info top={<span className={bState.open ? "text-ok" : "text-danger"}>{bState.open ? t("مفتوح", "Open") : t("مقفول", "Closed")}</span>} sub={bState.line ? <span className="num">{bState.line.split(" · ")[0]}</span> : branch ? branchTitle(nm(branch.name), lang) : "—"} />
-              </div>
-            ) : null}
-            {offers.length && !dine ? (
-              <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
-                {offers.map((x, i) => <span key={i} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-brass bg-brass-soft px-3 text-[13px] text-ink">{x}</span>)}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </header>
+        </header>
+      ) : null}
 
-      <div ref={barRef} className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto max-w-3xl px-4 py-2">
-          <button type="button" onClick={() => (dine ? undefined : setWhereOpen(true))} className="flex w-full items-center gap-2.5 rounded-2xl bg-surface-2 px-3 py-2 text-start" data-where>
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brass-soft text-brass-text">{dine ? <UtensilsCrossed className="size-4" /> : mode === "delivery" ? <MapPin className="size-4" /> : <Store className="size-4" />}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-bold">{whereLine}</span>
-              {dine && branch ? <span className="block truncate text-[11.5px] text-muted">{branchTitle(nm(branch.name), lang)} · {t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")}</span> : null}
-              {mode === "delivery" && branch ? <span className="block truncate text-[11.5px] text-muted">{t("من", "From")} {branchTitle(nm(branch.name), lang)}{zone?.etaMax ? ` · ${zone.etaMin}-${zone.etaMax} ${t("دقيقة", "min")}` : ""}</span> : null}
+      <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
+        <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
+          <div className="flex items-center gap-3">
+            <Logo o={o} shop={shop} lang={lang} className="size-11 rounded-xl border border-line" />
+            <span className="min-w-0 flex-1 truncate text-[16px] font-black">{nm(shop.restaurant.name)}</span>
+            <MeChip hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
+          </div>
+          {/* شريط الفرع (Saqr 2026-12-26): سطرين، الفرع بخط صغير وتحته العنوان وقيمة التوصيل بخط عريض */}
+          <button type="button" onClick={() => (dine ? undefined : setWhereOpen(true))} className="flex w-full items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-1.5 text-start" data-where>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brass-soft text-brass-text">{dine ? <UtensilsCrossed className="size-3.5" /> : mode === "delivery" ? <MapPin className="size-3.5" /> : <Store className="size-3.5" />}</span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[11.5px] text-muted">{line1}</span>
+              <span className="block truncate text-[13.5px] font-black">{line2}{!dine && mode === "delivery" && feeTxt ? <> · <span className="num">{feeTxt}</span></> : null}</span>
             </span>
-            {dine ? null : <span className="text-[12.5px] font-bold text-brass-text">{t("تغيير", "Change")}</span>}
+            {dine ? null : <span className="text-[12px] font-bold text-brass-text">{t("تغيير", "Change")}</span>}
           </button>
         </div>
       </div>
 
       {tab === "home" ? (
-        <MenuView top={barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
-          banner={!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
-            <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
-              <LocateFixed className="size-5 shrink-0 text-brass-text" />
-              <span className="flex-1 text-[13.5px] font-semibold">{t("حدد عنوانك عشان نعرضلك منيو أقرب فرع ووقت التوصيل", "Set your address to see the nearest branch's menu and delivery time")}</span>
-            </button>
-          ) : null} />
+        <MenuView top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+          banner={<>
+            {!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
+              <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
+                <LocateFixed className="size-5 shrink-0 text-brass-text" />
+                <span className="flex-1 text-[13.5px] font-semibold">{t("حدد عنوانك عشان نعرضلك منيو أقرب فرع", "Set your address to see the nearest branch's menu")}</span>
+              </button>
+            ) : null}
+            {offers.length && !dine ? (
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+                {offers.map((x, i) => <span key={i} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-brass bg-brass-soft px-3 text-[13px] text-ink">{x}</span>)}
+              </div>
+            ) : null}
+          </>} />
       ) : tab === "orders" ? (
         <OrdersView slug={slug} t={t} lang={lang} money={money} onReorder={reorder} />
       ) : (
-        <MeView hello={hello} slug={slug} money={money} shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install} />
+        <MeView hello={hello} slug={slug} money={money} shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install}
+          sub={meTab} setSub={setMeTab} prof={prof} setProf={setProf} />
       )}
 
       {count && tab === "home" ? (
@@ -369,11 +367,11 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       ) : null}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label={t("القوائم", "Menu")}>
-        <div className="mx-auto grid h-16 max-w-3xl grid-cols-4">
-          {([["home", t("المنيو", "Menu"), Home], ["orders", t("طلباتي", "Orders"), Receipt], ["points", t("نقاطي", "Points"), Star], ["me", t("حسابي", "Account"), User]] as const).map(([k, label, Icon]) => {
+        <div className="mx-auto grid h-16 max-w-3xl grid-cols-3">
+          {([["home", t("المنيو", "Menu"), Home], ["orders", t("طلباتي", "Orders"), Receipt], ["me", t("حسابي", "Account"), User]] as const).map(([k, label, Icon]) => {
             const on = tab === k;
             return (
-              <button key={k} type="button" onClick={() => (k === "points" ? nav(`/r/${slug}/me`) : (setTab(k), window.scrollTo({ top: 0 })))} aria-current={on ? "page" : undefined}
+              <button key={k} type="button" onClick={() => { setTab(k); window.scrollTo({ top: 0 }); }} aria-current={on ? "page" : undefined}
                 className={cn("relative flex flex-col items-center justify-center gap-0.5 text-[11.5px] font-bold transition-colors", on ? "text-brass-text" : "text-muted")}>
                 <Icon className="size-[22px]" strokeWidth={on ? 2.4 : 1.8} />{label}
               </button>
@@ -411,17 +409,42 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} />
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine}
+        eta={dine ? "" : mode === "delivery" ? (eta ? `${eta} ${t("دقيقة", "min")}` : "") : o.prep?.[branchId ?? ""] ? `${o.prep[branchId ?? ""]} ${t("دقيقة", "min")}` : ""} />
     </div>
   );
 }
 
-function Info({ top, sub }: { top: ReactNode; sub: ReactNode }) {
+type MeTab = "rewards" | "addresses" | "profile";
+
+function Logo({ o, shop, lang, className }: { o: Shop["online"]; shop: Shop; lang: Lang; className?: string }) {
   return (
-    <div className="grid min-w-0 place-items-center gap-0.5 px-1 py-2.5 text-center">
-      <span className="truncate text-[15px] font-black">{top}</span>
-      <span className="truncate text-[11.5px] text-muted">{sub}</span>
-    </div>
+    <span className={cn("grid shrink-0 place-items-center overflow-hidden bg-surface shadow-sf", className)}>
+      {o.logo ? <img src={o.logo} alt="" className="size-full object-contain p-1" /> : <span className="text-[22px] font-black text-brass-text">{nmL(shop.restaurant.name, lang).slice(0, 1)}</span>}
+    </span>
+  );
+}
+
+/** جنب اللوجو (Saqr 2026-12-26): صورة الزبون وتصنيفه برمز واضح وتحته نقاطه. الصورة ← حسابي، النقاط ← المكافآت */
+function MeChip({ hello, name, photo, t, lang, onMe, onPoints }: { hello: OnlineHello | null; name: string; photo: string; t: T; lang: Lang; onMe: () => void; onPoints: () => void }) {
+  const known = !!hello?.known;
+  const tier = known ? hello?.tier ?? null : null;
+  const color = tier?.color || "var(--sf-brass)";
+  const pts = Math.max(0, hello?.points ?? 0);
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {known ? (
+        <button type="button" onClick={onPoints} className="grid text-end leading-tight" aria-label={t("مكافآتي", "My rewards")}>
+          <span className="flex items-center justify-end gap-1 text-[11.5px] font-black" style={{ color: tier?.color || undefined }}>
+            <Crown className="size-3.5" />{tier ? nmL(tier.name, lang) : t("عضو", "Member")}
+          </span>
+          <span className="flex items-center justify-end gap-1 text-[12.5px] font-black"><Star className="size-3.5 fill-current text-brass" /><span className="num">{pts}</span> {t("نقطة", "pts")}</span>
+        </button>
+      ) : null}
+      <button type="button" onClick={onMe} aria-label={t("حسابي", "My account")} className="relative grid size-11 place-items-center overflow-hidden rounded-full border-2 bg-surface-2" style={{ borderColor: known ? color : "var(--sf-line)" }}>
+        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : name.trim() ? <span className="text-[17px] font-black">{name.trim().slice(0, 1)}</span> : <User className="size-5 text-muted" />}
+      </button>
+    </span>
   );
 }
 
@@ -432,71 +455,94 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
 type Menu = ReturnType<typeof shopMenu>;
 
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
+/** المنيو: فئة واحدة في المرة، والتنقل بين الفئات بالسوايب يمين وشمال أو من الشريط (Saqr 2026-12-26) */
 function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner }: { top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<string | null>(menu.cats[0]?.id ?? null);
-  const refs = useRef(new Map<string, HTMLElement>());
+  const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
+  const [cat, setCatS] = useState<string | null>(cats[0]?.id ?? null);
+  const cur = cats.find((c) => c.id === cat) ?? cats[0] ?? null;
   const chips = useRef<HTMLDivElement>(null);
-  const lock = useRef(0);
+  const pane = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const rtl = lang !== "en";
   const query = q.trim().toLowerCase();
   const hits = query ? menu.items.filter((i) => [nmL(i.name, "ar"), nmL(i.name, "en"), nmL(i.description, "ar")].some((s) => s.toLowerCase().includes(query))) : [];
-
-  useEffect(() => {
-    if (query || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((es) => {
-      if (Date.now() < lock.current) return;
-      const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (top) setCat((top.target as HTMLElement).dataset.cat ?? null);
-    }, { rootMargin: `-${top + 100}px 0px -55% 0px` });
-    refs.current.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [menu, query, top]);
-  useEffect(() => { chips.current?.querySelector(`[data-chip="${cat}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cat]);
-  const go = (id: string) => {
-    setCat(id);
-    lock.current = Date.now() + 900;
-    const el = refs.current.get(id);
-    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top - 96, behavior: "smooth" });
-  };
   const qtyOf = (id: string) => lines.filter((l) => l.item.id === id).reduce((a, l) => a + l.qty, 0);
+
+  useEffect(() => { if (cur) chips.current?.querySelector(`[data-chip="${cur.id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cur]);
+  const go = (id: string, from: 1 | -1 | 0 = 0) => {
+    if (id === cur?.id) return;
+    setCatS(id);
+    // the new category slides in from the side it came from, and starts at its top
+    const el = anchor.current;
+    if (el && el.getBoundingClientRect().top < top) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top - 4 });
+    requestAnimationFrame(() => pane.current?.animate?.([{ transform: `translateX(${from * (rtl ? -1 : 1) * 40}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" }));
+  };
+  const step = (d: 1 | -1) => {
+    const i = cats.findIndex((c) => c.id === cur?.id);
+    const n = cats[i + d];
+    if (n) go(n.id, d);
+  };
+  const onStart = (e: React.TouchEvent) => { const p = e.touches[0]; swipe.current = { x: p.clientX, y: p.clientY }; };
+  const onEnd = (e: React.TouchEvent) => {
+    const s0 = swipe.current; swipe.current = null;
+    if (!s0 || query) return;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - s0.x, dy = p.clientY - s0.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    // RTL: swiping to the right shows the next category (the one on the left of the bar)
+    step((rtl ? dx > 0 : dx < 0) ? 1 : -1);
+  };
+  const items = cur ? menu.items.filter((i) => i.categoryId === cur.id) : [];
+  const at = cats.findIndex((c) => c.id === cur?.id);
 
   return (
     <>
-      <div className="sticky z-10 border-b border-line bg-surface/95 backdrop-blur" style={{ top: top - 1 }}>
-        <div className="mx-auto grid max-w-3xl gap-1 px-4 pt-2">
+      <div className="sticky z-10 border-b border-line bg-surface" style={{ top: top - 1 }}>
+        <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("دوّر على صنف…", "Search the menu…")} icon={<Search className="size-4" />}
             end={q ? <button type="button" aria-label={t("امسح", "Clear")} onClick={() => setQ("")}><X className="size-4" /></button> : undefined} />
           {!query ? (
-            <div ref={chips} className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto px-4" role="tablist">
-              {menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)).map((c) => (
-                <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={cat === c.id} onClick={() => go(c.id)}
-                  className={cn("relative h-10 shrink-0 text-[14.5px] font-bold transition-colors", cat === c.id ? "text-ink" : "text-muted")}>
-                  {nm(c.name)}
-                  {cat === c.id ? <span className="absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-brass" /> : null}
-                </button>
-              ))}
+            <div ref={chips} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist">
+              {cats.map((c, i) => {
+                const on = cur?.id === c.id;
+                return (
+                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={() => go(c.id, i > at ? 1 : -1)}
+                    className={cn("h-9 shrink-0 rounded-full border px-4 text-[14px] font-bold transition-all duration-200", on ? "border-brass bg-brass text-brass-ink shadow-sf" : "border-line bg-surface-2 text-ink-2")}>
+                    {nm(c.name)}
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </div>
       </div>
 
-      <main className="mx-auto grid max-w-3xl gap-4 pt-4">
-        {banner ? <div className="px-4">{banner}</div> : null}
+      <main className="mx-auto grid max-w-3xl gap-4 overflow-x-hidden pt-4" onTouchStart={onStart} onTouchEnd={onEnd}>
+        {banner ? <div className="grid gap-3 px-4">{banner}</div> : null}
+        <div ref={anchor} />
         {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title={t("مفيش أصناف متاحة دلوقتي", "Nothing available right now")} body={t("جرّب تاني بعد شوية", "Please try again later")} /> : null}
         {query ? (
           hits.length ? <div className="divide-y divide-line bg-surface">{hits.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
             : <EmptyState icon={<Search />} title={t("مفيش نتايج", "No results")} body={t("جرّب كلمة تانية", "Try another word")} />
-        ) : menu.cats.map((c) => {
-          const items = menu.items.filter((i) => i.categoryId === c.id);
-          if (!items.length) return null;
-          return (
-            <section key={c.id} data-cat={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); else refs.current.delete(c.id); }}>
-              <h2 className="px-4 pb-2 text-[19px] font-black">{nm(c.name)}</h2>
-              <div className="divide-y divide-line border-y border-line bg-surface">{items.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
-            </section>
-          );
-        })}
+        ) : cur ? (
+          <section ref={pane} data-cat={cur.id}>
+            <div className="flex items-baseline justify-between px-4 pb-2">
+              <h2 className="text-[20px] font-black">{nm(cur.name)}</h2>
+              <span className="text-[12px] text-muted"><span className="num">{items.length}</span> {t("صنف", "items")}</span>
+            </div>
+            <div className="divide-y divide-line border-y border-line bg-surface">{items.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+            {cats.length > 1 ? (
+              <div className="flex items-center justify-between gap-2 px-4 pt-3">
+                {at > 0 ? <button type="button" onClick={() => step(-1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{rtl ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}{nm(cats[at - 1].name)}</button> : <span />}
+                <span className="flex gap-1" aria-hidden>{cats.map((c) => <span key={c.id} className={cn("h-1.5 rounded-full transition-all", c.id === cur.id ? "w-5 bg-brass" : "w-1.5 bg-line")} />)}</span>
+                {at < cats.length - 1 ? <button type="button" onClick={() => step(1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{nm(cats[at + 1].name)}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</button> : <span />}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         <ShopFooter shop={shop} branch={branch} t={t} lang={lang} />
       </main>
     </>
@@ -508,6 +554,8 @@ function ItemCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const photo = i.imageUrl ?? menuPhoto(i.name.ar);
   const off = !i.available;
   const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
+  const isNew = isNewItem(i);
+  const hot = i.tags?.includes("popular");
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
       className={cn("flex w-full items-stretch gap-3 px-4 py-3.5 text-start transition-colors", off ? "cursor-not-allowed" : "active:bg-surface-2")}>
@@ -516,6 +564,12 @@ function ItemCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           <span className="text-[16px] font-bold leading-snug">{nm(i.name)}</span>
           {pct > 0 ? <span className="num shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" dir="ltr">-{pct}%</span> : null}
         </span>
+        {isNew || hot ? (
+          <span className="mt-1 flex flex-wrap gap-1">
+            {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
+            {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
+          </span>
+        ) : null}
         {nm(i.description) ? <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
         <span className="mt-auto flex items-center gap-2 pt-2">
           <span className={cn("num text-[16px] font-black", off ? "text-muted" : "text-ink")}>{money(i.price - (i.discount ?? 0))}</span>
@@ -758,7 +812,9 @@ function AddrForm({ shop, t, lang, money, value, me, onSave, onCancel }: { shop:
       if (drawn.length && !z) setGeo("out");
     });
   };
-  const save = () => { setTried(true); if (addrOk(a) && (!other || !a.phone.trim() || egPhone(a.phone))) onSave(other ? a : { ...a, name: "", phone: "" }); };
+  // اللوكيشن مطلوب مع كل عنوان (Saqr 2026-12-26)، إلا لو المتصفح رافض يدّي الموقع
+  const spotMissing = !a.spot && geo !== "denied";
+  const save = () => { setTried(true); if (addrOk(a) && !spotMissing && (!other || !a.phone.trim() || egPhone(a.phone))) onSave(other ? a : { ...a, name: "", phone: "" }); };
   return (
     <div className="grid gap-3 rounded-2xl border border-line bg-surface p-3">
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("نوع العنوان", "Address type")}>
@@ -773,7 +829,11 @@ function AddrForm({ shop, t, lang, money, value, me, onSave, onCancel }: { shop:
         })}
       </div>
       {a.kind === "other" ? <Input label={t("اسم العنوان", "Address name")} value={a.label} onChange={(e) => put({ label: e.target.value.slice(0, 30) })} placeholder={t("بيت أهلي، الجيم…", "Parents, gym…")} /> : null}
-      <Button variant="secondary" icon={<LocateFixed />} loading={busy} onClick={pin}>{a.spot ? t("حدد موقعي تاني", "Update my location") : t("حدد موقعي على الخريطة", "Use my location")}</Button>
+      <div className={cn("grid gap-1.5 rounded-2xl border p-2.5", a.spot ? "border-ok/40 bg-ok/10" : tried && spotMissing ? "border-danger bg-danger-soft/40" : "border-brass bg-brass-soft")}>
+        <p className="text-[13px] font-bold">{t("📍 لازم تحدد لوكيشن الاستلام بالظبط وانت واقف في العنوان، عشان المندوب يوصلك على طول.", "📍 Set the exact drop-off location while you're at the address, so the driver finds you.")}</p>
+        <Button variant={a.spot ? "secondary" : "primary"} icon={<LocateFixed />} loading={busy} onClick={pin}>{a.spot ? t("حدد موقعي تاني", "Update my location") : t("حدد موقعي على الخريطة", "Use my location")}</Button>
+        {tried && spotMissing ? <p className="text-[12.5px] font-bold text-danger">{t("حدد اللوكيشن الأول", "Set the location first")}</p> : null}
+      </div>
       {a.spot ? <p className="text-[12.5px] text-muted">📍 {t("اللوكيشن اتحفظ مع العنوان، والمندوب هيفتحه على الخريطة.", "Location saved with the address, the driver opens it on the map.")}</p> : null}
       {geo === "out" ? <p className="text-[12.5px] font-semibold text-danger">{t("موقعك برا مناطق التوصيل. اختار أقرب منطقة أو اطلب استلام.", "You're outside our delivery areas. Pick the nearest area or choose pickup.")}</p> : null}
       {geo === "denied" ? <p className="text-[12.5px] text-muted">{t("اسمح للمتصفح بالموقع أو اختار المنطقة.", "Allow location access or pick your area.")}</p> : null}
@@ -817,6 +877,8 @@ function Checkout(p: {
   here: LatLng | null; onHere: (p: LatLng) => void; me: { name: string; phone: string };
   onPlace: (input: Parameters<typeof placeOnline>[2], me: { name: string; phone: string }) => Promise<void>;
   dine: Dine | null;
+  /** وقت التوصيل/التجهيز المتوقع: بيظهر في السلة مش في المنيو (Saqr 2026-12-26) */
+  eta?: string;
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
   const o = shop.online;
@@ -952,6 +1014,11 @@ function Checkout(p: {
 
         {step === "cart" ? (
           <>
+            {p.eta && lines.length ? (
+              <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-[13.5px] font-semibold">
+                <Clock className="size-4 shrink-0 text-brass" />{mode === "delivery" ? t("وقت التوصيل المتوقع", "Estimated delivery") : t("جاهز للاستلام خلال", "Ready for pickup in")} <b className="num">{p.eta}</b>
+              </p>
+            ) : null}
             {!lines.length ? <EmptyState icon={<ShoppingBag />} title={t("السلة فاضية", "Your cart is empty")} body={t("اختار من المنيو", "Pick something from the menu")} /> : null}
             <ul className="grid gap-2">
               {lines.map((l) => (
@@ -1130,39 +1197,125 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
   );
 }
 
-function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install }: {
+/** حسابي (Saqr 2026-12-26): ثلاث خانات: مكافآت (النقاط والتصنيف وتحويلها)، العناوين (كل عنوان بخدمة توصيله ولوكيشنه)، ملفي (البيانات الشخصية) */
+function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install, sub, setSub, prof, setProf }: {
   hello: OnlineHello | null; slug: string; money: (u: number) => string; shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
+  sub: MeTab; setSub: (s: MeTab) => void; prof: Profile; setProf: (p: Profile) => void;
+}) {
+  const tabs: [MeTab, string, typeof Gift][] = [["rewards", t("مكافآت", "Rewards"), Gift], ["addresses", t("العناوين", "Addresses"), MapPin], ["profile", t("ملفي", "My profile"), User]];
+  return (
+    <main className="mx-auto grid max-w-3xl gap-4 px-4 pt-4">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1" role="tablist">
+        {tabs.map(([k, label, Icon]) => (
+          <button key={k} type="button" role="tab" aria-selected={sub === k} onClick={() => setSub(k)}
+            className={cn("flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-bold transition-colors", sub === k ? "bg-surface text-ink shadow-sf" : "text-muted")}>
+            <Icon className="size-4" />{label}
+          </button>
+        ))}
+      </div>
+      {sub === "rewards" ? (
+        <>
+          <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />
+          <LoyaltyPanel restaurantSlug={slug} />
+        </>
+      ) : sub === "addresses" ? (
+        <AddrBook shop={shop} t={t} lang={lang} money={money} me={me} addrs={addrs} setAddrs={setAddrs} />
+      ) : (
+        <ProfileForm t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} prof={prof} setProf={setProf} install={install}
+          onForget={() => { saveJSON("westeros.online.me", {}); setMe(loadMe()); setAddrs([]); setProf({ photo: "", gender: "", birth: "" }); }} />
+      )}
+    </main>
+  );
+}
+
+/** العناوين: كل عنوان بمنطقته وخدمة التوصيل بتاعتها والفرع اللي بيوصله، تعديل وإضافة، واللوكيشن مطلوب */
+function AddrBook({ shop, t, lang, money, me, addrs, setAddrs }: { shop: Shop; t: T; lang: Lang; money: (u: number) => string; me: { name: string; phone: string }; addrs: Addr[]; setAddrs: (a: Addr[]) => void }) {
+  const [edit, setEdit] = useState<Addr | null>(null);
+  if (edit) return (
+    <AddrForm shop={shop} t={t} lang={lang} money={money} value={edit} me={me}
+      onCancel={() => setEdit(null)}
+      onSave={(a) => { setAddrs(addrs.some((x) => x.id === a.id) ? addrs.map((x) => (x.id === a.id ? a : x)) : [...addrs, a]); setEdit(null); }} />
+  );
+  return (
+    <section className="grid gap-2">
+      {!addrs.length ? <EmptyState icon={<MapPin />} title={t("لسه مفيش عناوين", "No addresses yet")} body={t("ضيف عنوانك ولوكيشنه مرة واحدة وكل طلب بعد كده بيوصل على طول", "Add your address and location once")} /> : null}
+      {addrs.map((a) => {
+        const Icon = KIND_ICON[a.kind];
+        const z = shop.zones.find((x) => x.id === a.zoneId);
+        const b = shop.branches.find((x) => x.id === openBranchFor(shop, z?.branchId ?? null, z?.id));
+        return (
+          <div key={a.id} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brass-soft text-brass-text"><Icon className="size-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-black">{addrTitle(a, lang)} · {nmL(z?.name, lang)}</span>
+              <span className="block truncate text-[12.5px] text-muted">{addrText(a).address}</span>
+              <span className="mt-1 flex flex-wrap gap-1.5 text-[11.5px] font-bold">
+                {z ? <span className="rounded-md bg-surface-2 px-1.5 py-0.5"><Bike className="me-1 inline size-3" />{t("التوصيل", "Delivery")} <span className="num">{z.fee ? money(z.fee) : t("مجاناً", "Free")}</span></span> : null}
+                {b ? <span className="rounded-md bg-surface-2 px-1.5 py-0.5">{t("من", "From")} {branchTitle(nmL(b.name, lang), lang)}</span> : null}
+                {a.spot ? <span className="rounded-md bg-ok/15 px-1.5 py-0.5 text-ok">📍 {t("اللوكيشن محفوظ", "Location saved")}</span> : <span className="rounded-md bg-danger-soft px-1.5 py-0.5 text-danger">{t("حدد اللوكيشن", "Set location")}</span>}
+              </span>
+            </span>
+            <span className="flex shrink-0 gap-1.5">
+              <button type="button" aria-label={t("عدّل", "Edit")} onClick={() => setEdit(a)} className="grid size-9 place-items-center rounded-full border border-line"><Pencil className="size-4" /></button>
+              <button type="button" aria-label={t("امسح", "Delete")} onClick={() => setAddrs(addrs.filter((x) => x.id !== a.id))} className="grid size-9 place-items-center rounded-full border border-line"><Trash2 className="size-4 text-danger" /></button>
+            </span>
+          </div>
+        );
+      })}
+      <Button variant="secondary" icon={<Plus />} onClick={() => setEdit(blankAddr())}>{t("ضيف عنوان", "Add address")}</Button>
+    </section>
+  );
+}
+
+/** ملفي: الاسم، الموبايل، النوع، تاريخ الميلاد، الصورة. الباسوورد وربط جوجل/فيسبوك بييجوا مع حساب الزبون */
+function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onForget }: {
+  t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; prof: Profile; setProf: (p: Profile) => void; install: (() => Promise<void>) | null; onForget: () => void;
 }) {
   const [name, setName] = useState(me.name);
   const [phone, setPhone] = useState(me.phone);
+  const [p, setP] = useState(prof);
   const [saved, setSaved] = useState(false);
-  const save = () => { if (!name.trim() || !egPhone(phone)) return; saveMe(name.trim(), phone.trim()); setMe(loadMe()); setSaved(true); setTimeout(() => setSaved(false), 1500); };
-  const forget = () => { saveJSON("westeros.online.me", {}); setMe(loadMe()); setName(""); setPhone(""); setAddrs([]); };
+  const fileRef = useRef<HTMLInputElement>(null);
+  const save = () => {
+    if (!name.trim() || !egPhone(phone)) return;
+    saveMe(name.trim(), phone.trim()); setMe(loadMe()); setProf(p);
+    setSaved(true); setTimeout(() => setSaved(false), 1500);
+  };
+  const photo = async (f: File | undefined) => { if (f) setP({ ...p, photo: await smallPhoto(f) }); };
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 px-4 pt-4">
-      <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />
+    <>
       <section className="grid gap-3 rounded-2xl border border-line bg-surface p-3">
-        <h2 className="text-[16px] font-black">{t("بياناتي", "My details")}</h2>
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => fileRef.current?.click()} className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-brass bg-surface-2" aria-label={t("غيّر الصورة", "Change photo")}>
+            {p.photo ? <img src={p.photo} alt="" className="size-full object-cover" /> : <User className="size-8 text-muted" />}
+            <span className="absolute inset-x-0 bottom-0 grid h-6 place-items-center bg-black/50 text-white"><Camera className="size-3.5" /></span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => photo(e.target.files?.[0])} />
+          <span className="min-w-0">
+            <span className="block truncate text-[17px] font-black">{name || t("ضيف", "Guest")}</span>
+            <span className="num block text-[13px] text-muted" dir="ltr">{phone}</span>
+            {p.photo ? <button type="button" className="text-[12.5px] font-bold text-danger" onClick={() => setP({ ...p, photo: "" })}>{t("شيل الصورة", "Remove photo")}</button> : null}
+          </span>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
           <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={phone && !egPhone(phone) ? t("رقم مش صحيح", "Invalid number") : undefined} />
+          <div className="grid gap-1 text-[13px] font-semibold text-ink-2">
+            {t("النوع", "Gender")}
+            <div className="grid grid-cols-2 gap-2">
+              {([["m", t("ذكر", "Male")], ["f", t("أنثى", "Female")]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setP({ ...p, gender: p.gender === k ? "" : k })} className={cn("h-12 rounded-2xl border font-bold", p.gender === k ? "border-brass bg-brass/15 text-ink" : "border-line bg-surface-2 text-muted")}>{l}</button>
+              ))}
+            </div>
+          </div>
+          <Input label={t("تاريخ الميلاد", "Birthday")} type="date" value={p.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setP({ ...p, birth: e.target.value })} dir="ltr" />
         </div>
-        <Button onClick={save} icon={saved ? <Check /> : undefined}>{saved ? t("اتحفظ", "Saved") : t("احفظ", "Save")}</Button>
-        <p className="text-[12px] text-muted">{t("بياناتك بتتحفظ على الجهاز ده 90 يوم عشان متكتبهاش كل مرة.", "Your details stay on this device for 90 days.")}</p>
+        <Button onClick={save} disabled={!name.trim() || !egPhone(phone)} icon={saved ? <Check /> : undefined}>{saved ? t("اتحفظ", "Saved") : t("احفظ", "Save")}</Button>
+        <p className="text-[12px] text-muted">{t("في عيد ميلادك بتوصلك هدية 🎁", "A gift reaches you on your birthday 🎁")}</p>
       </section>
       <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
-        <h2 className="text-[16px] font-black">{t("عناويني", "My addresses")}</h2>
-        {!addrs.length ? <p className="text-[13px] text-muted">{t("لسه مفيش عناوين. هتضيفها أول ما تطلب توصيل.", "No addresses yet. You'll add one with your first delivery.")}</p> : null}
-        {addrs.map((a) => {
-          const Icon = KIND_ICON[a.kind];
-          return (
-            <div key={a.id} className="flex items-center gap-3 rounded-xl bg-surface-2 p-2.5">
-              <Icon className="size-5 shrink-0" />
-              <span className="min-w-0 flex-1"><span className="block font-bold">{addrTitle(a, lang)} · {nmL(shop.zones.find((z) => z.id === a.zoneId)?.name, lang)}</span><span className="block truncate text-[12.5px] text-muted">{a.street}</span></span>
-              <button type="button" aria-label={t("امسح", "Delete")} onClick={() => setAddrs(addrs.filter((x) => x.id !== a.id))} className="grid size-9 place-items-center rounded-full border border-line"><Trash2 className="size-4 text-danger" /></button>
-            </div>
-          );
-        })}
+        <h2 className="text-[16px] font-black">{t("الدخول والأمان", "Sign-in & security")}</h2>
+        <p className="text-[13px] text-muted">{t("قريب: باسوورد لحسابك، والدخول بحساب جوجل أو فيسبوك، وبياناتك بتتحفظ في ملفك عند المطعم.", "Soon: a password, sign-in with Google or Facebook, and your details kept in your file at the restaurant.")}</p>
       </section>
       <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
         <h2 className="text-[16px] font-black">{t("الإعدادات", "Settings")}</h2>
@@ -1172,11 +1325,14 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
           ))}
         </div>
         {install ? <Button variant="secondary" icon={<Download />} onClick={install}>{t("ثبّت التطبيق على موبايلك", "Install the app")}</Button> : null}
-        <Button variant="ghost" onClick={forget}>{t("امسح بياناتي من الجهاز ده", "Forget me on this device")}</Button>
+        <Button variant="ghost" onClick={() => { onForget(); setName(""); setPhone(""); setP({ photo: "", gender: "", birth: "" }); }}>{t("امسح بياناتي من الجهاز ده", "Forget me on this device")}</Button>
       </section>
-    </main>
+    </>
   );
 }
+
+/** صورة الزبون: صغيرة عشان تتحفظ خفيفة */
+const smallPhoto = (f: File) => fileToDataUrl(f, 192, 0.82);
 
 /** آخر الموقع (Saqr 2026-12-25): بيانات النشاط والفرع من النظام: العنوان، التليفون، واتساب، واللينكات */
 function ShopFooter({ shop, branch, t, lang }: { shop: Shop; branch: ShopBranch | null | undefined; t: T; lang: Lang }) {

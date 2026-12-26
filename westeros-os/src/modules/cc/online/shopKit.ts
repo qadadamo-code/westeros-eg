@@ -188,3 +188,12 @@ export function openBranchFor(shop: Pick<Shop, "zones" | "branches">, branchId: 
   const open = shop.branches.filter((x) => !x.isCentral && x.id !== branchId && !pauseOf(x));
   return byDistance(shop, open, from)[0]?.id ?? branchId;
 }
+
+/** «ملفي» (Saqr 2026-12-26): صورة، النوع، تاريخ الميلاد. على الجهاز لحد ما حساب الزبون يترابط بملفه في النظام */
+export type Profile = { photo: string; gender: "" | "m" | "f"; birth: string };
+const PROFILE_KEY = "westeros.online.profile";
+export const loadProfile = (): Profile => ({ photo: "", gender: "", birth: "", ...loadJSON<Partial<Profile>>(PROFILE_KEY, {}) });
+export const saveProfile = (p: Profile) => saveJSON(PROFILE_KEY, p);
+/** «جديد» (Saqr 2026-12-26): صنف عليه علامة جديد أو اتعرّف من أقل من 30 يوم */
+export const isNewItem = (i: { tags?: string[]; createdAt?: string }, now = Date.now()) =>
+  !!i.tags?.includes("new") || (!!i.createdAt && now - Date.parse(i.createdAt) < 30 * 86_400_000);
