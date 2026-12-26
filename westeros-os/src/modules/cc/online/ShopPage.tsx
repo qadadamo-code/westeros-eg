@@ -17,6 +17,7 @@ import {
   Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
+import { phoneKey, staffPrice } from "@/modules/cc/staffbuy/model";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
 import { formatMoney, major, setMoneyPlaces, type Units } from "@/lib/money";
@@ -32,7 +33,7 @@ import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
-import { menuStats, topItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
+import { menuStats, topItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
@@ -1314,13 +1315,33 @@ function Checkout(p: {
     ...(hasTransfer(pay) ? [{ v: "wallet" as const, label: t("تحويل (إنستاباي / محفظة)", "Transfer (InstaPay / wallet)"), sub: [pay.instaLink || pay.walletNo ? "InstaPay" : "", pay.vfNo || pay.vfLink ? "Vodafone Cash" : "", pay.walletNo && !pay.instaLink ? pay.walletNo : ""].filter(Boolean).join(" · "), Icon: Wallet }] : []),
   ];
   const [payment, setPayment] = useState<PayPick>("cash");
-  useEffect(() => { if (!payOpts.some((x) => x.v === payment) && payOpts[0]) setPayment(payOpts[0].v); }, [branchId, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (payment !== "staff" && !payOpts.some((x) => x.v === payment) && payOpts[0]) setPayment(payOpts[0].v); }, [branchId, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const [coupon, setCoupon] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const phoneOk = !!egPhone(phone);
+  // سعر الموظف (Saqr 2026-12-26): رقم موظف شغال = خصمه ووجبة الوردية زي الكاشير، و«على حسابي» لحد الليمت الشهري
+  const repo = useRepo();
+  const [staff, setStaff] = useState<StaffDeal | null>(null);
+  const pk = phoneKey(phone);
+  useEffect(() => {
+    if (pk.length < 10 || dine) { setStaff(null); return; }
+    let on = true;
+    const id = setTimeout(() => { void staffPriceFor(repo, shop.restaurant.slug, phone).then((d) => on && setStaff(d)); }, 400);
+    return () => { on = false; clearTimeout(id); };
+  }, [pk, repo, shop.restaurant.slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sp = useMemo(() => (!staff ? null : staffPrice(
+    lines.filter((l) => !l.gone).map((l) => ({ catId: l.item.categoryId ?? null, gross: unitPrice(l.item, l.mods) * l.qty })),
+    { on: true, pct: staff.pct, allCats: staff.allCats, catIds: staff.catIds, limit: staff.limit, meal: staff.meal },
+    Math.max(0, staff.meal - staff.mealUsed),
+  )), [staff, lines]);
+  const off = sp ? sp.meal + sp.discount : 0;
+  const total = Math.max(0, sub - off) + fee;
+  const staffLeft = staff && staff.limit > 0 ? Math.max(0, staff.limit - staff.monthUsed) : null;
+  const staffOk = !!staff && (staffLeft == null || total <= staffLeft);
+  useEffect(() => { if (payment === "staff" && !staffOk) setPayment(payOpts[0]?.v ?? "cash"); }, [staffOk]); // eslint-disable-line react-hooks/exhaustive-deps
   const hello = useHello(p.slug, phone);
   useEffect(() => { if (hello?.known && hello.firstName && !name.trim()) setName(hello.firstName); }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps
   const whereOk = mode === "delivery" ? !!addr && addrOk(addr) && !!zone : !!branch && !gone.length;
@@ -1358,6 +1379,8 @@ function Checkout(p: {
     const bits = [
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
       payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
+      sp ? `💼 سعر موظف${sp.meal ? ` (وجبة ${major(sp.meal)})` : ""}${sp.discount ? ` (خصم ${staff?.pct}%)` : ""}` : "",
+      payment === "staff" ? "💼 على حساب الموظف (من الراتب): يوافق بالرقم السري عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -1367,7 +1390,7 @@ function Checkout(p: {
         mode, customer: { name: name.trim(), phone: phone.trim() }, branchId,
         address: at && addr ? { zoneId: addr.zoneId, address: at.address, notes: at.notes } : null,
         lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })),
-        note: (dine ? dineNote(dine.table, bits.join(" · ")) : bits.join(" · ")).slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total: sub + fee, receipt: payment === "wallet" ? receipt : undefined,
+        note: (dine ? dineNote(dine.table, bits.join(" · ")) : bits.join(" · ")).slice(0, 300), payment: payment === "card" ? "card" : "cash", coupon: coupon.trim(), total, receipt: payment === "wallet" ? receipt : undefined,
       }, { name: name.trim(), phone: phone.trim() });
     } catch (e) {
       setError(placeError(e));
@@ -1407,7 +1430,7 @@ function Checkout(p: {
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
         <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy} data-place>
-          {dine && (dineOf(o).system ?? "full") === "full" ? t("نادي الجرسون يأكد طلبك", "Call the waiter to confirm") : t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
+          {dine && (dineOf(o).system ?? "full") === "full" ? t("نادي الجرسون يأكد طلبك", "Call the waiter to confirm") : t("أكّد الطلب", "Place order")} · <span className="num">{money(total)}</span>
         </Button>
       </div>
     </div>
@@ -1525,9 +1548,20 @@ function Checkout(p: {
                   <span className={cn("grid size-5 place-items-center rounded-full border-2", payment === v ? "border-brass bg-brass" : "border-line-strong")}>{payment === v ? <Check className="size-3 text-brass-ink" strokeWidth={3} /> : null}</span>
                 </button>
               ))}
+              {staff ? (
+                <button type="button" role="radio" aria-checked={payment === "staff"} disabled={!staffOk} onClick={() => setPayment("staff")}
+                  className={cn("flex items-center gap-3 rounded-2xl border p-3 text-start disabled:opacity-50", payment === "staff" ? "border-brass bg-brass/10" : "border-line bg-surface")}>
+                  <Briefcase className="size-5 shrink-0" />
+                  <span className="flex-1">
+                    <span className="block font-bold">{t("على حسابي (من الراتب)", "On my account (payroll)")}</span>
+                    <span className="num block text-[12.5px] text-muted">{staffLeft == null ? t("بتوافق بالرقم السري عند الكاشير", "Approve with your PIN at the cashier") : staffOk ? `${t("المتاح الشهر ده", "Left this month")} ${money(staffLeft)}` : `${t("أكبر من المتاح الشهر ده", "Over this month's limit")} (${money(staffLeft)})`}</span>
+                  </span>
+                  <span className={cn("grid size-5 place-items-center rounded-full border-2", payment === "staff" ? "border-brass bg-brass" : "border-line-strong")}>{payment === "staff" ? <Check className="size-3 text-brass-ink" strokeWidth={3} /> : null}</span>
+                </button>
+              ) : null}
               {payment === "wallet" ? (
                 <div className="grid gap-2.5 rounded-2xl bg-surface-2 p-3 text-[13px]">
-                  <p className="font-semibold">{t("1) حوّل الإجمالي", "1) Transfer the total")} <span className="num">{money(sub + fee)}</span></p>
+                  <p className="font-semibold">{t("1) حوّل الإجمالي", "1) Transfer the total")} <span className="num">{money(total)}</span></p>
                   <div className="flex flex-wrap gap-2">
                     {pay.instaLink ? <a href={pay.instaLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brass px-4 font-bold text-brass-ink"><Wallet className="size-4" />{t("ادفع بإنستاباي", "Pay with InstaPay")}</a> : null}
                     {pay.vfLink ? <a href={pay.vfLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#e60000] px-4 font-bold text-white"><Wallet className="size-4" />{t("ادفع فودافون كاش", "Pay with Vodafone Cash")}</a> : null}
@@ -1538,7 +1572,7 @@ function Checkout(p: {
                     // مشاركة الإشعار على واتساب المطعم (Saqr 2026-12-26 20:43): رقم الواتساب من إعدادات الدفع
                     const d = pay.waNo.replace(/\D/g, "");
                     const wa = d.startsWith("0") ? `2${d}` : d;
-                    const msg = `إشعار تحويل لطلب أونلاين\nالاسم: ${name.trim()}\nالموبايل: ${phone.trim()}\nالمبلغ: ${money(sub + fee)}\n(هبعت صورة الإشعار هنا)`;
+                    const msg = `إشعار تحويل لطلب أونلاين\nالاسم: ${name.trim()}\nالموبايل: ${phone.trim()}\nالمبلغ: ${money(total)}\n(هبعت صورة الإشعار هنا)`;
                     return (
                       <a href={`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 font-bold text-white">
                         <MessageCircle className="size-5" />{t("ابعت إشعار التحويل على واتساب", "Send the transfer notice on WhatsApp")}
@@ -1564,8 +1598,10 @@ function Checkout(p: {
 
             <dl className="grid gap-1.5 rounded-2xl bg-surface-2 p-3 text-[14px]">
               <div className="flex justify-between"><dt>{t("الأصناف", "Items")}</dt><dd className="num font-bold">{money(sub)}</dd></div>
+              {sp?.meal ? <div className="flex justify-between text-success"><dt>{t("وجبة الوردية", "Shift meal")}</dt><dd className="num font-bold">−{money(sp.meal)}</dd></div> : null}
+              {sp?.discount ? <div className="flex justify-between text-success"><dt>{t("خصم موظف", "Staff discount")} {staff?.pct}%</dt><dd className="num font-bold">−{money(sp.discount)}</dd></div> : null}
               {mode === "delivery" ? <div className="flex justify-between"><dt>{t("التوصيل", "Delivery")}</dt><dd className="num font-bold">{zone ? (fee ? money(fee) : t("مجاناً", "Free")) : "—"}</dd></div> : null}
-              <div className="flex justify-between border-t border-line pt-1.5 text-[16px]"><dt className="font-black">{t("الإجمالي", "Total")}</dt><dd className="num font-black">{money(sub + fee)}</dd></div>
+              <div className="flex justify-between border-t border-line pt-1.5 text-[16px]"><dt className="font-black">{t("الإجمالي", "Total")}</dt><dd className="num font-black">{money(total)}</dd></div>
               <p className="text-[12px] text-muted">{t("الإجمالي النهائي (والضريبة والخصومات لو فيه) بيتأكد لما المطعم يقبل طلبك.", "The final total (tax and discounts) is confirmed when the restaurant accepts your order.")}</p>
             </dl>
           </>

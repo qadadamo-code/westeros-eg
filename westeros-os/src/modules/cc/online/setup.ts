@@ -113,6 +113,13 @@ async function rpc<T>(repo: Repo, fn: string, args: Record<string, unknown>): Pr
   return data as T;
 }
 
+/** شروط «مشتريات الموظفين» لرقم موبايل (Saqr 2026-12-26 21:44-21:47): null لو الرقم مش لموظف شغال أو السيرفر لسه ما اتحدثش */
+export interface StaffDeal { pct: number; allCats: boolean; catIds: string[]; limit: number; monthUsed: number; meal: number; mealUsed: number }
+export async function staffPriceFor(repo: Repo, slug: string, phone: string): Promise<StaffDeal | null> {
+  if (repo.kind === "local") return null;
+  try { return (await rpc<StaffDeal | null>(repo, "guest_staff_price", { p_slug: slug, p_phone: phone })) ?? null; } catch { return null; }
+}
+
 const camel = <T,>(rows: unknown): T[] => (Array.isArray(rows) ? rows.map((r) => rowFromDb<T>(r as Record<string, unknown>)) : []);
 
 export async function fetchShop(repo: Repo, slug: string): Promise<Shop | null> {

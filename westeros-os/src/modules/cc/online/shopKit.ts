@@ -91,7 +91,7 @@ export const payOf = (o: OnlineSetup, branchId: string | null): OnlinePay => {
   const p = own ? { ...base, ...own, walletNo: own.walletNo || base.walletNo } : base;
   return p.cash || p.card || (p.wallet && p.walletNo) ? p : { ...p, cash: true };
 };
-export type PayPick = "cash" | "card" | "wallet";
+export type PayPick = "cash" | "card" | "wallet" | "staff";
 
 /* ---------- المواعيد ---------- */
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return (h || 0) * 60 + (m || 0); };
