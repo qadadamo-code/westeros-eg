@@ -19,6 +19,8 @@ export default defineModule({
     { path: "/r/:restaurantSlug/o/:orderId", element: lazy(() => import("../online/TrackPage")), layout: "guest" },
     { path: "/r/:restaurantSlug/d/:orderId", element: lazy(() => import("../online/DeliveryTrackPage")), layout: "guest" },
     { path: "/r/:restaurantSlug", element: lazy(() => import("../online/ShopPage")), layout: "guest" },
+    // سياسة الخصوصية وحذف البيانات (مطلوبة لدخول الزبون بجوجل/فيسبوك)
+    { path: "/privacy", element: lazy(() => import("../online/PrivacyPage")), layout: "guest" },
   ],
   keywords: ["تسويق", "عرض", "عروض", "خصم", "كوبون", "كارت هدية", "marketing", "offer", "coupon", "gift card"],
 });
