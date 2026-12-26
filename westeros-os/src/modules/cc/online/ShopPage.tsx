@@ -1344,6 +1344,7 @@ function Checkout(p: {
   };
   // فودافون كاش ما بيحفظش الإشعار (Saqr 2026-12-26 18:34): رقم العملية بديل لصورة الوصل
   const [txRef, setTxRef] = useState("");
+  // رقم العملية في فودافون كاش ما بينسخش (Saqr 19:10): الزبون بيكتب الرقم اللي حوّل منه، والكاشير بيطابق الرقم والمبلغ والوقت
   const refOk = txRef.replace(/\s/g, "").length >= 4;
   const needReceipt = payment === "wallet" && !receipt && !refOk;
   // صفحة متابعة الطلب بتتحمّل من دلوقتي عشان بعد التأكيد تفتح على طول
@@ -1358,10 +1359,10 @@ function Checkout(p: {
     if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
     if (!whereOk) return setStep("where");
     if (!dine && !openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
-    if (needReceipt) return setError(t("ارفع صورة وصل التحويل أو اكتب رقم العملية", "Attach the transfer receipt or type the transaction number"));
+    if (needReceipt) return setError(t("ارفع صورة وصل التحويل أو اكتب الرقم اللي حوّلت منه", "Attach the transfer receipt or type the number you transferred from"));
     const bits = [
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
-      payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}${refOk ? ` · رقم العملية ${txRef.trim()}` : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
+      payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}${refOk ? ` · حوّل من ${txRef.trim()}` : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -1547,7 +1548,10 @@ function Checkout(p: {
                     </span>
                     <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void pickReceipt(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
-                  <Input label={t("أو اكتب رقم العملية من رسالة التحويل", "Or type the transaction number from the transfer message")} value={txRef} onChange={(e) => setTxRef(e.target.value.slice(0, 40))} dir="ltr" inputMode="numeric" hint={t("لو التطبيق ما بيسمحش بسكرين شوت (زي فودافون كاش)، رقم العملية بيكفي", "If the app blocks screenshots (like Vodafone Cash), the transaction number is enough")} />
+<div className="grid gap-1.5">
+                    <Input label={t("أو اكتب الرقم اللي حوّلت منه", "Or type the number you transferred from")} value={txRef} onChange={(e) => setTxRef(e.target.value.slice(0, 40))} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" hint={t("لو التطبيق ما بيسمحش بسكرين شوت (زي فودافون كاش وإنستاباي)، الكاشير بيطابق الرقم والمبلغ", "If the app blocks screenshots (like Vodafone Cash and InstaPay), the cashier matches the number and amount")} />
+                    {phone.trim() && txRef.trim() !== phone.trim() ? <button type="button" onClick={() => setTxRef(phone.trim())} className="justify-self-start rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-bold">{t("حوّلت من نفس رقمي", "Same as my number")} <span className="num" dir="ltr">{phone.trim()}</span></button> : null}
+                  </div>
                   <p className="text-[12px] text-muted">{t("الكاشير بيشوف الوصل ويتأكد من المبلغ قبل ما الطلب يدخل المطبخ.", "The cashier checks the receipt and amount before the order goes to the kitchen.")}</p>
                 </div>
               ) : null}
