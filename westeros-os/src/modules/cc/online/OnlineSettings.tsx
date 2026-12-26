@@ -1,6 +1,6 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
 import { useState } from "react";
-import { Check, Copy, Globe, Share2, UserRound } from "lucide-react";
+import { Check, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -93,6 +93,26 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
             </div>
           </div>
         ) : null}
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head icon={<LayoutGrid />} title="شكل المنيو على الموقع" help="3 تصاميم كاملة: شكل الأصناف وحجم الصور والوصف والسعر وطريقة عرض الخصم وشكل الفئات. اللي تختاره بيظهر للزباين على طول." />
+        <div className="grid gap-2 sm:grid-cols-3">
+          {([
+            ["list", "قائمة", "صورة جنب الاسم، وصف سطرين، الخصم نسبة ٪، والفئات أزرار"],
+            ["grid", "شبكة", "صنفين جنب بعض بصورة مربعة كبيرة، الخصم بالمبلغ «وفّر»، والفئات بخط تحتها"],
+            ["big", "صور كبيرة", "صورة عرض الشاشة والاسم والسعر عليها، الوصف كامل، والفئات دواير بصورها"],
+          ] as const).map(([k, title, body]) => {
+            const on = (o.design ?? "list") === k;
+            return (
+              <button key={k} type="button" disabled={readOnly} onClick={() => void put({ design: k })}
+                className={"grid gap-1 rounded-2xl border p-3 text-start transition-colors " + (on ? "border-primary bg-primary/10" : "border-line bg-surface-2")}>
+                <span className="flex items-center gap-1.5 text-[14.5px] font-black">{on ? <Check className="size-4 text-primary" /> : null}{title}</span>
+                <span className="text-[12px] text-muted">{body}</span>
+              </button>
+            );
+          })}
+        </div>
       </Card>
 
       <Card className="grid gap-3 p-4">

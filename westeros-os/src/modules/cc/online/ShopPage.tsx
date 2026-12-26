@@ -440,7 +440,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </div>
 
       {tab === "home" ? (
-        <MenuView top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+        <MenuView design={o.design ?? "list"} top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
           jump={jump}
           banner={<>
             {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
@@ -630,7 +630,7 @@ type Menu = ReturnType<typeof shopMenu>;
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
 /** المنيو: فئة واحدة في المرة، والتنقل بين الفئات بالسوايب يمين وشمال أو من الشريط (Saqr 2026-12-26) */
 const ALL = "__all";
-function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner, jump }: { jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
+function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner, jump, design = "list" }: { design?: MenuDesign; jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
   const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
@@ -703,7 +703,14 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
     else snap();
   };
   useEffect(() => { if (jump && cats.some((c) => c.id === jump.id)) { setQ(""); go(jump.id, 1); } }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = (xs: MenuItem[]) => <div className="divide-y divide-line border-y border-line bg-surface">{xs.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>;
+  // التصميم من إعدادات الموقع (Saqr 2026-12-26): قائمة / شبكة / صور كبيرة
+  const list = (xs: MenuItem[]) => {
+    const cards = xs.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} design={design} />);
+    if (design === "grid") return <div className="grid grid-cols-2 gap-3 px-4">{cards}</div>;
+    if (design === "big") return <div className="grid gap-4 px-4">{cards}</div>;
+    return <div className="divide-y divide-line border-y border-line bg-surface">{cards}</div>;
+  };
+  const catPhoto = (id: string) => { for (const i of menu.items) if (i.categoryId === id) { const ph = photoOf(i); if (ph) return ph; } return null; };
   const items = cur.id === ALL ? menu.items : menu.items.filter((i) => i.categoryId === cur.id);
 
   return (
@@ -716,8 +723,26 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
             <div ref={chips} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist">
               {pages.map((c, i) => {
                 const on = cur.id === c.id;
+                const click = () => go(c.id, i > at ? 1 : -1);
+                if (design === "grid") return (
+                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click}
+                    className={cn("relative h-10 shrink-0 px-2 text-[14.5px] font-bold transition-colors duration-300", on ? "text-ink" : "text-muted")}>
+                    {nm(c.name)}<span className={cn("absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-brass transition-transform duration-300", on ? "scale-x-100" : "scale-x-0")} />
+                  </button>
+                );
+                if (design === "big") {
+                  const ph = c.id === ALL ? null : catPhoto(c.id);
+                  return (
+                    <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click} className="flex w-[68px] shrink-0 flex-col items-center gap-1">
+                      <span className={cn("grid size-14 place-items-center overflow-hidden rounded-full border-2 bg-surface-2 transition-all duration-300", on ? "border-brass shadow-sf" : "border-transparent opacity-80")}>
+                        {ph ? <img src={ph} alt="" className="size-full object-cover" /> : <UtensilsCrossed className="size-5 text-brass-text" />}
+                      </span>
+                      <span className={cn("line-clamp-1 text-[11.5px] font-bold", on ? "text-ink" : "text-muted")}>{nm(c.name)}</span>
+                    </button>
+                  );
+                }
                 return (
-                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={() => go(c.id, i > at ? 1 : -1)}
+                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click}
                     className={cn("h-9 shrink-0 rounded-full border px-4 text-[14px] font-bold transition-all duration-300", on ? "border-brass bg-brass text-brass-ink shadow-sf" : "border-line bg-surface-2 text-ink-2")}>
                     {nm(c.name)}
                   </button>
@@ -733,7 +758,7 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
         <div ref={anchor} />
         {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title={t("مفيش أصناف متاحة دلوقتي", "Nothing available right now")} body={t("جرّب تاني بعد شوية", "Please try again later")} /> : null}
         {query ? (
-          hits.length ? <div className="divide-y divide-line bg-surface">{hits.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+          hits.length ? list(hits)
             : <EmptyState icon={<Search />} title={t("مفيش نتايج", "No results")} body={t("جرّب كلمة تانية", "Try another word")} />
         ) : menu.items.length ? (
           <section ref={pane} data-cat={cur.id} className="will-change-transform">
@@ -774,7 +799,31 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
   );
 }
 
-function ItemCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+export type MenuDesign = "list" | "grid" | "big";
+function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; design?: MenuDesign }) {
+  if (p.design === "grid") return <GridCard {...p} />;
+  if (p.design === "big") return <BigCard {...p} />;
+  return <ListCard {...p} />;
+}
+
+function Badges({ i, t }: { i: MenuItem; t: T }) {
+  const isNew = isNewItem(i);
+  const hot = i.tags?.includes("popular");
+  if (!isNew && !hot) return null;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
+      {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
+    </span>
+  );
+}
+const AddBtn = ({ n, className }: { n: number; className?: string }) => (
+  <span className={cn("grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text", className)}>{n ? <span className="num">{n}</span> : <Plus className="size-5" strokeWidth={2.6} />}</span>
+);
+const photoOf = (i: MenuItem) => i.imageUrl ?? menuPhoto(i.name.ar);
+
+/** تصميم 1 «قائمة»: صورة جنب الاسم، وصف سطرين، الخصم نسبة */
+function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
   const nm = (x: unknown) => nmL(x, lang);
   const photo = i.imageUrl ?? menuPhoto(i.name.ar);
   const off = !i.available;
@@ -808,6 +857,66 @@ function ItemCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           <span className={cn("absolute -bottom-2 start-[-8px] grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text")}>{n ? <span className="num">{n}</span> : <Plus className="size-5" strokeWidth={2.6} />}</span>
         )}
       </span>
+    </button>
+  );
+}
+
+/** تصميم 2 «شبكة»: كارتين جنب بعض، صورة مربعة كبيرة فوق، وصف سطر، الخصم بالمبلغ على الصورة */
+function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const nm = (x: unknown) => nmL(x, lang);
+  const photo = photoOf(i);
+  const off = !i.available;
+  return (
+    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
+      className={cn("flex flex-col overflow-hidden rounded-2xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.98]")}>
+      <span className="relative block aspect-square w-full bg-surface-2">
+        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
+        {i.discount ? <span className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white">{t("وفّر", "Save")} <span className="num">{money(i.discount)}</span></span> : null}
+        {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="absolute bottom-2 end-2" />}
+      </span>
+      <span className={cn("flex flex-1 flex-col gap-1 p-2.5", off && "opacity-55")}>
+        <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}</span>
+        <Badges i={i} t={t} />
+        {nm(i.description) ? <span className="line-clamp-1 text-[12px] text-muted">{nm(i.description)}</span> : null}
+        <span className="mt-auto flex flex-wrap items-baseline gap-1.5 pt-1">
+          <span className="num text-[15px] font-black">{money(i.price - (i.discount ?? 0))}</span>
+          {i.discount ? <s className="num text-[12px] text-faint">{money(i.price)}</s> : null}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** تصميم 3 «صور كبيرة»: صورة عرض الشاشة والاسم عليها، وصف كامل، السعر كبير، الخصم نسبة في شريط على الصورة */
+function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const nm = (x: unknown) => nmL(x, lang);
+  const photo = photoOf(i);
+  const off = !i.available;
+  const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
+  return (
+    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
+      className={cn("block w-full overflow-hidden rounded-3xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.99]")}>
+      <span className="relative block aspect-[16/10] w-full bg-surface-2">
+        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-10 text-faint" /></span>}
+        <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 to-transparent" />
+        {pct > 0 ? <span className="num absolute end-0 top-4 rounded-s-full bg-danger py-1 pe-3 ps-3 text-[13px] font-black text-white" dir="ltr">-{pct}%</span> : null}
+        <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5">
+          <span className="min-w-0">
+            <span className="block text-[19px] font-black leading-tight text-white drop-shadow">{nm(i.name)}</span>
+            <span className="mt-1 flex items-baseline gap-2">
+              <span className="num text-[18px] font-black text-white">{money(i.price - (i.discount ?? 0))}</span>
+              {i.discount ? <s className="num text-[13px] text-white/70">{money(i.price)}</s> : null}
+            </span>
+          </span>
+          {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="size-11 shrink-0" />}
+        </span>
+      </span>
+      {nm(i.description) || isNewItem(i) || i.tags?.includes("popular") ? (
+        <span className={cn("grid gap-1.5 px-3.5 py-3", off && "opacity-55")}>
+          <Badges i={i} t={t} />
+          {nm(i.description) ? <span className="text-[13.5px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
+        </span>
+      ) : null}
     </button>
   );
 }
