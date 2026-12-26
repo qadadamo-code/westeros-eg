@@ -6,6 +6,7 @@
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
 import { guestBase, isOrderSite } from "@/lib/site";
+import { useTrimmed } from "@/lib/trimImage";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { offModsOf } from "@/data/channels";
 import { fileToDataUrl } from "@/modules/hr/image";
@@ -427,7 +428,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
-            <Logo o={o} shop={shop} lang={lang} className="size-16 rounded-2xl border border-line" />
+            <Logo o={o} shop={shop} lang={lang} />
             <span className="min-w-0 flex-1 truncate text-[17px] font-black">{nm(shop.restaurant.name)}</span>
             <MeChip hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
           </div>
@@ -547,10 +548,14 @@ type MeTab = "rewards" | "addresses" | "profile";
 /** أرقام المبيعات للشارات: الأكثر طلباً وترند */
 const StatsCtx = createContext<{ top: Set<string>; trend: Set<string>; st: MenuStats | null }>({ top: new Set(), trend: new Set(), st: null });
 
+/** اللوجو (Saqr 2026-12-26): من غير الهوامش الزيادة، وبياخد عرضه الطبيعي لو عريض بدل ما يصغر جوا مربع */
 function Logo({ o, shop, lang, className }: { o: Shop["online"]; shop: Shop; lang: Lang; className?: string }) {
-  return (
-    <span className={cn("grid shrink-0 place-items-center overflow-hidden bg-surface shadow-sf", className)}>
-      {o.logo ? <img src={o.logo} alt="" className="size-full object-contain p-1" /> : <span className="text-[22px] font-black text-brass-text">{nmL(shop.restaurant.name, lang).slice(0, 1)}</span>}
+  const src = useTrimmed(o.logo);
+  return src ? (
+    <img src={src} alt="" className={cn("h-16 w-auto min-w-16 max-w-[45%] shrink-0 object-contain", className)} />
+  ) : (
+    <span className={cn("grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-surface shadow-sf", className)}>
+      <span className="text-[22px] font-black text-brass-text">{nmL(shop.restaurant.name, lang).slice(0, 1)}</span>
     </span>
   );
 }
