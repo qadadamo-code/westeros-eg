@@ -120,6 +120,15 @@ export async function staffPriceFor(repo: Repo, slug: string, phone: string): Pr
   try { return (await rpc<StaffDeal | null>(repo, "guest_staff_price", { p_slug: slug, p_phone: phone })) ?? null; } catch { return null; }
 }
 
+/** طلب جماعي (Saqr 2026-12-26 22:06): سلة مشتركة بلينك. Cloud only (0151). */
+export type GroupLine = { itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string };
+export type GroupCart = { host: string; status: "open" | "closed"; members: Record<string, { name: string; lines: GroupLine[]; at: string }> };
+export const groupOpen = (repo: Repo, slug: string, host: string) => rpc<string>(repo, "guest_group_open", { p_slug: slug, p_host: host });
+export const groupGet = (repo: Repo, slug: string, id: string) => rpc<GroupCart | null>(repo, "guest_group_get", { p_slug: slug, p_id: id });
+export const groupPut = (repo: Repo, slug: string, id: string, member: string, name: string, lines: GroupLine[]) =>
+  rpc<boolean>(repo, "guest_group_put", { p_slug: slug, p_id: id, p_member: member, p_name: name, p_lines: lines });
+export const groupClose = (repo: Repo, slug: string, id: string) => rpc<boolean>(repo, "guest_group_close", { p_slug: slug, p_id: id });
+
 const camel = <T,>(rows: unknown): T[] => (Array.isArray(rows) ? rows.map((r) => rowFromDb<T>(r as Record<string, unknown>)) : []);
 
 export async function fetchShop(repo: Repo, slug: string): Promise<Shop | null> {

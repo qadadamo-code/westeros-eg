@@ -17,6 +17,7 @@ import {
   Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw, Heart,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
+import { useGroupCart } from "./GroupCart";
 import { phoneKey, staffPrice } from "@/modules/cc/staffbuy/model";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
@@ -241,6 +242,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
+  const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add });
   const [favIds, setFavIds] = useState<string[]>(() => loadJSON<string[]>(favKey(slug), []));
   const fav = useMemo(() => ({ favs: new Set(favIds), toggle: (id: string) => setFavIds((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f].slice(0, 60); saveJSON(favKey(slug), n); return n; }) }), [favIds, slug]);
   const favItems = useMemo(() => favIds.flatMap((id) => menu.items.find((i) => i.id === id) ?? []), [favIds, menu.items]);
@@ -464,6 +466,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
           jump={jump}
           banner={<>
             {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
+            {group.member ? group.panel : null}
             {lastOrder && lastOrder.lines.some((l) => menu.items.some((i) => i.id === l.itemId && i.available)) ? (
               <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
                 <RotateCcw className="size-5 shrink-0 text-brass-text" />
@@ -582,7 +585,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account}
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account} group={group}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
     </LookCtx.Provider>
@@ -1321,6 +1324,7 @@ function Checkout(p: {
   eta?: string;
   cartAds?: ShopAd[]; onAd?: (a: ShopAd) => void;
   account?: Account;
+  group?: { panel: ReactNode; member: boolean; host: string };
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
   // اعتماد السلة بيطلب تسجيل الدخول لو الدخول بجيميل/فيسبوك شغال (Saqr 2026-12-26)
@@ -1459,7 +1463,9 @@ function Checkout(p: {
     <div className="grid w-full gap-2" dir={dir}>
       {gone.length ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">{t("شيل الأصناف اللي بالأحمر، مش متاحة في الفرع ده", "Remove the items in red, they're not available at this branch")}</p> : null}
       {short ? <p className="text-[13px] font-semibold text-danger">{t("أقل طلب", "Minimum order")} {money(minOrder)}</p> : null}
-      {needLogin && lines.length ? (
+      {p.group?.member ? (
+        <p className="rounded-2xl bg-ok-soft px-3 py-3 text-center text-[14px] font-bold text-ok">{t(`طلبك بيوصل لـ ${p.group.host || "صاحب الطلب"} أول بأول، وهو اللي بيأكد الطلب`, `Your items reach ${p.group.host || "the host"} live; they place the order`)}</p>
+      ) : needLogin && lines.length ? (
         <div className="grid gap-1.5 rounded-2xl border border-brass/40 bg-brass/10 p-3">
           <p className="text-[13.5px] font-black">{t("سجّل دخولك عشان تكمّل طلبك", "Sign in to continue your order")}</p>
           <p className="text-[12px] text-muted">{t("سلتك محفوظة، وبترجعلك بعد الدخول", "Your cart is kept and waits for you after signing in")}</p>
@@ -1497,6 +1503,7 @@ function Checkout(p: {
 
         {step === "cart" ? (
           <>
+            {p.group?.panel}
             {p.eta && lines.length ? (
               <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-[13.5px] font-semibold">
                 <Clock className="size-4 shrink-0 text-brass" />{mode === "delivery" ? t("وقت التوصيل المتوقع", "Estimated delivery") : t("جاهز للاستلام خلال", "Ready for pickup in")} <b className="num">{p.eta}</b>
