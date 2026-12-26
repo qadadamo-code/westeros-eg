@@ -1,18 +1,18 @@
 /**
  * موقع الطلب أونلاين للزبون /r/:slug. Saqr 2026-12-11 أول نسخة؛ 2026-12-17 إعادة بناء:
  * العنوان المحفوظ (أو موقعك) فوق ومنيو الفرع الأقرب، تبويبات ثابتة (الرئيسية/طلباتي/نقاطي/ملفي)، أقسام ثابتة مع بحث،
- * الأصناف الخلصانة رمادي «خلص»، شريط سلة ثابت، «ضيف معاها» في السلة، «متابعة» ← توصيل (عنوان بنوعه وتفاصيله ولوكيشن)
+ * الأصناف الخلصانة رمادي «خلص»، شريط سلة ثابت، «يطلب عادة» في السلة، «متابعة» ← توصيل (عنوان بنوعه وتفاصيله ولوكيشن)
  * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
 import { guestBase, isOrderSite } from "@/lib/site";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { offModsOf } from "@/data/channels";
 import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
-  Minus, Pencil, Phone, Crown, Flame, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
+  Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
@@ -30,7 +30,7 @@ import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
-import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
+import { menuStats, topItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
@@ -243,6 +243,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     const id = setTimeout(() => { setPopup(a); saveJSON(`westeros.online.ad.${slug}.${a.id}`, new Date().toISOString()); }, Math.max(0, a.delay ?? 2) * 1000);
     return () => clearTimeout(id);
   }, [hello?.known]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [st, setSt] = useState<MenuStats | null>(null);
+  useEffect(() => { let off = false; menuStats(repo, slug).then((x) => { if (!off) setSt(x); }); return () => { off = true; }; }, [repo, slug]);
+  const stats = useMemo(() => ({ top: topItems(st), trend: new Set(st?.trend ?? []), st }), [st]);
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
   const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
@@ -399,6 +402,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     : t("استلام من الفرع", "Pickup from the branch");
 
   return (
+    <StatsCtx.Provider value={stats}>
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88 }}>
       {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
       {closedBar ? (
@@ -535,10 +539,13 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
+    </StatsCtx.Provider>
   );
 }
 
 type MeTab = "rewards" | "addresses" | "profile";
+/** أرقام المبيعات للشارات: الأكثر طلباً وترند */
+const StatsCtx = createContext<{ top: Set<string>; trend: Set<string>; st: MenuStats | null }>({ top: new Set(), trend: new Set(), st: null });
 
 function Logo({ o, shop, lang, className }: { o: Shop["online"]; shop: Shop; lang: Lang; className?: string }) {
   return (
@@ -807,12 +814,15 @@ function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: numb
 }
 
 function Badges({ i, t }: { i: MenuItem; t: T }) {
+  const st = useContext(StatsCtx);
   const isNew = isNewItem(i);
-  const hot = i.tags?.includes("popular");
-  if (!isNew && !hot) return null;
+  const hot = st.top.has(i.id) || !!i.tags?.includes("popular");
+  const trend = !hot && st.trend.has(i.id);
+  if (!isNew && !hot && !trend) return null;
   return (
     <span className="flex flex-wrap gap-1">
       {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
+      {trend ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#7c3aed]/12 px-1.5 py-0.5 text-[11px] font-black text-[#6d28d9]"><TrendingUp className="size-3" />{t("ترند", "Trending")}</span> : null}
       {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
     </span>
   );
@@ -828,8 +838,6 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const photo = i.imageUrl ?? menuPhoto(i.name.ar);
   const off = !i.available;
   const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
-  const isNew = isNewItem(i);
-  const hot = i.tags?.includes("popular");
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
       className={cn("flex w-full items-stretch gap-3 px-4 py-3.5 text-start transition-colors", off ? "cursor-not-allowed" : "active:bg-surface-2")}>
@@ -838,12 +846,7 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           <span className="text-[16px] font-bold leading-snug">{nm(i.name)}</span>
           {pct > 0 ? <span className="num shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" dir="ltr">-{pct}%</span> : null}
         </span>
-        {isNew || hot ? (
-          <span className="mt-1 flex flex-wrap gap-1">
-            {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
-            {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
-          </span>
-        ) : null}
+        <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span>
         {nm(i.description) ? <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
         <span className="mt-auto flex items-center gap-2 pt-2">
           <span className={cn("num text-[16px] font-black", off ? "text-muted" : "text-ink")}>{money(i.price - (i.discount ?? 0))}</span>
@@ -889,6 +892,7 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
 
 /** تصميم 3 «صور كبيرة»: صورة عرض الشاشة والاسم عليها، وصف كامل، السعر كبير، الخصم نسبة في شريط على الصورة */
 function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const stats = useContext(StatsCtx);
   const nm = (x: unknown) => nmL(x, lang);
   const photo = photoOf(i);
   const off = !i.available;
@@ -911,7 +915,7 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
           {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="size-11 shrink-0" />}
         </span>
       </span>
-      {nm(i.description) || isNewItem(i) || i.tags?.includes("popular") ? (
+      {nm(i.description) || isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id) ? (
         <span className={cn("grid gap-1.5 px-3.5 py-3", off && "opacity-55")}>
           <Badges i={i} t={t} />
           {nm(i.description) ? <span className="text-[13.5px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
@@ -1227,14 +1231,19 @@ function Checkout(p: {
   const gone = lines.filter((l) => l.gone);
   const setQty = (key: string, d: number) => setCart((c) => c.flatMap((l) => (l.key !== key ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: Math.min(50, l.qty + d) }])));
 
-  // «ضيف معاها»: the items the restaurant chose, else cheap ready items from categories not in the cart yet
+  // «يطلب عادة» (Saqr 2026-12-26): اللي الزباين بيطلبوه عادة مع اللي في السلة (من المبيعات)، وبعدين اللي المطعم اختاره،
+  // وإلا أصناف رخيصة من فئات مش في السلة
+  const { st } = useContext(StatsCtx);
   const upsell = useMemo(() => {
     const inCart = new Set(lines.map((l) => l.item.id));
     const cats = new Set(lines.map((l) => l.item.categoryId));
     const pool = menu.items.filter((i) => i.available && !inCart.has(i.id));
-    const chosen = o.upsellIds?.length ? pool.filter((i) => o.upsellIds!.includes(i.id)) : pool.filter((i) => !cats.has(i.categoryId)).sort((a, b) => a.price - b.price);
-    return chosen.slice(0, 8);
-  }, [lines, menu, o.upsellIds]);
+    const byId = new Map(pool.map((i) => [i.id, i]));
+    const usual = usuallyWith(st, [...inCart]).flatMap((id) => byId.get(id) ?? []);
+    const rest = o.upsellIds?.length ? pool.filter((i) => o.upsellIds!.includes(i.id)) : pool.filter((i) => !cats.has(i.categoryId)).sort((a, b) => a.price - b.price);
+    const seen = new Set(usual.map((i) => i.id));
+    return [...usual, ...rest.filter((i) => !seen.has(i.id))].slice(0, 8);
+  }, [lines, menu, o.upsellIds, st]);
 
   const [name, setName] = useState(p.me.name);
   const [phone, setPhone] = useState(p.me.phone);
@@ -1372,7 +1381,7 @@ function Checkout(p: {
             </ul>
             {upsell.length && lines.length ? (
               <section className="grid gap-2">
-                <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("ضيف معاها", "Goes well with")}</h3>
+                <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("يطلب عادة", "Often ordered with")}</h3>
                 <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                   {upsell.map((i) => {
                     const photo = i.imageUrl ?? menuPhoto(i.name.ar);

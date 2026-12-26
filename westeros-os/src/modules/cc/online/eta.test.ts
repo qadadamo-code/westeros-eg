@@ -11,3 +11,14 @@ describe("online ETA (Saqr 2026-12-26)", () => {
     expect(etaFor({ mode: "delivery", prep: 15, zone: { etaMin: 20, etaMax: 30 } })).toBe(15 + 20 + DRIVER_PICKUP_MIN));
   it("shows a 10-minute window rounded to 5", () => expect(etaRange(41)).toBe("45–55"));
 });
+
+import { topItems, usuallyWith } from "./setup";
+describe("menu stats (Saqr 2026-12-26)", () => {
+  const st = { pop: { burger: 40, fries: 30, cola: 9, cake: 2 }, trend: [], pairs: [["burger", "fries", 20], ["burger", "cola", 6], ["cola", "fries", 4]] as [string, string, number][] };
+  it("most ordered = top 5 with 3+ orders", () => expect([...topItems(st)]).toEqual(["burger", "fries", "cola"]));
+  it("usually ordered with the cart, best first, cart items left out", () => {
+    expect(usuallyWith(st, ["burger"])).toEqual(["fries", "cola"]);
+    expect(usuallyWith(st, ["burger", "fries"])).toEqual(["cola"]);
+    expect(usuallyWith(null, ["burger"])).toEqual([]);
+  });
+});

@@ -334,6 +334,28 @@ export interface OnlineHello {
   tier?: { name: { ar: string; en: string }; color?: string; perks?: { ar: string; en: string }[] } | null;
   next?: { tier: { name: { ar: string; en: string } }; missing: number } | null;
 }
+/** أرقام المبيعات للموقع (Saqr 2026-12-26): «الأكثر طلباً»، «ترند»، و«يطلب عادة» من الأصناف اللي بتتطلب مع بعض */
+export interface MenuStats { pop: Record<string, number>; trend: string[]; pairs: [string, string, number][] }
+export async function menuStats(repo: Repo, slug: string): Promise<MenuStats | null> {
+  if (repo.kind === "local") return null;
+  return rpc<MenuStats | null>(repo, "guest_menu_stats", { p_slug: slug }).catch(() => null);
+}
+/** the most ordered items: top 5 with at least 3 orders */
+export function topItems(st: MenuStats | null): Set<string> {
+  if (!st) return new Set();
+  return new Set(Object.entries(st.pop).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id));
+}
+/** «يطلب عادة»: items people usually order with what's in the cart, best first */
+export function usuallyWith(st: MenuStats | null, cart: string[]): string[] {
+  if (!st || !cart.length) return [];
+  const inCart = new Set(cart), score = new Map<string, number>();
+  for (const [a, b, n] of st.pairs) {
+    if (inCart.has(a) && !inCart.has(b)) score.set(b, (score.get(b) ?? 0) + n);
+    else if (inCart.has(b) && !inCart.has(a)) score.set(a, (score.get(a) ?? 0) + n);
+  }
+  return [...score.entries()].sort((x, y) => y[1] - x[1]).map(([id]) => id);
+}
+
 export async function onlineHello(repo: Repo, slug: string, phone: string): Promise<OnlineHello | null> {
   const p = egPhone(phone);
   if (!p) return null;
