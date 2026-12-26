@@ -15,6 +15,7 @@ const LoyaltyPage = lazy(() => import("@/modules/marketing/LoyaltyPage"));
 const Customers = lazy(() => import("./Customers"));
 const PointsCodes = lazy(() => import("./PointsCodes"));
 const OnlineSettings = lazy(() => import("../online/OnlineSettings"));
+const AdsSettings = lazy(() => import("../online/AdsSettings"));
 const StaffBuyReport = lazy(() => import("../staffbuy/StaffBuyReport").then((m) => ({ default: m.StaffBuyReport })));
 
 function Loyalty() {
@@ -25,6 +26,11 @@ function Loyalty() {
 function Online() {
   const a = useArea();
   return <OnlineSettings readOnly={!a.edit} />;
+}
+
+function Ads() {
+  const a = useArea();
+  return <AdsSettings readOnly={!a.edit} />;
 }
 
 function Promos({ kind }: { kind: "auto" | "coupon" }) {
@@ -41,6 +47,7 @@ const TABS = [
   { to: "/marketing/points-codes", area: "marketing.loyalty", label: "أكواد النقاط", icon: <TicketPercent /> },
   { to: "/marketing/customers", area: "marketing.customers", label: "الزبائن والنقاط", icon: <Users /> },
   { to: "/marketing/online", area: "marketing.online", label: "الطلب أونلاين", icon: <Globe /> },
+  { to: "/marketing/site-ads", area: "marketing.online", label: "إعلانات الموقع", icon: <Megaphone /> },
   { to: "/marketing/staff", area: "marketing.staff", label: "خصومات ووجبات الموظفين", icon: <UserRoundCheck /> },
 ];
 
@@ -61,6 +68,7 @@ export default function MarketingPage() {
           <Route path="points-codes" element={gate("marketing.loyalty", <PointsCodes />)} />
           <Route path="customers" element={gate("marketing.customers", <Customers />)} />
           <Route path="online" element={gate("marketing.online", <Online />)} />
+          <Route path="site-ads" element={gate("marketing.online", <Ads />)} />
           <Route path="staff" element={gate("marketing.staff", <StaffBuyReport />)} />
           <Route path="*" element={<Navigate to="/marketing" replace />} />
         </Routes>

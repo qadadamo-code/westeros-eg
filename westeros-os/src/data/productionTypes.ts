@@ -304,6 +304,47 @@ export interface OnlineSetup {
   dine?: OnlineDine;
   /** بوابة الدفع أونلاين (Saqr 2026-12-18): جاهزة للربط وقت التعاقد؛ المفاتيح السرية على السيرفر بس، مش هنا */
   gateway?: OnlineGateway;
+  /** إعلانات الموقع (Saqr 2026-12-26) من التسويق ← إعلانات الموقع: بوب أب، بانر ثابت فوق المنيو، بانر في السلة */
+  ads?: ShopAd[];
+}
+export type ShopAdKind = "popup" | "banner" | "cart";
+export interface ShopAd {
+  id: string;
+  kind: ShopAdKind;
+  on: boolean;
+  /** اسم داخلي للإعلان في القائمة */
+  name: string;
+  title: string;
+  body?: string;
+  /** صورة أو فيديو (رابط) */
+  media?: string;
+  /** زرار الإعلان */
+  cta?: string;
+  /** الزرار بيودّي على: صنف، فئة، أو رابط */
+  link?: { type: "none" | "item" | "category" | "url"; id?: string; url?: string };
+  /** لون خلفية لو مفيش صورة */
+  color?: string;
+  /** الفروع اللي يظهر فيها؛ فاضي = كل الفروع */
+  branchIds?: string[];
+  /** توصيل/استلام؛ فاضي = الاتنين */
+  modes?: ("delivery" | "takeaway")[];
+  /** من/لحد تاريخ (YYYY-MM-DD)؛ فاضي = من غير حد */
+  from?: string;
+  to?: string;
+  /** أيام الأسبوع (0 = الحد)؛ فاضي = كل يوم */
+  days?: number[];
+  /** ساعات اليوم HH:MM؛ فاضي = طول اليوم */
+  start?: string;
+  end?: string;
+  /** مين يشوفه: الكل، الزبون الجديد، أعضاء النقاط */
+  audience?: "all" | "new" | "members";
+  /** البوب أب: كل زيارة، مرة في اليوم، مرة واحدة بس */
+  every?: "visit" | "day" | "once";
+  /** البوب أب: بعد كام ثانية من فتح الموقع */
+  delay?: number;
+  /** البانر في السلة: يظهر لما السلة أقل من المبلغ ده (بالجنيه)، زي «فاضلك X وتاخد توصيل مجاني» */
+  under?: number;
+  sort: number;
 }
 export interface OnlineBrand {
   about?: string; slogan?: string; color?: string; phone?: string; whatsapp?: string; email?: string; address?: string;

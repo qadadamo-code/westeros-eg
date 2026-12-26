@@ -24,6 +24,9 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { useShopTheme } from "./shopTheme";
 import { LoyaltyPanel } from "@/modules/marketing/guest/LoyaltyCardPage";
+import type { ShopAd } from "@/data/productionTypes";
+import { liveAds, popupDue } from "./ads";
+import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
@@ -227,6 +230,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
+  const [popup, setPopup] = useState<ShopAd | null>(null);
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  // البوب أب: أول إعلان شغّال وجه وقته، بعد الثواني المحددة، وبيتسجل إنه اتعرض على الجهاز
+  useEffect(() => {
+    if (dine) return;
+    const a = liveAds(o.ads, { kind: "popup", branchId, mode, known: !!hello?.known }).find((x) => popupDue(x, loadJSON<string | null>(`westeros.online.ad.${slug}.${x.id}`, null)));
+    if (!a) return;
+    const id = setTimeout(() => { setPopup(a); saveJSON(`westeros.online.ad.${slug}.${a.id}`, new Date().toISOString()); }, Math.max(0, a.delay ?? 2) * 1000);
+    return () => clearTimeout(id);
+  }, [hello?.known]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
   const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
@@ -287,6 +300,18 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const closedBar = branch && !bState.open && !dine ? `${branchTitle(nm(branch.name), lang)} ${t("مقفول دلوقتي", "is closed now")}${bState.line ? ` · ${bState.line}` : ""}` : "";
   const redH = closedBar ? 24 : 0;
   const goMe = (s: MeTab) => { setMeTab(s); setTab("me"); window.scrollTo({ top: 0 }); };
+  // إعلانات الموقع (Saqr 2026-12-26)
+  const adCtx = { branchId, mode, known: !!hello?.known };
+  const banners = dine ? [] : liveAds(o.ads, { ...adCtx, kind: "banner" });
+  const cartAds = dine ? [] : liveAds(o.ads, { ...adCtx, kind: "cart", cartTotal: sub });
+  const adGo = (a: ShopAd) => {
+    const l = a.link;
+    setPopup(null);
+    if (!l || l.type === "none") return;
+    if (l.type === "url" && l.url) { window.open(/^https?:/i.test(l.url) ? l.url : `https://${l.url}`, "_blank", "noopener"); return; }
+    if (l.type === "item") { const it = menu.items.find((i) => i.id === l.id); setStep(null); setTab("home"); if (it) pick(it); return; }
+    if (l.type === "category" && l.id) { setStep(null); setTab("home"); setJump({ id: l.id, n: Date.now() }); }
+  };
   const line1 = dine ? `${branch ? branchTitle(nm(branch.name), lang) : ""}${dine.table ? ` · ${t("ترابيزة", "Table")} ${dine.table}` : ""}`
     : branch ? branchTitle(nm(branch.name), lang) : t("اختار الفرع", "Choose branch");
   const line2 = dine ? t("الطلب بيوصل للكاشير على طول", "Your order goes straight to the cashier")
@@ -336,7 +361,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
       {tab === "home" ? (
         <MenuView top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+          jump={jump}
           banner={<>
+            {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
             {!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
               <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
                 <LocateFixed className="size-5 shrink-0 text-brass-text" />
@@ -380,6 +407,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         </div>
       </nav>
 
+      <Dialog open={!!popup} onClose={() => setPopup(null)} size="md" title={popup?.title || nm(shop.restaurant.name)}
+        footer={popup?.cta && popup.link?.type !== "none" ? <Button size="lg" className="w-full" onClick={() => popup && adGo(popup)}>{popup.cta}</Button> : <Button size="lg" variant="secondary" className="w-full" onClick={() => setPopup(null)}>{t("تمام", "OK")}</Button>}>
+        {popup ? (
+          <div dir={dir} className="grid gap-3">
+            {popup.media ? <AdMedia src={popup.media} className="max-h-[55vh] w-full rounded-2xl object-cover" /> : null}
+            {popup.body ? <p className="text-[14.5px] leading-relaxed">{popup.body}</p> : null}
+          </div>
+        ) : null}
+      </Dialog>
+
       <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
 
@@ -409,7 +446,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine}
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo}
         eta={dine ? "" : mode === "delivery" ? (eta ? `${eta} ${t("دقيقة", "min")}` : "") : o.prep?.[branchId ?? ""] ? `${o.prep[branchId ?? ""]} ${t("دقيقة", "min")}` : ""} />
     </div>
   );
@@ -422,6 +459,44 @@ function Logo({ o, shop, lang, className }: { o: Shop["online"]; shop: Shop; lan
     <span className={cn("grid shrink-0 place-items-center overflow-hidden bg-surface shadow-sf", className)}>
       {o.logo ? <img src={o.logo} alt="" className="size-full object-contain p-1" /> : <span className="text-[22px] font-black text-brass-text">{nmL(shop.restaurant.name, lang).slice(0, 1)}</span>}
     </span>
+  );
+}
+
+function AdMedia({ src, className }: { src: string; className?: string }) {
+  return isVideo(src) ? <video src={src} autoPlay muted loop playsInline className={className} /> : <img src={src} alt="" loading="lazy" className={className} />;
+}
+
+/** بانرات الإعلانات: بتقلّب لوحدها كل 5 ثواني، والزبون يقدر يسحبها */
+function AdStrip({ ads, onGo, compact }: { ads: ShopAd[]; onGo: (a: ShopAd) => void; compact?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (ads.length < 2) return;
+    const id = setInterval(() => {
+      const el = ref.current; if (!el) return;
+      const n = (Math.round(Math.abs(el.scrollLeft) / el.clientWidth) + 1) % ads.length;
+      el.scrollTo({ left: (getComputedStyle(el).direction === "rtl" ? -1 : 1) * n * el.clientWidth, behavior: "smooth" });
+    }, 5000);
+    return () => clearInterval(id);
+  }, [ads.length]);
+  return (
+    <div className="grid gap-1.5">
+      <div ref={ref} onScroll={(e) => setAt(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-2xl">
+        {ads.map((a) => (
+          <button key={a.id} type="button" onClick={() => onGo(a)} className={cn("relative w-full shrink-0 snap-center overflow-hidden rounded-2xl text-start", a.media ? (compact ? "aspect-[3/1]" : "aspect-[16/7]") : compact ? "min-h-[64px]" : "min-h-[112px]")} style={{ background: a.color || "var(--sf-brass)" }}>
+            {a.media ? <AdMedia src={a.media} className="absolute inset-0 size-full object-cover" /> : null}
+            {a.title || a.body || a.cta ? (
+              <span className={cn("absolute inset-0 flex flex-col justify-end gap-0.5 p-3 text-white", a.media && "bg-gradient-to-t from-black/65 via-black/10 to-transparent")}>
+                {a.title ? <span className={cn("font-black leading-tight drop-shadow", compact ? "text-[15px]" : "text-[18px]")}>{a.title}</span> : null}
+                {a.body && !compact ? <span className="line-clamp-2 text-[12.5px] opacity-95">{a.body}</span> : null}
+                {a.cta ? <span className="mt-1 inline-flex h-8 w-fit items-center rounded-full bg-white px-3 text-[12.5px] font-black text-[#111]">{a.cta}</span> : null}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      {ads.length > 1 ? <span className="flex justify-center gap-1" aria-hidden>{ads.map((a, i) => <span key={a.id} className={cn("h-1.5 rounded-full transition-all", i === at ? "w-4 bg-brass" : "w-1.5 bg-line")} />)}</span> : null}
+    </div>
   );
 }
 
@@ -456,7 +531,7 @@ type Menu = ReturnType<typeof shopMenu>;
 
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
 /** المنيو: فئة واحدة في المرة، والتنقل بين الفئات بالسوايب يمين وشمال أو من الشريط (Saqr 2026-12-26) */
-function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner }: { top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
+function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner, jump }: { jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
   const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
@@ -495,6 +570,7 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
     // RTL: swiping to the right shows the next category (the one on the left of the bar)
     step((rtl ? dx > 0 : dx < 0) ? 1 : -1);
   };
+  useEffect(() => { if (jump && cats.some((c) => c.id === jump.id)) { setQ(""); go(jump.id, 1); } }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = cur ? menu.items.filter((i) => i.categoryId === cur.id) : [];
   const at = cats.findIndex((c) => c.id === cur?.id);
 
@@ -879,6 +955,7 @@ function Checkout(p: {
   dine: Dine | null;
   /** وقت التوصيل/التجهيز المتوقع: بيظهر في السلة مش في المنيو (Saqr 2026-12-26) */
   eta?: string;
+  cartAds?: ShopAd[]; onAd?: (a: ShopAd) => void;
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
   const o = shop.online;
@@ -1019,6 +1096,7 @@ function Checkout(p: {
                 <Clock className="size-4 shrink-0 text-brass" />{mode === "delivery" ? t("وقت التوصيل المتوقع", "Estimated delivery") : t("جاهز للاستلام خلال", "Ready for pickup in")} <b className="num">{p.eta}</b>
               </p>
             ) : null}
+            {p.cartAds?.length && lines.length ? <AdStrip ads={p.cartAds} onGo={(a) => p.onAd?.(a)} compact /> : null}
             {!lines.length ? <EmptyState icon={<ShoppingBag />} title={t("السلة فاضية", "Your cart is empty")} body={t("اختار من المنيو", "Pick something from the menu")} /> : null}
             <ul className="grid gap-2">
               {lines.map((l) => (
