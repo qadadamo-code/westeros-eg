@@ -14,7 +14,7 @@ import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
-  Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw,
+  Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw, Heart,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { phoneKey, staffPrice } from "@/modules/cc/staffbuy/model";
@@ -241,6 +241,10 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
+  const [favIds, setFavIds] = useState<string[]>(() => loadJSON<string[]>(favKey(slug), []));
+  const fav = useMemo(() => ({ favs: new Set(favIds), toggle: (id: string) => setFavIds((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f].slice(0, 60); saveJSON(favKey(slug), n); return n; }) }), [favIds, slug]);
+  const favItems = useMemo(() => favIds.flatMap((id) => menu.items.find((i) => i.id === id) ?? []), [favIds, menu.items]);
+  const lastOrder = useMemo(() => (dine ? null : loadJSON<Hist[]>(histKey(slug), [])[0] ?? null), [slug, dine, tab]);
   const [popup, setPopup] = useState<ShopAd | null>(null);
   const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
   // البوب أب: أول إعلان شغّال وجه وقته، بعد الثواني المحددة، وبيتسجل إنه اتعرض على الجهاز
@@ -413,6 +417,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
   return (
     <StatsCtx.Provider value={stats}>
+    <FavCtx.Provider value={fav}>
     <LookCtx.Provider value={look}>
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look) }}>
       {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
@@ -459,6 +464,36 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
           jump={jump}
           banner={<>
             {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
+            {lastOrder && lastOrder.lines.some((l) => menu.items.some((i) => i.id === l.itemId && i.available)) ? (
+              <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+                <RotateCcw className="size-5 shrink-0 text-brass-text" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12.5px] font-semibold text-muted">{t("آخر طلب", "Your last order")} · <span className="num">{money(lastOrder.total)}</span></span>
+                  <span className="block truncate text-[13.5px] font-bold">{lastOrder.names}</span>
+                </span>
+                <Button size="sm" onClick={() => reorder(lastOrder)}>{t("اطلبها تاني", "Order again")}</Button>
+              </div>
+            ) : null}
+            {lastOrder && loadJSON<number | null>(`westeros.online.rated.${lastOrder.id}`, null) == null && Date.now() - new Date(lastOrder.at).getTime() > 40 * 60_000 && Date.now() - new Date(lastOrder.at).getTime() < 3 * 86_400_000 ? (
+              <button type="button" onClick={() => onDone(lastOrder.id)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
+                <Star className="size-5 shrink-0 fill-brass text-brass" />
+                <span className="flex-1 text-[13.5px] font-semibold">{t("قيّم طلبك الأخير بنجوم وكلمة، وخد نقاط", "Rate your last order and earn points")}</span>
+              </button>
+            ) : null}
+            {favItems.length ? (
+              <div className="grid gap-2">
+                <p className="flex items-center gap-1.5 text-[14px] font-black"><Heart className="size-4 fill-danger text-danger" />{t("المفضّلة", "Favourites")}</p>
+                <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+                  {favItems.map((i) => (
+                    <button key={i.id} type="button" disabled={!i.available} onClick={() => pick(i)} className="flex w-28 shrink-0 flex-col gap-1 text-start disabled:opacity-50">
+                      {photoOf(i) ? <img src={photoOf(i)!} alt="" loading="lazy" className="h-20 w-28 rounded-xl bg-surface-2 object-cover" /> : <span className="grid h-20 w-28 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-6 text-faint" /></span>}
+                      <span className="line-clamp-1 text-[12.5px] font-bold">{nmL(i.name, lang)}</span>
+                      <span className="num text-[12px] text-muted">{money(i.price - (i.discount ?? 0))}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {!dine && !addr && !zone && mode === "delivery" && o.delivery ? (
               <button type="button" onClick={() => setWhereOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
                 <LocateFixed className="size-5 shrink-0 text-brass-text" />
@@ -551,12 +586,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
     </LookCtx.Provider>
+    </FavCtx.Provider>
     </StatsCtx.Provider>
   );
 }
 
 type MeTab = "rewards" | "addresses" | "profile";
 /** أرقام المبيعات للشارات: الأكثر طلباً وترند */
+/** «المفضّلة» (Saqr 2026-12-26 22:06): قلب على الصنف، محفوظة على جهاز الزبون */
+const FavCtx = createContext<{ favs: Set<string>; toggle: (id: string) => void } | null>(null);
+const favKey = (slug: string) => `westeros.online.fav.${slug}`;
 const StatsCtx = createContext<{ top: Set<string>; trend: Set<string>; st: MenuStats | null }>({ top: new Set(), trend: new Set(), st: null });
 
 /** اللوجو (Saqr 2026-12-26): من غير الهوامش الزيادة، وبياخد عرضه الطبيعي لو عريض بدل ما يصغر جوا مربع */
@@ -852,7 +891,19 @@ function OffTag({ i, def, money, t, className }: { i: MenuItem; def: "pct" | "am
 }
 export function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; design?: MenuDesign }) {
   const k = useContext(LookCtx);
-  const card = p.design === "grid" ? <GridCard {...p} /> : p.design === "big" ? <BigCard {...p} /> : <ListCard {...p} />;
+  const fav = useContext(FavCtx);
+  const inner = p.design === "grid" ? <GridCard {...p} /> : p.design === "big" ? <BigCard {...p} /> : <ListCard {...p} />;
+  const on = !!fav?.favs.has(p.i.id);
+  const card = !fav ? inner : (
+    <div className="relative">
+      {inner}
+      <button type="button" aria-pressed={on} aria-label={on ? p.t("شيل من المفضّلة", "Remove from favourites") : p.t("ضيف للمفضّلة", "Add to favourites")}
+        onClick={(e) => { e.stopPropagation(); fav.toggle(p.i.id); }}
+        className={cn("absolute top-4 z-[1] grid size-8 place-items-center rounded-full bg-surface/90 shadow-sf backdrop-blur", p.design === "grid" || p.design === "big" ? "end-3" : "end-5")}>
+        <Heart className={cn("size-4", on ? "fill-danger text-danger" : "text-muted")} />
+      </button>
+    </div>
+  );
   return k.size && k.size !== "m" ? <div style={{ zoom: k.size === "s" ? 0.9 : 1.12 }}>{card}</div> : card;
 }
 
@@ -1334,8 +1385,9 @@ function Checkout(p: {
   }, [pk, repo, shop.restaurant.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   const sp = useMemo(() => (!staff ? null : staffPrice(
     lines.filter((l) => !l.gone).map((l) => ({ catId: l.item.categoryId ?? null, gross: unitPrice(l.item, l.mods) * l.qty })),
-    { on: true, pct: staff.pct, allCats: staff.allCats, catIds: staff.catIds, limit: staff.limit, meal: staff.meal },
-    Math.max(0, staff.meal - staff.mealUsed),
+    // وجبة الوردية من الكاشير بس، لأنها للموظف وهو في الوردية جوه الفرع (Saqr 22:03): الموقع بيدّي الخصم بس
+    { on: true, pct: staff.pct, allCats: staff.allCats, catIds: staff.catIds, limit: staff.limit, meal: 0 },
+    0,
   )), [staff, lines]);
   const off = sp ? sp.meal + sp.discount : 0;
   const total = Math.max(0, sub - off) + fee;
@@ -1468,7 +1520,7 @@ function Checkout(p: {
             </ul>
             {upsell.length && lines.length ? (
               <section className="grid gap-2">
-                <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("يطلب عادة", "Often ordered with")}</h3>
+                <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("بيكمل معها", "Goes well with")}</h3>
                 <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                   {upsell.map((i) => {
                     const photo = i.imageUrl ?? menuPhoto(i.name.ar);
