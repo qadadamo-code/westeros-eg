@@ -1,4 +1,5 @@
 /** مستندات الشركة: private bucket "company-docs" (0130). Path <restaurant_id>/<uuid>.<ext>; opened with a short signed link. */
+import { trimImage } from "@/lib/trimImage";
 import type { Repo } from "@/data/repo";
 import { uuid } from "@/lib/id";
 
@@ -42,10 +43,11 @@ export async function shrinkPng(file: File, max = 480): Promise<string> {
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
     if (file.type === "image/svg+xml" && file.size < 200_000) return await new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(file); });
-    const k = Math.min(1, max / Math.max(img.width, img.height));
+    // الهوامش الزيادة بتتقص (Saqr 2026-12-26) عشان اللوجو يملا خانته
+    const k = Math.min(1, Math.max(max * 2, 960) / Math.max(img.width, img.height));
     const cv = document.createElement("canvas");
     cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
     cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
-    return cv.toDataURL("image/png");
+    return await trimImage(cv.toDataURL("image/png"), max);
   } finally { URL.revokeObjectURL(url); }
 }

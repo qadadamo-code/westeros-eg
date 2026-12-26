@@ -10,6 +10,7 @@ import type { Fin } from "./useFinance";
 import { useFinPerms } from "./perms";
 import { useSession } from "@/auth/session";
 import { BRAND_LOGO } from "@/lib/receipt/brandLogo";
+import { useTrimmed } from "@/lib/trimImage";
 
 /**
  * رصيد الحساب جنب اختياره (Mohammed 2026-11-24): the posted balance of the picked account, for users given
@@ -194,13 +195,14 @@ export function PrintBrandSync() {
   const co = (mfg?.lists as { company?: import("@/data/types").CompanyProfile } | undefined)?.company;
   // التقارير والكشوفات والعقود = بيانات الشركة؛ فاتورة الزبون = النشاط والعلامة التجارية (Saqr 2026-12-15 18:31)
   const name = co?.nameAr || co?.trade?.nameAr || rname;
-  const logo = co?.companyLogo || co?.brand?.logoPrint || co?.brand?.logo || s?.invoice?.design?.logoDataUrl || BRAND_LOGO;
+  // اللوجوهات من غير الهوامش الزيادة (Saqr 2026-12-26)
+  const logo = useTrimmed(co?.companyLogo || co?.brand?.logoPrint || co?.brand?.logo || s?.invoice?.design?.logoDataUrl || BRAND_LOGO)!;
   const tradeName = co?.trade?.nameAr || co?.trade?.nameEn ? { ar: co?.trade?.nameAr || co?.trade?.nameEn || "", en: co?.trade?.nameEn || co?.trade?.nameAr || "" } : null;
-  const tradeLogo = co?.brand?.logoPrint || co?.brand?.logo || null;
+  const tradeLogo = useTrimmed(co?.brand?.logoPrint || co?.brand?.logo || null);
   setTradeBrand({ name: tradeName, logo: tradeLogo });
   const line = [co?.contact?.address, co?.contact?.phones].filter(Boolean).join(" · ");
   const signers = Object.fromEntries((co?.signers ?? []).filter((x) => x.name).map((x) => [x.role, { name: x.name, signature: x.signature }]));
-  const key = JSON.stringify([logo?.length, name, line, signers, co?.stamp?.length]);
+  const key = JSON.stringify([logo?.length, logo?.slice(-40), name, line, signers, co?.stamp?.length]);
   useEffect(() => { BRAND = { logo, name, line, signers, stamp: co?.stamp ?? null }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
