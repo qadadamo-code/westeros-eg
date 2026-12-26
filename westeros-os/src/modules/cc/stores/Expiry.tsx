@@ -64,7 +64,7 @@ export default function Expiry() {
       </div>
       <Card>
         <CardHeader icon={<AlarmClock />} title="هينتهي قريب" subtitle="محسوب من تواريخ التشغيلات والخامات. «اصرف الأول» = التشغيلة اللي لازم تطلع قبل غيرها من نفس الصنف."
-          action={<div className="w-56"><Select aria-label="المخزن" value={wh} onChange={(e) => setWh(e.target.value)} options={[{ value: "", label: "كل المخازن" }, ...cc.viewWarehouses.map((l) => ({ value: l.id, label: whName(cc, l) }))]} /></div>} />
+          action={<div className="w-36 sm:w-56"><Select aria-label="المخزن" value={wh} onChange={(e) => setWh(e.target.value)} options={[{ value: "", label: "كل المخازن" }, ...cc.viewWarehouses.map((l) => ({ value: l.id, label: whName(cc, l) }))]} /></div>} />
         <div className="grid gap-4 px-5 pb-5">
           {byWh.length ? byWh.map(([locId, list]) => {
             const loc = cc.locations.find((l) => l.id === locId);
@@ -90,19 +90,26 @@ function LotRow({ cc, lot, state, today, first }: { cc: Cc; lot: Lot; state: Exp
   const d = lot.expires ? daysLeft(lot.expires, today) : null;
   const left = d == null ? "" : d < 0 ? `انتهى من ${-d} يوم` : d === 0 ? "آخر يوم النهارده" : d === 1 ? "باقي يوم" : `باقي ${d} أيام`;
   return (
-    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 overflow-hidden rounded-2xl border border-line bg-surface py-2.5 pe-3 ps-5">
+    // على الموبايل (Saqr 2026-12-26): الاسم والشارات فوق، وتحتهم الكمية والتاريخ، من غير ما الكلام يركب على بعضه
+    <li className="relative grid gap-1.5 overflow-hidden rounded-2xl border border-line bg-surface py-2.5 pe-3 ps-5">
       <span aria-hidden className="absolute inset-y-0 start-0 w-1.5" style={{ background: EXPIRY_STATE[state].color }} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-bold">{item?.name.ar ?? "—"}</span>
-        <span className="num block text-[12.5px] text-muted">{lot.batchId ? `تشغيلة ${lot.number}` : `خامة ${lot.number}`} · دخل {fmtDay(lot.at.slice(0, 10))}</span>
+      <span className="flex items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-bold">{item?.name.ar ?? "—"}</span>
+          <span className="block truncate text-[12px] text-muted">{lot.batchId ? "تشغيلة" : "خامة"} <bdi className="num">{lot.number}</bdi> · دخل <span className="num">{fmtDay(lot.at.slice(0, 10))}</span></span>
+        </span>
+        <span className="flex shrink-0 flex-wrap justify-end gap-1">
+          <Badge tone={EXPIRY_STATE[state].tone}>{EXPIRY_STATE[state].label}</Badge>
+          {first ? <Badge tone="brass" icon={<ArrowDownToLine />}>اصرف الأول</Badge> : null}
+        </span>
       </span>
-      <span className="num text-[15px] font-bold">{item ? `${num(toLine(lot.left, item))} ${lineUnit(item).label}` : num(lot.left)}</span>
-      <span className="grid text-end">
-        <span className="num text-[13px] font-semibold">{fmtDay(lot.expires)}</span>
-        <span className="text-[12px] text-muted">{left}</span>
+      <span className="flex items-end justify-between gap-3 border-t border-line pt-1.5">
+        <span className="num text-[15px] font-bold">{item ? `${num(toLine(lot.left, item))} ${lineUnit(item).label}` : num(lot.left)}</span>
+        <span className="text-end leading-tight">
+          <span className="num block text-[13px] font-semibold">{fmtDay(lot.expires)}</span>
+          <span className="block text-[12px] text-muted">{left}</span>
+        </span>
       </span>
-      <Badge tone={EXPIRY_STATE[state].tone}>{EXPIRY_STATE[state].label}</Badge>
-      {first ? <Badge tone="brass" icon={<ArrowDownToLine />}>اصرف الأول</Badge> : null}
     </li>
   );
 }
