@@ -1799,9 +1799,22 @@ export default function Register() {
               <Button size="lg" variant="danger" icon={<RotateCcw className="size-5" />} onClick={() => void openClosedAct("refund")}>{L("إرجاع", "Refund")}</Button>
             </>
           ) : check?.status === "paid" ? (
-            <Button size="lg" variant="secondary" icon={<Plus className="size-5" />} onClick={() => (setReceipt(null), newTicket(kind))}>
-              {L("طلب جديد", "New order")}
-            </Button>
+            <>
+              {/* بعد الدفع على شاشة الإيصال كمان (Saqr 2026-12-26 19:31 «الزر مش ظاهر عند الكاشير») */}
+              {mayKitchenCopy ? (
+                <Button size="lg" variant="secondary" icon={<ChefHat className="size-5" />} onClick={() => void (async () => {
+                  const fresh = await db.list("orders", { where: { checkId: check.id } });
+                  const live = fresh.filter((o) => o.status !== "closed" && o.status !== "void");
+                  if (!live.length) return void toast({ tone: "warn", title: L("الطلب اتسلم، النسخة المكررة مش متاحة", "The order was handed over") });
+                  await kitchenCopy(live);
+                })()}>
+                  {L("نسخة مكررة للمطبخ", "Kitchen copy")}
+                </Button>
+              ) : null}
+              <Button size="lg" variant="secondary" icon={<Plus className="size-5" />} onClick={() => (setReceipt(null), newTicket(kind))}>
+                {L("طلب جديد", "New order")}
+              </Button>
+            </>
           ) : null
         }
       />
