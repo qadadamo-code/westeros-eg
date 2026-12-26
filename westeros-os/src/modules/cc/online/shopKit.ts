@@ -213,3 +213,15 @@ export const saveProfile = (p: Profile) => saveJSON(PROFILE_KEY, p);
 /** «جديد» (Saqr 2026-12-26): صنف عليه علامة جديد أو اتعرّف من أقل من 30 يوم */
 export const isNewItem = (i: { tags?: string[]; createdAt?: string }, now = Date.now()) =>
   !!i.tags?.includes("new") || (!!i.createdAt && now - Date.parse(i.createdAt) < 30 * 86_400_000);
+
+/** «⏰ مطلوب الساعة 9:30 م» في ملاحظة الطلب ← الوقت ده (النهارده، أو بكرة لو عدى بأكتر من 3 ساعات) */
+export function scheduledAt(note: string | null | undefined, now = new Date()): Date | null {
+  const m = /⏰ مطلوب الساعة (\d{1,2}):(\d{2}) ?(ص|م|AM|PM)/.exec(note ?? "");
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3] === "م" || m[3] === "PM") h += 12;
+  const d = new Date(now);
+  d.setHours(h, Number(m[2]), 0, 0);
+  if (d.getTime() < now.getTime() - 3 * 3_600_000) d.setDate(d.getDate() + 1);
+  return d;
+}

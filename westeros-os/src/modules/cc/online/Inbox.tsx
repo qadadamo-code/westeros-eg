@@ -19,6 +19,10 @@ import { ring, unlockAudio } from "../hall/alert";
 import { acceptOnline, isTransfer, rejectOnline, type AcceptMenu } from "./accept";
 import { dineInfo, dineOf, onlineOf } from "./setup";
 import { hallOf } from "../hall/setup";
+import { scheduledAt, slotLabel } from "./shopKit";
+import { loadJSON, saveJSON } from "@/lib/storage";
+
+const REMIND_KEY = "westeros.online.reminders";
 
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
 const REASONS = ["الصنف خلص", "المنطقة بعيدة", "زحمة جداً دلوقتي", "المطعم قافل"];
@@ -56,6 +60,27 @@ export function OnlineInbox({ onOpen, kind = "online", place = "cashier" }: { on
     const iv = setInterval(() => { ring("bell", 4); navigator.vibrate?.([400, 150, 400]); }, 60_000);
     return () => clearInterval(iv);
   }, [waiting]);
+  // تذكير الطلب المجدول (Saqr 2026-12-26 22:06): نص ساعة قبل معاده الجهاز اللي قبله بيرن وبيقول جهّزه
+  useEffect(() => {
+    const check = () => {
+      const now = Date.now();
+      const list = loadJSON<{ n: string; at: string; done?: boolean }[]>(REMIND_KEY, []);
+      let changed = false;
+      for (const r of list) {
+        const at = new Date(r.at).getTime();
+        if (!r.done && now >= at - 30 * 60_000) {
+          r.done = true; changed = true;
+          ring("bell", 4); navigator.vibrate?.([400, 150, 400]);
+          toast({ tone: "warn", title: `طلب مجدول ${r.n} مطلوب الساعة ${slotLabel(new Date(at).toTimeString().slice(0, 5), "ar")}`, description: "ابدأ تجهيزه دلوقتي" });
+        }
+      }
+      const keep = list.filter((r) => new Date(r.at).getTime() > now - 3_600_000);
+      if (changed || keep.length !== list.length) saveJSON(REMIND_KEY, keep);
+    };
+    check();
+    const iv = setInterval(check, 30_000);
+    return () => clearInterval(iv);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const u = () => unlockAudio(); window.addEventListener("pointerdown", u, { once: true }); return () => window.removeEventListener("pointerdown", u); }, []);
 
   const dineOn = setup.on && dineOf(setup).on && (!dineOf(setup).branchId || !branchId || dineOf(setup).branchId === branchId);
@@ -107,6 +132,11 @@ function InboxDialog({ mine, kind, setup, onClose, onOpen }: { mine: OnlineOrder
       const m = menuFor(dineInfo(oo.note) ? "dine_in" : oo.mode);
       const r = await acceptOnline(db, oo, { menu: m, channel: m.channel, setup, staffId: staff?.id ?? null });
       toast({ tone: r.missed ? "warn" : "success", title: `طلب ${r.number} اتقبل واتبعت للمطبخ`, description: [r.firstOrder ? "اتطبق خصم أول طلب" : "", r.missed ? `${r.missed} صنف/اختيار مش متاح اتشال` : ""].filter(Boolean).join(" · ") || undefined });
+      const due = scheduledAt(oo.note);
+      if (due) {
+        saveJSON(REMIND_KEY, [...loadJSON<{ n: string; at: string; done?: boolean }[]>(REMIND_KEY, []), { n: String(r.number), at: due.toISOString() }]);
+        toast({ tone: "default", title: `طلب ${r.number} مجدول للساعة ${slotLabel(due.toTimeString().slice(0, 5), "ar")}`, description: "هنفكرك قبل معاده بنص ساعة" });
+      }
       if (mine.length <= 1) onClose();
       onOpen?.(r.checkId);
     } catch (e) {

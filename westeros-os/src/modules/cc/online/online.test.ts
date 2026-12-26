@@ -47,3 +47,14 @@ describe("الطلب المحلي من الترابيزة", () => {
     expect(dineInfo("⏰ مطلوب الساعة 9")).toBeNull();
   });
 });
+
+import { scheduledAt as schedAt } from "./shopKit";
+describe("scheduled order time from the note (Saqr 2026-12-26)", () => {
+  it("reads 12h Arabic times, rolls past times to tomorrow", () => {
+    const now = new Date(2026, 11, 26, 20, 0);
+    expect(schedAt("x · ⏰ مطلوب الساعة 9:30 م · y", now)?.getHours()).toBe(21);
+    expect(schedAt("⏰ مطلوب الساعة 12:15 ص", now)?.getDate()).toBe(27);
+    expect(schedAt("⏰ مطلوب الساعة 7:45 م", now)?.getDate()).toBe(26);
+    expect(schedAt("no time", now)).toBeNull();
+  });
+});
