@@ -25,7 +25,7 @@ export function Tabs<T extends string>({ value, onChange, items, label, classNam
     onChange(items[j].value);
   };
   return (
-    <div role="tablist" aria-label={label} className={cn("flex gap-1 overflow-x-auto border-b border-line no-scrollbar md:flex-wrap md:overflow-visible", className)}>
+    <div role="tablist" aria-label={label} data-swipetabs className={cn("flex gap-1 overflow-x-auto border-b border-line no-scrollbar md:flex-wrap md:overflow-visible", className)}>
       {items.map((t, i) => {
         const on = t.value === value;
         return (

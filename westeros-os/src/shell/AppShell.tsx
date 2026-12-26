@@ -2,6 +2,7 @@ import { StockSync } from "@/modules/cc/finance/SourceEntry";
 import { PostingAlert } from "@/modules/cc/finance/PostingAlert";
 import { AlertCenterProvider, CenterPopup } from "@/modules/cc/alerts/AlertBell";
 import { FocusOnArrive } from "./FocusOnArrive";
+import { useSwipeTabs } from "./useSwipeTabs";
 import { MoneyPlacesSync, PrintBrandSync } from "@/modules/cc/finance/ui";
 import { ActivityNameSync } from "@/modules/cc/company/ActivityNameSync";
 import { ShopSync } from "@/modules/cc/company/ShopSync";
@@ -116,6 +117,7 @@ export function AppShell() {
 }
 
 function MainShell() {
+  useSwipeTabs();
   const [collapsed, setCollapsed] = useState(() => loadRaw(COLLAPSE_KEY) === "1");
   const [help, setHelp] = useState(false);
   const { lang } = useT();
