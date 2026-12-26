@@ -5,6 +5,7 @@
  * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
+import { MessageCircle } from "lucide-react";
 import { guestBase, isOrderSite } from "@/lib/site";
 import { useTrimmed } from "@/lib/trimImage";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1534,6 +1535,17 @@ function Checkout(p: {
                     {pay.walletNo ? <button type="button" onClick={() => void copyNo(pay.walletNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("إنستاباي / محفظة", "InstaPay / wallet")}: <span className="num" dir="ltr">{pay.walletNo}</span></button> : null}
                     {pay.vfNo ? <button type="button" onClick={() => void copyNo(pay.vfNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("فودافون كاش", "Vodafone Cash")}: <span className="num" dir="ltr">{pay.vfNo}</span></button> : null}
                   </div>
+                  {pay.waNo?.trim() ? (() => {
+                    // مشاركة الإشعار على واتساب المطعم (Saqr 2026-12-26 20:43): رقم الواتساب من إعدادات الدفع
+                    const d = pay.waNo.replace(/\D/g, "");
+                    const wa = d.startsWith("0") ? `2${d}` : d;
+                    const msg = `إشعار تحويل لطلب أونلاين\nالاسم: ${name.trim()}\nالموبايل: ${phone.trim()}\nالمبلغ: ${money(sub + fee)}\n(هبعت صورة الإشعار هنا)`;
+                    return (
+                      <a href={`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 font-bold text-white">
+                        <MessageCircle className="size-5" />{t("ابعت إشعار التحويل على واتساب", "Send the transfer notice on WhatsApp")}
+                      </a>
+                    );
+                  })() : null}
                   <p className="font-semibold">{t("2) ارفع صورة وصل التحويل (لو تقدر)", "2) Attach the transfer receipt (if you can)")}</p>
                   <label className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed p-3", receipt ? "border-ok bg-ok/5" : "border-line-strong")}>
                     {receipt ? <img src={receipt} alt="" className="size-16 rounded-lg object-cover" /> : <span className="grid size-16 place-items-center rounded-lg bg-surface"><Receipt className="size-6 text-muted" /></span>}

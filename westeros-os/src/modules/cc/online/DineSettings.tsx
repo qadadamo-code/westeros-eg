@@ -257,7 +257,7 @@ export function SmsCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boolea
 
 /** بيانات التحويل اللي بتظهر للزبون: لينك إنستاباي بيفتح التطبيق، ورقم/لينك فودافون كاش (Saqr 2026-12-18) */
 export function TransferFields({ value, readOnly, onChange }: { value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
-  const field = (k: "walletNo" | "instaLink" | "vfNo" | "vfLink", label: string, hint?: string) => (
+  const field = (k: "walletNo" | "instaLink" | "vfNo" | "vfLink" | "waNo", label: string, hint?: string) => (
     <Input label={label} hint={hint} dir="ltr" defaultValue={value[k] ?? ""} disabled={readOnly}
       onBlur={(e) => { const v = e.target.value.trim().slice(0, 200); if (v !== (value[k] ?? "")) onChange({ ...value, [k]: v }); }} />
   );
@@ -269,8 +269,9 @@ export function TransferFields({ value, readOnly, onChange }: { value: OnlinePay
         {field("walletNo", "رقم أو عنوان إنستاباي / محفظة")}
         {field("vfLink", "لينك فودافون كاش (لو موجود)")}
         {field("vfNo", "رقم فودافون كاش")}
+        {field("waNo", "رقم واتساب لاستلام إشعار التحويل", "الزبون بيلاقي زر «ابعت الإشعار على واتساب» بيفتح المحادثة مع الرقم ده")}
       </div>
-      <p className="text-[12px] text-muted">الزبون بيدوس على اللينك فيفتح التطبيق، وبيرفع صورة الوصل قبل ما يأكد الطلب. الكاشير بيشوف الوصل قبل ما يقبل.</p>
+      <p className="text-[12px] text-muted">الزبون بيدوس على اللينك فيفتح التطبيق، وبيرفع صورة الوصل (اختياري) أو يبعت الإشعار على الواتساب. الكاشير بيتأكد من التحويل قبل ما يقبل.</p>
     </div>
   );
 }
