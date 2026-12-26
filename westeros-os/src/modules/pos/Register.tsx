@@ -247,11 +247,16 @@ export default function Register() {
   const customer = customers.find((c) => c.id === (check?.customerId ?? draft.customerId)) ?? null;
   // الزبون موظف (رقمه في ملف موظف مسموح له يشتري على حسابه): Saqr 2026-12-04
   const staffProfiles = useLive("staffRequests", { where: { kind: "profile", status: "active" } }).data;
+  // المميزات طول ما الموظف شغال بس (Saqr 2026-12-26 21:47): حسابه موقوف أو خدمته خلصت = مفيش سعر موظف
+  const staffMembers = useLive("memberships", undefined, { enabled: !!customer?.phone }).data;
+  const staffHr = useLive("staffProfiles", undefined, { enabled: !!customer?.phone }).data;
   const buyer = useMemo(() => {
     if (!customer?.phone) return null;
-    const r = staffProfiles.find((x) => x.memberId && hasPhone(profileOf(x), customer.phone));
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+    const working = (mid: string) => staffMembers.find((m) => m.id === mid)?.active !== false && !staffHr.some((h) => h.membershipId === mid && !!h.terminatedAt && h.terminatedAt < today);
+    const r = staffProfiles.find((x) => x.memberId && working(x.memberId) && hasPhone(profileOf(x), customer.phone));
     return r ? { memberId: r.memberId!, profile: profileOf(r) } : null;
-  }, [customer?.phone, staffProfiles]);
+  }, [customer?.phone, staffProfiles, staffMembers, staffHr]);
   const guests = check?.guests ?? draft.guests;
   const counts = useMemo(() => {
     const m = new Map<string, number>();

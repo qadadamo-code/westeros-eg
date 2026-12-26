@@ -808,10 +808,9 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
               </>
             )}
             {pages.length > 1 ? (
-              <div className="flex items-center justify-between gap-2 px-4 pt-3">
-                {at > 0 ? <button type="button" onClick={() => step(-1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{rtl ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}{nm(pages[at - 1].name)}</button> : <span />}
+              // الأسهم وأسماء الفئات تحت القائمة اتشالت (Saqr 2026-12-26 21:49)، النقط بس والتنقل بالسوايب أو شريط الفئات
+              <div className="flex justify-center px-4 pt-3">
                 <span className="flex gap-1" aria-hidden>{pages.map((c) => <span key={c.id} className={cn("h-1.5 rounded-full transition-all duration-300", c.id === cur.id ? "w-5 bg-brass" : "w-1.5 bg-line")} />)}</span>
-                {at < pages.length - 1 ? <button type="button" onClick={() => step(1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{nm(pages[at + 1].name)}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</button> : <span />}
               </div>
             ) : null}
           </section>
