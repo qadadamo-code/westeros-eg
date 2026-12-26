@@ -13,6 +13,10 @@
       "destination": "/api/attendance-push?cmd=getrequest"
     },
     {
+      "source": "/order/sw.js",
+      "destination": "/app/order-sw.js"
+    },
+    {
       "source": "/order/((?!assets/).*)",
       "destination": "/app/index.html"
     },
@@ -32,6 +36,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/order/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
         }
       ]
     },

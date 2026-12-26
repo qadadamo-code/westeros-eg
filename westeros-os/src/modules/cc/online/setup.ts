@@ -4,7 +4,7 @@
  * out by the till itself). Cloud: guest_shop / guest_online_place / guest_online_status (migration 0115).
  * Local (demo): the same rules on the browser's own rows.
  */
-import { guestBase } from "@/lib/site";
+import { guestBase, isOrderSite } from "@/lib/site";
 import type { Repo } from "@/data/repo";
 import type { Branch, DeliveryZoneRow, MenuCategory, MenuItem, Modifier, ModifierGroup, OnlineOrder, Settings } from "@/data/types";
 import type { MfgLists, OnlineDine, OnlinePay, OnlineSetup } from "@/data/productionTypes";
@@ -195,9 +195,9 @@ export async function placeOnline(repo: Repo, slug: string, input: PlaceInput): 
     const { receipt, ...order } = input;
     const r = await rpc<{ id: string; code: string }>(repo, "guest_online_place", { p_slug: slug, p_order: order });
     // the receipt goes on its own; before the server update (0138) it can't be stored and the cashier asks for it on WhatsApp
-    let receiptSaved = false;
-    if (receipt) receiptSaved = await rpc<boolean>(repo, "guest_online_receipt", { p_slug: slug, p_id: r.id, p_image: receipt }).catch(() => false);
-    return { ...r, receiptSaved };
+    // الصورة بتترفع في الخلفية، والزبون بيروح لصفحة طلبه على طول (Saqr 2026-12-26: «تأكيد الطلب أخد وقت كتير»)
+    if (receipt) void rpc<boolean>(repo, "guest_online_receipt", { p_slug: slug, p_id: r.id, p_image: receipt }).catch(() => false);
+    return { ...r, receiptSaved: !!receipt };
   }
   const shop = await fetchShop(repo, slug);
   if (!shop) throw new Error("not_found");
@@ -305,6 +305,8 @@ export async function followOnlineReady(repo: Repo, slug: string, id: string): P
   const args = { p_slug: slug, p_id: id };
   const key = await rpc<string | null>(repo, "guest_online_push_key", args);
   if (!key) return false;
+  // موقع الطلب: لو الـworker لسه ما اتسجلش نسجله دلوقتي بدل ما نستنى على الفاضي
+  if (isOrderSite() && !(await navigator.serviceWorker.getRegistration("/order/"))) await navigator.serviceWorker.register("/order/sw.js", { scope: "/order/" }).catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reg = await Promise.race([
     navigator.serviceWorker.ready,

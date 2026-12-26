@@ -34,6 +34,10 @@ export function initPwa() {
     deferred = null;
     emit();
   });
+  // موقع الطلب: worker صغير للتنبيه بس (نطاق /order/)، عشان «نبّهني لما الطلب يجهز» يشتغل
+  if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.BASE_URL === "/app/" && isOrderSite()) {
+    navigator.serviceWorker.register("/order/sw.js", { scope: "/order/" }).catch(() => {});
+  }
   if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.BASE_URL === "/app/" && !isOrderSite()) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});
