@@ -429,7 +429,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
             <Logo o={o} shop={shop} lang={lang} />
-            <span className="min-w-0 flex-1 truncate text-[17px] font-black">{nm(shop.restaurant.name)}</span>
+            <span className="min-w-0 flex-1 self-center truncate text-[17px] font-black leading-[64px]">{nm(shop.restaurant.name)}</span>
             <MeChip hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
           </div>
           {/* شريط الفرع (Saqr 2026-12-26): سطرين، الفرع بخط صغير وتحته العنوان وقيمة التوصيل بخط عريض */}
@@ -608,9 +608,10 @@ function MeChip({ hello, name, photo, t, lang, onMe, onPoints }: { hello: Online
   return (
     <span className="flex shrink-0 items-center gap-2.5">
       {known ? (
-        <button type="button" onClick={onPoints} className="grid text-end leading-tight" aria-label={t("مكافآتي", "My rewards")}>
-          <span className="text-[12px] font-black" style={{ color: tier?.color || undefined }}>{tier ? nmL(tier.name, lang) : t("عضو", "Member")}</span>
-          <span className="flex items-center justify-end gap-1 text-[13.5px] font-black"><Star className="size-3.5 fill-current text-brass" /><span className="num">{pts}</span> {t("نقطة", "pts")}</span>
+        <button type="button" onClick={onPoints} className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-black leading-none" aria-label={t("مكافآتي", "My rewards")}>
+          {/* التصنيف وجنبه النجمة وعدد النقاط في سطر واحد (Saqr 2026-12-26) */}
+          <span style={{ color: tier?.color || undefined }}>{tier ? nmL(tier.name, lang) : t("عضو", "Member")}</span>
+          <span className="flex items-center gap-0.5"><Star className="size-3.5 fill-current text-brass" /><span className="num">{pts}</span></span>
         </button>
       ) : null}
       <button type="button" onClick={onMe} aria-label={t("حسابي", "My account")} className="relative mt-2 size-14 shrink-0">
@@ -805,7 +806,7 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
             ) : null}
           </section>
         ) : null}
-        <ShopFooter shop={shop} branch={branch} t={t} lang={lang} />
+        <ShopFooter />
       </main>
     </>
   );
@@ -1748,31 +1749,8 @@ const FbMark = ({ white }: { white?: boolean }) => (
 const smallPhoto = (f: File) => fileToDataUrl(f, 192, 0.82);
 
 /** آخر الموقع (Saqr 2026-12-25): بيانات النشاط والفرع من النظام: العنوان، التليفون، واتساب، واللينكات */
-function ShopFooter({ shop, branch, t, lang }: { shop: Shop; branch: ShopBranch | null | undefined; t: T; lang: Lang }) {
-  const b = shop.online.brand ?? {};
-  const nmx = (v: unknown) => nmL(v as Shop["restaurant"]["name"], lang);
-  const addr = (branch && nmx(branch.address)) || b.address || "";
-  const phone = branch?.phone || b.phone || shop.restaurant.phone || "";
-  const wa = (b.whatsapp ?? "").replace(/[^\d]/g, "");
-  const waNo = wa.startsWith("0") ? `2${wa}` : wa;
-  const url = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^@/, "")}`);
-  const social = (u: string | undefined, base: string) => (!u ? "" : /^https?:|\./i.test(u) ? url(u) : `${base}${u.replace(/^@/, "")}`);
-  const links = [
-    { href: social(b.facebook, "https://facebook.com/"), label: "Facebook" },
-    { href: social(b.instagram, "https://instagram.com/"), label: "Instagram" },
-    { href: social(b.tiktok, "https://tiktok.com/@"), label: "TikTok" },
-    { href: b.website ? url(b.website) : "", label: t("الموقع", "Website") },
-  ].filter((l) => l.href);
-  return (
-    <footer className="mx-4 mb-4 grid gap-2 rounded-2xl border border-line bg-surface p-4 text-center">
-      <p className="text-[14px] font-black">{nmL(shop.restaurant.name, lang)}</p>
-      {b.about && lang === "ar" ? <p className="text-[12.5px] text-muted">{b.about}</p> : null}
-      {addr ? <p className="text-[12.5px] text-muted">{branch ? `${branchTitle(nmx(branch.name), lang)} · ` : ""}{addr}</p> : null}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {phone ? <a href={`tel:${phone}`} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold"><Phone className="size-4" /><span className="num" dir="ltr">{phone}</span></a> : null}
-        {waNo ? <a href={`https://wa.me/${waNo}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-bold">WhatsApp</a> : null}
-        {links.map((l) => <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full border border-line px-3 text-[13px] font-bold">{l.label}</a>)}
-      </div>
-    </footer>
-  );
+/** آخر الشاشة (Saqr 2026-12-26): كرت بيانات المطعم اتشال، وفاضل اسم النظام بخط صغير */
+export const SYSTEM_NAME = "Westeros OS";
+function ShopFooter() {
+  return <p className="px-4 pb-5 pt-3 text-center text-[11px] text-muted" dir="ltr">{SYSTEM_NAME}</p>;
 }
