@@ -12,6 +12,7 @@ import { lastScreenOf } from "@/auth/lastScreen";
 import { usePhoneHome } from "@/modules/cc/home/usePhoneHome";
 import { DEVICE_HOME, useThisDevice } from "@/modules/cc/devices/model";
 import { setViewBranch } from "@/auth/viewBranch";
+import { DRIVER, driverOf } from "@/modules/cc/finance/delivery";
 import { screenAllowed } from "@/modules/screens";
 import { useScreenAccess } from "@/shell/useScreenAccess";
 import { Mark } from "@/shell/Logo";
@@ -67,7 +68,10 @@ export function RoleHome() {
   // نستنى أنواع المستخدمين تحمل، وإلا الشاشات كلها بتبان مسموحة ويروح على شاشة مش ليه (Saqr 2026-12-15 16:00)
   const types = useLive("mfgSettings");
   const device = useThisDevice();
-  if (!home.ready || types.loading) return null;
+  const drivers = useLive("finDocs", { where: { kind: DRIVER } });
+  if (!home.ready || types.loading || drivers.loading) return null;
+  // جهاز المندوب بيفتح على شاشة المندوب على طول (Saqr 2026-12-26 21:28)
+  if (staff && drivers.data.some((d) => d.kind === DRIVER && driverOf(d).memberId === staff.id && driverOf(d).role === "driver")) return <Navigate to="/driver" replace />;
   // جهاز المطبخ المركزي (Saqr 2026-12-22): بيفتح على التصنيع على فرعه
   const fixed = device.active && device.data ? DEVICE_HOME[device.data.deviceKind] : undefined;
   if (fixed) {

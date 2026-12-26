@@ -42,13 +42,20 @@ export function OnlineInbox({ onOpen, kind = "online", place = "cashier" }: { on
     if (seen.current) {
       const fresh = mine.filter((r) => !seen.current!.has(r.id));
       if (fresh.length) {
-        ring("bell", 3);
+        ring("bell", 5);
         const d = dineInfo(fresh[0].note);
         toast({ tone: "success", title: d ? `طلب محلي جديد${d.table ? ` · ترابيزة ${d.table}` : ""}` : `طلب أونلاين جديد ${fresh[0].code}`, description: fresh[0].customer.name });
       }
     }
     seen.current = ids;
   }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  // تنبيه متكرر كل دقيقة طول ما في طلب أونلاين أو محلي مستني (Saqr 2026-12-26 21:28)
+  const waiting = mine.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const iv = setInterval(() => { ring("bell", 4); navigator.vibrate?.([400, 150, 400]); }, 60_000);
+    return () => clearInterval(iv);
+  }, [waiting]);
   useEffect(() => { const u = () => unlockAudio(); window.addEventListener("pointerdown", u, { once: true }); return () => window.removeEventListener("pointerdown", u); }, []);
 
   const dineOn = setup.on && dineOf(setup).on && (!dineOf(setup).branchId || !branchId || dineOf(setup).branchId === branchId);

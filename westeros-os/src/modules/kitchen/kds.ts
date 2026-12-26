@@ -319,3 +319,16 @@ export function avgTicketMinutes(items: Pick<OrderItem, "orderId" | "firedAt" | 
 const ALLERGY = /(حساسي|حساسية|allerg|gluten|جلوتين|سوداني|peanut|\bnuts?\b|مكسرات|lactose|لاكتوز|dairy|shellfish|جمبري|سمسم|sesame|\beggs?\b)/i;
 /** Notes that mention an allergy are shown in red. */
 export const isAllergy = (text: string) => !!text && ALLERGY.test(text);
+
+/** ملاحظة الطلب للمطبخ بس (Saqr 2026-12-26 21:28 «طلبية المطبخ مكتوب فيها تفاصيل الزبون والعنوان»):
+ *  بتشيل كود الأونلاين، الدفع، الكوبون، أي رقم موبايل وأي عنوان، وتسيب ملاحظات الأكل والميعاد */
+export function kitchenNote(note: string | null | undefined): string {
+  if (!note) return "";
+  const drop = (s: string) =>
+    /^(أونلاين|محلي) [A-Z0-9]+/.test(s) || /^الدفع[: ]/.test(s) || /^💳/.test(s) || /^كوبون/.test(s) || /^🎟/.test(s) ||
+    /(^|\D)0?1[0125]\d{8}(\D|$)/.test(s) || /\d{9,}/.test(s) || /^(📍|العنوان|عنوان|الزبون|العميل|موبايل)/.test(s);
+  return note.split(" · ").map((s) => s.trim()).filter((s) => s && !drop(s)).join(" · ");
+}
+
+/** طلب أونلاين اتدفع تحويل (فودافون كاش / إنستاباي): المندوب ما بيحصّلش منه حاجة (Saqr 2026-12-26 21:28) */
+export const paidByTransfer = (o: { note?: string | null; source?: string | null }) => /الدفع: تحويل|💳 دفع بتحويل/.test(o.note ?? "");

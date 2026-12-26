@@ -1,3 +1,4 @@
+import { kitchenNote } from "@/modules/kitchen/kds";
 import { memo } from "react";
 import { modText } from "@/lib/modCount";
 import { motion } from "motion/react";
@@ -119,7 +120,7 @@ export const TicketCard = memo(function TicketCard({ ticket, index, now, setting
         {!showStations && ticket.stations.length > 1 ? <span className="ms-auto text-faint">{k("k.otherStations", { n: ticket.stations.length - 1 })}</span> : null}
       </div>
 
-      {o.note ? <p className={cn("mx-3.5 mt-2.5 rounded-lg px-2.5 py-1.5 text-[14px] font-semibold", isAllergy(o.note) ? "bg-danger text-white" : "bg-brass-soft text-brass-text")}>{o.note}</p> : null}
+      {kitchenNote(o.note) ? <p className={cn("mx-3.5 mt-2.5 rounded-lg px-2.5 py-1.5 text-[14px] font-semibold", isAllergy(o.note) ? "bg-danger text-white" : "bg-brass-soft text-brass-text")}>{kitchenNote(o.note)}</p> : null}
 
       {/* items by station */}
       <div className="flex flex-1 flex-col gap-2 px-2 py-2">

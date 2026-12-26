@@ -91,6 +91,14 @@ export default function DeliveryTrackPage() {
                 {s.driver.phone ? <a href={`tel:${s.driver.phone}`} aria-label="كلّم المندوب" className="grid size-11 place-items-center rounded-full bg-ok text-white"><Phone className="size-5" /></a> : null}
               </div>
             ) : null}
+            {/* الخريطة جوه الصفحة (Saqr 2026-12-26 «شاشة التتبع ما بتفتحش الخريطة»): مكان المندوب، ولو لسه ما بعتهوش عنوان الزبون */}
+            {!done && (s.position || s.door) ? (
+              <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+                <iframe title="الخريطة" loading="lazy" className="block h-64 w-full border-0" referrerPolicy="no-referrer-when-downgrade"
+                  src={`https://maps.google.com/maps?q=${(s.position ?? s.door)!.lat},${(s.position ?? s.door)!.lng}&z=15&output=embed`} />
+                <p className="px-3 py-2 text-[12.5px] text-muted">{s.position ? `مكان المندوب · اتحدّث ${Math.max(0, Math.round((now - Date.parse(s.position.at)) / 60000))} دقيقة` : "ده عنوانك، ومكان المندوب بيظهر أول ما يطلع"}</p>
+              </div>
+            ) : null}
             {where ? <a href={where} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-info font-bold text-white"><MapPin className="size-5" />شوف المندوب فين دلوقتي</a> : null}
             {done ? <Rate slug={slug} orderId={orderId} rated={s.rated} /> : null}
           </>

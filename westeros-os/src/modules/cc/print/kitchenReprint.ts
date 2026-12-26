@@ -3,6 +3,7 @@
  * أو ضاعت)، وعليها «نسخة مكررة» عشان المطبخ ما يحضرش الطلب مرتين. بصلاحية pos.kitchenCopy في الأدوار.
  * ما بتغيرش أي حاجة في الطلب (لا وقت الإرسال ولا شاشة المطبخ): بتطبع بس.
  */
+import { kitchenNote } from "@/modules/kitchen/kds";
 import type { Db } from "@/data/hooks";
 import type { Order, PrintSetup } from "@/data/types";
 import { lineOf } from "./alerts";
@@ -42,7 +43,7 @@ export async function reprintKitchen(db: Db, setup: PrintSetup, orders: Order[],
         channel: chName(o),
         at: new Date().toISOString(),
         printer: p.name,
-        note: o.note || null,
+        note: kitchenNote(o.note) || null,
         appCode: o.externalRef ?? null,
         lines: lines.map(lineOf),
         alert: { kind: "dup", sentAt },

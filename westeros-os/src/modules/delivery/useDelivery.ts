@@ -1,4 +1,5 @@
 /** Live data for the delivery screens (today's online/delivery/takeaway orders, riders, shifts, positions, zones). */
+import { paidByTransfer } from "@/modules/kitchen/kds";
 import { useEffect, useMemo, useState } from "react";
 import { useLive } from "@/data/hooks";
 import type { Check, Customer, DeliveryZoneRow, DriverLocation, DriverShift, LatLng, Membership, Order, OrderItem, Settings } from "@/data/types";
@@ -93,7 +94,7 @@ export function useDeliveryData(opts: { days?: number } = {}): DeliveryData {
           approx = true;
         }
       }
-      return { order, items: its, check, customer: order.customerId ? (custBy.get(order.customerId) ?? null) : null, column: order.source === "qr" ? "done" : columnOf(order, its), to, approx, due: check ? Math.max(0, check.total - check.paid) : 0, driver: order.driverId ? (staffBy.get(order.driverId) ?? null) : null };
+      return { order, items: its, check, customer: order.customerId ? (custBy.get(order.customerId) ?? null) : null, column: order.source === "qr" ? "done" : columnOf(order, its), to, approx, due: check && !paidByTransfer(order) ? Math.max(0, check.total - check.paid) : 0, driver: order.driverId ? (staffBy.get(order.driverId) ?? null) : null };
     });
     const byId = new Map(views.map((v) => [v.order.id, v]));
     const inbox = views.filter((v) => v.order.source !== "qr" && v.order.status !== "void" && dispatchOf(v.order).stage === "received").sort((a, b) => a.order.openedAt.localeCompare(b.order.openedAt));

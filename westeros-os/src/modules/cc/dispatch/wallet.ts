@@ -20,7 +20,8 @@ export interface WalletRow { o: Pick<Order, "id" | "number" | "driverId" | "deli
 export function walletOf<R extends WalletRow>(rows: R[], driverId: string, share: (o: R["o"]) => number = () => 0, opts?: { out?: boolean }) {
   // Saqr 2026-12-22: التوريد ما كانش بيطلّع فلوس لأن المندوبين ما بيعلّموش «اتسلّم»؛ في التوريد بنحسب كمان الطلبات الجاهزة/في الطريق
   // المربوطة عليه وفاتورتها مفتوحة (out). المحفظة في شاشة المندوب والمشرف زي ما هي.
-  const ok = (st: string) => st === "delivered" || (!!opts?.out && (st === "road" || st === "pass"));
+  // Saqr 2026-12-26 21:31: التوريد مربوط باسم المندوب، أول ما يتعيّن الطلب بيدخل حسابه حتى لو لسه في المطبخ
+  const ok = (st: string) => st === "delivered" || !!opts?.out;
   const mine = rows.filter((r) => r.o.driverId === driverId && ok(r.stage) && r.open);
   const held = mine.filter((r) => r.due > 0);
   const prepaid = mine.filter((r) => r.due <= 0);

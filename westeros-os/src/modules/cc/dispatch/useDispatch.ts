@@ -1,4 +1,5 @@
 /** بيانات شاشة مشرف المندوبين وشاشة المندوب (Saqr 2026-12-02): طلبات التوصيل النهارده والمفتوحة، والمندوبين ومواقعهم، والقواعد. */
+import { paidByTransfer } from "@/modules/kitchen/kds";
 import { useEffect, useMemo, useState } from "react";
 import { useDb, useLive, type Db } from "@/data/hooks";
 import type { Check, Order, OrderItem } from "@/data/types";
@@ -101,7 +102,7 @@ export function useDispatch(days = 1) {
       const open = !!c && (c.status === "open" || c.status === "bill_requested");
       // الفاتورة مش متاحة للحساب ده (أو لسه ما وصلتش): المبلغ من أصناف الطلب نفسها + التوصيل، عشان الطلب ما يبانش «مدفوع» غلط (Saqr 2026-12-15 16:00)
       const own = c || !appSettings ? null : priceItems(its, { mode: "delivery", tax: taxFor(appSettings, o), deliveryFee: o.deliveryFee }).totals.total;
-      return { o, c, stage, readyAt, late, mins, due: c ? (c.status === "paid" ? 0 : Math.max(0, c.total - (c.paid ?? 0))) : (o.dispatch?.collected ? 0 : own ?? 0), total: c?.total ?? own ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "", eta, road, open };
+      return { o, c, stage, readyAt, late, mins, due: paidByTransfer(o) ? 0 : c ? (c.status === "paid" ? 0 : Math.max(0, c.total - (c.paid ?? 0))) : (o.dispatch?.collected ? 0 : own ?? 0), total: c?.total ?? own ?? 0, cust: cu?.name ?? "", phone: cu?.phone ?? "", eta, road, open };
     });
   }, [orders, checks, items, customers, appSettings, rules.lateRoadMin, rules.latePickupMin, rules.unassignedMin, now, stats, zones, shop?.lat, shop?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   return { rows, drivers, hidden, locations, rules, shop, branch, now };
