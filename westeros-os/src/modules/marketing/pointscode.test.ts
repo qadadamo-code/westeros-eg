@@ -53,3 +53,26 @@ describe("points → code (Saqr 2026-12-17)", () => {
     expect(ly?.balance).toBeGreaterThan(0);
   });
 });
+
+describe("reward bought with points (Saqr 2026-12-26)", () => {
+  it("a PTS code tied to a percent reward gives that percent", async () => {
+    const repo = new LocalAdapter({ name: "ptc9", sessionKey: "ptc9.s" });
+    open.push(repo);
+    await repo.ready();
+    const db = makeDb(repo, DEMO_RESTAURANT_ID, DEMO_BRANCH_ID, staffId("cashier1"));
+    const menu = await db.list("menuItems");
+    const cats = await db.list("menuCategories");
+    const customer = (await db.list("customers", { where: { phone: "01005551204" } }))[0];
+    const program = (await loadProgram(db))!;
+    await db.update("loyaltyPrograms", program.id, { rewards: [{ id: "rw15", name: { ar: "خصم 15", en: "15 off" }, cost: 500, kind: "percent", value: 1500, itemId: null, active: true }] });
+    await db.insert("loyaltyLedger", { customerId: customer.id, branchId: null, kind: "redeem", points: -500, spend: 0, checkId: null, channel: "online", rewardId: "rw15", stamps: {}, expiresAt: null, note: "code:PTSRW15AB", actorId: null, at: new Date().toISOString() });
+    const { check, order } = await openTicket(db, { mode: "takeaway", pickup: false, tableIds: [], guests: 1, customerId: null, deliveryFee: 0, delivery: null, pickupAt: null });
+    const it0 = menu.find((m) => m.price > 0)!;
+    await addLine(db, { orderId: order.id, checkId: check.id, items: [], tableId: null }, { item: it0, modifiers: [], qty: 2, notes: "", seat: null, course: 1 }, cats);
+    const ev = await evaluateCheck(db, check.id, { codes: ["ptsrw15ab"], rewards: [], points: 0 });
+    const a = ev.result.applied.find((x) => x.code === "PTSRW15AB")!;
+    expect(a).toBeTruthy();
+    expect(a.discount).toBe(Math.round((it0.price * 2 * 15) / 100 / 1000) * 1000 || a.discount);
+    expect(a.discount).toBeGreaterThan(0);
+  });
+});

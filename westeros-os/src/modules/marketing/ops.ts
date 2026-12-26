@@ -195,7 +195,11 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
     const info = await pointsCodeInfo(db, c, checkId);
     if (!info.row) continue; // not a points code after all: a normal coupon that starts with PTS
     ptCodes.add(c);
-    if (info.state === "ok")
+    // كوبون اتشرى بالنقاط (Saqr 2026-12-26 22:02): الكود بيدّي المكافأة نفسها (خصم %، مبلغ، أو صنف هدية)
+    const bought = info.state === "ok" && info.row.rewardId && info.row.rewardId !== "points-code" ? rules.rewards.find((x) => x.id === info.row.rewardId) : undefined;
+    if (info.state === "ok" && bought)
+      extra.push({ ...rewardPromo(bought), id: `ptcode:${c}`, name: { ar: `${bought.name.ar} (${c})`, en: `${bought.name.en} (${c})` }, kind: "coupon", code: c });
+    else if (info.state === "ok")
       extra.push({ id: `ptcode:${c}`, name: { ar: `كود نقاط ${c}`, en: `Points code ${c}` }, kind: "coupon", code: c, channels: [], stackable: true, priority: 1000, active: true, uses: 0, type: "amount", value: info.row.spend });
     else ptRejected.push({ promotionId: null, code: c, reason: info.state === "used" ? "code_used" : info.state === "expired" ? "expired" : "unknown_code" });
   }

@@ -48,7 +48,7 @@ export interface PointsCodes {
   value: number | null;
   expiresAt: string | null;
   points: number;
-  codes: { code: string; value: number; points: number; expiresAt: string | null; at: string }[];
+  codes: { code: string; value: number; points: number; expiresAt: string | null; at: string; rewardId?: string | null }[];
 }
 
 export class PromoError extends Error {
@@ -233,6 +233,53 @@ export class PromoPublic {
       ...out, points: b.balance,
       codes: ledger.filter((l) => l.rewardId === "points-code" && l.note.startsWith("code:") && (!l.expiresAt || l.expiresAt > now) && !used.has(l.note.slice(5)))
         .sort((a, b2) => b2.at.localeCompare(a.at)).map((l) => ({ code: l.note.slice(5), value: l.spend, points: -l.points, expiresAt: l.expiresAt, at: l.at })),
+    };
+  }
+
+  /**
+   * «متجر الكوبونات» (Saqr 2026-12-26 22:02): the guest buys one of the club's rewards (التسويق ← الولاء ← المكافآت) with points and
+   * gets a one-time PTS… code (90 days) that gives that reward on the site, at the cashier or the waiter. rewardId "" lists the codes.
+   * Cloud: guest_reward_code (0149).
+   */
+  async rewardCode(slug: string, phone: string, proof: string, rewardId: string): Promise<PointsCodes> {
+    const p = normalizePhone(phone);
+    if (!p) throw new PromoError("bad_phone");
+    if (!this.local) {
+      try {
+        return await this.rpc<PointsCodes>("guest_reward_code", { p_slug: slug, p_phone: p, p_order_no: proof, p_reward_id: rewardId });
+      } catch (e) {
+        if (e instanceof PromoError && /guest_reward_code|function|schema cache/i.test(e.code)) throw new PromoError("not_ready");
+        throw e;
+      }
+    }
+    const r = await this.restaurant(slug);
+    const [c] = await this.repo.list("customers", { where: { restaurantId: r.id, phone: p } });
+    if (!c) throw new PromoError("not_member");
+    const [program] = await this.repo.list("loyaltyPrograms", { where: { restaurantId: r.id } });
+    const rules = rulesOf(program ?? null);
+    let ledger = await this.repo.list("loyaltyLedger", { where: { customerId: c.id } });
+    const bal = () => computeBalance(ledger.map((e) => ({ id: e.id, kind: e.kind, points: e.points, at: e.at, expiresAt: e.expiresAt }))).balance;
+    let out: { code: string | null; value: number | null; expiresAt: string | null } = { code: null, value: null, expiresAt: null };
+    if (rewardId) {
+      const rw = rules.rewards.find((x) => x.id === rewardId && x.active);
+      if (!rules.enabled) throw new PromoError("loyalty_off");
+      if (!rw) throw new PromoError("unknown_reward");
+      const have = bal();
+      if (rw.cost > have) throw new PromoError("insufficient");
+      const code = "PTS" + crypto.randomUUID().replace(/-/g, "").slice(0, 7).toUpperCase().replace(/O/g, "0").replace(/I/g, "1");
+      const value = rw.kind === "amount" ? rw.value : 0;
+      const expiresAt = new Date(Date.now() + 90 * 86_400_000).toISOString();
+      await this.repo.insert("loyaltyLedger", { restaurantId: r.id, customerId: c.id, branchId: null, kind: "redeem", points: -rw.cost, spend: value as Units, checkId: null, channel: "online", rewardId: rw.id, stamps: {}, expiresAt, note: `code:${code}`, actorId: null, at: nowIso() });
+      await this.repo.update("customers", c.id, { loyaltyPoints: have - rw.cost });
+      out = { code, value, expiresAt };
+      ledger = await this.repo.list("loyaltyLedger", { where: { customerId: c.id } });
+    }
+    const used = new Set((await this.repo.list("promoRedemptions", { where: { restaurantId: r.id } })).filter((x) => x.status !== "voided").map((x) => x.code));
+    const now = nowIso();
+    return {
+      ...out, points: bal(),
+      codes: ledger.filter((l) => l.kind === "redeem" && l.note.startsWith("code:") && (!l.expiresAt || l.expiresAt > now) && !used.has(l.note.slice(5)))
+        .sort((a, b2) => b2.at.localeCompare(a.at)).map((l) => ({ code: l.note.slice(5), value: l.spend, points: -l.points, expiresAt: l.expiresAt, at: l.at, rewardId: l.rewardId })),
     };
   }
 

@@ -272,7 +272,7 @@ function CardView({ card, slug, venue, api, proof, onSignOut }: { card: LoyaltyC
         );
       })}
 
-      <PointsToCode card={card} slug={slug} api={api} proof={proof} />
+      {card.program.rewards.some((r) => r.active) ? <RewardShop card={card} slug={slug} api={api} proof={proof} /> : <PointsToCode card={card} slug={slug} api={api} proof={proof} />}
 
       <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
         <p className="inline-flex items-center gap-2 font-bold"><Gift className="size-5 text-brass" />{L("بدّل نقاطك", "Redeem your points")}</p>
@@ -336,6 +336,85 @@ function CardView({ card, slug, venue, api, proof, onSignOut }: { card: LoyaltyC
       {card.program.terms[lang] ? <p className="px-1 text-[12px] text-muted">{loc(card.program.terms)}</p> : null}
       <Button variant="ghost" icon={<LogOut className="size-4" />} onClick={onSignOut}>{L("خروج من الكارت", "Sign out of the card")}</Button>
     </>
+  );
+}
+
+/** «متجر الكوبونات» (Saqr 2026-12-26 22:02): النقاط بتشتري كوبونات المطعم (من التسويق ← الولاء)، والكوبون بيشتغل في الموقع وعند الكاشير والويتر */
+function RewardShop({ card, slug, api, proof }: { card: LoyaltyCard; slug: string; api: PromoPublic; proof: string }) {
+  const { L, lang } = useT();
+  const rewards = card.program.rewards.filter((r) => r.active).sort((a, b) => a.cost - b.cost);
+  const [pts, setPts] = useState(card.points);
+  const [codes, setCodes] = useState<PointsCodes["codes"]>([]);
+  const [made, setMade] = useState<string | null>(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!proof) return;
+    api.rewardCode(slug, card.customer.phone, proof, "").then((r) => { setCodes(r.codes); setPts(r.points); }, () => undefined);
+  }, [api, slug, card.customer.phone, proof]);
+  const what = (r: (typeof rewards)[number]) => r.kind === "percent" ? L(`خصم ${r.value / 100}٪`, `${r.value / 100}% off`) : r.kind === "amount" ? L(`خصم ${formatMoney(r.value, { lang })}`, `${formatMoney(r.value, { lang })} off`) : L("صنف هدية", "Free item");
+  const nameOf = (id: string | null | undefined) => rewards.find((r) => r.id === id) ?? card.program.rewards.find((r) => r.id === id);
+  const buy = async (id: string) => {
+    setErr(null);
+    setBusy(id);
+    try {
+      const r = await api.rewardCode(slug, card.customer.phone, proof, id);
+      setCodes(r.codes);
+      setPts(r.points);
+      setMade(r.code);
+    } catch (e) {
+      const c = e instanceof PromoError ? e.code : "";
+      setErr(c === "not_ready" ? L("الخدمة دي هتشتغل خلال ساعات، جرّب بعدين", "This goes live within hours, try again later")
+        : c.includes("insufficient") ? L("نقاطك مش كفاية", "Not enough points")
+        : c.includes("bad_proof") ? L("سجّل خروج وادخل تاني برقم آخر طلب", "Sign out and in again with your last order number")
+        : c.includes("loyalty_off") ? L("نادي الولاء متوقف دلوقتي", "The loyalty club is paused")
+        : c.includes("unknown_reward") ? L("الكوبون ده مش متاح دلوقتي", "This coupon isn't available now")
+        : L("حصلت مشكلة، جرّب تاني", "Something went wrong, try again"));
+    } finally {
+      setBusy("");
+    }
+  };
+  const copy = async (code: string) => { try { await navigator.clipboard.writeText(code); setCopied(code); setTimeout(() => setCopied(""), 1500); } catch { /* the code is on screen */ } };
+  return (
+    <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
+      <p className="inline-flex items-center gap-2 font-bold"><Ticket className="size-5 text-brass-text" />{L("اشتري كوبون بنقاطك", "Buy a coupon with points")}<span className="num ms-auto text-[13px] font-semibold text-muted">{L(`عندك ${pts} نقطة`, `You have ${pts} pts`)}</span></p>
+      <p className="text-[13px] text-muted">{L("الكوبون لمرة واحدة وصالح ٩٠ يوم: اكتبه في خانة الكوبون وانت بتطلب، أو ورّيه للكاشير أو الويتر.", "One use, valid 90 days: enter it at checkout or show it to the cashier or waiter.")}</p>
+      {proof ? (
+        <ul className="grid gap-2">
+          {rewards.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-2 px-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">{lang === "en" ? r.name.en || r.name.ar : r.name.ar}</span>
+                <span className="block text-[12.5px] text-muted">{what(r)} · <span className="num">{r.cost}</span> {L("نقطة", "pts")}</span>
+              </span>
+              <Button size="sm" onClick={() => void buy(r.id)} loading={busy === r.id} disabled={!!busy || pts < r.cost}>{pts < r.cost ? L(`ناقصك ${r.cost - pts}`, `${r.cost - pts} short`) : L("اشتري", "Buy")}</Button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px]">{L("سجّل خروج وادخل تاني برقم آخر طلب عشان تقدر تشتري كوبون.", "Sign out and in again with your last order number to buy a coupon.")}</p>}
+      {err ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger" role="alert">{err}</p> : null}
+      {codes.length ? (
+        <>
+          <p className="text-[13px] font-semibold text-ink-2">{L("كوبوناتك", "Your coupons")}</p>
+          <ul className="grid gap-2">
+            {codes.map((c) => {
+              const rw = nameOf(c.rewardId);
+              return (
+                <li key={c.code} className={`flex items-center gap-3 rounded-2xl border border-dashed px-3 py-2.5 ${c.code === made ? "border-ok bg-ok-soft" : "border-brass bg-brass-soft"}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="num block text-[17px] font-black tracking-wider" dir="ltr">{c.code}</span>
+                    <span className="block text-[12px] text-muted">{rw ? what(rw) : formatMoney(c.value, { lang })}{c.expiresAt ? ` · ${L("لحد", "until")} ${dayLabel(c.expiresAt, lang)}` : ""}</span>
+                  </span>
+                  <Button size="sm" variant="secondary" icon={copied === c.code ? <Check /> : <Copy />} onClick={() => void copy(c.code)}>{copied === c.code ? L("اتنسخ", "Copied") : L("انسخ", "Copy")}</Button>
+                </li>
+              );
+            })}
+          </ul>
+          <Link to={`${guestBase()}r/${slug}`} className="inline-flex h-11 items-center justify-center rounded-2xl bg-brass px-4 font-bold text-brass-ink">{L("اطلب دلوقتي واكتب الكود", "Order now and enter the code")}</Link>
+        </>
+      ) : null}
+    </section>
   );
 }
 
