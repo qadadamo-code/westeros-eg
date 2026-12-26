@@ -1342,11 +1342,7 @@ function Checkout(p: {
       setReceiptBusy(false);
     }
   };
-  // فودافون كاش ما بيحفظش الإشعار (Saqr 2026-12-26 18:34): رقم العملية بديل لصورة الوصل
-  const [txRef, setTxRef] = useState("");
-  // رقم العملية في فودافون كاش ما بينسخش (Saqr 19:10): الزبون بيكتب الرقم اللي حوّل منه، والكاشير بيطابق الرقم والمبلغ والوقت
-  const refOk = txRef.replace(/\s/g, "").length >= 4;
-  const needReceipt = payment === "wallet" && !receipt && !refOk;
+  // خانة رقم التحويل اتشالت (Saqr 2026-12-26 20:04): صورة الوصل اختيارية، والكاشير بيطابق رقم الزبون والمبلغ
   // صفحة متابعة الطلب بتتحمّل من دلوقتي عشان بعد التأكيد تفتح على طول
   useEffect(() => {
     if (step === "confirm") void import("@/modules/guest/TrackPage").catch(() => undefined);
@@ -1359,10 +1355,9 @@ function Checkout(p: {
     if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
     if (!whereOk) return setStep("where");
     if (!dine && !openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
-    if (needReceipt) return setError(t("ارفع صورة وصل التحويل أو اكتب الرقم اللي حوّلت منه", "Attach the transfer receipt or type the number you transferred from"));
     const bits = [
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
-      payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}${refOk ? ` · حوّل من ${txRef.trim()}` : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
+      payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -1411,7 +1406,7 @@ function Checkout(p: {
       {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
-        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || needReceipt || receiptBusy} data-place>
+        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy} data-place>
           {dine && (dineOf(o).system ?? "full") === "full" ? t("نادي الجرسون يأكد طلبك", "Call the waiter to confirm") : t("أكّد الطلب", "Place order")} · <span className="num">{money(sub + fee)}</span>
         </Button>
       </div>
@@ -1539,8 +1534,8 @@ function Checkout(p: {
                     {pay.walletNo ? <button type="button" onClick={() => void copyNo(pay.walletNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("إنستاباي / محفظة", "InstaPay / wallet")}: <span className="num" dir="ltr">{pay.walletNo}</span></button> : null}
                     {pay.vfNo ? <button type="button" onClick={() => void copyNo(pay.vfNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("فودافون كاش", "Vodafone Cash")}: <span className="num" dir="ltr">{pay.vfNo}</span></button> : null}
                   </div>
-                  <p className="font-semibold">{t("2) ارفع صورة وصل التحويل", "2) Attach the transfer receipt")}</p>
-                  <label className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed p-3", receipt ? "border-ok bg-ok/5" : tried ? "border-danger" : "border-line-strong")}>
+                  <p className="font-semibold">{t("2) ارفع صورة وصل التحويل (لو تقدر)", "2) Attach the transfer receipt (if you can)")}</p>
+                  <label className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed p-3", receipt ? "border-ok bg-ok/5" : "border-line-strong")}>
                     {receipt ? <img src={receipt} alt="" className="size-16 rounded-lg object-cover" /> : <span className="grid size-16 place-items-center rounded-lg bg-surface"><Receipt className="size-6 text-muted" /></span>}
                     <span className="flex-1">
                       <span className="block font-bold">{receiptBusy ? t("بنجهّز الصورة...", "Preparing...") : receipt ? t("الوصل اترفع ✓", "Receipt attached ✓") : t("اختار صورة الوصل", "Choose the receipt photo")}</span>
@@ -1548,11 +1543,7 @@ function Checkout(p: {
                     </span>
                     <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void pickReceipt(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
-<div className="grid gap-1.5">
-                    <Input label={t("أو اكتب الرقم اللي حوّلت منه", "Or type the number you transferred from")} value={txRef} onChange={(e) => setTxRef(e.target.value.slice(0, 40))} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" hint={t("لو التطبيق ما بيسمحش بسكرين شوت (زي فودافون كاش وإنستاباي)، الكاشير بيطابق الرقم والمبلغ", "If the app blocks screenshots (like Vodafone Cash and InstaPay), the cashier matches the number and amount")} />
-                    {phone.trim() && txRef.trim() !== phone.trim() ? <button type="button" onClick={() => setTxRef(phone.trim())} className="justify-self-start rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-bold">{t("حوّلت من نفس رقمي", "Same as my number")} <span className="num" dir="ltr">{phone.trim()}</span></button> : null}
-                  </div>
-                  <p className="text-[12px] text-muted">{t("الكاشير بيشوف الوصل ويتأكد من المبلغ قبل ما الطلب يدخل المطبخ.", "The cashier checks the receipt and amount before the order goes to the kitchen.")}</p>
+                  <p className="text-[12px] text-muted">{t("الكاشير بيتأكد من التحويل والمبلغ قبل ما الطلب يدخل المطبخ.", "The cashier checks the transfer and amount before the order goes to the kitchen.")}</p>
                 </div>
               ) : null}
             </div>
