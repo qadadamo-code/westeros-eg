@@ -170,7 +170,7 @@ export function PromoDialog({ open, onClose, check, onAttachCustomer, onReward }
             <section className="grid gap-2">
               <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-2"><Gift className="size-4 text-brass" />{L("مكافآت", "Rewards")}</p>
               <div className="flex flex-wrap gap-2">
-                {rules.rewards.filter((r) => r.active).map((r) => {
+                {rules.rewards.filter((r) => r.active && !r.birthday).map((r) => {
                   const on = input.rewards.includes(r.id);
                   const can = on || balance >= r.cost;
                   return (

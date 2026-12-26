@@ -286,12 +286,16 @@ function RewardEditor({ r, menu, onChange, onRemove }: { r: Reward; menu: { valu
           <input type="checkbox" role="switch" className="sr-only" checked={r.active} onChange={(e) => onChange({ ...r, active: e.target.checked })} />
           <SwitchTrack on={r.active} small />{L("متاحة", "Available")}
         </label>
+        <label className="flex h-11 shrink-0 cursor-pointer items-center gap-2 text-[13px] font-semibold" title={L("بتوصل الزبون ببلاش كوبون في أسبوع عيد ميلاده، مرة في السنة", "Sent free as a coupon in the guest's birthday week, once a year")}>
+          <input type="checkbox" role="switch" className="sr-only" checked={!!r.birthday} onChange={(e) => onChange({ ...r, birthday: e.target.checked })} />
+          <SwitchTrack on={!!r.birthday} small />{L("هدية عيد الميلاد", "Birthday gift")}
+        </label>
         <IconButton label={L("امسح", "Remove")} onClick={onRemove}>
           <Trash2 />
         </IconButton>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <NumberInput label={L("بكام نقطة", "Cost (points)")} value={r.cost} onChange={(n) => onChange({ ...r, cost: Math.round(n) })} />
+        {r.birthday ? <p className="self-end pb-3 text-[13px] text-muted">{L("ببلاش في أسبوع الميلاد", "Free in the birthday week")}</p> : <NumberInput label={L("بكام نقطة", "Cost (points)")} value={r.cost} onChange={(n) => onChange({ ...r, cost: Math.round(n) })} />}
         <Select label={L("النوع", "Type")} value={r.kind} onChange={(e) => onChange({ ...r, kind: e.target.value as Reward["kind"], value: e.target.value === "percent" ? 1000 : e.target.value === "amount" ? major(50) : 0 })} options={[{ value: "free_item", label: L("صنف مجاني", "Free item") }, { value: "percent", label: L("خصم ٪", "% off") }, { value: "amount", label: L("خصم مبلغ", "Amount off") }]} />
         {r.kind === "free_item" ? (
           <Select label={L("الصنف", "Item")} value={r.itemId ?? ""} onChange={(e) => onChange({ ...r, itemId: e.target.value || null })} options={[{ value: "", label: "—" }, ...menu]} />

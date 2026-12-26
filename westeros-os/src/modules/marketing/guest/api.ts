@@ -17,7 +17,7 @@ import { nowIso } from "@/lib/time";
 import { normalizePhone } from "@/modules/guest/api/service";
 import { canRefer, computeBalance, evaluatePromotions, expiryFor, nextTier, normalizeCode, publicFeed, referralCode, tierFor, windowCheck, type PromoResult, type PublicSponsored, type Tier } from "@/lib/promo";
 import type { CartLine } from "@/modules/guest/cart";
-import { rulesOf, sellGiftCard } from "../ops";
+import { isBirthdayWeek, rulesOf, sellGiftCard } from "../ops";
 
 type Rpc = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
 
@@ -261,7 +261,7 @@ export class PromoPublic {
     const bal = () => computeBalance(ledger.map((e) => ({ id: e.id, kind: e.kind, points: e.points, at: e.at, expiresAt: e.expiresAt }))).balance;
     let out: { code: string | null; value: number | null; expiresAt: string | null } = { code: null, value: null, expiresAt: null };
     if (rewardId) {
-      const rw = rules.rewards.find((x) => x.id === rewardId && x.active);
+      const rw = rules.rewards.find((x) => x.id === rewardId && x.active && !x.birthday);
       if (!rules.enabled) throw new PromoError("loyalty_off");
       if (!rw) throw new PromoError("unknown_reward");
       const have = bal();
@@ -281,6 +281,30 @@ export class PromoPublic {
       codes: ledger.filter((l) => l.kind === "redeem" && l.note.startsWith("code:") && (!l.expiresAt || l.expiresAt > now) && !used.has(l.note.slice(5)))
         .sort((a, b2) => b2.at.localeCompare(a.at)).map((l) => ({ code: l.note.slice(5), value: l.spend, points: -l.points, expiresAt: l.expiresAt, at: l.at, rewardId: l.rewardId })),
     };
+  }
+
+  /**
+   * هدية عيد الميلاد (Saqr 2026-12-26 22:06): في أسبوع ميلاد الزبون، أول ما يفتح كارته بياخد كوبون المكافأة المعلّمة «هدية عيد الميلاد»
+   * ببلاش، مرة كل 12 شهر (ومش لو التاريخ اتسجل من أقل من 30 يوم). Cloud: guest_birthday_gift (0150). null = مفيش هدية دلوقتي.
+   */
+  async birthdayGift(slug: string, phone: string, proof: string): Promise<{ code: string; rewardId: string } | null> {
+    const p = normalizePhone(phone);
+    if (!p) return null;
+    if (!this.local) {
+      try { return (await this.rpc<{ code: string; rewardId: string } | null>("guest_birthday_gift", { p_slug: slug, p_phone: p, p_order_no: proof })) ?? null; } catch { return null; }
+    }
+    const r = await this.restaurant(slug);
+    const [c] = await this.repo.list("customers", { where: { restaurantId: r.id, phone: p } });
+    if (!c?.birthday || !isBirthdayWeek(c.birthday, new Date())) return null;
+    const [program] = await this.repo.list("loyaltyPrograms", { where: { restaurantId: r.id } });
+    const rules = rulesOf(program ?? null);
+    const rw = rules.enabled ? rules.rewards.find((x) => x.active && x.birthday) : undefined;
+    if (!rw) return null;
+    const ledger = await this.repo.list("loyaltyLedger", { where: { customerId: c.id } });
+    if (ledger.some((l) => l.kind === "redeem" && !!l.rewardId && rules.rewards.some((x) => x.id === l.rewardId && x.birthday) && Date.now() - Date.parse(l.at) < 300 * 86_400_000)) return null;
+    const code = "PTS" + crypto.randomUUID().replace(/-/g, "").slice(0, 7).toUpperCase().replace(/O/g, "0").replace(/I/g, "1");
+    await this.repo.insert("loyaltyLedger", { restaurantId: r.id, customerId: c.id, branchId: null, kind: "redeem", points: 0, spend: (rw.kind === "amount" ? rw.value : 0) as Units, checkId: null, channel: "online", rewardId: rw.id, stamps: {}, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), note: `code:${code}`, actorId: null, at: nowIso() });
+    return { code, rewardId: rw.id };
   }
 
   /** Card for a customer already identified on this device (token from loyaltyCard). */

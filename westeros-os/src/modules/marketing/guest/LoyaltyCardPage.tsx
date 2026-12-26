@@ -342,7 +342,8 @@ function CardView({ card, slug, venue, api, proof, onSignOut }: { card: LoyaltyC
 /** «متجر الكوبونات» (Saqr 2026-12-26 22:02): النقاط بتشتري كوبونات المطعم (من التسويق ← الولاء)، والكوبون بيشتغل في الموقع وعند الكاشير والويتر */
 function RewardShop({ card, slug, api, proof }: { card: LoyaltyCard; slug: string; api: PromoPublic; proof: string }) {
   const { L, lang } = useT();
-  const rewards = card.program.rewards.filter((r) => r.active).sort((a, b) => a.cost - b.cost);
+  const rewards = card.program.rewards.filter((r) => r.active && !r.birthday).sort((a, b) => a.cost - b.cost);
+  const [gift, setGift] = useState<string | null>(null);
   const [pts, setPts] = useState(card.points);
   const [codes, setCodes] = useState<PointsCodes["codes"]>([]);
   const [made, setMade] = useState<string | null>(null);
@@ -351,7 +352,9 @@ function RewardShop({ card, slug, api, proof }: { card: LoyaltyCard; slug: strin
   const [copied, setCopied] = useState("");
   useEffect(() => {
     if (!proof) return;
-    api.rewardCode(slug, card.customer.phone, proof, "").then((r) => { setCodes(r.codes); setPts(r.points); }, () => undefined);
+    // هدية عيد الميلاد بتتاخد أول ما الكارت يفتح في أسبوع الميلاد، وبعدين القائمة
+    void api.birthdayGift(slug, card.customer.phone, proof).then((g) => { if (g) setGift(g.code); }).finally(() =>
+      api.rewardCode(slug, card.customer.phone, proof, "").then((r) => { setCodes(r.codes); setPts(r.points); }, () => undefined));
   }, [api, slug, card.customer.phone, proof]);
   const what = (r: (typeof rewards)[number]) => r.kind === "percent" ? L(`خصم ${r.value / 100}٪`, `${r.value / 100}% off`) : r.kind === "amount" ? L(`خصم ${formatMoney(r.value, { lang })}`, `${formatMoney(r.value, { lang })} off`) : L("صنف هدية", "Free item");
   const nameOf = (id: string | null | undefined) => rewards.find((r) => r.id === id) ?? card.program.rewards.find((r) => r.id === id);
@@ -380,6 +383,7 @@ function RewardShop({ card, slug, api, proof }: { card: LoyaltyCard; slug: strin
     <section className="grid gap-3 rounded-[22px] border border-line bg-surface p-4">
       <p className="inline-flex items-center gap-2 font-bold"><Ticket className="size-5 text-brass-text" />{L("اشتري كوبون بنقاطك", "Buy a coupon with points")}<span className="num ms-auto text-[13px] font-semibold text-muted">{L(`عندك ${pts} نقطة`, `You have ${pts} pts`)}</span></p>
       <p className="text-[13px] text-muted">{L("الكوبون لمرة واحدة وصالح ٩٠ يوم: اكتبه في خانة الكوبون وانت بتطلب، أو ورّيه للكاشير أو الويتر.", "One use, valid 90 days: enter it at checkout or show it to the cashier or waiter.")}</p>
+      {gift ? <p className="flex items-center gap-2 rounded-2xl bg-ok-soft px-3 py-2.5 text-[14px] font-bold text-ok"><Gift className="size-5" />{L("كل سنة وانت طيب! هديتك وصلت تحت في كوبوناتك", "Happy birthday! Your gift is below in your coupons")}</p> : null}
       {proof ? (
         <ul className="grid gap-2">
           {rewards.map((r) => (

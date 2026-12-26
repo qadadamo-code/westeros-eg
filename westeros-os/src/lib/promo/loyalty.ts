@@ -70,6 +70,8 @@ export interface Reward {
   value: number;
   itemId: string | null;
   active: boolean;
+  /** هدية عيد الميلاد (Saqr 2026-12-26): بتوصل الزبون ببلاش في أسبوع ميلاده، مرة في السنة، ومش بتتباع بالنقاط */
+  birthday?: boolean;
 }
 
 export interface LoyaltyRules {
