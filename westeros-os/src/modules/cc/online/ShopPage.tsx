@@ -189,8 +189,10 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   // (the browser asks once) and picks the area → the nearest branch's menu
   const [firstPick, setFirstPick] = useState(() => !dine && o.delivery && addrs.length > 0 && !sessionStorage.getItem(`westeros.online.picked.${slug}`));
   const donePick = (id: string | null) => { if (id) setAddrId(id); sessionStorage.setItem(`westeros.online.picked.${slug}`, "1"); setFirstPick(false); };
+  // الموقع بينطلب أول ما يدخل (Saqr 2026-12-26) حتى لو عنده عناوين: لتقدير الخدمة والوقت، والعنوان المختار بيفضل له الأولوية.
+  // لو برا مناطق التوصيل بيتصفح المنيو عادي.
   useEffect(() => {
-    if (addrs.length || dine) return;
+    if (dine) return;
     if (!o.delivery && tills.length < 2) return;
     locate((p) => {
       if (!p) return;
@@ -512,7 +514,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
 
       <Dialog open={firstPick} onClose={() => donePick(null)} size="md" title={t("هتطلب على أنهي عنوان؟", "Deliver to which address?")}
-        footer={<Button variant="secondary" size="lg" className="w-full" onClick={() => donePick(null)}>{t("تخطي", "Skip")}</Button>}>
+        footer={<div className="grid w-full grid-cols-2 gap-2"><Button size="lg" icon={<Plus />} onClick={() => { donePick(null); setWhereOpen(true); }}>{t("عنوان جديد", "New address")}</Button><Button variant="secondary" size="lg" onClick={() => donePick(null)}>{t("تخطي", "Skip")}</Button></div>}>
         <div dir={dir} className="grid gap-2">
           {addrs.map((a) => {
             const z = shop.zones.find((x) => x.id === a.zoneId);
@@ -537,7 +539,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo}
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
     </StatsCtx.Provider>
@@ -1224,8 +1226,11 @@ function Checkout(p: {
   /** وقت التوصيل/التجهيز المتوقع: بيظهر في السلة مش في المنيو (Saqr 2026-12-26) */
   eta?: string;
   cartAds?: ShopAd[]; onAd?: (a: ShopAd) => void;
+  account?: Account;
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
+  // اعتماد السلة بيطلب تسجيل الدخول لو الدخول بجيميل/فيسبوك شغال (Saqr 2026-12-26)
+  const needLogin = !!p.account?.on && !p.account.acct;
   const o = shop.online;
   const nm = (n: unknown) => nmL(n, lang);
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -1334,9 +1339,17 @@ function Checkout(p: {
     <div className="grid w-full gap-2" dir={dir}>
       {gone.length ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-semibold text-danger">{t("شيل الأصناف اللي بالأحمر، مش متاحة في الفرع ده", "Remove the items in red, they're not available at this branch")}</p> : null}
       {short ? <p className="text-[13px] font-semibold text-danger">{t("أقل طلب", "Minimum order")} {money(minOrder)}</p> : null}
-      <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
-        {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
-      </Button>
+      {needLogin && lines.length ? (
+        <div className="grid gap-1.5 rounded-2xl border border-brass/40 bg-brass/10 p-3">
+          <p className="text-[13.5px] font-black">{t("سجّل دخولك عشان تكمّل طلبك", "Sign in to continue your order")}</p>
+          <p className="text-[12px] text-muted">{t("سلتك محفوظة، وبترجعلك بعد الدخول", "Your cart is kept and waits for you after signing in")}</p>
+          <SignInButtons t={t} account={p.account!} />
+        </div>
+      ) : (
+        <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
+          {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
+        </Button>
+      )}
     </div>
   ) : step === "where" ? (
     <div className="flex w-full gap-2" dir={dir}>
