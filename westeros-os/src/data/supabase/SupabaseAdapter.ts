@@ -78,7 +78,9 @@ export class SupabaseAdapter implements Repo {
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(url: string, anonKey: string) {
-    this.client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    // موقع الطلب (/order/) ليه دخول زبون لوحده (حساب جوجل/فيسبوك): رجوع الزبون من جوجل ما يدخّلوش السيستم
+    const orderSite = typeof location !== "undefined" && (location.pathname === "/order" || location.pathname.startsWith("/order/"));
+    this.client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: !orderSite } });
     // a reset link is read while the client starts, before the app listens: remember it
     this.client.auth.onAuthStateChange((e, session) => {
       if (e === "PASSWORD_RECOVERY") this.recovering = true;

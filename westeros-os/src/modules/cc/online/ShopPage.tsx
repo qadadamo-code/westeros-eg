@@ -29,6 +29,7 @@ import { liveAds, popupDue } from "./ads";
 import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
+import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
@@ -243,11 +244,53 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
   const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
+
+  // حساب الزبون بجوجل/فيسبوك (Saqr 2026-12-26): بياناته بتيجي من ملفه عند المطعم، واللي بيغيّره بيتحفظ هناك
+  const providers = ([["google", !!o.login?.google], ["facebook", !!o.login?.facebook]] as const).filter(([, on]) => on).map(([p]) => p as GuestProvider);
+  const loginOn = providers.length > 0 && !dine;
+  const [acct, setAcct] = useState<GuestAccount | null>(null);
+  const [acctMsg, setAcctMsg] = useState("");
+  const pushed = useRef("");
+  const sigOf = (name: string, phone: string, list: Addr[], p: Profile) => JSON.stringify([name.trim(), phone.trim(), list, p]);
+  const adopt = (a: GuestAccount) => {
+    setAcct(a);
+    const name = a.name || me.name, phone = a.phone || me.phone;
+    const list = a.addresses.length ? a.addresses.filter((x) => zoneIds.has(x.zoneId) || !x.zoneId) : addrs;
+    const p: Profile = { photo: a.photo ?? prof.photo, gender: a.gender ?? prof.gender, birth: a.birthday ?? prof.birth };
+    if (a.phone || (!me.name && a.name)) { saveMe(name, phone); setMe(loadMe()); }
+    if (a.addresses.length) setAddrs(list);
+    setProf(p);
+    // nothing to send back unless the device had more than the account
+    if (a.phone) pushed.current = sigOf(name, phone, list, p);
+  };
+  useEffect(() => {
+    if (!loginOn) return;
+    let off = false;
+    guestAccount(slug).then((a) => { if (!off && a) adopt(a); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [loginOn, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!acct) return;
+    const sig = sigOf(me.name, me.phone, addrs, prof);
+    const phone = egPhone(me.phone);
+    if (sig === pushed.current || !me.name.trim() || !phone) return;
+    const id = setTimeout(() => {
+      pushed.current = sig;
+      guestSave(slug, { name: me.name.trim(), phone, gender: prof.gender || null, birthday: prof.birth || null, photo: prof.photo || null, addresses: addrs })
+        .then((a) => { setAcct(a); setAcctMsg(""); })
+        .catch((e) => { pushed.current = ""; setAcctMsg(guestSaveError(e)[lang]); });
+    }, 900);
+    return () => clearTimeout(id);
+  }, [acct?.email, me.name, me.phone, addrs, prof]); // eslint-disable-line react-hooks/exhaustive-deps
+  const signIn = (p: GuestProvider) => { setAcctMsg(""); guestSignIn(p).catch(() => setAcctMsg(t("الدخول مش شغال دلوقتي، جرّب بعدين", "Sign-in isn't available right now"))); };
+  const signOut = async () => { await guestSignOut(); setAcct(null); pushed.current = ""; };
+  const account = { on: loginOn, providers, acct, msg: acctMsg, signIn, signOut };
   const [step, setStep] = useState<null | "cart" | "where" | "confirm">(null);
   const [whereOpen, setWhereOpen] = useState(false);
 
   const place = async (input: Parameters<typeof placeOnline>[2], meNow: { name: string; phone: string }) => {
     const r = await placeOnline(repo, slug, input);
+    if (acct) void guestTagOrder(slug, r.id).catch(() => undefined);
     // الوقت المتوقع (Saqr 2026-12-25): الاستلام = وقت تجهيز الفرع، التوصيل = وقت المنطقة (أو التجهيز + 25)
     const prep = o.prep?.[input.branchId ?? branchId ?? ""] ?? 0;
     const z = input.address ? shop.zones.find((x) => x.id === input.address?.zoneId) : null;
@@ -380,7 +423,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         <OrdersView slug={slug} t={t} lang={lang} money={money} onReorder={reorder} />
       ) : (
         <MeView hello={hello} slug={slug} money={money} shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install}
-          sub={meTab} setSub={setMeTab} prof={prof} setProf={setProf} />
+          sub={meTab} setSub={setMeTab} prof={prof} setProf={setProf} account={account} />
       )}
 
       {count && tab === "home" ? (
@@ -1276,9 +1319,11 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
 }
 
 /** حسابي (Saqr 2026-12-26): ثلاث خانات: مكافآت (النقاط والتصنيف وتحويلها)، العناوين (كل عنوان بخدمة توصيله ولوكيشنه)، ملفي (البيانات الشخصية) */
-function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install, sub, setSub, prof, setProf }: {
+type Account = { on: boolean; providers: GuestProvider[]; acct: GuestAccount | null; msg: string; signIn: (p: GuestProvider) => void; signOut: () => Promise<void> };
+
+function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install, sub, setSub, prof, setProf, account }: {
   hello: OnlineHello | null; slug: string; money: (u: number) => string; shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
-  sub: MeTab; setSub: (s: MeTab) => void; prof: Profile; setProf: (p: Profile) => void;
+  sub: MeTab; setSub: (s: MeTab) => void; prof: Profile; setProf: (p: Profile) => void; account: Account;
 }) {
   const tabs: [MeTab, string, typeof Gift][] = [["rewards", t("مكافآت", "Rewards"), Gift], ["addresses", t("العناوين", "Addresses"), MapPin], ["profile", t("ملفي", "My profile"), User]];
   return (
@@ -1291,6 +1336,7 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
           </button>
         ))}
       </div>
+      {account.on && !account.acct && sub !== "profile" ? <SignInCard t={t} account={account} /> : null}
       {sub === "rewards" ? (
         <>
           <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />
@@ -1299,8 +1345,8 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
       ) : sub === "addresses" ? (
         <AddrBook shop={shop} t={t} lang={lang} money={money} me={me} addrs={addrs} setAddrs={setAddrs} />
       ) : (
-        <ProfileForm t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} prof={prof} setProf={setProf} install={install}
-          onForget={() => { saveJSON("westeros.online.me", {}); setMe(loadMe()); setAddrs([]); setProf({ photo: "", gender: "", birth: "" }); }} />
+        <ProfileForm t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} prof={prof} setProf={setProf} install={install} account={account}
+          onForget={() => { void account.signOut(); saveJSON("westeros.online.me", {}); setMe(loadMe()); setAddrs([]); setProf({ photo: "", gender: "", birth: "" }); }} />
       )}
     </main>
   );
@@ -1346,8 +1392,8 @@ function AddrBook({ shop, t, lang, money, me, addrs, setAddrs }: { shop: Shop; t
 }
 
 /** ملفي: الاسم، الموبايل، النوع، تاريخ الميلاد، الصورة. الباسوورد وربط جوجل/فيسبوك بييجوا مع حساب الزبون */
-function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onForget }: {
-  t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; prof: Profile; setProf: (p: Profile) => void; install: (() => Promise<void>) | null; onForget: () => void;
+function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onForget, account }: {
+  t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; prof: Profile; setProf: (p: Profile) => void; install: (() => Promise<void>) | null; onForget: () => void; account: Account;
 }) {
   const [name, setName] = useState(me.name);
   const [phone, setPhone] = useState(me.phone);
@@ -1393,7 +1439,25 @@ function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onFo
       </section>
       <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
         <h2 className="text-[16px] font-black">{t("الدخول والأمان", "Sign-in & security")}</h2>
-        <p className="text-[13px] text-muted">{t("قريب: باسوورد لحسابك، والدخول بحساب جوجل أو فيسبوك، وبياناتك بتتحفظ في ملفك عند المطعم.", "Soon: a password, sign-in with Google or Facebook, and your details kept in your file at the restaurant.")}</p>
+        {account.acct ? (
+          <>
+            <p className="flex items-center gap-2 text-[13.5px] font-semibold">
+              {account.acct.provider === "facebook" ? <FbMark /> : <GMark />}
+              <span className="min-w-0 truncate" dir="ltr">{account.acct.email ?? ""}</span>
+            </p>
+            <p className={cn("rounded-xl px-3 py-2 text-[13px] font-semibold", account.acct.linked ? "bg-ok/10 text-ok" : "bg-surface-2 text-muted")}>
+              {account.acct.linked ? t("بياناتك وعناوينك محفوظة في ملفك عند المطعم", "Your details and addresses are saved in your file at the restaurant")
+                : account.acct.pending ? t("الرقم ده ليه ملف عندنا، هيترابط بحسابك أول ما الفرع يقبل أول طلب منك بيه", "This number has a file with us; it links to your account once the branch accepts your first order with it")
+                  : t("اكتب اسمك ورقمك فوق واحفظ عشان يتعملك ملف عند المطعم", "Add your name and number above and save to create your file")}
+            </p>
+            {account.msg ? <p className="text-[13px] font-semibold text-danger" role="alert">{account.msg}</p> : null}
+            <Button variant="ghost" onClick={() => void account.signOut()}>{t("خروج من الحساب", "Sign out")}</Button>
+          </>
+        ) : account.on ? (
+          <SignInButtons t={t} account={account} />
+        ) : (
+          <p className="text-[13px] text-muted">{t("قريب: الدخول بحساب جوجل أو فيسبوك، وبياناتك بتتحفظ في ملفك عند المطعم.", "Soon: sign-in with Google or Facebook, and your details kept in your file at the restaurant.")}</p>
+        )}
       </section>
       <section className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
         <h2 className="text-[16px] font-black">{t("الإعدادات", "Settings")}</h2>
@@ -1408,6 +1472,48 @@ function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onFo
     </>
   );
 }
+
+/** اعمل حساب بضغطة: يظهر فوق «حسابي» للي لسه ما دخلش */
+function SignInCard({ t, account }: { t: T; account: Account }) {
+  return (
+    <section className="grid gap-2 rounded-2xl border border-brass/40 bg-brass/10 p-3">
+      <p className="text-[15px] font-black">{t("اعمل حسابك بضغطة", "Create your account in one tap")}</p>
+      <p className="text-[12.5px] text-muted">{t("نقاطك وعناوينك وطلباتك تفضل محفوظة معاك على أي موبايل", "Your points, addresses and orders stay with you on any phone")}</p>
+      <SignInButtons t={t} account={account} />
+    </section>
+  );
+}
+
+function SignInButtons({ t, account }: { t: T; account: Account }) {
+  return (
+    <div className="grid gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {account.providers.map((p) => (
+          <button key={p} type="button" onClick={() => account.signIn(p)}
+            className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-2xl text-[14.5px] font-bold", p === "google" ? "border border-line bg-white text-[#1f1f1f]" : "bg-[#1877F2] text-white")}>
+            {p === "google" ? <GMark /> : <FbMark white />}
+            {p === "google" ? t("الدخول بجوجل", "Continue with Google") : t("الدخول بفيسبوك", "Continue with Facebook")}
+          </button>
+        ))}
+      </div>
+      {account.msg ? <p className="text-[13px] font-semibold text-danger" role="alert">{account.msg}</p> : null}
+    </div>
+  );
+}
+
+const GMark = () => (
+  <svg viewBox="0 0 48 48" className="size-5 shrink-0" aria-hidden="true">
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+    <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+  </svg>
+);
+const FbMark = ({ white }: { white?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true">
+    <path fill={white ? "#fff" : "#1877F2"} d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.25h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z" />
+  </svg>
+);
 
 /** صورة الزبون: صغيرة عشان تتحفظ خفيفة */
 const smallPhoto = (f: File) => fileToDataUrl(f, 192, 0.82);

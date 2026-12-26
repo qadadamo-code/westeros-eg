@@ -1,6 +1,6 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
 import { useState } from "react";
-import { Check, Copy, Globe, Share2 } from "lucide-react";
+import { Check, Copy, Globe, Share2, UserRound } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -93,6 +93,14 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
             </div>
           </div>
         ) : null}
+      </Card>
+
+      <Card className="grid gap-3 p-4">
+        <Head icon={<UserRound />} title="دخول الزبون بجيميل أو فيسبوك" help="الزبون يعمل حساب بضغطة بحساب جوجل أو فيسبوك، وبياناته (الاسم والموبايل والعناوين والصورة) بتتحفظ في ملفه عندك في العملاء، واللي بتغيّره في ملفه بيظهر له. شغّل الزرار بعد ما الدخول ده يتفعّل في إعدادات قاعدة البيانات، وإلا الزبون هيشوف غلط." />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Switch boxed label="الدخول بجيميل (جوجل)" checked={!!o.login?.google} disabled={readOnly} onChange={(google) => void put({ login: { ...o.login, google } })} />
+          <Switch boxed label="الدخول بفيسبوك" checked={!!o.login?.facebook} disabled={readOnly} onChange={(facebook) => void put({ login: { ...o.login, facebook } })} />
+        </div>
       </Card>
 
       <Card className="grid gap-3 p-4">
