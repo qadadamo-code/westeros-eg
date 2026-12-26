@@ -822,6 +822,8 @@ export default function Register() {
   // الزر بيظهر دايماً لصاحب الصلاحية (Saqr 2026-12-26 «وين الزر؟»)؛ لو طابعات المطبخ مش متظبطة بيقول السبب
   const mayKitchenCopy = memberCan(session.staff, listsOf(mfgSettings), "pos.kitchenCopy");
   const kitchenCopy = async (os: Order[]) => {
+    // من غير صلاحية الدور: مدير يوافق بالـPIN (Saqr 2026-12-26 19:32: الزر ما كانش بيبان للكاشير)
+    if (!mayKitchenCopy && !(await approve({ kind: "check.reopen" }, L("نسخة مكررة للمطبخ", "Kitchen copy")))) return;
     if (!kitchenCopyOn(posSetup)) {
       toast({ tone: "warn", title: L("النسخة المكررة بتنطبع على طابعات المطبخ", "Kitchen copies print on kitchen printers"), description: L("شغّل محطة الطباعة وطباعة المطبخ وحط IP الطابعة من الإعدادات ← الطباعة", "Turn on the print station and kitchen printing, and set the printer IP in Settings → Printing") });
       return;
@@ -1779,7 +1781,7 @@ export default function Register() {
                   {L("بيانات التوصيل", "Delivery details")}
                 </Button>
               ) : null}
-              {mayKitchenCopy ? (
+              {(
                 // متاح لحد ما الطلب يتسلم من شاشة التسليم، بعدها بيقفل (Saqr 2026-12-26 19:19)
                 <Button size="lg" variant="secondary" icon={<ChefHat className="size-5" />} disabled={!closed.orders.some((o) => o.status !== "closed" && o.status !== "void")}
                   title={closed.orders.some((o) => o.status !== "closed" && o.status !== "void") ? undefined : L("الطلب اتسلم", "Already handed over")}
@@ -1794,14 +1796,14 @@ export default function Register() {
                   })()}>
                   {L("نسخة مكررة للمطبخ", "Kitchen copy")}
                 </Button>
-              ) : null}
+              )}
               <Button size="lg" variant="secondary" icon={<Wallet className="size-5" />} onClick={() => void openClosedAct("pay")}>{L("تعديل طريقة الدفع", "Payment method")}</Button>
               <Button size="lg" variant="danger" icon={<RotateCcw className="size-5" />} onClick={() => void openClosedAct("refund")}>{L("إرجاع", "Refund")}</Button>
             </>
           ) : check?.status === "paid" ? (
             <>
               {/* بعد الدفع على شاشة الإيصال كمان (Saqr 2026-12-26 19:31 «الزر مش ظاهر عند الكاشير») */}
-              {mayKitchenCopy ? (
+              {(
                 <Button size="lg" variant="secondary" icon={<ChefHat className="size-5" />} onClick={() => void (async () => {
                   const fresh = await db.list("orders", { where: { checkId: check.id } });
                   const live = fresh.filter((o) => o.status !== "closed" && o.status !== "void");
@@ -1810,7 +1812,7 @@ export default function Register() {
                 })()}>
                   {L("نسخة مكررة للمطبخ", "Kitchen copy")}
                 </Button>
-              ) : null}
+              )}
               <Button size="lg" variant="secondary" icon={<Plus className="size-5" />} onClick={() => (setReceipt(null), newTicket(kind))}>
                 {L("طلب جديد", "New order")}
               </Button>
