@@ -819,7 +819,13 @@ export default function Register() {
   // نسخة مكررة للمطبخ (Saqr 2026-12-20): بصلاحية pos.kitchenCopy، حتى للفاتورة المقفولة، من غير ما يتغير حاجة في الطلب
   const chName = useChannelName();
   const canKitchenCopy = kitchenCopyOn(posSetup) && memberCan(session.staff, listsOf(mfgSettings), "pos.kitchenCopy");
+  // الزر بيظهر دايماً لصاحب الصلاحية (Saqr 2026-12-26 «وين الزر؟»)؛ لو طابعات المطبخ مش متظبطة بيقول السبب
+  const mayKitchenCopy = memberCan(session.staff, listsOf(mfgSettings), "pos.kitchenCopy");
   const kitchenCopy = async (os: Order[]) => {
+    if (!kitchenCopyOn(posSetup)) {
+      toast({ tone: "warn", title: L("النسخة المكررة بتنطبع على طابعات المطبخ", "Kitchen copies print on kitchen printers"), description: L("شغّل محطة الطباعة وطباعة المطبخ وحط IP الطابعة من الإعدادات ← الطباعة", "Turn on the print station and kitchen printing, and set the printer IP in Settings → Printing") });
+      return;
+    }
     try {
       const n = await reprintKitchen(db, posSetup, os, chName, session.staff?.id ?? null);
       toast(n ? { tone: "success", title: L(`اتبعتت ${n} ورقة للمطبخ عليها «نسخة مكررة»`, `${n} kitchen cop${n > 1 ? "ies" : "y"} sent`) } : { tone: "warn", title: L("مفيش أصناف اتبعتت للمطبخ في الطلب ده", "Nothing of this order went to the kitchen") });
@@ -1773,7 +1779,7 @@ export default function Register() {
                   {L("بيانات التوصيل", "Delivery details")}
                 </Button>
               ) : null}
-              {canKitchenCopy ? <Button size="lg" variant="secondary" icon={<ChefHat className="size-5" />} onClick={() => void kitchenCopy(closed.orders)}>{L("نسخة مكررة للمطبخ", "Kitchen copy")}</Button> : null}
+              {mayKitchenCopy ? <Button size="lg" variant="secondary" icon={<ChefHat className="size-5" />} onClick={() => void kitchenCopy(closed.orders)}>{L("نسخة مكررة للمطبخ", "Kitchen copy")}</Button> : null}
               <Button size="lg" variant="secondary" icon={<Wallet className="size-5" />} onClick={() => void openClosedAct("pay")}>{L("تعديل طريقة الدفع", "Payment method")}</Button>
               <Button size="lg" variant="danger" icon={<RotateCcw className="size-5" />} onClick={() => void openClosedAct("refund")}>{L("إرجاع", "Refund")}</Button>
             </>
