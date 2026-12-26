@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ContactRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Customer, DeliveryInfo } from "@/data/types";
 import { useDb, useLive } from "@/data/hooks";
+import { useSession } from "@/auth/session";
 import { cn } from "@/lib/cn";
 import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Switch, Textarea, useToast } from "@/ui";
 import { openCustomerAccount, owedBy } from "./customerCredit";
@@ -52,6 +53,7 @@ export default function Customers() {
   const total = rows.filter((c) => !c.mergedInto);
   const spent = total.reduce((s, c) => s + c.totalSpent, 0);
 
+  const bdayAdmin = ["owner", "admin"].includes(useSession().staff?.role ?? "");
   const importRows = async (sheet: Record<string, string>[], dry: boolean): Promise<ImportPlan> => {
     const plan: ImportPlan = { added: [], updated: [], skipped: 0 };
     const byPhone = new Map(rows.map((c) => [digits(c.phone), c]));
@@ -66,6 +68,8 @@ export default function Customers() {
         ...(name ? { name } : {}), ...(r["البريد"]?.trim() ? { email: r["البريد"].trim() } : {}), ...(r["تاريخ الميلاد"]?.trim() ? { birthday: r["تاريخ الميلاد"].trim().slice(0, 10) } : {}),
         ...(r["ملاحظات"]?.trim() ? { notes: r["ملاحظات"].trim() } : {}), ...(r["التصنيفات"]?.trim() ? { tags: tagsOf(r["التصنيفات"]) } : {}),
       };
+      // تاريخ ميلاد مسجل بيتعدل من الإدارة بس (Saqr 2026-12-26)
+      if (hit?.birthday && !bdayAdmin) delete fields.birthday;
       if (hit) {
         plan.updated.push({ code: phone, name: name || hit.name });
         if (!dry) {
@@ -140,6 +144,8 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
   const db = useDb();
   const { toast } = useToast();
   const [f, setF] = useState<Form>(formOf(row));
+  const { staff } = useSession();
+  const bdayLocked = !!row?.birthday && staff?.role !== "owner" && staff?.role !== "admin";
   const [busy, setBusy] = useState(false);
   // كل العناوين المسجلة وآخر خدمة توصيل لكل عنوان، قابلين للتعديل (Saqr 12-09)
   const [addrs, setAddrs] = useState<DeliveryInfo[]>(() => (row?.addresses ?? []).map((a) => ({ ...a })));
@@ -174,7 +180,8 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
         <Input label="الاسم" autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} />
         <Input label="التليفون" dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         <Input label="البريد الإلكتروني" dir="ltr" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} />
-        <Input label="تاريخ الميلاد" dir="ltr" type="date" value={f.birthday} onChange={(e) => set({ birthday: e.target.value })} />
+        {/* تاريخ الميلاد المسجل بيتعدل من الإدارة بس (Saqr 2026-12-26) */}
+        <Input label="تاريخ الميلاد" dir="ltr" type="date" value={f.birthday} disabled={bdayLocked} hint={bdayLocked ? "بيتعدل من الإدارة بس" : undefined} onChange={(e) => set({ birthday: e.target.value })} />
         <Select label="النوع" value={f.gender} onChange={(e) => set({ gender: e.target.value as Form["gender"] })} options={[{ value: "", label: "غير محدد" }, { value: "m", label: "ذكر" }, { value: "f", label: "أنثى" }]} />
         <Input label="التصنيفات" placeholder="مثال: VIP، شركات" value={f.tags} onChange={(e) => set({ tags: e.target.value })} />
         <div className="sm:col-span-2"><Textarea label="ملاحظات" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></div>

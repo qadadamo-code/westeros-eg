@@ -1629,6 +1629,7 @@ function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onFo
   const [phone, setPhone] = useState(me.phone);
   const [p, setP] = useState(prof);
   const [saved, setSaved] = useState(false);
+  const bdayLocked = !!account.acct?.birthday;
   const fileRef = useRef<HTMLInputElement>(null);
   const save = () => {
     if (!name.trim() || !egPhone(phone)) return;
@@ -1662,7 +1663,10 @@ function ProfileForm({ t, lang, setLang, me, setMe, prof, setProf, install, onFo
               ))}
             </div>
           </div>
-          <Input label={t("تاريخ الميلاد", "Birthday")} type="date" value={p.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setP({ ...p, birth: e.target.value })} dir="ltr" />
+          {/* تاريخ الميلاد بيتكتب مرة وحدة (Saqr 2026-12-26): بعد ما يتحفظ في الحساب بيتقفل، وتعديله من المطعم بس */}
+          <Input label={t("تاريخ الميلاد", "Birthday")} type="date" value={bdayLocked ? account.acct!.birthday! : p.birth} max={new Date().toISOString().slice(0, 10)} disabled={bdayLocked}
+            hint={bdayLocked ? t("بيتسجل مرة وحدة. لتعديله كلّم المطعم", "Set once. Ask the restaurant to change it") : t("بيتسجل مرة وحدة بس، اتأكد منه", "Set once only, check it")}
+            onChange={(e) => setP({ ...p, birth: e.target.value })} dir="ltr" />
         </div>
         <Button onClick={save} disabled={!name.trim() || !egPhone(phone)} icon={saved ? <Check /> : undefined}>{saved ? t("اتحفظ", "Saved") : t("احفظ", "Save")}</Button>
         <p className="text-[12px] text-muted">{t("في عيد ميلادك بتوصلك هدية 🎁", "A gift reaches you on your birthday 🎁")}</p>
