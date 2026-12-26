@@ -71,6 +71,9 @@ export default function ShopPage() {
     link.href = `/api/order-manifest?slug=${encodeURIComponent(slug)}&name=${encodeURIComponent(name)}&color=${encodeURIComponent(color ?? "")}`;
   }, [shop, slug, color]);
   // صفحة متابعة الطلب بتلبس نفس اللون
+  useEffect(() => {
+    if (shop && isOrderSite()) try { localStorage.setItem("westeros.online.last", slug); } catch { /* private mode */ }
+  }, [shop, slug]);
   useEffect(() => { if (shop) saveJSON(`westeros.online.brand.${slug}`, { color, ratePoints: shop.online.ratePoints ?? 10 }); }, [shop, slug, color]);
 
   if (shop === undefined) return <div className="grid min-h-dvh place-items-center bg-bg"><Spinner /></div>;
