@@ -4,7 +4,7 @@ import { PolicyGate } from "@/modules/cc/hr/PolicyGate";
 import "@/modules/cc/perms";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { routerBase } from "@/lib/site";
+import { isOrderSite, routerBase } from "@/lib/site";
 import { createRepo } from "@/data";
 import type { Repo } from "@/data/repo";
 import { DataProvider } from "@/data/hooks";
@@ -100,11 +100,16 @@ function Root() {
               <ApprovalProvider>
                 <CommandProvider>
                   <AppRoutes />
-                  <LockOverlay />
-                  <Welcome />
-                  <BioOffer />
-                  <StaffDeviceGate />
-                  <PolicyGate />
+                  {/* موقع الطلب للزباين (Saqr 2026-12-26 «بيطلب PIN»): قفل الموظف وشاشاته مش بتظهر عليه حتى لو الجهاز عليه دخول للنظام */}
+                  {isOrderSite() ? null : (
+                    <>
+                      <LockOverlay />
+                      <Welcome />
+                      <BioOffer />
+                      <StaffDeviceGate />
+                      <PolicyGate />
+                    </>
+                  )}
                 </CommandProvider>
               </ApprovalProvider>
             </SessionProvider>

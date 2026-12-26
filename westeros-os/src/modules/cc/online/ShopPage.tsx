@@ -25,7 +25,7 @@ import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { useShopTheme } from "./shopTheme";
 import { LoyaltyPanel } from "@/modules/marketing/guest/LoyaltyCardPage";
-import type { ShopAd } from "@/data/productionTypes";
+import type { MenuLook, ShopAd } from "@/data/productionTypes";
 import { liveAds, popupDue } from "./ads";
 import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
@@ -249,6 +249,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const [st, setSt] = useState<MenuStats | null>(null);
   useEffect(() => { let off = false; menuStats(repo, slug).then((x) => { if (!off) setSt(x); }); return () => { off = true; }; }, [repo, slug]);
   const stats = useMemo(() => ({ top: topItems(st), trend: new Set(st?.trend ?? []), st }), [st]);
+  const look = o.look ?? {};
+  useMenuFont(look.font);
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
   const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
@@ -406,7 +408,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
   return (
     <StatsCtx.Provider value={stats}>
-    <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88 }}>
+    <LookCtx.Provider value={look}>
+    <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look) }}>
       {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
       {closedBar ? (
         <div className="sticky top-0 z-40 flex h-6 items-center justify-center gap-1.5 bg-danger px-3 text-[11.5px] font-bold text-white" role="status">
@@ -542,6 +545,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
+    </LookCtx.Provider>
     </StatsCtx.Provider>
   );
 }
@@ -815,14 +819,42 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
 }
 
 export type MenuDesign = "list" | "grid" | "big";
-function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; design?: MenuDesign }) {
-  if (p.design === "grid") return <GridCard {...p} />;
-  if (p.design === "big") return <BigCard {...p} />;
-  return <ListCard {...p} />;
+export const LookCtx = createContext<MenuLook>({});
+export const MENU_FONTS: Record<NonNullable<MenuLook["font"]>, { label: string; css: string; g?: string }> = {
+  tajawal: { label: "تجوّل (الأساسي)", css: '"Tajawal", system-ui, sans-serif' },
+  plex: { label: "IBM Plex عربي", css: '"IBM Plex Sans Arabic", system-ui, sans-serif' },
+  cairo: { label: "القاهرة Cairo", css: '"Cairo", system-ui, sans-serif', g: "Cairo:wght@400;600;700;800" },
+  almarai: { label: "المراعي Almarai", css: '"Almarai", system-ui, sans-serif', g: "Almarai:wght@400;700;800" },
+  kufi: { label: "كوفي Noto Kufi", css: '"Noto Kufi Arabic", system-ui, sans-serif', g: "Noto+Kufi+Arabic:wght@400;600;700;800" },
+};
+/** الخط بيتحمّل من جوجل (مجاني) أول ما يتختار بس */
+export function useMenuFont(font: MenuLook["font"]) {
+  useEffect(() => {
+    const g = font ? MENU_FONTS[font]?.g : undefined;
+    if (!g || document.getElementById(`mf-${font}`)) return;
+    const l = document.createElement("link");
+    l.id = `mf-${font}`; l.rel = "stylesheet"; l.href = `https://fonts.googleapis.com/css2?family=${g}&display=swap`;
+    document.head.appendChild(l);
+  }, [font]);
+}
+export const fontStyle = (k: MenuLook): React.CSSProperties => (k.font && k.font !== "tajawal" ? { fontFamily: MENU_FONTS[k.font]?.css } : {});
+/** شكل الخصم: نسبة أو مبلغ أو مخفي؛ auto = حسب التصميم */
+const offKind = (k: MenuLook, def: "pct" | "amount") => (!k.discount || k.discount === "auto" ? def : k.discount);
+function OffTag({ i, def, money, t, className }: { i: MenuItem; def: "pct" | "amount"; money: (u: number) => string; t: T; className: string }) {
+  const k = offKind(useContext(LookCtx), def);
+  const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
+  if (!i.discount || k === "none") return null;
+  return k === "pct" ? <span className={cn("num", className)} dir="ltr">-{pct}%</span> : <span className={className}>{t("وفّر", "Save")} <span className="num">{money(i.discount)}</span></span>;
+}
+export function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; design?: MenuDesign }) {
+  const k = useContext(LookCtx);
+  const card = p.design === "grid" ? <GridCard {...p} /> : p.design === "big" ? <BigCard {...p} /> : <ListCard {...p} />;
+  return k.size && k.size !== "m" ? <div style={{ zoom: k.size === "s" ? 0.9 : 1.12 }}>{card}</div> : card;
 }
 
 function Badges({ i, t }: { i: MenuItem; t: T }) {
   const st = useContext(StatsCtx);
+  if (useContext(LookCtx).badges === false) return null;
   const isNew = isNewItem(i);
   const hot = st.top.has(i.id) || !!i.tags?.includes("popular");
   const trend = !hot && st.trend.has(i.id);
@@ -845,20 +877,20 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const nm = (x: unknown) => nmL(x, lang);
   const photo = i.imageUrl ?? menuPhoto(i.name.ar);
   const off = !i.available;
-  const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
+  const k = useContext(LookCtx);
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
       className={cn("flex w-full items-stretch gap-3 px-4 py-3.5 text-start transition-colors", off ? "cursor-not-allowed" : "active:bg-surface-2")}>
       <span className={cn("flex min-w-0 flex-1 flex-col", off && "opacity-55")}>
         <span className="flex items-center gap-2">
           <span className="text-[16px] font-bold leading-snug">{nm(i.name)}</span>
-          {pct > 0 ? <span className="num shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" dir="ltr">-{pct}%</span> : null}
+          <OffTag i={i} def="pct" money={money} t={t} className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" />
         </span>
         <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span>
-        {nm(i.description) ? <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
+        {k.desc !== false && nm(i.description) ? <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
         <span className="mt-auto flex items-center gap-2 pt-2">
-          <span className={cn("num text-[16px] font-black", off ? "text-muted" : "text-ink")}>{money(i.price - (i.discount ?? 0))}</span>
-          {i.discount ? <s className="num text-[13px] text-faint">{money(i.price)}</s> : null}
+          {k.price !== false ? <span className={cn("num text-[16px] font-black", off ? "text-muted" : "text-ink")}>{money(i.price - (i.discount ?? 0))}</span> : null}
+          {k.price !== false && i.discount && offKind(k, "pct") !== "none" ? <s className="num text-[13px] text-faint">{money(i.price)}</s> : null}
           {off ? <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11.5px] font-bold text-muted">{t("خلص", "Sold out")}</span> : null}
         </span>
       </span>
@@ -877,22 +909,25 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const nm = (x: unknown) => nmL(x, lang);
   const photo = photoOf(i);
   const off = !i.available;
+  const k = useContext(LookCtx);
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
       className={cn("flex flex-col overflow-hidden rounded-2xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.98]")}>
       <span className="relative block aspect-square w-full bg-surface-2">
         {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
-        {i.discount ? <span className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white">{t("وفّر", "Save")} <span className="num">{money(i.discount)}</span></span> : null}
+        <OffTag i={i} def="amount" money={money} t={t} className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white" />
         {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="absolute bottom-2 end-2" />}
       </span>
       <span className={cn("flex flex-1 flex-col gap-1 p-2.5", off && "opacity-55")}>
         <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}</span>
         <Badges i={i} t={t} />
-        {nm(i.description) ? <span className="line-clamp-1 text-[12px] text-muted">{nm(i.description)}</span> : null}
-        <span className="mt-auto flex flex-wrap items-baseline gap-1.5 pt-1">
-          <span className="num text-[15px] font-black">{money(i.price - (i.discount ?? 0))}</span>
-          {i.discount ? <s className="num text-[12px] text-faint">{money(i.price)}</s> : null}
-        </span>
+        {k.desc !== false && nm(i.description) ? <span className="line-clamp-1 text-[12px] text-muted">{nm(i.description)}</span> : null}
+        {k.price !== false ? (
+          <span className="mt-auto flex flex-wrap items-baseline gap-1.5 pt-1">
+            <span className="num text-[15px] font-black">{money(i.price - (i.discount ?? 0))}</span>
+            {i.discount && offKind(k, "amount") !== "none" ? <s className="num text-[12px] text-faint">{money(i.price)}</s> : null}
+          </span>
+        ) : null}
       </span>
     </button>
   );
@@ -904,29 +939,33 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
   const nm = (x: unknown) => nmL(x, lang);
   const photo = photoOf(i);
   const off = !i.available;
-  const pct = i.discount && i.price ? Math.round((i.discount / i.price) * 100) : 0;
+  const k = useContext(LookCtx);
+  const desc = k.desc !== false ? nm(i.description) : "";
+  const badges = k.badges !== false && (isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id));
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
       className={cn("block w-full overflow-hidden rounded-3xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.99]")}>
       <span className="relative block aspect-[16/10] w-full bg-surface-2">
         {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-10 text-faint" /></span>}
         <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 to-transparent" />
-        {pct > 0 ? <span className="num absolute end-0 top-4 rounded-s-full bg-danger py-1 pe-3 ps-3 text-[13px] font-black text-white" dir="ltr">-{pct}%</span> : null}
+        <OffTag i={i} def="pct" money={money} t={t} className="absolute end-0 top-4 rounded-s-full bg-danger py-1 pe-3 ps-3 text-[13px] font-black text-white" />
         <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5">
           <span className="min-w-0">
             <span className="block text-[19px] font-black leading-tight text-white drop-shadow">{nm(i.name)}</span>
-            <span className="mt-1 flex items-baseline gap-2">
-              <span className="num text-[18px] font-black text-white">{money(i.price - (i.discount ?? 0))}</span>
-              {i.discount ? <s className="num text-[13px] text-white/70">{money(i.price)}</s> : null}
-            </span>
+            {k.price !== false ? (
+              <span className="mt-1 flex items-baseline gap-2">
+                <span className="num text-[18px] font-black text-white">{money(i.price - (i.discount ?? 0))}</span>
+                {i.discount && offKind(k, "pct") !== "none" ? <s className="num text-[13px] text-white/70">{money(i.price)}</s> : null}
+              </span>
+            ) : null}
           </span>
           {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="size-11 shrink-0" />}
         </span>
       </span>
-      {nm(i.description) || isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id) ? (
+      {desc || badges ? (
         <span className={cn("grid gap-1.5 px-3.5 py-3", off && "opacity-55")}>
           <Badges i={i} t={t} />
-          {nm(i.description) ? <span className="text-[13.5px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
+          {desc ? <span className="text-[13.5px] leading-relaxed text-muted">{desc}</span> : null}
         </span>
       ) : null}
     </button>

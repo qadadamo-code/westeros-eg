@@ -1,10 +1,10 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Check, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
-import type { OnlineSetup } from "@/data/productionTypes";
+import type { MenuLook, OnlineSetup } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
 import { Button, Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
@@ -14,6 +14,9 @@ import { listsOf } from "../lib";
 import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl } from "./setup";
 import { itemChKey } from "@/data/channels";
 import { payOf } from "./shopKit";
+
+const MenuPreview = lazy(() => import("./MenuPreview"));
+const MENU_FONT_LABELS: Record<NonNullable<MenuLook["font"]>, string> = { tajawal: "تجوّل (الأساسي)", plex: "IBM Plex عربي", cairo: "القاهرة Cairo", almarai: "المراعي Almarai", kufi: "كوفي Noto Kufi" };
 import { DineCard, GatewayCard, SmsCard, TransferFields } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
 
@@ -27,6 +30,8 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   const menu = useMenu();
   const o = onlineOf(listsOf(mfg));
   const [copied, setCopied] = useState(false);
+  const look: MenuLook = o.look ?? {};
+  const setLook = (p: Partial<MenuLook>) => put({ look: { ...look, ...p } });
   const put = async (p: Partial<OnlineSetup>) => {
     if (readOnly || !mfg) return;
     const lists = listsOf(mfg);
@@ -96,8 +101,8 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <Head icon={<LayoutGrid />} title="شكل المنيو على الموقع" help="3 تصاميم كاملة: شكل الأصناف وحجم الصور والوصف والسعر وطريقة عرض الخصم وشكل الفئات. اللي تختاره بيظهر للزباين على طول." />
-        <div className="grid gap-2 sm:grid-cols-3">
+        <Head icon={<LayoutGrid />} title="شكل المنيو على الموقع" help="3 تصاميم كاملة، وتحت كل واحد معاينة بأصناف من المنيو بتاعك. وتحتهم إعدادات العرض (الخط وحجمه، والوصف والسعر والخصم والشارات) بتتطبق على أي تصميم. اللي تختاره بيظهر للزباين على طول." />
+        <div className="grid gap-3 sm:grid-cols-3">
           {([
             ["list", "قائمة", "صورة جنب الاسم، وصف سطرين، الخصم نسبة ٪، والفئات أزرار"],
             ["grid", "شبكة", "صنفين جنب بعض بصورة مربعة كبيرة، الخصم بالمبلغ «وفّر»، والفئات بخط تحتها"],
@@ -106,12 +111,31 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
             const on = (o.design ?? "list") === k;
             return (
               <button key={k} type="button" disabled={readOnly} onClick={() => void put({ design: k })}
-                className={"grid gap-1 rounded-2xl border p-3 text-start transition-colors " + (on ? "border-primary bg-primary/10" : "border-line bg-surface-2")}>
+                className={"grid content-start gap-2 rounded-2xl border p-3 text-start transition-colors " + (on ? "border-primary bg-primary/10" : "border-line bg-surface-2")}>
                 <span className="flex items-center gap-1.5 text-[14.5px] font-black">{on ? <Check className="size-4 text-primary" /> : null}{title}</span>
                 <span className="text-[12px] text-muted">{body}</span>
+                <Suspense fallback={<span className="block h-40 animate-pulse rounded-xl bg-surface-3" />}>
+                  <MenuPreview items={menu.items} design={k} look={look} className="max-h-[340px]" />
+                </Suspense>
               </button>
             );
           })}
+        </div>
+        {/* إعدادات طريقة العرض (Saqr 2026-12-26) */}
+        <div className="grid gap-3 rounded-2xl border border-line p-3">
+          <p className="text-[14px] font-black">طريقة العرض</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Select label="نوع الخط" value={look.font ?? "tajawal"} disabled={readOnly} onChange={(e) => void setLook({ font: e.target.value as MenuLook["font"] })}
+              options={Object.entries(MENU_FONT_LABELS).map(([value, label]) => ({ value, label }))} />
+            <Segmented label="حجم الخط" value={look.size ?? "m"} onChange={(size) => void setLook({ size })} options={[{ value: "s", label: "صغير" }, { value: "m", label: "عادي" }, { value: "l", label: "كبير" }]} />
+            <Select label="عرض الخصم" value={look.discount ?? "auto"} disabled={readOnly} onChange={(e) => void setLook({ discount: e.target.value as MenuLook["discount"] })}
+              options={[{ value: "auto", label: "حسب التصميم" }, { value: "pct", label: "نسبة ٪" }, { value: "amount", label: "بالمبلغ «وفّر»" }, { value: "none", label: "مخفي (السعر بعد الخصم بس)" }]} />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Switch boxed label="عرض الوصف" checked={look.desc !== false} disabled={readOnly} onChange={(desc) => void setLook({ desc })} />
+            <Switch boxed label="عرض السعر" checked={look.price !== false} disabled={readOnly} onChange={(price) => void setLook({ price })} />
+            <Switch boxed label="شارات (الأكثر طلباً، ترند، جديد)" checked={look.badges !== false} disabled={readOnly} onChange={(badges) => void setLook({ badges })} />
+          </div>
         </div>
       </Card>
 

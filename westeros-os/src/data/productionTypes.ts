@@ -288,6 +288,8 @@ export interface OnlineSetup {
   places?: number;
   /** شكل المنيو على الموقع (Saqr 2026-12-26): قائمة / شبكة / صور كبيرة */
   design?: "list" | "grid" | "big";
+  /** إعدادات طريقة عرض المنيو على الموقع (Saqr 2026-12-26) */
+  look?: MenuLook;
   /** مكان كل فرع (branchId → إحداثيات) من «موقع الفرع»، عشان وقت التوصيل بالمسافة (Saqr 2026-12-26) */
   spots?: Record<string, { lat: number; lng: number }>;
   /** نقاط تقييم طلب الأونلاين للزبون العضو (مرة لكل طلب)؛ الافتراضي 10، 0 = من غير نقاط */
@@ -760,4 +762,15 @@ export interface CompanyProfile {
   /** المفوضين بالتوقيع: names (and signature images) printed under statements */
   signers?: { id: string; role: string; name: string; signature?: string | null }[];
   stamp?: string | null;
+}
+
+/** طريقة عرض أصناف المنيو على موقع الطلب: الخط وحجمه وإظهار الوصف والسعر والخصم والشارات */
+export interface MenuLook {
+  font?: "tajawal" | "plex" | "cairo" | "almarai" | "kufi";
+  size?: "s" | "m" | "l";
+  desc?: boolean;
+  price?: boolean;
+  badges?: boolean;
+  /** auto = حسب التصميم */
+  discount?: "auto" | "pct" | "amount" | "none";
 }
