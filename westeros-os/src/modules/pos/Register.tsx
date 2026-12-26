@@ -185,18 +185,28 @@ export default function Register() {
     : "";
   const promoItemsSig = items.filter((i) => i.status !== "void").map((i) => `${i.id}:${i.qty}:${i.unitPrice}`).join(",");
   const promoSigRef = useRef("");
-  useEffect(() => {
-    if (!promoSig || promoSig === promoSigRef.current || !check) return;
-    const t = setTimeout(async () => {
-      promoSigRef.current = promoSig;
+  const promoRun = useRef<Promise<void> | null>(null);
+  const applyPromosNow = () => {
+    if (!promoSig || promoSig === promoSigRef.current || !check) return promoRun.current;
+    promoSigRef.current = promoSig;
+    const id = check.id;
+    const run1 = (async () => {
       try {
         const { applyToCheck, inputFromApplied } = await import("@/modules/marketing/ops");
-        const applied = await db.list("promoRedemptions", { where: { checkId: check.id, status: "applied" } });
-        await applyToCheck(db, check.id, inputFromApplied(applied));
+        const applied = await db.list("promoRedemptions", { where: { checkId: id, status: "applied" } });
+        await applyToCheck(db, id, inputFromApplied(applied));
       } catch {
         /* العرض مش بيوقف البيع */
       }
-    }, 700);
+    })();
+    promoRun.current = run1.finally(() => { if (promoRun.current === run1) promoRun.current = null; });
+    return promoRun.current;
+  };
+  // قبل أي طباعة: العروض التلقائية اللي لسه بتتحسب بتخلص الأول (Saqr 2026-12-26: إيصال توصيل طلع من غير خصم الصنف المجاني)
+  const flushPromos = async () => { await applyPromosNow(); await promoRun.current?.catch(() => undefined); };
+  useEffect(() => {
+    if (!promoSig || promoSig === promoSigRef.current || !check) return;
+    const t = setTimeout(() => void applyPromosNow(), 700);
     return () => clearTimeout(t);
   }, [promoSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const tables = useLive("tables", { where: { active: true }, orderBy: [{ field: "label" }] }).data;
@@ -784,6 +794,7 @@ export default function Register() {
       return setDlg("pager");
     }
     await adding.current;
+    await flushPromos();
     // the ticket on screen (kept live), not two more reads (Saqr 2026-12-07)
     const t = check && live && !itemsQ.loading && orders.length && items.length ? { check, orders, items } : await ticket();
     if (!t) return;
@@ -1051,6 +1062,7 @@ export default function Register() {
         .then((t) => (t && t.items.some((i) => i.status === "new") ? sendNow(t) : 0))
         .then((n) => n && toast({ title: L(`اتبعت ${n} صنف للمطبخ`, `Sent ${n} line${n > 1 ? "s" : ""} to the kitchen`), tone: "success" }))
         .catch(() => undefined);
+    await flushPromos();
     // the receipt prints as soon as it is issued; orders, tables, stock and bookkeeping finish in the background (Saqr 2026-11-25)
     const res = await run(() => closeCheck(db, check.id, { shift, device, background: true, kitchen: sendingNew }));
     // paid by any other method with the staff price on: the day's meal and discount are kept on the employee (Saqr 12-09)
@@ -1170,7 +1182,9 @@ export default function Register() {
   const prebill = async () => {
     if (entryOnly) return entryNo();
     if (!check || !receiptSrc) return;
-    const m = receiptSrc.fromCheck(check, orders, items, payments, session.staff?.id ?? null);
+    await flushPromos();
+    const fresh = await loadTicket(db, check.id).catch(() => null);
+    const m = fresh ? receiptSrc.fromCheck(fresh.check, fresh.orders, fresh.items, payments, session.staff?.id ?? null) : receiptSrc.fromCheck(check, orders, items, payments, session.staff?.id ?? null);
     if (!m) return;
     if (check.status === "open") {
       await run(() => db.update("checks", check.id, { status: "bill_requested" }));
