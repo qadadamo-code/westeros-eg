@@ -5,7 +5,7 @@
 import type { LatLng } from "@/data/types";
 import { pauseOf, pauseText } from "@/lib/branchPause";
 import type { OnlinePay, OnlineSetup } from "@/data/productionTypes";
-import { geometryCenter, haversineKm } from "@/modules/delivery/geo";
+import { geometryCenter, haversineKm, travelMinutes } from "@/modules/delivery/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import type { Shop, ShopBranch } from "./setup";
 
@@ -142,6 +142,22 @@ export function branchPoint(shop: Pick<Shop, "zones">, branchId: string): LatLng
   if (!pts.length) return null;
   return { lat: pts.reduce((a, p) => a + p.lat, 0) / pts.length, lng: pts.reduce((a, p) => a + p.lng, 0) / pts.length };
 }
+/**
+ * الوقت المتوقع (Saqr 2026-12-26): الاستلام = وقت تجهيز الفرع بس؛ التوصيل = التجهيز + مشوار المندوب من الفرع
+ * لموقع الزبون بالمسافة + 10 دقايق لحد ما المندوب يوصل المطعم ويستلم. من غير لوكيشن: وقت المنطقة بدل المشوار.
+ */
+export const DRIVER_PICKUP_MIN = 10;
+export const RIDE_KMH = 22;
+export function etaFor(x: { mode: "delivery" | "takeaway"; prep: number; branch?: LatLng | null; to?: LatLng | null; zone?: { etaMin?: number; etaMax?: number } | null }): number {
+  const prep = Math.max(0, Math.round(x.prep || 0));
+  if (x.mode !== "delivery") return prep;
+  const ride = x.branch && x.to ? travelMinutes(x.branch, x.to, RIDE_KMH) : x.zone?.etaMin || x.zone?.etaMax || 0;
+  if (!ride && !prep) return 0;
+  return prep + ride + DRIVER_PICKUP_MIN;
+}
+/** «35–45 دقيقة»: rounded up to 5 with a 10-minute window */
+export const etaRange = (min: number) => { const a = Math.ceil(min / 5) * 5; return `${a}–${a + 10}`; };
+
 export function byDistance<B extends { id: string }>(shop: Pick<Shop, "zones">, branches: B[], from: LatLng | null): (B & { km: number | null })[] {
   const rows = branches.map((b) => { const p = from ? branchPoint(shop, b.id) : null; return { ...b, km: p && from ? Math.round(haversineKm(from, p) * 10) / 10 : null }; });
   return rows.sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));

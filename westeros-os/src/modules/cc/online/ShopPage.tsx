@@ -17,7 +17,7 @@ import {
 import { useRepo } from "@/data/hooks";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
-import { formatMoney, major, type Units } from "@/lib/money";
+import { formatMoney, major, setMoneyPlaces, type Units } from "@/lib/money";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { cn } from "@/lib/cn";
 import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
@@ -32,7 +32,7 @@ import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
-  ADDR_KINDS, LANG_KEY, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
 } from "./shopKit";
 
@@ -158,7 +158,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const t = tr(lang);
   const dir = lang === "en" ? "ltr" : "rtl";
   const nm = (n: unknown) => nmL(n, lang);
-  const money = (u: number) => formatMoney(u as Units, { lang });
+  // المبالغ بخانات الكسور اللي في ثوابت النظام، ومن غير «.00» لما الرقم صحيح (Saqr 2026-12-26)
+  setMoneyPlaces(o.places ?? 2);
+  const money = (u: number) => formatMoney(u as Units, { lang, compact: true });
   const install = useInstall();
 
   const tills = shop.branches.filter((b) => !b.isCentral);
@@ -288,13 +290,15 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const [step, setStep] = useState<null | "cart" | "where" | "confirm">(null);
   const [whereOpen, setWhereOpen] = useState(false);
 
+  // وقت التوصيل بالمسافة من الفرع لموقع الزبون + التجهيز + 10 دقايق استلام المندوب؛ الاستلام = التجهيز بس
+  const etaOf = (bid: string | null | undefined, m: Mode, z: { etaMin?: number; etaMax?: number } | null) => etaFor({
+    mode: m, prep: o.prep?.[bid ?? ""] ?? 0, zone: z,
+    branch: bid ? o.spots?.[bid] ?? branchPoint(shop, bid) : null, to: addr?.spot ?? here,
+  });
   const place = async (input: Parameters<typeof placeOnline>[2], meNow: { name: string; phone: string }) => {
     const r = await placeOnline(repo, slug, input);
     if (acct) void guestTagOrder(slug, r.id).catch(() => undefined);
-    // الوقت المتوقع (Saqr 2026-12-25): الاستلام = وقت تجهيز الفرع، التوصيل = وقت المنطقة (أو التجهيز + 25)
-    const prep = o.prep?.[input.branchId ?? branchId ?? ""] ?? 0;
-    const z = input.address ? shop.zones.find((x) => x.id === input.address?.zoneId) : null;
-    const eta = input.mode === "delivery" ? z?.etaMax || (prep ? prep + 25 : 0) : prep;
+    const eta = etaOf(input.branchId ?? branchId, input.mode, input.address ? shop.zones.find((x) => x.id === input.address?.zoneId)  ?? null : null);
     if (eta > 0) saveJSON(`westeros.online.eta.${r.id}`, eta);
     saveMe(meNow.name, meNow.phone);
     setMe(loadMe());
@@ -315,6 +319,38 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     setStep("cart");
   };
 
+  // زرار الرجوع (Saqr 2026-12-26): بيقفل اللي مفتوح أو يرجع للمنيو، وعلى المنيو رجوع مرتين عشان تخرج
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (popup) { setPopup(null); return true; }
+    if (sheet) { setSheet(null); return true; }
+    if (whereOpen) { setWhereOpen(false); return true; }
+    if (firstPick) { donePick(null); return true; }
+    if (step === "confirm") { setStep(dine ? "cart" : "where"); return true; }
+    if (step === "where") { setStep("cart"); return true; }
+    if (step) { setStep(null); return true; }
+    if (tab !== "home") { setTab("home"); window.scrollTo({ top: 0 }); return true; }
+    return false;
+  };
+  const [exitHint, setExitHint] = useState(false);
+  useEffect(() => {
+    const keep = () => window.history.pushState({ ...(window.history.state ?? {}), shopBack: true }, "");
+    keep();
+    let armed = 0;
+    let hint: ReturnType<typeof setTimeout> | undefined;
+    const onBack = () => {
+      if (backRef.current()) return keep();
+      if (Date.now() - armed < 2500) { window.history.back(); return; }
+      armed = Date.now();
+      setExitHint(true);
+      clearTimeout(hint);
+      hint = setTimeout(() => setExitHint(false), 2500);
+      keep();
+    };
+    window.addEventListener("popstate", onBack);
+    return () => { window.removeEventListener("popstate", onBack); clearTimeout(hint); };
+  }, []);
+
   const barRef = useRef<HTMLDivElement>(null);
   const [barH, setBarH] = useState(118);
   useEffect(() => {
@@ -329,7 +365,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   // الغلاف: صورة من الإعدادات، وإلا أول صنف ليه صورة
   const cover = o.cover || (() => { for (const i of menu.items) { const ph = i.imageUrl ?? menuPhoto(i.name.ar); if (ph) return ph; } return null; })();
   const zs = shop.zones;
-  const eta = mode === "delivery" ? (zone?.etaMax ? `${zone.etaMin}–${zone.etaMax}` : zs.length ? `${Math.min(...zs.map((z) => z.etaMin || 0))}–${Math.max(...zs.map((z) => z.etaMax || 0))}` : "") : "";
+  const etaMin = dine ? 0 : etaOf(branchId, mode, zone);
+  const eta = etaMin ? (mode === "delivery" ? etaRange(etaMin) : String(etaMin)) : "";
   const feeTxt = mode === "delivery" ? (zone ? (zone.fee ? money(zone.fee) : t("مجاناً", "Free")) : zs.length ? `${t("من", "from")} ${money(Math.min(...zs.map((z) => z.fee)))}` : "") : "";
   const offers: ReactNode[] = [
     ...(o.firstOrder.on && o.firstOrder.value > 0 ? [<><Gift className="size-4" />{t("أول طلب أونلاين:", "First online order:")} <b>{t("خصم", "")} {o.firstOrder.kind === "pct" ? `${o.firstOrder.value}%` : money(major(o.firstOrder.value))}</b></>] : []),
@@ -386,8 +423,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
-            <Logo o={o} shop={shop} lang={lang} className="size-11 rounded-xl border border-line" />
-            <span className="min-w-0 flex-1 truncate text-[16px] font-black">{nm(shop.restaurant.name)}</span>
+            <Logo o={o} shop={shop} lang={lang} className="size-16 rounded-2xl border border-line" />
+            <span className="min-w-0 flex-1 truncate text-[17px] font-black">{nm(shop.restaurant.name)}</span>
             <MeChip hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
           </div>
           {/* شريط الفرع (Saqr 2026-12-26): سطرين، الفرع بخط صغير وتحته العنوان وقيمة التوصيل بخط عريض */}
@@ -450,6 +487,12 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         </div>
       </nav>
 
+      {exitHint ? (
+        <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }} role="status">
+          <span className="rounded-full bg-ink px-4 py-2 text-[13.5px] font-bold text-bg shadow-sf-lg">{t("اضغط رجوع كمان مرة عشان تخرج", "Press back again to exit")}</span>
+        </div>
+      ) : null}
+
       <Dialog open={!!popup} onClose={() => setPopup(null)} size="md" title={popup?.title || nm(shop.restaurant.name)}
         footer={popup?.cta && popup.link?.type !== "none" ? <Button size="lg" className="w-full" onClick={() => popup && adGo(popup)}>{popup.cta}</Button> : <Button size="lg" variant="secondary" className="w-full" onClick={() => setPopup(null)}>{t("تمام", "OK")}</Button>}>
         {popup ? (
@@ -490,7 +533,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
         pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo}
-        eta={dine ? "" : mode === "delivery" ? (eta ? `${eta} ${t("دقيقة", "min")}` : "") : o.prep?.[branchId ?? ""] ? `${o.prep[branchId ?? ""]} ${t("دقيقة", "min")}` : ""} />
+        eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
   );
 }
@@ -544,23 +587,35 @@ function AdStrip({ ads, onGo, compact }: { ads: ShopAd[]; onGo: (a: ShopAd) => v
 }
 
 /** جنب اللوجو (Saqr 2026-12-26): صورة الزبون وتصنيفه برمز واضح وتحته نقاطه. الصورة ← حسابي، النقاط ← المكافآت */
+/** صورة الزبون بإطار لامع بلون تصنيفه وتاج التصنيف على نفس الدايرة، والنقاط جنبها (Saqr 2026-12-26) */
 function MeChip({ hello, name, photo, t, lang, onMe, onPoints }: { hello: OnlineHello | null; name: string; photo: string; t: T; lang: Lang; onMe: () => void; onPoints: () => void }) {
   const known = !!hello?.known;
   const tier = known ? hello?.tier ?? null : null;
   const color = tier?.color || "var(--sf-brass)";
   const pts = Math.max(0, hello?.points ?? 0);
   return (
-    <span className="flex shrink-0 items-center gap-2">
+    <span className="flex shrink-0 items-center gap-2.5">
       {known ? (
         <button type="button" onClick={onPoints} className="grid text-end leading-tight" aria-label={t("مكافآتي", "My rewards")}>
-          <span className="flex items-center justify-end gap-1 text-[11.5px] font-black" style={{ color: tier?.color || undefined }}>
-            <Crown className="size-3.5" />{tier ? nmL(tier.name, lang) : t("عضو", "Member")}
-          </span>
-          <span className="flex items-center justify-end gap-1 text-[12.5px] font-black"><Star className="size-3.5 fill-current text-brass" /><span className="num">{pts}</span> {t("نقطة", "pts")}</span>
+          <span className="text-[12px] font-black" style={{ color: tier?.color || undefined }}>{tier ? nmL(tier.name, lang) : t("عضو", "Member")}</span>
+          <span className="flex items-center justify-end gap-1 text-[13.5px] font-black"><Star className="size-3.5 fill-current text-brass" /><span className="num">{pts}</span> {t("نقطة", "pts")}</span>
         </button>
       ) : null}
-      <button type="button" onClick={onMe} aria-label={t("حسابي", "My account")} className="relative grid size-11 place-items-center overflow-hidden rounded-full border-2 bg-surface-2" style={{ borderColor: known ? color : "var(--sf-line)" }}>
-        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : name.trim() ? <span className="text-[17px] font-black">{name.trim().slice(0, 1)}</span> : <User className="size-5 text-muted" />}
+      <button type="button" onClick={onMe} aria-label={t("حسابي", "My account")} className="relative mt-2 size-14 shrink-0">
+        {known ? (
+          <>
+            <span className="absolute inset-0 overflow-hidden rounded-full">
+              <span className="absolute -inset-1/2 animate-[spin_3.5s_linear_infinite]"
+                style={{ background: `conic-gradient(from 0deg, ${color}, color-mix(in srgb, ${color} 35%, #fff) 18%, ${color} 34%, color-mix(in srgb, ${color} 70%, #000) 60%, ${color} 80%, color-mix(in srgb, ${color} 35%, #fff) 92%, ${color})` }} />
+            </span>
+            <span className="absolute -top-3 left-1/2 z-10 grid size-6 -translate-x-1/2 place-items-center rounded-full border-2 border-surface shadow" style={{ background: color }}>
+              <Crown className="size-3.5 text-white" strokeWidth={2.6} />
+            </span>
+          </>
+        ) : <span className="absolute inset-0 rounded-full bg-line" />}
+        <span className="absolute inset-[3px] grid place-items-center overflow-hidden rounded-full border-2 border-surface bg-surface-2">
+          {photo ? <img src={photo} alt="" className="size-full object-cover" /> : name.trim() ? <span className="text-[20px] font-black">{name.trim().slice(0, 1)}</span> : <User className="size-6 text-muted" />}
+        </span>
       </button>
     </span>
   );
@@ -574,48 +629,82 @@ type Menu = ReturnType<typeof shopMenu>;
 
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
 /** المنيو: فئة واحدة في المرة، والتنقل بين الفئات بالسوايب يمين وشمال أو من الشريط (Saqr 2026-12-26) */
+const ALL = "__all";
 function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner, jump }: { jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
   const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
-  const [cat, setCatS] = useState<string | null>(cats[0]?.id ?? null);
-  const cur = cats.find((c) => c.id === cat) ?? cats[0] ?? null;
+  // «الكل» الأول وبعدين كل فئة لوحدها (Saqr 2026-12-26)
+  const pages = useMemo(() => [{ id: ALL, name: { ar: "الكل", en: "All" } as unknown }, ...cats.map((c) => ({ id: c.id, name: c.name as unknown }))], [cats]);
+  const [cat, setCatS] = useState<string>(ALL);
+  const at = Math.max(0, pages.findIndex((c) => c.id === cat));
+  const cur = pages[at];
   const chips = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; t: number; dx: number; lock: "x" | "y" | null } | null>(null);
+  const busy = useRef(false);
   const rtl = lang !== "en";
   const query = q.trim().toLowerCase();
   const hits = query ? menu.items.filter((i) => [nmL(i.name, "ar"), nmL(i.name, "en"), nmL(i.description, "ar")].some((s) => s.toLowerCase().includes(query))) : [];
   const qtyOf = (id: string) => lines.filter((l) => l.item.id === id).reduce((a, l) => a + l.qty, 0);
+  // forward (next category) moves the page toward the reading end: right in Arabic, left in English
+  const fwdSign = rtl ? 1 : -1;
 
-  useEffect(() => { if (cur) chips.current?.querySelector(`[data-chip="${cur.id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cur]);
-  const go = (id: string, from: 1 | -1 | 0 = 0) => {
-    if (id === cur?.id) return;
-    setCatS(id);
-    // the new category slides in from the side it came from, and starts at its top
+  useEffect(() => { chips.current?.querySelector(`[data-chip="${cur.id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cur.id]);
+  const toTop = () => {
     const el = anchor.current;
     if (el && el.getBoundingClientRect().top < top) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top - 4 });
-    requestAnimationFrame(() => pane.current?.animate?.([{ transform: `translateX(${from * (rtl ? -1 : 1) * 40}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" }));
   };
-  const step = (d: 1 | -1) => {
-    const i = cats.findIndex((c) => c.id === cur?.id);
-    const n = cats[i + d];
-    if (n) go(n.id, d);
+  /** the page leaves toward the swipe and the next one comes in behind it, like turning pages */
+  const go = (id: string, dir: 1 | -1, fromX = 0) => {
+    const el = pane.current;
+    if (id === cur.id || busy.current) return;
+    const out = dir * fwdSign * 100;
+    if (!el?.animate) { setCatS(id); toTop(); return; }
+    busy.current = true;
+    const w = el.getBoundingClientRect().width || 1;
+    el.animate([{ transform: `translateX(${(fromX / w) * 100}%)`, opacity: 1 - Math.min(0.5, Math.abs(fromX) / w) }, { transform: `translateX(${out}%)`, opacity: 0.2 }], { duration: 170, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).onfinish = () => {
+      setCatS(id);
+      toTop();
+      requestAnimationFrame(() => {
+        const n = pane.current;
+        n?.getAnimations?.().forEach((x) => x.cancel());
+        n?.style.removeProperty("transform"); n?.style.removeProperty("opacity");
+        n?.animate?.([{ transform: `translateX(${-out}%)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.16,1,.3,1)" });
+        busy.current = false;
+      });
+    };
   };
-  const onStart = (e: React.TouchEvent) => { const p = e.touches[0]; swipe.current = { x: p.clientX, y: p.clientY }; };
-  const onEnd = (e: React.TouchEvent) => {
-    const s0 = swipe.current; swipe.current = null;
-    if (!s0 || query) return;
-    const p = e.changedTouches[0];
-    const dx = p.clientX - s0.x, dy = p.clientY - s0.y;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-    // RTL: swiping to the right shows the next category (the one on the left of the bar)
-    step((rtl ? dx > 0 : dx < 0) ? 1 : -1);
+  const step = (d: 1 | -1, fromX = 0) => { const n = pages[at + d]; if (n) go(n.id, d, fromX); else snap(); };
+  const snap = () => { const el = pane.current; if (!el) return; el.animate?.([{ transform: el.style.transform || "none", opacity: el.style.opacity || "1" }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.16,1,.3,1)" }); el.style.removeProperty("transform"); el.style.removeProperty("opacity"); };
+  const onStart = (e: React.TouchEvent) => { if (query || busy.current) return; const p = e.touches[0]; drag.current = { x: p.clientX, y: p.clientY, t: Date.now(), dx: 0, lock: null }; };
+  const onMove = (e: React.TouchEvent) => {
+    const d = drag.current, el = pane.current;
+    if (!d || !el) return;
+    const p = e.touches[0];
+    const dx = p.clientX - d.x, dy = p.clientY - d.y;
+    if (!d.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; d.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y"; }
+    if (d.lock !== "x") return;
+    const w = el.getBoundingClientRect().width || 1;
+    // the page follows the finger; past the first/last category it only gives a little
+    const dirOf = dx * fwdSign > 0 ? 1 : -1;
+    const edge = !pages[at + dirOf];
+    d.dx = edge ? dx * 0.25 : dx;
+    el.style.transform = `translateX(${d.dx}px)`;
+    el.style.opacity = String(1 - Math.min(0.45, Math.abs(d.dx) / w * 0.6));
+  };
+  const onEnd = () => {
+    const d = drag.current; drag.current = null;
+    if (!d || d.lock !== "x") return;
+    const w = pane.current?.getBoundingClientRect().width || 1;
+    const fast = Math.abs(d.dx) / Math.max(1, Date.now() - d.t) > 0.45;
+    if (Math.abs(d.dx) > w * 0.22 || (fast && Math.abs(d.dx) > 30)) step(d.dx * fwdSign > 0 ? 1 : -1, d.dx);
+    else snap();
   };
   useEffect(() => { if (jump && cats.some((c) => c.id === jump.id)) { setQ(""); go(jump.id, 1); } }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const items = cur ? menu.items.filter((i) => i.categoryId === cur.id) : [];
-  const at = cats.findIndex((c) => c.id === cur?.id);
+  const list = (xs: MenuItem[]) => <div className="divide-y divide-line border-y border-line bg-surface">{xs.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>;
+  const items = cur.id === ALL ? menu.items : menu.items.filter((i) => i.categoryId === cur.id);
 
   return (
     <>
@@ -625,11 +714,11 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
             end={q ? <button type="button" aria-label={t("امسح", "Clear")} onClick={() => setQ("")}><X className="size-4" /></button> : undefined} />
           {!query ? (
             <div ref={chips} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist">
-              {cats.map((c, i) => {
-                const on = cur?.id === c.id;
+              {pages.map((c, i) => {
+                const on = cur.id === c.id;
                 return (
                   <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={() => go(c.id, i > at ? 1 : -1)}
-                    className={cn("h-9 shrink-0 rounded-full border px-4 text-[14px] font-bold transition-all duration-200", on ? "border-brass bg-brass text-brass-ink shadow-sf" : "border-line bg-surface-2 text-ink-2")}>
+                    className={cn("h-9 shrink-0 rounded-full border px-4 text-[14px] font-bold transition-all duration-300", on ? "border-brass bg-brass text-brass-ink shadow-sf" : "border-line bg-surface-2 text-ink-2")}>
                     {nm(c.name)}
                   </button>
                 );
@@ -639,25 +728,42 @@ function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, bann
         </div>
       </div>
 
-      <main className="mx-auto grid max-w-3xl gap-4 overflow-x-hidden pt-4" onTouchStart={onStart} onTouchEnd={onEnd}>
+      <main className="mx-auto grid max-w-3xl gap-4 overflow-x-hidden pt-4" style={{ touchAction: "pan-y" }} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
         {banner ? <div className="grid gap-3 px-4">{banner}</div> : null}
         <div ref={anchor} />
         {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title={t("مفيش أصناف متاحة دلوقتي", "Nothing available right now")} body={t("جرّب تاني بعد شوية", "Please try again later")} /> : null}
         {query ? (
           hits.length ? <div className="divide-y divide-line bg-surface">{hits.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
             : <EmptyState icon={<Search />} title={t("مفيش نتايج", "No results")} body={t("جرّب كلمة تانية", "Try another word")} />
-        ) : cur ? (
-          <section ref={pane} data-cat={cur.id}>
-            <div className="flex items-baseline justify-between px-4 pb-2">
-              <h2 className="text-[20px] font-black">{nm(cur.name)}</h2>
-              <span className="text-[12px] text-muted"><span className="num">{items.length}</span> {t("صنف", "items")}</span>
-            </div>
-            <div className="divide-y divide-line border-y border-line bg-surface">{items.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
-            {cats.length > 1 ? (
+        ) : menu.items.length ? (
+          <section ref={pane} data-cat={cur.id} className="will-change-transform">
+            {cur.id === ALL ? (
+              <div className="grid gap-5">
+                {cats.map((c, i) => (
+                  <div key={c.id}>
+                    <button type="button" onClick={() => go(c.id, 1)} className="flex w-full items-baseline justify-between px-4 pb-2 text-start">
+                      <h2 className="text-[20px] font-black">{nm(c.name)}</h2>
+                      <span className="inline-flex items-center gap-0.5 text-[12.5px] font-bold text-brass-text">{t("عرض الفئة", "Open")}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</span>
+                    </button>
+                    {list(menu.items.filter((x) => x.categoryId === c.id))}
+                    {i === 0 && cats.length > 1 ? <p className="px-4 pt-2 text-center text-[12px] text-muted">{t("اسحب يمين وشمال تنقّل بين الفئات", "Swipe sideways to move between categories")}</p> : null}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between px-4 pb-2">
+                  <h2 className="text-[20px] font-black">{nm(cur.name)}</h2>
+                  <span className="text-[12px] text-muted"><span className="num">{items.length}</span> {t("صنف", "items")}</span>
+                </div>
+                {list(items)}
+              </>
+            )}
+            {pages.length > 1 ? (
               <div className="flex items-center justify-between gap-2 px-4 pt-3">
-                {at > 0 ? <button type="button" onClick={() => step(-1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{rtl ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}{nm(cats[at - 1].name)}</button> : <span />}
-                <span className="flex gap-1" aria-hidden>{cats.map((c) => <span key={c.id} className={cn("h-1.5 rounded-full transition-all", c.id === cur.id ? "w-5 bg-brass" : "w-1.5 bg-line")} />)}</span>
-                {at < cats.length - 1 ? <button type="button" onClick={() => step(1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{nm(cats[at + 1].name)}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</button> : <span />}
+                {at > 0 ? <button type="button" onClick={() => step(-1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{rtl ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}{nm(pages[at - 1].name)}</button> : <span />}
+                <span className="flex gap-1" aria-hidden>{pages.map((c) => <span key={c.id} className={cn("h-1.5 rounded-full transition-all duration-300", c.id === cur.id ? "w-5 bg-brass" : "w-1.5 bg-line")} />)}</span>
+                {at < pages.length - 1 ? <button type="button" onClick={() => step(1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-bold">{nm(pages[at + 1].name)}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</button> : <span />}
               </div>
             ) : null}
           </section>
