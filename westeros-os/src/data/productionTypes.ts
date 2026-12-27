@@ -308,6 +308,8 @@ export interface OnlineSetup {
   pay?: OnlinePay;
   /** طرق دفع خاصة بفرع (branchId → اللي شغال فيه)؛ مش موجود = العامة */
   payBy?: Record<string, OnlinePay>;
+  /** طرق الدفع والتحقق (Saqr 12-27): لكل طريقة تفعيل، تظهر في أنهي نوع طلب، ولأنهي فروع (فاضي = كلهم). لما تكون موجودة بتكسب على pay/payBy/dine.pay؛ بيانات التحويل في pay */
+  payM?: Record<SitePayMethod, PayRule>;
   /** الزبون يقدر يطلب لمعاد بعدين في مواعيد الفرع */
   later?: boolean;
   /** أصناف «ضيف معاها» في السلة؛ فاضي = النظام بيختار */
@@ -419,6 +421,9 @@ export interface OnlineDine {
   card?: { design: 1 | 2 | 3; texts?: { head?: string; sub?: string; steps?: string[]; foot?: string } };
 }
 /** wallet = تحويل: رقم المحفظة، لينك إنستاباي، رقم/لينك فودافون كاش (Saqr 2026-12-18): الزبون لازم يرفق صورة الوصل قبل التأكيد */
+export type SitePayMethod = "cash" | "wallet" | "insta" | "gateway";
+export type PayMode = "delivery" | "takeaway" | "dine";
+export interface PayRule { on: boolean; modes: PayMode[]; branches: string[] }
 export interface OnlinePay { cash: boolean; card: boolean; wallet: boolean; walletNo?: string; instaLink?: string; vfNo?: string; vfLink?: string; /** رقم واتساب يستقبل إشعار التحويل (Saqr 2026-12-26) */ waNo?: string }
 
 export interface MfgLists {

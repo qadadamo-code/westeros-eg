@@ -50,11 +50,7 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
             {tills.length > 1 ? <Select label="الفرع" value={branchId ?? ""} options={tills.map((b) => ({ value: b.id, label: b.name.ar }))} disabled={readOnly} onChange={(e) => void set({ branchId: e.target.value || null })} /> : null}
             <Select label="قناة البيع" value={d.channelId ?? ""} options={[{ value: "", label: "قناة الصالة" }, ...channels.map((c) => ({ value: c.id, label: c.name }))]} disabled={readOnly} onChange={(e) => void set({ channelId: e.target.value || null })} />
           </div>
-          <div className="grid gap-2">
-            <span className="text-[13px] font-bold">الدفع</span>
-            <PayDine value={d.pay} readOnly={readOnly} onChange={(pay) => void set({ pay })} />
-            
-          </div>
+          <p className="text-[12.5px] text-muted">طرق الدفع للطلب المحلي بتتحدد من تبويب «طرق الدفع والتحقق».</p>
           <div className="grid gap-1 rounded-2xl bg-surface-2 p-3 text-[13px]">
             <p className="font-bold">نظام الصالة في الفرع: {HALL_LABEL[hall.system]} <span className="font-normal text-muted">(بيتغير من اعدادات التشغيل ← الصالة)</span></p>
             <p className="text-muted">{full ? "QR لكل ترابيزة. الزبون بيطلب ويكبس «نادي الجرسون»، والطلب بيرن على أجهزة الويتر، والجرسون بيأكده من جهازه فيتبعت للمطبخ."
@@ -155,20 +151,8 @@ function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: Onli
   );
 }
 
-function PayDine({ value, readOnly, onChange }: { value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
-  return (
-    <div className="grid gap-2">
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Switch boxed label="كاش عند الكاشير" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
-        <Switch boxed label="كارت عند الكاشير" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch boxed label="تحويل (إنستاباي / فودافون كاش)" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
-      </div>
-      {value.wallet ? <TransferFields value={value} readOnly={readOnly} onChange={onChange} /> : null}
-    </div>
-  );
-}
 
-const GW_DEFAULT: OnlineGateway = { on: false, provider: "paymob", methods: ["card", "wallet"], mode: "test", merchantId: "", linked: false, dine: true };
+export const GW_DEFAULT: OnlineGateway = { on: false, provider: "paymob", methods: ["card", "wallet"], mode: "test", merchantId: "", linked: false, dine: true };
 const PROVIDERS: { id: OnlineGateway["provider"]; name: string; keys: string[] }[] = [
   { id: "paymob", name: "Paymob", keys: ["API Key", "Integration ID لكل طريقة دفع", "HMAC Secret", "iFrame ID"] },
   { id: "kashier", name: "Kashier", keys: ["Merchant ID", "Payment API Key", "Secret Key"] },

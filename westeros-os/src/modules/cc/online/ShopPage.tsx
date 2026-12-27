@@ -41,6 +41,7 @@ import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransf
 import {
   ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
+  payFor,
 } from "./shopKit";
 
 type Mode = "delivery" | "takeaway";
@@ -1416,7 +1417,8 @@ function Checkout(p: {
   useEffect(() => { if (step === "confirm" && !openNow && when === "now" && slots[0] && o.later !== false) setWhen(slots[0]); }, [step, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const dine = p.dine;
   const dinePay = dineOf(o).pay;
-  const pay = dine ? (dinePay.cash || dinePay.card || hasTransfer(dinePay) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
+  // طرق الدفع والتحقق (Saqr 12-27): لما تتحفظ بتحدد كل طريقة لأنهي نوع طلب وأنهي فرع
+  const pay = o.payM ? payFor(o, branchId, dine ? "dine" : mode === "delivery" ? "delivery" : "takeaway") : dine ? (dinePay.cash || dinePay.card || hasTransfer(dinePay) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
   const payOpts: { v: PayPick; label: string; sub: string; Icon: typeof Banknote }[] = [
     ...(pay.cash ? [{ v: "cash" as const, label: dine ? t("كاش عند الكاشير", "Cash at the cashier") : t("كاش عند الاستلام", "Cash on delivery"), sub: dine ? t("ادفع لما تستلم طلبك", "Pay when you get your order") : mode === "delivery" ? t("للمندوب", "To the driver") : t("في الفرع", "At the branch"), Icon: Banknote }] : []),
     ...(pay.card ? [{ v: "card" as const, label: dine ? t("كارت عند الكاشير", "Card at the cashier") : t("كارت عند الاستلام", "Card on delivery"), sub: dine ? t("مكنة الفيزا عند الكاشير", "Card machine at the cashier") : mode === "delivery" ? t("مكنة مع المندوب", "Driver brings a card machine") : t("في الفرع", "At the branch"), Icon: CreditCard }] : []),

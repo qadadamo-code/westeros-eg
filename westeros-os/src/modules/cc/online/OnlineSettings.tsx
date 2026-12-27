@@ -13,12 +13,12 @@ import { Head } from "../Help";
 import { listsOf } from "../lib";
 import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from "./setup";
 import { itemChKey } from "@/data/channels";
-import { payOf } from "./shopKit";
+import { PAY_METHODS, payMOf } from "./shopKit";
 
 const MenuPreview = lazy(() => import("./MenuPreview"));
 const MENU_FONT_LABELS: Record<NonNullable<MenuLook["font"]>, string> = { tajawal: "تجوّل (الأساسي)", plex: "IBM Plex عربي", cairo: "القاهرة Cairo", almarai: "المراعي Almarai", kufi: "كوفي Noto Kufi" };
-import { DineCard, GatewayCard, SmsCard, TransferFields } from "./DineSettings";
-import type { OnlinePay } from "@/data/productionTypes";
+import { DineCard, GatewayCard, GW_DEFAULT, SmsCard } from "./DineSettings";
+import type { OnlinePay, SitePayMethod, PayMode, PayRule } from "@/data/productionTypes";
 
 export type OnlineSection = "site" | "design" | "local" | "pay" | "otp";
 
@@ -215,36 +215,83 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
   if (section === "otp") return <SmsCard o={o} readOnly={readOnly} put={put} />;
   return (
     <div className="grid gap-4">
-      <Card className="grid gap-3 p-4">
-        <Head title="طرق الدفع" help="اللي بيظهر للزبون في آخر خطوة. لكل فرع تقدر تخلي طرق خاصة بيه. التحويل (محفظة أو إنستاباي) بيظهر برقم التحويل، والزبون بيبعت صورة التحويل واتساب، والكاشير بيتأكد قبل ما يقبل." />
-        <PayRow label="كل الفروع" value={payOf(o, null)} readOnly={readOnly} onChange={(pay) => void put({ pay })} />
-        {tills.length > 1 ? tills.map((b) => {
-          const own = o.payBy?.[b.id];
-          return (
-            <div key={b.id} className="grid gap-2 rounded-2xl border border-line p-3">
-              <Switch label={`طرق دفع خاصة لفرع ${b.name.ar}`} description={own ? "الفرع ده ليه طرقه تحت" : "الفرع ده ماشي على «كل الفروع»"} checked={!!own} disabled={readOnly}
-                onChange={(on) => { const payBy = { ...(o.payBy ?? {}) }; if (on) payBy[b.id] = payOf(o, null); else delete payBy[b.id]; void put({ payBy }); }} />
-              {own ? <PayRow value={own} readOnly={readOnly} onChange={(v) => void put({ payBy: { ...(o.payBy ?? {}), [b.id]: v } })} /> : null}
-            </div>
-          );
-        }) : null}
-        <p className="text-[12.5px] text-muted">الدفع أونلاين بالكارت محتاج ربط بشركة دفع، وإعداداتها تحت في «بوابة الدفع أونلاين».</p>
-      </Card>
-      <GatewayCard o={o} readOnly={readOnly} put={put} />
+      <PayMethods o={o} readOnly={readOnly} put={put} branches={tills} />
     </div>
   );
 }
 
-function PayRow({ label, value, readOnly, onChange }: { label?: string; value: OnlinePay; readOnly: boolean; onChange: (v: OnlinePay) => void }) {
+
+const METHOD_INFO: Record<SitePayMethod, { title: string; help: string }> = {
+  cash: { title: "كاش عند الاستلام", help: "الزبون بيدفع كاش لما يستلم (للمحلي: عند الكاشير)." },
+  wallet: { title: "تحويل محفظة", help: "فودافون كاش وغيرها: الزبون بيحوّل ويرفع صورة الوصل أو يبعت الإشعار واتساب، والكاشير بيتأكد قبل ما يقبل." },
+  insta: { title: "تحويل بنكي (إنستاباي)", help: "الزبون بيدوس لينك إنستاباي أو بيحوّل للعنوان، وبيرفع صورة الوصل أو يبعت الإشعار واتساب." },
+  gateway: { title: "بوابة الدفع", help: "دفع أونلاين بالكارت أو المحفظة من خلال شركة دفع. بتشتغل بعد التعاقد والربط." },
+};
+const MODE_LABEL: Record<PayMode, string> = { delivery: "توصيل", takeaway: "استلام", dine: "محلي" };
+
+/** طرق الدفع والتحقق (Saqr 12-27): لكل طريقة تفعيل، وين بتظهر، لأنهي فروع، وكرت بياناتها */
+function PayMethods({ o, readOnly, put, branches }: { o: OnlineSetup; readOnly: boolean; put: (p: Partial<OnlineSetup>) => Promise<void>; branches: { id: string; name: { ar: string } }[] }) {
+  const m = payMOf(o);
+  const pay: OnlinePay = o.pay ?? { cash: true, card: false, wallet: false };
+  const setRule = (k: SitePayMethod, r: Partial<PayRule>) => {
+    const next = { ...m, [k]: { ...m[k], ...r } };
+    const transfer = next.wallet.on || next.insta.on;
+    return put({ payM: next, pay: { ...pay, cash: next.cash.on, card: false, wallet: transfer }, ...(k === "gateway" && r.on !== undefined ? { gateway: { ...(o.gateway ?? GW_DEFAULT), on: r.on } as OnlineSetup["gateway"] } : {}) });
+  };
+  const field = (k: "walletNo" | "instaLink" | "vfNo" | "vfLink" | "waNo", label: string, hint?: string) => (
+    <Input label={label} hint={hint} dir="ltr" defaultValue={pay[k] ?? ""} disabled={readOnly}
+      onBlur={(e) => { const v = e.target.value.trim().slice(0, 200); if (v !== (pay[k] ?? "")) void put({ pay: { ...pay, [k]: v } }); }} />
+  );
+  const chip = (on: boolean, label: string, onClick: () => void) => (
+    <button key={label} type="button" disabled={readOnly} onClick={onClick}
+      className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold", on ? "border-primary bg-primary-soft text-primary" : "border-line bg-surface")}>
+      {on ? <Check className="size-4" /> : null}{label}
+    </button>
+  );
   return (
-    <div className="grid gap-2">
-      {label ? <span className="text-[13px] font-bold text-muted">{label}</span> : null}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Switch boxed label="كاش عند الاستلام" checked={value.cash} disabled={readOnly} onChange={(cash) => onChange({ ...value, cash })} />
-        <Switch boxed label="كارت عند الاستلام" checked={value.card} disabled={readOnly} onChange={(card) => onChange({ ...value, card })} />
-        <Switch boxed label="تحويل (إنستاباي / فودافون كاش)" checked={value.wallet} disabled={readOnly} onChange={(wallet) => onChange({ ...value, wallet })} />
-      </div>
-      {value.wallet ? <TransferFields value={value} readOnly={readOnly} onChange={onChange} /> : null}
+    <div className="grid gap-4">
+      {PAY_METHODS.map((k) => {
+        const r = m[k];
+        const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+        return (
+          <Card key={k} className="grid gap-3 p-4">
+            <Head title={METHOD_INFO[k].title} help={METHOD_INFO[k].help} />
+            <div className="grid sm:grid-cols-2"><Switch boxed label="مفعّلة" checked={r.on} disabled={readOnly} onChange={(on) => void setRule(k, { on })} /></div>
+            {r.on ? (
+              <>
+                <div className="grid gap-1.5">
+                  <span className="text-[13px] font-bold text-muted">بتظهر في</span>
+                  <div className="flex flex-wrap gap-2">{(["delivery", "takeaway", "dine"] as PayMode[]).map((md) => chip(r.modes.includes(md), MODE_LABEL[md], () => void setRule(k, { modes: toggle(r.modes, md) })))}</div>
+                </div>
+                {branches.length > 1 ? (
+                  <div className="grid gap-1.5">
+                    <span className="text-[13px] font-bold text-muted">الفروع</span>
+                    <div className="flex flex-wrap gap-2">
+                      {chip(!r.branches.length, "كل الفروع", () => void setRule(k, { branches: [] }))}
+                      {branches.map((b) => chip(r.branches.includes(b.id), b.name.ar, () => void setRule(k, { branches: toggle(r.branches, b.id) })))}
+                    </div>
+                  </div>
+                ) : null}
+                {k === "wallet" ? (
+                  <div className="grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-2">
+                    {field("vfNo", "رقم المحفظة (فودافون كاش)")}
+                    {field("vfLink", "لينك المحفظة (لو موجود)")}
+                    {field("waNo", "رقم واتساب لاستلام إشعار التحويل", "نفس الرقم للمحفظة وإنستاباي")}
+                  </div>
+                ) : k === "insta" ? (
+                  <div className="grid gap-3 rounded-2xl border border-line p-3 sm:grid-cols-2">
+                    {field("instaLink", "لينك إنستاباي", "من تطبيق إنستاباي ← شارك لينك الدفع")}
+                    {field("walletNo", "عنوان إنستاباي أو رقم الحساب")}
+                    {field("waNo", "رقم واتساب لاستلام إشعار التحويل", "نفس الرقم للمحفظة وإنستاباي")}
+                  </div>
+                ) : k === "gateway" ? <GatewayCard o={o} readOnly={readOnly} put={put} /> : null}
+                {r.modes.length ? null : <p className="text-[12.5px] text-warn">اختار نوع طلب واحد على الأقل عشان تظهر للزبون.</p>}
+              </>
+            ) : null}
+          </Card>
+        );
+      })}
+      <p className="text-[12.5px] text-muted">لو ولا طريقة ظاهرة لنوع طلب أو فرع، الكاش بيظهر لحاله عشان الزبون يقدر يطلب.</p>
     </div>
   );
 }

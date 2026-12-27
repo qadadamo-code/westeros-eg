@@ -4,7 +4,7 @@
  */
 import type { LatLng } from "@/data/types";
 import { pauseOf, pauseText } from "@/lib/branchPause";
-import type { OnlinePay, OnlineSetup } from "@/data/productionTypes";
+import type { OnlinePay, OnlineSetup, SitePayMethod, PayMode, PayRule } from "@/data/productionTypes";
 import { geometryCenter, haversineKm, travelMinutes } from "@/modules/delivery/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import type { Shop, ShopBranch } from "./setup";
@@ -92,6 +92,31 @@ export const payOf = (o: OnlineSetup, branchId: string | null): OnlinePay => {
   return p.cash || p.card || (p.wallet && p.walletNo) ? p : { ...p, cash: true };
 };
 export type PayPick = "cash" | "card" | "wallet" | "staff";
+export const PAY_METHODS: SitePayMethod[] = ["cash", "wallet", "insta", "gateway"];
+/** طرق الدفع والتحقق (Saqr 12-27): القواعد المحفوظة، أو المأخوذة من الإعداد القديم لو لسه ما اتحفظتش */
+export function payMOf(o: OnlineSetup): Record<SitePayMethod, PayRule> {
+  if (o.payM) return o.payM;
+  const p = payOf(o, null);
+  const d = o.dine?.pay;
+  const modes = (on: boolean, dine: boolean | undefined): PayMode[] => [...(on ? (["delivery", "takeaway"] as PayMode[]) : []), ...(dine ? (["dine"] as PayMode[]) : [])];
+  const vf = !!(p.vfNo || p.vfLink), ins = !!(p.instaLink || p.walletNo);
+  return {
+    cash: { on: true, modes: modes(p.cash, d?.cash ?? true), branches: [] },
+    wallet: { on: p.wallet && vf, modes: modes(true, !!d?.wallet), branches: [] },
+    insta: { on: p.wallet && ins, modes: modes(true, !!d?.wallet), branches: [] },
+    gateway: { on: !!o.gateway?.on, modes: ["delivery", "takeaway"], branches: [] },
+  };
+}
+/** طرق الدفع اللي بتظهر للزبون في نوع الطلب ده والفرع ده */
+export function payFor(o: OnlineSetup, branchId: string | null, mode: PayMode): OnlinePay {
+  const m = payMOf(o);
+  const ok = (k: SitePayMethod) => m[k].on && m[k].modes.includes(mode) && (!m[k].branches.length || (!!branchId && m[k].branches.includes(branchId)));
+  const base = o.pay ?? { cash: true, card: false, wallet: false };
+  const w = ok("wallet"), i = ok("insta");
+  const p: OnlinePay = { cash: ok("cash"), card: false, wallet: w || i, waNo: base.waNo, ...(w ? { vfNo: base.vfNo, vfLink: base.vfLink } : {}), ...(i ? { instaLink: base.instaLink, walletNo: base.walletNo } : {}) };
+  const transfer = p.wallet && !!(p.walletNo?.trim() || p.instaLink?.trim() || p.vfNo?.trim() || p.vfLink?.trim());
+  return p.cash || transfer ? p : { ...p, cash: true };
+}
 
 /* ---------- المواعيد ---------- */
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return (h || 0) * 60 + (m || 0); };
