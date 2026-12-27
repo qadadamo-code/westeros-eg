@@ -182,7 +182,7 @@ export function ByoSheet({ item, groups, mods: modsIn, offMods, byo, t, lang, mo
                       <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute start-0 top-[38px] grid size-6 place-items-center rounded-full bg-danger text-white shadow"><Minus className="size-3.5" strokeWidth={3} /></button>
                     ) : null}
                     <span className="line-clamp-2 w-full text-center text-[11.5px] font-semibold leading-tight">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
-                    {p ? <span className="num text-[11px] text-white/55">+{money(p)}</span> : null}
+                    {p ? <span className="num text-[11px] text-white/55">+{money(p * Math.max(n, 1))}</span> : null}
                   </div>
                 );
               })}

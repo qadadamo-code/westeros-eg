@@ -1166,7 +1166,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
                           {n ? (counter ? n : <Check className="size-4" strokeWidth={3} />) : null}
                         </span>
                         <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
-                        {p ? <span className="num text-[13px] text-muted">+{money(p)}</span> : null}
+                        {p ? <span className="num text-[13px] text-muted">+{money(p * Math.max(n, 1))}</span> : null}
                         {counter && n ? <span className="w-9" /> : null}
                       </button>
                       {counter && n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg border border-line bg-surface text-[18px] font-bold">−</button> : null}
