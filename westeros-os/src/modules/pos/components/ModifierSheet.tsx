@@ -1,5 +1,5 @@
 /** Modifiers, notes and qty for one item before it goes on the ticket. */
-import { groupNeed, startPicks } from "../requiredOptions";
+import { groupNeed } from "../requiredOptions";
 import { offModsOf } from "@/data/channels";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -69,7 +69,7 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
     for (const g of itemGroups)
       init[g.id] = edit
         ? edit.modifiers.filter((m) => m.groupId === g.id && mods.some((x) => x.id === m.modifierId)).map((m) => m.modifierId)
-        : startPicks(g, mods.filter((m) => m.groupId === g.id)).flatMap(([id, q]) => Array<string>(q).fill(id));
+        : mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).map((m) => m.id).slice(0, g.max);
     setPicked(init);
     setQty(edit?.qty ?? 1);
     setNotes(edit?.notes ?? "");
