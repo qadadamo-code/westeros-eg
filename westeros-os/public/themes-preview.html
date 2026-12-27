@@ -121,18 +121,18 @@ const hijriArt=`<g opacity=".9">${star8(40,40,14,'#e9c46a')}${star8(350,44,12,'#
 ${lantern(30,0,.7,0).replace('#ffcf5c','#7ee0c3')}${lantern(360,0,.7,1).replace('#ffcf5c','#7ee0c3')}${caravan}`;
 /* ---- Summer ---- */
 const person=(x,hat,c)=>`<g transform="translate(${x} 0)"><circle r="9" fill="#e0ac69"/><path d="M-7-2h6v3a3 3 0 0 1-6 0zM1-2h6v3a3 3 0 0 1-6 0z" fill="#111"/><path d="M-1-1h2" stroke="#111"/><path d="M-4 5q4 3 8 0" stroke="#7a3e00" stroke-width="1.6" fill="none"/>${hat?`<ellipse cy="-8" rx="14" ry="4" fill="${c}"/><path d="M-8-8q8-12 16 0z" fill="${c}"/>`:`<path d="M-9-4q9-12 18 0q-4-4-9-3t-9 3z" fill="#4a2c0a"/>`}</g>`;
-const car=`<g transform="translate(-140 236)"><g class="walkR" style="animation-duration:14s"><g class="hit chr" data-say="1"><g class="step" style="animation-duration:.35s">
+const car=`<g transform="translate(-140 164)"><g class="walkR" style="animation-duration:14s"><g class="hit chr" data-say="1"><g class="step" style="animation-duration:.35s">
 ${bubble(60,-62,'بيب بيب! عالبحر 🏖️',130)}<rect x="-6" y="-60" width="140" height="80" fill="transparent"/>
 <rect x="18" y="-56" width="70" height="6" rx="3" fill="#ff6b6b"/><path d="M14-56h80q6 0 4 4h-86q-2-4 2-4z" fill="#48cae4"/><rect x="72" y="-50" width="16" height="10" rx="2" fill="#8b5a2b"/>
 <path d="M0 0v-14q0-8 8-10l18-20q4-4 10-4h40q6 0 10 4l16 20h12q10 2 10 12v12z" fill="#ffd166"/>
 <path d="M30-40h22v16h-34zM58-40h18l14 16h-32z" fill="#bde0fe"/>
 <g transform="translate(40 -30)">${person(0,true,'#e76f51')}</g><g transform="translate(72 -30)">${person(0,false)}</g>
-<g transform="translate(40 -10)" class="waveA fb"><path d="M-14 0l-10-16" stroke="#e0ac69" stroke-width="4" stroke-linecap="round"/></g>
+
 <rect x="114" y="-12" width="8" height="5" rx="2" fill="#fff3b0"/><rect x="-2" y="-12" width="6" height="5" rx="2" fill="#e63946"/>
 <g transform="translate(28 2)"><g class="wheel fb"><circle r="11" fill="#222"/><circle r="5" fill="#bbb"/><path d="M0-5v10M-5 0h10" stroke="#666" stroke-width="2"/></g></g>
 <g transform="translate(96 2)"><g class="wheel fb"><circle r="11" fill="#222"/><circle r="5" fill="#bbb"/><path d="M0-5v10M-5 0h10" stroke="#666" stroke-width="2"/></g></g>
 </g></g></g></g>`;
-const summerArt=`<g transform="translate(330 60)"><g style="animation:spin 30s linear infinite" class="fb">${Array.from({length:12},(_,i)=>`<rect x="-3" y="-52" width="6" height="14" rx="3" fill="#ffe066" transform="rotate(${i*30})"/>`).join('')}</g><circle r="30" fill="#ffd60a"/><path d="M-18-4h14v6a7 7 0 0 1-14 0zM4-4h14v6a7 7 0 0 1-14 0z" fill="#222"/><path d="M-4-2h8" stroke="#222" stroke-width="2"/><path d="M-9 12q9 7 18 0" stroke="#7a4a00" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
+const summerArt=`<g transform="translate(330 52)"><g>${Array.from({length:12},(_,i)=>`<rect x="-3" y="-50" width="6" height="13" rx="3" fill="#ffe066" transform="rotate(${i*30})"/>`).join('')}<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></g><circle r="30" fill="#ffd60a"/><path d="M-18-4h14v6a7 7 0 0 1-14 0zM4-4h14v6a7 7 0 0 1-14 0z" fill="#222"/><path d="M-4-2h8" stroke="#222" stroke-width="2"/><path d="M-9 12q9 7 18 0" stroke="#7a4a00" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
 <path d="M0 250q50-12 100 0t100 0 100 0 100 0v70H0z" fill="#48cae4" opacity=".55"/>${car}`;
 /* ---- Winter ---- */
 const cold=(x,scarf,hatc,d)=>`<g transform="translate(${x} 200)"><g class="hit chr" data-say="1">${bubble(x<80?70-x+40:0,-46,'برررر 🥶 اشرب إشي سخن',150)}<rect x="-24" y="-40" width="48" height="104" fill="transparent"/><g class="shiver">
