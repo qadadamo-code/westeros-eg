@@ -2,10 +2,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
-import { useDb, useLive } from "@/data/hooks";
+import { useDb, useDbNow, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
 import type { MenuLook, OnlineSetup } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
+import { major } from "@/lib/money";
 import { Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
@@ -85,6 +86,26 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
     autoSplit.current = true;
     void split();
   }); // eslint-disable-line react-hooks/exhaustive-deps
+  // خصم أول طلب (Saqr 12-27): اتنقل للعروض؛ لو كان شغال بيتعمل عرض تلقائي بنفس القيمة للأونلاين ولأول طلب بس، والقديم بيتقفل
+  const dbNow = useDbNow();
+  const movedFirst = useRef(false);
+  useEffect(() => {
+    if (readOnly || !mfg || !o.firstOrder.on || movedFirst.current) return;
+    movedFirst.current = true;
+    void (async () => {
+      const f = o.firstOrder;
+      const onlineChs = [o.deliveryChannelId, o.takeawayChannelId].filter((x): x is string => !!x);
+      await dbNow.insert("promotions", {
+        name: { ar: "خصم أول طلب أونلاين", en: "First online order" }, description: { ar: "", en: "" }, kind: "auto",
+        type: f.kind === "amount" ? "amount" : "percent", code: null, value: f.kind === "amount" ? major(f.value) : Math.min(10_000, Math.round(f.value * 100)),
+        maxDiscount: null, minSpend: null, target: null, bogo: null, combo: null, window: null, channels: [], modes: [], firstOrderOnly: true,
+        limits: { total: null, perCustomer: 1, salesChannels: [...onlineChs, "online"] }, stackable: false, priority: 10, active: true, uses: 0, createdBy: dbNow.actorId, campaignId: null,
+      } as never);
+      const lists = listsOf(mfg);
+      await dbNow.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...onlineOf(lists), firstOrder: { ...f, on: false } } } });
+      toast({ tone: "success", title: "خصم أول طلب صار عرض تلقائي", description: "تلاقيه في التسويق ← العروض والخصومات" });
+    })().catch(() => { movedFirst.current = false; });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { toast({ tone: "warn", title: "انسخ اللينك يدوي" }); }
   };
@@ -132,17 +153,6 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
               <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
               <Switch boxed label="الزبون يقدر يطلب لمعاد بعدين" description="في مواعيد شغل الفرع بس" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
             </div>
-          </Card>
-          <Card className="grid gap-3 p-4">
-            <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />
-            <div className="grid sm:grid-cols-2"><Switch boxed label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} /></div>
-            {o.firstOrder.on ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Segmented label="نوع الخصم" value={o.firstOrder.kind} onChange={(kind) => void put({ firstOrder: { ...o.firstOrder, kind } })} options={[{ value: "pct", label: "نسبة ٪" }, { value: "amount", label: "مبلغ" }]} />
-                <Input label={o.firstOrder.kind === "pct" ? "النسبة ٪" : "المبلغ (جنيه)"} inputMode="decimal" dir="ltr" defaultValue={String(o.firstOrder.value)} key={o.firstOrder.kind} disabled={readOnly}
-                  onBlur={(e) => void put({ firstOrder: { ...o.firstOrder, value: Math.max(0, Math.min(o.firstOrder.kind === "pct" ? 100 : 1e6, Number(e.target.value) || 0)) } })} />
-              </div>
-            ) : null}
           </Card>
         </>
       ) : <p className="text-[13px] text-muted">شغّل اللينك عشان تظهر باقي إعدادات الموقع.</p>}
