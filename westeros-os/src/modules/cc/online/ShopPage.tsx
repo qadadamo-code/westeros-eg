@@ -266,7 +266,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   }, [hello?.known]); // eslint-disable-line react-hooks/exhaustive-deps
   const [st, setSt] = useState<MenuStats | null>(null);
   useEffect(() => { let off = false; menuStats(repo, slug).then((x) => { if (!off) setSt(x); }); return () => { off = true; }; }, [repo, slug]);
-  const stats = useMemo(() => { const top = topItems(st); return { top, trend: trendItems(st, top), st }; }, [st]);
+  const stats = useMemo(() => { const top = topItems(st, menu.items); return { top, trend: trendItems(st, top), st }; }, [st, menu.items]);
   const look = o.look ?? {};
   useMenuFont(look.font);
   useDigits(look.digits);

@@ -360,10 +360,15 @@ export async function menuStats(repo: Repo, slug: string): Promise<MenuStats | n
   if (repo.kind === "local") return null;
   return rpc<MenuStats | null>(repo, "guest_menu_stats", { p_slug: slug }).catch(() => null);
 }
-/** the most ordered items: top 5 with at least 3 orders */
-export function topItems(st: MenuStats | null): Set<string> {
+/** the most ordered items: top 5 with at least 3 orders. With the menu items given (Saqr 2026-12-27): the top one in each category instead */
+export function topItems(st: MenuStats | null, items?: { id: string; categoryId: string }[]): Set<string> {
   if (!st) return new Set();
-  return new Set(Object.entries(st.pop).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id));
+  const sold = Object.entries(st.pop).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
+  if (!items) return new Set(sold.slice(0, 5).map(([id]) => id));
+  const cat = new Map(items.map((i) => [i.id, i.categoryId]));
+  const best = new Map<string, string>();
+  for (const [id] of sold) { const c = cat.get(id); if (c && !best.has(c)) best.set(c, id); }
+  return new Set(best.values());
 }
 /** «ترند» (Saqr 2026-12-27): at most 3, never on a «الأكثر طلباً» item. If the list covers too many of the sold
  *  items the shop has no history to compare with yet (new system), so nothing is shown. */

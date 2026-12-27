@@ -16,6 +16,7 @@ import { topItems, usuallyWith } from "./setup";
 describe("menu stats (Saqr 2026-12-26)", () => {
   const st = { pop: { burger: 40, fries: 30, cola: 9, cake: 2 }, trend: [], pairs: [["burger", "fries", 20], ["burger", "cola", 6], ["cola", "fries", 4]] as [string, string, number][] };
   it("most ordered = top 5 with 3+ orders", () => expect([...topItems(st)]).toEqual(["burger", "fries", "cola"]));
+  it("most ordered per category = the top item of each category", () => expect([...topItems(st, [{ id: "burger", categoryId: "b" }, { id: "fries", categoryId: "s" }, { id: "cola", categoryId: "s" }])].sort()).toEqual(["burger", "fries"]));
   it("usually ordered with the cart, best first, cart items left out", () => {
     expect(usuallyWith(st, ["burger"])).toEqual(["fries", "cola"]);
     expect(usuallyWith(st, ["burger", "fries"])).toEqual(["cola"]);
