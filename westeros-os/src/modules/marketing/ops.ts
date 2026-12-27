@@ -78,7 +78,13 @@ export interface CheckPromoInput {
   points: number;
 }
 
-const rewardPromo = (r: Reward): Promo => ({
+const rewardPromo = (r: Reward, offers: Promo[] = []): Promo => {
+  const o = r.offerId ? offers.find((x) => x.id === r.offerId) : undefined;
+  // المكافأة مربوطة بعرض: شروطه وقيمته هو، بس بتنزل كمكافأة (مش بتعدّ على حدود العرض نفسه)
+  if (o) return { ...o, id: `reward:${r.id}`, name: r.name, kind: "auto", code: null, channels: [], stackable: true, priority: 1000, active: true, uses: 0, window: null, limits: o.limits?.deliveryBy ? { deliveryBy: o.limits.deliveryBy } : null };
+  return rewardPromo0(r);
+};
+const rewardPromo0 = (r: Reward): Promo => ({
   id: `reward:${r.id}`, name: r.name, kind: "auto", code: null, channels: [], stackable: true, priority: 1000, active: true, uses: 0,
   type: r.kind === "free_item" ? "free_item" : r.kind, value: r.kind === "free_item" ? 1 : r.value, target: r.kind === "free_item" && r.itemId ? { itemIds: [r.itemId], categoryIds: [] } : null,
 });
@@ -198,7 +204,7 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
     // كوبون اتشرى بالنقاط (Saqr 2026-12-26 22:02): الكود بيدّي المكافأة نفسها (خصم %، مبلغ، أو صنف هدية)
     const bought = info.state === "ok" && info.row.rewardId && info.row.rewardId !== "points-code" ? rules.rewards.find((x) => x.id === info.row.rewardId) : undefined;
     if (info.state === "ok" && bought)
-      extra.push({ ...rewardPromo(bought), id: `ptcode:${c}`, name: { ar: `${bought.name.ar} (${c})`, en: `${bought.name.en} (${c})` }, kind: "coupon", code: c });
+      extra.push({ ...rewardPromo(bought, promotions), id: `ptcode:${c}`, name: { ar: `${bought.name.ar} (${c})`, en: `${bought.name.en} (${c})` }, kind: "coupon", code: c });
     else if (info.state === "ok")
       extra.push({ id: `ptcode:${c}`, name: { ar: `كود نقاط ${c}`, en: `Points code ${c}` }, kind: "coupon", code: c, channels: [], stackable: true, priority: 1000, active: true, uses: 0, type: "amount", value: info.row.spend });
     else ptRejected.push({ promotionId: null, code: c, reason: info.state === "used" ? "code_used" : info.state === "expired" ? "expired" : "unknown_code" });
@@ -207,7 +213,7 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   for (const rid of input.rewards) {
     const r = rules.rewards.find((x) => x.id === rid && x.active);
     if (!r) continue;
-    extra.push({ ...rewardPromo(r), kind: "coupon", code: `REWARD:${r.id}` });
+    extra.push({ ...rewardPromo(r, promotions), kind: "coupon", code: `REWARD:${r.id}` });
     pendingPoints += r.cost;
   }
   if (input.points > 0) {

@@ -11,6 +11,7 @@ import { channelsOf } from "@/data/channels";
 import { listsOf } from "@/modules/cc/lib";
 import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
+import { offerGroupOf } from "@/lib/promo/types";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
 /** `canEdit` replaces the role check (التسويق in the Cost Control app); `noStamps` hides كروت الأختام (Saqr chose points) */
@@ -26,6 +27,8 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   const saved = row ? { ...row, ...(mfg?.lists?.loyaltyX ?? {}) } : null;
   const customers = useLive("customers").data;
   const menu = useLive("menuItems", { where: { active: true }, orderBy: [{ field: "sort" }] }).data;
+  // مكافآت الولاء بتختار من عروض «ولاء» (كوبون من غير كود، عشان ما تنزلش تلقائي على الكل) — Saqr 2026-12-27
+  const loyaltyOffers = useLive("promotions").data.filter((o) => o.active && o.kind === "coupon" && !o.code && offerGroupOf(o) === "loyalty").map((o) => ({ value: o.id, label: loc(o.name) }));
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   const salesChannels = channelsOf(useLive("settings").data[0]);
   const [local, setP] = useState<Omit<LoyaltyProgram, "id" | "restaurantId" | "createdAt" | "updatedAt"> | null>(null);
@@ -249,7 +252,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
         <Section title={L("المكافآت", "Rewards")} icon={<Gift />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ rewards: [...p.rewards, { id: `rw${Date.now().toString(36)}`, name: { ar: "مكافأة", en: "Reward" }, cost: 300, kind: "amount", value: major(75), itemId: null, active: true }] })}>{L("مكافأة", "Reward")}</Button> : null}>
           <ul className="grid gap-3">
             {p.rewards.map((r, i) => (
-              <RewardEditor key={r.id} r={r} menu={menu.map((m) => ({ value: m.id, label: loc(m.name) }))} onChange={(v) => set({ rewards: p.rewards.map((x, j) => (j === i ? v : x)) })} onRemove={() => set({ rewards: p.rewards.filter((_, j) => j !== i) })} />
+              <RewardEditor key={r.id} r={r} offers={loyaltyOffers} menu={menu.map((m) => ({ value: m.id, label: loc(m.name) }))} onChange={(v) => set({ rewards: p.rewards.map((x, j) => (j === i ? v : x)) })} onRemove={() => set({ rewards: p.rewards.filter((_, j) => j !== i) })} />
             ))}
           </ul>
         </Section>
@@ -289,7 +292,7 @@ function StampEditor({ s, menu, onChange, onRemove }: { s: StampCard; menu: { va
   );
 }
 
-function RewardEditor({ r, menu, onChange, onRemove }: { r: Reward; menu: { value: string; label: string }[]; onChange: (r: Reward) => void; onRemove: () => void }) {
+function RewardEditor({ r, offers, menu, onChange, onRemove }: { r: Reward; offers: { value: string; label: string }[]; menu: { value: string; label: string }[]; onChange: (r: Reward) => void; onRemove: () => void }) {
   const { L } = useT();
   return (
     <li className={`grid gap-3 rounded-2xl border border-line bg-surface-2/40 p-4 ${r.active ? "" : "opacity-60"}`}>
@@ -309,16 +312,17 @@ function RewardEditor({ r, menu, onChange, onRemove }: { r: Reward; menu: { valu
           <Trash2 />
         </IconButton>
       </div>
+      <Select label={L("العرض (من العروض والخصومات، تصنيف ولاء)", "Offer (loyalty group)")} value={r.offerId ?? ""} onChange={(e) => onChange({ ...r, offerId: e.target.value || null })} options={[{ value: "", label: L("بدون عرض: النوع والقيمة من هنا", "No offer: type and value below") }, ...offers]} />
       <div className="grid gap-3 sm:grid-cols-3">
         {r.birthday ? <p className="self-end pb-3 text-[13px] text-muted">{L("ببلاش في أسبوع الميلاد", "Free in the birthday week")}</p> : <NumberInput label={L("بكام نقطة", "Cost (points)")} value={r.cost} onChange={(n) => onChange({ ...r, cost: Math.round(n) })} />}
-        <Select label={L("النوع", "Type")} value={r.kind} onChange={(e) => onChange({ ...r, kind: e.target.value as Reward["kind"], value: e.target.value === "percent" ? 1000 : e.target.value === "amount" ? major(50) : 0 })} options={[{ value: "free_item", label: L("صنف مجاني", "Free item") }, { value: "percent", label: L("خصم ٪", "% off") }, { value: "amount", label: L("خصم مبلغ", "Amount off") }]} />
+        {r.offerId ? null : <><Select label={L("النوع", "Type")} value={r.kind} onChange={(e) => onChange({ ...r, kind: e.target.value as Reward["kind"], value: e.target.value === "percent" ? 1000 : e.target.value === "amount" ? major(50) : 0 })} options={[{ value: "free_item", label: L("صنف مجاني", "Free item") }, { value: "percent", label: L("خصم ٪", "% off") }, { value: "amount", label: L("خصم مبلغ", "Amount off") }]} />
         {r.kind === "free_item" ? (
           <Select label={L("الصنف", "Item")} value={r.itemId ?? ""} onChange={(e) => onChange({ ...r, itemId: e.target.value || null })} options={[{ value: "", label: "—" }, ...menu]} />
         ) : r.kind === "percent" ? (
           <NumberInput label={L("النسبة", "Percent")} value={r.value / 100} suffix="%" onChange={(n) => onChange({ ...r, value: Math.round(n * 100) })} />
         ) : (
           <MoneyInput label={L("المبلغ", "Amount")} value={r.value} onChange={(u) => onChange({ ...r, value: u })} />
-        )}
+        )}</>}
       </div>
     </li>
   );

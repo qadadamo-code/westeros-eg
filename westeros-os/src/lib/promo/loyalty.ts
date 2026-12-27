@@ -72,6 +72,8 @@ export interface Reward {
   active: boolean;
   /** هدية عيد الميلاد (Saqr 2026-12-26): بتوصل الزبون ببلاش في أسبوع ميلاده، مرة في السنة، ومش بتتباع بالنقاط */
   birthday?: boolean;
+  /** العرض من «العروض والخصومات» (تصنيف ولاء) اللي المكافأة بتديه؛ لو موجود بيغلب النوع والقيمة (Saqr 2026-12-27) */
+  offerId?: string | null;
 }
 
 export interface LoyaltyRules {
