@@ -316,6 +316,18 @@ export interface OnlineSetup {
   gateway?: OnlineGateway;
   /** إعلانات الموقع (Saqr 2026-12-26) من التسويق ← إعلانات الموقع: بوب أب، بانر ثابت فوق المنيو، بانر في السلة */
   ads?: ShopAd[];
+  /** «ركّب صنفك بنفسك» (Saqr 2026-12-26): الأصناف اللي الزبون بيبنيها طبقة طبقة، وشكل كل إضافة كطبقة */
+  byo?: OnlineByo;
+}
+/** نوع الطبقة: بيحدد الرسمة الجاهزة وسُمكها لو مفيش صورة؛ none = مش طبقة (زي البطاطس والمشروب) */
+export type ByoKind = "bun" | "patty" | "chicken" | "cheese" | "lettuce" | "tomato" | "onion" | "pickle" | "bacon" | "egg" | "sauce" | "mushroom" | "avocado" | "other" | "none";
+export interface OnlineByo {
+  /** الأصناف اللي بتتركّب (ids) */
+  items: string[];
+  /** شكل كل إضافة (modifier id): صورتها من الجنب PNG بخلفية فاضية، ونوعها؛ مش موجود = النظام بيخمّن من الاسم */
+  layers?: Record<string, { img?: string | null; kind?: ByoKind }>;
+  /** أقصى عدد طبقات (من غير الخبز)؛ الافتراضي 12 */
+  max?: number;
 }
 export type ShopAdKind = "popup" | "banner" | "cart";
 export interface ShopAd {

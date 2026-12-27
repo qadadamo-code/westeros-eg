@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { useGroupCart } from "./GroupCart";
+import { ByoSheet } from "./ByoSheet";
+import { LayerArt, byoAccent } from "./ByoArt";
+import { isByo } from "./byo";
 import { phoneKey, staffPrice } from "@/modules/cc/staffbuy/model";
 import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
@@ -235,9 +238,11 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
   const needsOptions = (item: MenuItem) => item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g));
   const [sheet, setSheet] = useState<MenuItem | null>(null);
+  const [byoItem, setByoItem] = useState<MenuItem | null>(null);
   const pick = (item: MenuItem) => {
     if (!item.available) return;
-    if (needsOptions(item)) setSheet(item);
+    if (needsOptions(item) && isByo(shop?.online.byo, item.id)) setByoItem(item);
+    else if (needsOptions(item)) setSheet(item);
     else add(item, [], 1, "");
   };
 
@@ -343,6 +348,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   backRef.current = () => {
     if (popup) { setPopup(null); return true; }
     if (sheet) { setSheet(null); return true; }
+    if (byoItem) { setByoItem(null); return true; }
     if (whereOpen) { setWhereOpen(false); return true; }
     if (firstPick) { donePick(null); return true; }
     if (step === "confirm") { setStep(dine ? "cart" : "where"); return true; }
@@ -401,6 +407,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const goMe = (s: MeTab) => { setMeTab(s); setTab("me"); window.scrollTo({ top: 0 }); };
   // إعلانات الموقع (Saqr 2026-12-26)
   const adCtx = { branchId, mode, known: !!hello?.known };
+  const byoItems = menu.items.filter((i) => isByo(o.byo, i.id) && i.available && i.modifierGroupIds.length);
   const banners = dine ? [] : liveAds(o.ads, { ...adCtx, kind: "banner" });
   const cartAds = dine ? [] : liveAds(o.ads, { ...adCtx, kind: "cart", cartTotal: sub });
   const adGo = (a: ShopAd) => {
@@ -419,6 +426,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
   return (
     <StatsCtx.Provider value={stats}>
+    <ByoCtx.Provider value={o.byo?.items ?? NO_BYO}>
     <FavCtx.Provider value={fav}>
     <LookCtx.Provider value={look}>
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look) }}>
@@ -467,6 +475,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
           banner={<>
             {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
             {group.member ? group.panel : null}
+            {byoItems.length ? <ByoCard items={byoItems} t={t} lang={lang} money={money} onGo={pick} /> : null}
             {lastOrder && lastOrder.lines.some((l) => menu.items.some((i) => i.id === l.itemId && i.available)) ? (
               <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
                 <RotateCcw className="size-5 shrink-0 text-brass-text" />
@@ -556,6 +565,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         ) : null}
       </Dialog>
 
+      <ByoSheet item={byoItem} groups={menu.groups} mods={menu.mods} offMods={byoItem ? [...offModsOf(shop.lists.itemOffMods, byoItem.id, menu.channel?.id)] : undefined} byo={o.byo} t={t} lang={lang} money={money} count={count}
+        onClose={() => setByoItem(null)} onAdd={(mods, qty, notes) => { if (byoItem) add(byoItem, mods, qty, notes); }} onCart={() => { setByoItem(null); setStep("cart"); }} />
+
       <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
 
@@ -590,6 +602,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     </div>
     </LookCtx.Provider>
     </FavCtx.Provider>
+    </ByoCtx.Provider>
     </StatsCtx.Provider>
   );
 }
@@ -910,15 +923,53 @@ export function ItemCard(p: { i: MenuItem; n: number; t: T; lang: Lang; money: (
   return k.size && k.size !== "m" ? <div style={{ zoom: k.size === "s" ? 0.9 : 1.12 }}>{card}</div> : card;
 }
 
+/** الأصناف اللي الزبون بيركّبها بنفسه (شارة «ركّبه بنفسك» على الكارت) */
+const NO_BYO: string[] = [];
+const ByoCtx = createContext<string[]>(NO_BYO);
+
+/** كارت «ركّب برجرك بنفسك» فوق المنيو (Saqr 2026-12-26) */
+function ByoCard({ items, t, lang, money, onGo }: { items: MenuItem[]; t: T; lang: Lang; money: (u: number) => string; onGo: (i: MenuItem) => void }) {
+  const first = items[0];
+  return (
+    <div className="grid gap-2">
+      <button type="button" onClick={() => onGo(first)} className="relative flex w-full items-center gap-3 overflow-hidden rounded-[22px] p-4 text-start text-white shadow-sf-lg"
+        style={{ ...byoAccent(), background: "radial-gradient(90% 120% at 15% 50%, color-mix(in srgb, var(--sf-brass) 38%, #1c2333), #0c0f16)" }}>
+        <span className="relative grid h-[92px] w-[104px] shrink-0 place-items-end justify-center" aria-hidden>
+          <span className="flex flex-col items-center" style={{ width: 96 }}>
+            {(["top", "lettuce", "tomato", "cheese", "patty", "bun"] as const).map((k) => <LayerArt key={k} kind={k} style={{ width: 96, marginTop: k === "top" ? 0 : -6 }} />)}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[19px] font-black leading-tight">{t("ركّب", "Build your")} <span className="text-[var(--byo)]">{nmL(first.name, lang)}</span> {t("بنفسك", "")}</span>
+          <span className="mt-1 block text-[12.5px] text-white/70">{t("طبقة طبقة على مزاجك، والسعر قدامك", "Layer by layer, price in front of you")}</span>
+          <span className="mt-2 inline-flex items-center gap-2">
+            <span className="rounded-full bg-[var(--byo)] px-3 py-1 text-[13px] font-black text-[var(--byo-ink)]">{t("ابدأ", "Start")}</span>
+            <span className="num text-[12.5px] text-white/70">{t("من", "from")} {money(first.price - (first.discount ?? 0))}</span>
+          </span>
+        </span>
+      </button>
+      {items.length > 1 ? (
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+          {items.slice(1).map((i) => (
+            <button key={i.id} type="button" onClick={() => onGo(i)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[13px] font-bold">🧩 {t("ركّب", "Build")} {nmL(i.name, lang)}</button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Badges({ i, t }: { i: MenuItem; t: T }) {
   const st = useContext(StatsCtx);
-  if (useContext(LookCtx).badges === false) return null;
+  const byo = useContext(ByoCtx).includes(i.id);
+  if (useContext(LookCtx).badges === false) return byo ? <span className="inline-flex items-center gap-0.5 rounded-md bg-brass/15 px-1.5 py-0.5 text-[11px] font-black text-brass-text">🧩 {t("ركّبه بنفسك", "Build it")}</span> : null;
   const isNew = isNewItem(i);
   const hot = st.top.has(i.id) || !!i.tags?.includes("popular");
   const trend = !hot && st.trend.has(i.id);
-  if (!isNew && !hot && !trend) return null;
+  if (!isNew && !hot && !trend && !byo) return null;
   return (
     <span className="flex flex-wrap gap-1">
+      {byo ? <span className="inline-flex items-center gap-0.5 rounded-md bg-brass/15 px-1.5 py-0.5 text-[11px] font-black text-brass-text">🧩 {t("ركّبه بنفسك", "Build it")}</span> : null}
       {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
       {trend ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#7c3aed]/12 px-1.5 py-0.5 text-[11px] font-black text-[#6d28d9]"><TrendingUp className="size-3" />{t("ترند", "Trending")}</span> : null}
       {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
