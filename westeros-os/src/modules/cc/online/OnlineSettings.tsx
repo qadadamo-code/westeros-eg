@@ -1,12 +1,12 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
 import type { MenuLook, OnlineSetup } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
-import { Button, Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
@@ -41,10 +41,9 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   // اللوجو وبيانات النشاط بتتنسخ من ملف الشركة تلقائي (company/ShopSync)
   const url = restaurant?.slug ? shopUrl(restaurant.slug) : "";
   const channels = channelsOf(settings);
-  const chOpts = (kind: "delivery" | "takeaway") => [{ value: "", label: "أول قناة من النوع ده" }, ...channels.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }))];
   const tills = branches.filter((b) => !b.isCentral);
   const allItems = useLive("menuItems").data;
-  const [splitting, setSplitting] = useState(false);
+  const [, setSplitting] = useState(false);
   const plan = onlineChannelsPlan(channels, o);
   /** الأونلاين قناة بيع لحالها (Saqr 2026-12-19): الأصناف والخيارات المقفولة على القناة القديمة بتتقفل على الجديدة كمان، فالمنيو على اللينك ما بيتغيرش */
   const split = async () => {
@@ -76,6 +75,13 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       setSplitting(false);
     }
   };
+  // Saqr 12-27: قناة الأونلاين بتنعمل لحالها أول ما الموقع يشتغل، من غير ما حدا يختارها
+  const autoSplit = useRef(false);
+  useEffect(() => {
+    if (!o.on || readOnly || !plan.changed || !settings || !mfg || autoSplit.current) return;
+    autoSplit.current = true;
+    void split();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { toast({ tone: "warn", title: "انسخ اللينك يدوي" }); }
   };
@@ -154,20 +160,10 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           <Switch boxed label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
           <Switch boxed label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {o.delivery ? <Select label="قناة البيع لطلبات التوصيل" value={o.deliveryChannelId ?? ""} options={chOpts("delivery")} disabled={readOnly} onChange={(e) => void put({ deliveryChannelId: e.target.value || null })} /> : null}
-          {o.takeaway ? <Select label="قناة البيع لطلبات الاستلام" value={o.takeawayChannelId ?? ""} options={chOpts("takeaway")} disabled={readOnly} onChange={(e) => void put({ takeawayChannelId: e.target.value || null })} /> : null}
-          {tills.length > 1 ? <Select label="الفرع اللي بيستقبل الطلبات" value={o.branchId ?? ""} options={[{ value: "", label: "الفرع الرئيسي" }, ...tills.map((b) => ({ value: b.id, label: b.name.ar }))]} disabled={readOnly} onChange={(e) => void put({ branchId: e.target.value || null })} /> : null}
-        </div>
-        {plan.changed ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-primary-soft px-3 py-2.5">
-            <p className="min-w-0 flex-1 text-[13px]">الموقع شغال على نفس قناة الكاشير. خليه قناة بيع لحاله عشان تتحكم بالأصناف اللي تظهر أونلاين من غير ما تأثر على الكاشير (الأسعار بتضل زي ما هي).</p>
-            {!readOnly ? <Button size="sm" disabled={splitting} onClick={() => void split()}>{splitting ? "لحظة…" : "خلي الأونلاين قناة لحاله"}</Button> : null}
-          </div>
-        ) : (o.delivery && isOnlineCh(o.deliveryChannelId)) || (o.takeaway && isOnlineCh(o.takeawayChannelId)) ? (
-          <p className="text-[12.5px] text-ok">✓ الأونلاين قناة بيع لحاله: من المنيو افتح كارت الصنف ← «قنوات البيع المفعل فيها» أو جدول الأسعار، وشيل «أونلاين» عن الصنف اللي ما بدك يظهر.</p>
+        {(o.delivery && isOnlineCh(o.deliveryChannelId)) || (o.takeaway && isOnlineCh(o.takeawayChannelId)) ? (
+          <p className="text-[12.5px] text-ok">✓ الأونلاين قناة بيع لحاله (اتعملت تلقائي): من المنيو افتح كارت الصنف ← «قنوات البيع المفعل فيها» أو جدول الأسعار، وشيل «أونلاين» عن الصنف اللي ما بدك يظهر.</p>
         ) : null}
-        <p className="text-[12.5px] text-muted">منطقة التوصيل المربوطة بفرع بتروح لفرعها. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
+        <p className="text-[12.5px] text-muted">الطلب بيروح تلقائي لفرع منطقة الزبون، والاستلام الزبون بيختار فرعه. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
       </Card>
 
       <Card className="grid gap-3 p-4">
