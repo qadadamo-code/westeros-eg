@@ -31,3 +31,17 @@ export function incompleteLines(lines: OrderItem[], items: MenuItem[], groups: M
   }
   return out;
 }
+
+/** what a group starts with when the item opens (Saqr 2026-12-27): an option whose minimum qty is above 0 is picked by
+ *  itself at that qty, then the default options at 1 (or their minimum). The group's max caps the total (0 = no cap). */
+export function startPicks(g: Pick<ModifierGroup, "max">, groupMods: Pick<Modifier, "id" | "isDefault" | "available" | "minQty">[]): [string, number][] {
+  const out: [string, number][] = [];
+  let left = g.max > 0 ? g.max : Infinity;
+  const take = (m: Pick<Modifier, "id" | "minQty">) => {
+    const q = Math.min(Math.max(1, m.minQty ?? 0), left);
+    if (q > 0 && !out.some(([id]) => id === m.id)) { out.push([m.id, q]); left -= q; }
+  };
+  for (const m of groupMods) if (m.available && (m.minQty ?? 0) > 0) take(m);
+  for (const m of groupMods) if (m.available && m.isDefault) take(m);
+  return out;
+}

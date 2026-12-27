@@ -34,7 +34,7 @@ import { LoyaltyPanel } from "@/modules/marketing/guest/LoyaltyCardPage";
 import type { MenuLook, ShopAd } from "@/data/productionTypes";
 import { liveAds, popupDue } from "./ads";
 import { isVideo } from "../hall/media";
-import { groupNeed } from "@/modules/pos/requiredOptions";
+import { groupNeed, startPicks } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
@@ -1096,7 +1096,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
   useEffect(() => {
     if (!item) return;
     const init: Record<string, Record<string, number>> = {};
-    for (const g of itemGroups) init[g.id] = Object.fromEntries(mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).slice(0, Math.max(1, g.max || 1)).map((m) => [m.id, 1]));
+    for (const g of itemGroups) init[g.id] = Object.fromEntries(startPicks(g, mods.filter((m) => m.groupId === g.id)));
     setPicked(init);
     setQty(1);
     setNotes("");
