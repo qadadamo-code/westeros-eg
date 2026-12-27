@@ -10,7 +10,7 @@ body{max-width:430px;margin:0 auto;font-family:Tajawal,sans-serif;color:#1b1b1b;
 .cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 35%,rgba(0,0,0,.65))}
 .hero svg.art{position:absolute;inset:0;width:100%;height:100%;z-index:2}
-.brand{position:absolute;right:16px;bottom:72px;display:flex;align-items:center;gap:12px;z-index:5;pointer-events:none}
+.brand{position:absolute;right:16px;bottom:72px;display:flex;align-items:center;gap:12px;z-index:7;pointer-events:none}
 .lg{position:relative;width:62px;height:62px;border-radius:18px;background:#111;color:#f8bb18;display:grid;place-items:center;font:900 26px Tajawal;border:2px solid var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.4)}
 .brand b{display:block;font-size:26px;font-weight:900;text-shadow:0 2px 10px rgba(0,0,0,.5)}.brand small{font-size:13px;opacity:.95;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .greet{position:absolute;right:12px;left:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:16px;background:color-mix(in srgb,var(--acc) 82%,#000);border:1px solid rgba(255,255,255,.3);box-shadow:0 6px 18px rgba(0,0,0,.3)}
@@ -27,6 +27,11 @@ body{max-width:430px;margin:0 auto;font-family:Tajawal,sans-serif;color:#1b1b1b;
 .bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(402px,calc(100% - 28px));height:58px;border-radius:20px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:35}
 .bar .n{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:99px;background:rgba(255,255,255,.25);margin-inline-start:6px}
 .note{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:45;width:max-content;max-width:92%;background:rgba(0,0,0,.78);color:#fff;font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:12px;text-align:center;transition:opacity .6s}
+.av{position:absolute;left:18px;bottom:84px;z-index:7;width:46px;height:46px;border-radius:50%;background:#d9d4c7;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.av>svg.face{width:100%;height:100%;border-radius:50%}
+.hat{position:absolute;pointer-events:none;overflow:visible}
+.hat.top{left:50%;bottom:100%;transform:translate(-50%,0)}
+.hat.neck{left:50%;top:100%;transform:translate(-50%,-2px)}
 /* characters */
 .bub{opacity:0;transition:opacity .25s;pointer-events:none}.talk .bub{opacity:1}
 .hit{cursor:pointer}
@@ -93,7 +98,7 @@ ${bubble(0,-38,'اصحى يا نايم وحّد الدايم',170)}
 <g transform="translate(6 10)"><g class="stick fb"><path d="M0 0l-22 6" stroke="#e0ac69" stroke-width="5" stroke-linecap="round"/><path d="M-22 6l-6 -6" stroke="#6b4423" stroke-width="3" stroke-linecap="round"/></g></g>
 </g></g></g></g>`;
 const ramadanArt=`${zeina}${lantern(60,72,.9,0)}${lantern(330,60,1.1,1.2)}${lantern(370,90,.75,2)}
-<g transform="translate(44 150) scale(.7)"><path d="M14-30a32 32 0 1 0 0 60a26 26 0 1 1 0-60z" fill="#f6d27a"/></g>`;
+<g transform="translate(44 112) scale(.7)"><path d="M14-30a32 32 0 1 0 0 60a26 26 0 1 1 0-60z" fill="#f6d27a"/></g>`;
 /* ---- Christmas + NY ---- */
 const santa=`<g transform="translate(-60 136)"><g class="walkR"><g class="hit chr" data-say="1"><g class="step">
 ${bubble(0,-44,'هو هو هو! سنة سعيدة 🎁',150)}
@@ -161,13 +166,24 @@ hijri:{name:"راس السنة الهجرية",acc:"#13624f",gold:"#e9c46a",gree
 summer:{name:"الصيف",acc:"#0077b6",gold:"#ffd166",greet:"صيف حلو",sub:"مشروبك المثلج هدية مع كل وجبة",art:summerArt},
 winter:{name:"الشتاء",acc:"#2f5d8a",gold:"#bde0fe",greet:"دفّي حالك",sub:"شوربة اليوم ومشروبك السخن",art:winterArt}
 };
+
+/* hats: drawn above (or under, for the scarf) the logo and the customer photo, never over them */
+const HAT={
+ramadan:(w)=>`<svg class="hat top" width="${w}" height="${w*.5}" viewBox="0 0 100 50"><defs><linearGradient id="kf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d9d3c4"/></linearGradient></defs><path d="M12 48Q14 6 50 4Q86 6 88 48z" fill="url(#kf)" stroke="#b9b09a" stroke-width="1.5"/><path d="M14 40h72" stroke="#c9a24a" stroke-width="3"/><g fill="none" stroke="#c9a24a" stroke-width="1.6" opacity=".9"><path d="M30 30l5-8 5 8-5 8z"/><path d="M45 26l5-8 5 8-5 8z"/><path d="M60 30l5-8 5 8-5 8z"/></g><path d="M26 14q10-6 20-7" stroke="#fff" stroke-width="3" fill="none" opacity=".8" stroke-linecap="round"/></svg>`,
+xmasny:(w)=>`<svg class="hat top" width="${w*1.1}" height="${w*.7}" viewBox="0 0 110 70" style="transform:translate(-44%,6%) rotate(-8deg)"><path d="M14 58Q30 4 70 8Q96 14 100 40Q84 22 70 24Q56 30 92 58z" fill="#d62828"/><path d="M30 30Q44 14 66 14" stroke="#ff6b6b" stroke-width="4" fill="none" opacity=".6" stroke-linecap="round"/><rect x="8" y="52" width="90" height="15" rx="7.5" fill="#fff"/><circle cx="100" cy="42" r="8" fill="#fff"/></svg>`,
+hijri:()=>'',
+summer:(w)=>`<svg class="hat top" width="${w*1.15}" height="${w*.55}" viewBox="0 0 115 55" style="transform:translate(-50%,4%) rotate(-6deg)"><path d="M20 46Q22 8 58 6Q92 8 94 46z" fill="#0096c7"/><path d="M30 18Q58 4 86 18" stroke="#fff" stroke-width="4" fill="none"/><path d="M24 34Q58 22 92 34" stroke="#ffd166" stroke-width="4" fill="none"/><circle cx="58" cy="8" r="4" fill="#ffd166"/><path d="M60 44Q90 40 112 50Q90 56 60 52z" fill="#023e8a"/></svg>`,
+winter:(w)=>`<svg class="hat neck" width="${w*1.1}" height="${w*.36}" viewBox="0 0 110 36"><path d="M6 2Q55 16 104 2L104 14Q55 28 6 14z" fill="#e63946"/><path d="M6 8Q55 22 104 8" stroke="#fff" stroke-width="2.6" stroke-dasharray="6 5" fill="none"/><path d="M72 16l16-3 4 22h-16z" fill="#c1121f"/><path d="M77 29h14" stroke="#fff" stroke-width="2.6"/></svg>`
+};
+const FACE=`<svg class="face" viewBox="0 0 44 44"><rect width="44" height="44" fill="#cfc8b8"/><circle cx="22" cy="17" r="8" fill="#8d8473"/><path d="M6 44q16-22 32 0z" fill="#8d8473"/></svg>`;
 const sw=document.getElementById('sw'),hero=document.getElementById('hero');
 sw.innerHTML=Object.entries(T).map(([k,t])=>`<button data-k="${k}">${t.name}</button>`).join('');
 sw.onclick=e=>{const b=e.target.closest('button');if(b)set(b.dataset.k)};
 function set(k){const t=T[k],p=P[k],s=document.body.style;sw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
  s.setProperty('--acc',t.acc);s.setProperty('--gold',t.gold);s.setProperty('--pbg',p.pbg);s.setProperty('--pat',p.pat);
  hero.innerHTML=`<img class="cover" src="${COVER}" alt=""><div class="shade"></div><svg class="art" viewBox="0 0 390 310" preserveAspectRatio="xMidYMid slice">${t.art}</svg>
- <div class="brand"><span class="lg">W</span><div><b>وستروس</b><small>برجر وساندوتشات</small></div></div>
+ <div class="av" title="صورة الزبون">${FACE}${HAT[k](46)}</div>
+ <div class="brand"><span class="lg">W${HAT[k](62)}</span><div><b>وستروس</b><small>برجر وساندوتشات</small></div></div>
  <div class="greet"><span class="t">${t.greet}</span><small>${t.sub}</small><button class="ed" id="ed">✏️ عدّل</button></div>`;
  document.getElementById('ed').onclick=()=>{const on=hero.querySelector('.greet .t').isContentEditable;hero.querySelectorAll('.greet .t,.greet small').forEach(x=>x.contentEditable=String(!on));document.getElementById('ed').textContent=on?'✏️ عدّل':'✓ تمام';if(!on)hero.querySelector('.greet .t').focus()};}
 hero.addEventListener('click',e=>{const c=e.target.closest('.chr');if(!c)return;const mover=c.parentElement;c.classList.add('talk');mover.classList.add('paused');const st=c.querySelector('.step')||c;st.classList.remove('jump');void st.getBBox;st.classList.add('jump');clearTimeout(c._t);c._t=setTimeout(()=>{c.classList.remove('talk');mover.classList.remove('paused');st.classList.remove('jump')},2600)});
