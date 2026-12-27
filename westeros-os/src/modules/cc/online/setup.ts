@@ -360,11 +360,12 @@ export async function menuStats(repo: Repo, slug: string): Promise<MenuStats | n
   if (repo.kind === "local") return null;
   return rpc<MenuStats | null>(repo, "guest_menu_stats", { p_slug: slug }).catch(() => null);
 }
-/** the most ordered items: top 5 with at least 3 orders. With the menu items given (Saqr 2026-12-27): the top one in each category instead */
+/** the most ordered items: top 5 with at least 3 orders. With the menu items given (Saqr 2026-12-27): the most ordered item of each
+ *  category in the last 30 days (pop is a 30-day count from 0152), no minimum */
 export function topItems(st: MenuStats | null, items?: { id: string; categoryId: string }[]): Set<string> {
   if (!st) return new Set();
-  const sold = Object.entries(st.pop).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
-  if (!items) return new Set(sold.slice(0, 5).map(([id]) => id));
+  const sold = Object.entries(st.pop).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (!items) return new Set(sold.filter(([, n]) => n >= 3).slice(0, 5).map(([id]) => id));
   const cat = new Map(items.map((i) => [i.id, i.categoryId]));
   const best = new Map<string, string>();
   for (const [id] of sold) { const c = cat.get(id); if (c && !best.has(c)) best.set(c, id); }
