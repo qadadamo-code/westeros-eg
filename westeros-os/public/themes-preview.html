@@ -63,6 +63,30 @@ body{max-width:430px;margin:0 auto;font-family:Tajawal,sans-serif;color:#1b1b1b;
 .flag{transform-origin:50% 0;animation:flag 2.4s ease-in-out infinite}
 .camel{animation:camel 40s linear infinite}
 .paused,.paused *{animation-play-state:paused!important}
+
+.art3{position:absolute;inset:0;z-index:3;pointer-events:none}
+.e{position:absolute;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45));pointer-events:auto;user-select:none;-webkit-user-drag:none}
+.mv{position:absolute;pointer-events:auto;left:0}
+.mv .bub3{position:absolute;bottom:100%;left:50%;transform:translate(-50%,-4px);background:#fff;color:#222;font:800 13px Tajawal;padding:6px 10px;border-radius:12px;white-space:nowrap;opacity:0;transition:opacity .25s;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.mv .bub3::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff}
+.mv.talk .bub3{opacity:1}
+@keyframes goL{from{transform:translateX(110vw)}to{transform:translateX(-140px)}}
+@keyframes goR{from{transform:translateX(-160px)}to{transform:translateX(110vw)}}
+@keyframes hop{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+@keyframes beat{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(8deg) scale(1.08)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes shake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-1.5px) rotate(-1deg)}75%{transform:translateX(1.5px) rotate(1deg)}}
+@keyframes sip3{0%,55%,100%{transform:translate(0,0) rotate(0)}65%,88%{transform:translate(6px,-22px) rotate(28deg)}}
+@keyframes drive{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}20%{opacity:1}60%{transform:scale(1);opacity:1}100%{transform:scale(1.15);opacity:0}}
+@keyframes fall3{from{transform:translateY(-40px) rotate(0)}to{transform:translateY(340px) rotate(300deg)}}
+@keyframes pulse3{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.goL{animation:goL 20s linear infinite}.goR{animation:goR 18s linear infinite}
+.hop{animation:hop .55s ease-in-out infinite}.beat{animation:beat .35s ease-in-out infinite;transform-origin:50% 50%}
+.float{animation:float 3.4s ease-in-out infinite}.shake{animation:shake .2s linear infinite}.sip3{animation:sip3 4s ease-in-out infinite}
+.drive{animation:drive .3s ease-in-out infinite}.pop{animation:pop 2.6s ease-out infinite}.fall3{animation:fall3 linear infinite}.pulse3{animation:pulse3 3s ease-in-out infinite}
+.mv.talk,.mv.talk *{animation-play-state:paused}
+.mv.talk .beat,.mv.talk .hop{animation-play-state:running}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <nav class="sw" id="sw"></nav>
@@ -161,16 +185,53 @@ hijri:{name:"راس السنة الهجرية",acc:"#13624f",gold:"#e9c46a",gree
 summer:{name:"الصيف",acc:"#0077b6",gold:"#ffd166",greet:"صيف حلو",sub:"مشروبك المثلج هدية مع كل وجبة",art:summerArt},
 winter:{name:"الشتاء",acc:"#2f5d8a",gold:"#bde0fe",greet:"دفّي حالك",sub:"شوربة اليوم ومشروبك السخن",art:winterArt}
 };
+
+const E=n=>`https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/${encodeURI(n)}`;
+const I={santa:E('Santa claus/Default/3D/santa_claus_3d_default.png'),turban:E('Person wearing turban/Default/3D/person_wearing_turban_3d_default.png'),drum:E('Drum/3D/drum_3d.png'),snowman:E('Snowman/3D/snowman_3d.png'),cold:E('Cold face/3D/cold_face_3d.png'),cup:E('Hot beverage/3D/hot_beverage_3d.png'),suv:E('Sport utility vehicle/3D/sport_utility_vehicle_3d.png'),cool:E('Smiling face with sunglasses/3D/smiling_face_with_sunglasses_3d.png'),mosque:E('Mosque/3D/mosque_3d.png'),camel:E('Camel/3D/camel_3d.png'),moon:E('Crescent moon/3D/crescent_moon_3d.png'),tree:E('Christmas tree/3D/christmas_tree_3d.png'),gift:E('Wrapped gift/3D/wrapped_gift_3d.png'),fw:E('Fireworks/3D/fireworks_3d.png'),sun:E('Sun with face/3D/sun_with_face_3d.png'),beach:E('Beach with umbrella/3D/beach_with_umbrella_3d.png'),scarf:E('Scarf/3D/scarf_3d.png'),starc:E('Star and crescent/3D/star_and_crescent_3d.png'),palm:E('Palm tree/3D/palm_tree_3d.png'),flake:E('Snowflake/3D/snowflake_3d.png'),kaaba:E('Kaaba/3D/kaaba_3d.png'),popper:E('Party popper/3D/party_popper_3d.png')};
+const im=(k,st,cls='')=>`<img class="e ${cls}" src="${I[k]}" style="${st}" alt="" draggable="false">`;
+const fanousSvg=(x,y,s,d)=>`<svg style="position:absolute;left:${x}px;top:${y}px;width:${70*s}px;height:${150*s}px;overflow:visible" viewBox="-35 -70 70 150"><defs>
+<linearGradient id="fgL" x1="0" x2="1"><stop offset="0" stop-color="#5c3d0c"/><stop offset="1" stop-color="#a87a26"/></linearGradient>
+<linearGradient id="fgC" x1="0" x2="1"><stop offset="0" stop-color="#c8962e"/><stop offset=".45" stop-color="#fff0b8"/><stop offset="1" stop-color="#d4a53c"/></linearGradient>
+<linearGradient id="fgR" x1="0" x2="1"><stop offset="0" stop-color="#b8862b"/><stop offset="1" stop-color="#6b4a12"/></linearGradient>
+<radialGradient id="glass" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#fffbe6"/><stop offset=".45" stop-color="#ffd166"/><stop offset="1" stop-color="#e07a1f"/></radialGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#ffd166" stop-opacity=".55"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient></defs>
+<g class="swing fb" style="animation-delay:-${d}s"><line x1="0" y1="-70" x2="0" y2="-22" stroke="#c9a24a" stroke-width="1.6"/>
+<circle cy="18" r="34" fill="url(#halo)" class="glow"/>
+<circle cy="-24" r="4" fill="none" stroke="url(#fgC)" stroke-width="2.4"/>
+<path d="M-10-12q10-16 20 0z" fill="url(#fgC)"/><path d="M-16-12h32l-4 7h-24z" fill="url(#fgR)"/><path d="M-16-12h11l-1 7h-7z" fill="url(#fgL)"/>
+<path d="M-18-5h-3l5 48h5z" fill="url(#fgL)"/><path d="M18-5h3l-5 48h-5z" fill="url(#fgR)"/>
+<path d="M-18-5h36l-7 48h-22z" fill="url(#glass)" class="glow"/>
+<path d="M-18-5l7 48M18-5l-7 48M0-5v48M-9-5l-2 48M9-5l2 48" stroke="#7a5418" stroke-width="1.6" fill="none"/>
+<path d="M-12 8h24M-14 22h28" stroke="#7a5418" stroke-width="1.2" opacity=".7"/>
+<path d="M-14-3l3 40" stroke="#fff" stroke-width="2.4" opacity=".55" stroke-linecap="round"/>
+<path d="M-13 43h26l-3 7h-20z" fill="url(#fgC)"/><path d="M-8 50h16l-4 9h-8z" fill="url(#fgR)"/><circle cy="63" r="3.6" fill="url(#fgC)"/>
+</g></svg>`;
+const mover=(cls,dur,top,inner,say,extra='')=>`<div class="mv ${cls}" style="top:${top}px;animation-duration:${dur}s;${extra}" data-say><span class="bub3">${say}</span>${inner}</div>`;
+const flakes=n=>Array.from({length:n},(_,i)=>im('flake',`left:${(i*47)%380}px;top:0;width:${14+(i%3)*6}px;animation-duration:${7+(i%4)*2}s;animation-delay:-${(i*1.7)%9}s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))`,'fall3')).join('');
+const ART3={
+ramadan:`${fanousSvg(30,6,1,0)}${fanousSvg(320,-6,1.2,1.1)}${fanousSvg(270,14,.8,2)}${im('moon','left:110px;top:14px;width:64px','float')}${im('mosque','left:10px;top:150px;width:96px')}
+ ${mover('goL',22,88,`<div class="hop" style="position:relative;width:86px;height:92px">${im('turban','left:6px;top:0;width:74px')}${im('drum','left:-6px;top:46px;width:42px','beat')}</div>`,'اصحى يا نايم وحّد الدايم 🥁')}`,
+xmasny:`<div style="position:absolute;top:14px;left:0;right:0;text-align:center;font:700 46px 'Reem Kufi';color:#ffd54a;text-shadow:0 3px 0 #a66d00,0 8px 16px rgba(0,0,0,.5)">2027</div><div style="position:absolute;top:72px;left:0;right:0;text-align:center;font:700 15px 'Reem Kufi';color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)">سنة جديدة سعيدة</div>
+ ${im('fw','left:46px;top:8px;width:70px','pop')}${im('fw','left:280px;top:4px;width:60px;animation-delay:-1.2s','pop')}${im('tree','left:8px;top:140px;width:92px')}${im('gift','left:84px;top:188px;width:44px','float')}${flakes(10)}
+ ${mover('goR',18,96,`<div class="hop" style="position:relative;width:90px;height:96px">${im('santa','left:0;top:0;width:90px')}${im('gift','left:58px;top:52px;width:36px','float')}</div>`,'هو هو هو! سنة سعيدة 🎁')}`,
+hijri:`${im('starc','left:150px;top:10px;width:84px','float')}<div style="position:absolute;top:100px;left:0;right:0;text-align:center;font:700 30px 'Reem Kufi';color:#f1d28a;text-shadow:0 3px 0 #6b4f12,0 8px 16px rgba(0,0,0,.55)">عام ١٤٤٩ هجري</div>
+ ${im('mosque','left:8px;top:132px;width:104px')}${im('kaaba','left:300px;top:20px;width:58px','float')}
+ ${mover('goL',34,196,`<div style="position:relative;width:150px;height:70px">${im('camel','left:0;top:0;width:70px','hop')}${im('camel','left:72px;top:4px;width:62px;animation-delay:-.25s','hop')}</div>`,'هجرة مباركة 🌙')}`,
+summer:`${im('sun','left:300px;top:8px;width:80px','pulse3')}${im('palm','left:-8px;top:120px;width:96px')}${im('beach','left:70px;top:178px;width:62px')}
+ ${mover('goL',14,118,`<div class="drive" style="position:relative;width:120px;height:96px">${im('cool','left:30px;top:0;width:34px','hop')}${im('cool','left:62px;top:4px;width:30px;animation-delay:-.2s','hop')}${im('suv','left:0;top:16px;width:120px')}</div>`,'بيب بيب! عالبحر 🏖️')}`,
+winter:`${flakes(14)}${im('snowman','left:300px;top:10px;width:74px','float')}
+ ${[30,112].map((x,i)=>`<div class="mv" style="left:${x}px;top:120px" data-say><span class="bub3">برررر 🥶</span><div class="shake" style="position:relative;width:76px;height:96px">${im('cold','left:4px;top:0;width:66px')}${im('scarf','left:14px;top:52px;width:42px')}${im('cup','left:44px;top:50px;width:34px;animation-delay:-${i*2}s','sip3')}</div></div>`).join('')}`
+};
 const sw=document.getElementById('sw'),hero=document.getElementById('hero');
 sw.innerHTML=Object.entries(T).map(([k,t])=>`<button data-k="${k}">${t.name}</button>`).join('');
 sw.onclick=e=>{const b=e.target.closest('button');if(b)set(b.dataset.k)};
 function set(k){const t=T[k],p=P[k],s=document.body.style;sw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
  s.setProperty('--acc',t.acc);s.setProperty('--gold',t.gold);s.setProperty('--pbg',p.pbg);s.setProperty('--pat',p.pat);
- hero.innerHTML=`<img class="cover" src="${COVER}" alt=""><div class="shade"></div><svg class="art" viewBox="0 0 390 310" preserveAspectRatio="xMidYMid slice">${t.art}</svg>
+ hero.innerHTML=`<img class="cover" src="${COVER}" alt=""><div class="shade"></div><svg class="art" viewBox="0 0 390 310" preserveAspectRatio="xMidYMid slice">${k==='ramadan'?zeina:''}</svg><div class="art3">${ART3[k]}</div>
  <div class="brand"><span class="lg">W</span><div><b>وستروس</b><small>برجر وساندوتشات</small></div></div>
  <div class="greet"><span class="t">${t.greet}</span><small>${t.sub}</small><button class="ed" id="ed">✏️ عدّل</button></div>`;
  document.getElementById('ed').onclick=()=>{const on=hero.querySelector('.greet .t').isContentEditable;hero.querySelectorAll('.greet .t,.greet small').forEach(x=>x.contentEditable=String(!on));document.getElementById('ed').textContent=on?'✏️ عدّل':'✓ تمام';if(!on)hero.querySelector('.greet .t').focus()};}
-hero.addEventListener('click',e=>{const c=e.target.closest('.chr');if(!c)return;const mover=c.parentElement;c.classList.add('talk');mover.classList.add('paused');const st=c.querySelector('.step')||c;st.classList.remove('jump');void st.getBBox;st.classList.add('jump');clearTimeout(c._t);c._t=setTimeout(()=>{c.classList.remove('talk');mover.classList.remove('paused');st.classList.remove('jump')},2600)});
+hero.addEventListener('click',e=>{const m=e.target.closest('.mv');if(m){m.classList.add('talk');clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove('talk'),2600);return}const c=e.target.closest('.chr');if(!c)return;const mover=c.parentElement;c.classList.add('talk');mover.classList.add('paused');const st=c.querySelector('.step')||c;st.classList.remove('jump');void st.getBBox;st.classList.add('jump');clearTimeout(c._t);c._t=setTimeout(()=>{c.classList.remove('talk');mover.classList.remove('paused');st.classList.remove('jump')},2600)});
 setTimeout(()=>document.getElementById('note').style.opacity=0,6000);
 set('ramadan');
 </script></body></html>
