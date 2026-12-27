@@ -12,6 +12,7 @@ import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
 import { driverOf, methodOfOrder, methodsOf, driverKeeps, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
 import { RoadAlarm } from "./RoadAlarm";
+import { startOfDay } from "@/lib/time";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver, markDelivered, PROBLEMS, reportProblem, undoDelivered, undoPickUp } from "./ops";
 import { applyAction } from "@/modules/kitchen/ops";
@@ -42,6 +43,16 @@ export default function SupervisorPage() {
   const may = useMay();
   const canEdit = may("dispatch", "edit");
   const [sure, setSure] = useState<string | null>(null);
+  // Saqr 2026-12-27: طلبات من أيام فاتت لسه «في الطريق»: زر واحد يعلّمهم كلهم اتسلّموا (دوستين للتأكيد)
+  const dayStart = startOfDay().toISOString();
+  const stale = rows.filter((r) => r.stage === "road" && r.o.openedAt < dayStart);
+  const [sureAll, setSureAll] = useState(false);
+  const settleAll = async () => {
+    if (!sureAll) return setSureAll(true);
+    setSureAll(false);
+    for (const r of stale) await markDelivered(db, r.o);
+    toast({ tone: "success", title: `${stale.length} طلب اتسجلوا إنهم اتسلموا` });
+  };
   const admin = useDriversAdmin();
   // تقرير المندوبين (Saqr 2026-12-03): الفواتير اللي مع المندوب ومش مدفوعة، والخدمة اللي أخدها من خزنة المطعم
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
@@ -132,6 +143,13 @@ export default function SupervisorPage() {
           {canEdit ? <button type="button" onClick={() => { const v = !auto; setAuto(v); try { localStorage.setItem("cc.dispatch.auto", v ? "1" : "0"); } catch { /* */ } }} className={cn("rounded-full border px-3 py-1 text-[13px] font-semibold", auto ? "border-ok bg-ok text-white" : "border-line")}>{auto ? "🤖 التوزيع التلقائي شغال" : "🤖 توزيع تلقائي"}</button> : null}
         </span>
       </div>
+      {stale.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger bg-danger-soft px-3 py-2">
+          <AlertTriangle className="size-5 text-danger" />
+          <span className="flex-1 text-[14px] font-semibold">فيه <span className="num">{stale.length}</span> طلب من أيام فاتت لسه «في الطريق»: <span className="num">{stale.map((r) => `#${r.o.number}`).join("، ")}</span></span>
+          <button type="button" onClick={() => void settleAll()} className={cn("rounded-xl px-3 py-1.5 text-[14px] font-bold", sureAll ? "bg-ok text-white" : "border border-ok text-ok")}>{sureAll ? "دوس تاني للتأكيد ✓" : "✅ علّمهم كلهم اتسلموا"}</button>
+        </div>
+      ) : null}
       {/* غرفة العمليات: كل مرحلة بلونها وعددها */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[

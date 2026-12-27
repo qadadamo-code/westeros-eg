@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { DriverRules } from "@/data/types";
+import { startOfDay } from "@/lib/time";
 import { ring } from "../hall/alert";
 import { roadRing } from "./rules";
 import type { DRow } from "./useDispatch";
@@ -14,7 +15,9 @@ const SNOOZE_MIN = 10;
 
 export function RoadAlarm({ rows, rules, now, role, onOpen }: { rows: DRow[]; rules: DriverRules; now: number; role: "driver" | "supervisor"; onOpen: (id: string) => void }) {
   const [snooze, setSnooze] = useState<Record<string, number>>({});
-  const hot = rows.filter((r) => roadRing(r.o, r.stage, rules, now));
+  // طلبات الأيام اللي فاتت ليها زر لوحدها عند المشرف، ما بترنش
+  const dayStart = startOfDay().toISOString();
+  const hot = rows.filter((r) => r.o.openedAt >= dayStart && roadRing(r.o, r.stage, rules, now));
   const active = hot.filter((r) => !(snooze[r.o.id] > Date.now()));
   const key = active.map((r) => r.o.id).join("|");
   useEffect(() => {

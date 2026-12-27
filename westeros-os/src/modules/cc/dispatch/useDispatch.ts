@@ -50,11 +50,13 @@ export function useDispatch(days = 1) {
   const br = scope ? { branchId: scope.length === 1 ? scope[0] : scope } : {};
   const recent = useLive("orders", { where: { mode: "delivery", ...br }, gte: { openedAt: since } }).data;
   const older = useLive("orders", { where: { mode: "delivery", status: "open", ...br } }).data;
+  // Saqr 2026-12-27: طلب من يوم فات لسه «في الطريق» (فاتورته اتقفلت) يفضل ظاهر لحد ما يتعلّم اتسلّم
+  const onRoad = useLive("orders", { where: { mode: "delivery", deliveryStatus: "picked_up", ...br } }).data;
   const orders = useMemo(() => {
     const m = new Map<string, Order>();
-    for (const o of [...recent, ...older]) if (o.status !== "void") m.set(o.id, o);
+    for (const o of [...recent, ...older, ...onRoad]) if (o.status !== "void") m.set(o.id, o);
     return [...m.values()];
-  }, [recent, older]);
+  }, [recent, older, onRoad]);
   const checkIds = [...new Set(orders.map((o) => o.checkId).filter((x): x is string => !!x))];
   const checks = useLive("checks", { where: { id: checkIds.length ? checkIds : ["-"] } }, { enabled: checkIds.length > 0 }).data;
   const items = useLive("orderItems", { where: { orderId: orders.length ? orders.map((o) => o.id) : ["-"] } }, { enabled: orders.length > 0 }).data;
