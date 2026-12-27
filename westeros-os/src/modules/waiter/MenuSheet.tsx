@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { fixGroup } from "@/modules/pos/requiredOptions";
 import { ChevronLeft, ChevronRight, Minus, Plus, Search, Send, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { DiningTable, MenuItem, Modifier } from "@/data/types";
@@ -89,7 +90,7 @@ export function MenuSheet({ open, onClose, table, guests }: { open: boolean; onC
       {config ? (
         <ItemConfig
           item={config}
-          groups={groups.filter((g) => config.modifierGroupIds.includes(g.id)).sort((a, b) => config.modifierGroupIds.indexOf(a.id) - config.modifierGroupIds.indexOf(b.id))}
+          groups={groups.filter((g) => config.modifierGroupIds.includes(g.id)).sort((a, b) => config.modifierGroupIds.indexOf(a.id) - config.modifierGroupIds.indexOf(b.id)).map((g) => fixGroup(g, mods))}
           mods={mods}
           guests={guests}
           onBack={() => setConfig(null)}

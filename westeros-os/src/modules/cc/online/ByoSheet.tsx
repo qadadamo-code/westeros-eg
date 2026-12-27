@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, RotateCcw, ShoppingBag } from "luc
 import type { MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import type { OnlineByo } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
-import { groupNeed } from "@/modules/pos/requiredOptions";
+import { fixGroup, groupNeed } from "@/modules/pos/requiredOptions";
 import { ART_H, LayerArt, LayerThumb, byoAccent } from "./ByoArt";
 import { KIND_H, byoMax, lookOf, stackOf, type ByoLayer } from "./byo";
 import { unitPrice } from "./setup";
@@ -25,7 +25,7 @@ export function ByoSheet({ item, groups, mods: modsIn, offMods, byo, t, lang, mo
 }) {
   const nm = (n: unknown) => nmL(n, lang);
   const mods = useMemo(() => { const off = new Set(offMods ?? []); return modsIn.filter((m) => !off.has(m.id)); }, [modsIn, offMods]);
-  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && mods.some((m) => m.groupId === g.id)) : []), [item, groups, mods]);
+  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && mods.some((m) => m.groupId === g.id)).map((g) => fixGroup(g, modsIn)) : []), [item, groups, mods, modsIn]);
   const defaults = (): Picked => Object.fromEntries(itemGroups.map((g) => [g.id, Object.fromEntries(mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).slice(0, Math.max(1, g.max || 1)).map((m) => [m.id, 1]))]));
   const [picked, setPicked] = useState<Picked>({});
   const [tab, setTab] = useState(0);

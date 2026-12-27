@@ -31,3 +31,11 @@ export function incompleteLines(lines: OrderItem[], items: MenuItem[], groups: M
   }
   return out;
 }
+
+/** the group's real pick limit (Saqr 2026-12-27): «خيار واحد» is always 1 even if the stored max is 0, and a
+ *  «أكتر من خيار» group with max 0 means as many as it has options. */
+export function fixGroup<G extends Pick<ModifierGroup, "id" | "max" | "multi">>(g: G, mods: Pick<Modifier, "groupId">[]): G {
+  const single = g.multi === false || (g.multi == null && g.max <= 1);
+  const max = single ? 1 : g.max > 0 ? g.max : Math.max(1, mods.filter((m) => m.groupId === g.id).length);
+  return max === g.max ? g : { ...g, max };
+}

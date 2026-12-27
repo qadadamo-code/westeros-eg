@@ -1,5 +1,5 @@
 /** Modifiers, notes and qty for one item before it goes on the ticket. */
-import { groupNeed } from "../requiredOptions";
+import { fixGroup, groupNeed } from "../requiredOptions";
 import { offModsOf } from "@/data/channels";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -45,7 +45,7 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
   const mfgLists = listsOf(useLive("mfgSettings").data[0]);
   const offList = mfgLists.itemOffMods;
   const mods = useMemo(() => { const off = offModsOf(offList, item?.id, channelId); return off.size ? modsIn.filter((m) => !off.has(m.id)) : modsIn; }, [modsIn, offList, item?.id, channelId]);
-  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && (mods.some((m) => m.groupId === g.id) || !modsIn.some((m) => m.groupId === g.id))) : []), [item, groups, mods, modsIn]);
+  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && (mods.some((m) => m.groupId === g.id) || !modsIn.some((m) => m.groupId === g.id))).map((g) => fixGroup(g, modsIn)) : []), [item, groups, mods, modsIn]);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");

@@ -34,7 +34,7 @@ import { LoyaltyPanel } from "@/modules/marketing/guest/LoyaltyCardPage";
 import type { MenuLook, ShopAd } from "@/data/productionTypes";
 import { liveAds, popupDue } from "./ads";
 import { isVideo } from "../hall/media";
-import { groupNeed } from "@/modules/pos/requiredOptions";
+import { fixGroup, groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
@@ -1088,7 +1088,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
 }) {
   const nm = (n: unknown) => nmL(n, lang);
   const mods = useMemo(() => { const off = new Set(offMods ?? []); return modsIn.filter((m) => !off.has(m.id)); }, [modsIn, offMods]);
-  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && mods.some((m) => m.groupId === g.id)) : []), [item, groups, mods]);
+  const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && mods.some((m) => m.groupId === g.id)).map((g) => fixGroup(g, modsIn)) : []), [item, groups, mods, modsIn]);
   const [picked, setPicked] = useState<Record<string, Record<string, number>>>({});
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");
