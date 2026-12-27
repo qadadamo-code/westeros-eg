@@ -119,7 +119,7 @@ function Log({ rows, setup, members, lists, approver, canEdit }: { rows: GuestFe
         <StatTile index={1} tone="danger" label="🔴 محتاج تواصل" value={String(count("need"))} />
         <StatTile index={2} tone="warn" label="🟡 جاري / مستني موافقة" value={String(count("doing") + count("wait"))} />
         <StatTile index={3} tone="ok" label="🟢 اتقفل أو حلو" value={String(count("closed") + count("good"))} />
-        <StatTile index={4} tone="info" label="الأكل · الخدمة · المندوب" value={`${avgOf("kitchen")} · ${avgOf("service")} · ${avgOf("driver")}`} />
+        <StatTile index={4} tone="info" label="🍔 أكل · 🤝 خدمة · 🛵 مندوب" value={<span className="num text-[22px]" dir="ltr">{avgOf("kitchen")} · {avgOf("service")} · {avgOf("driver")}</span>} />
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Segmented<"all" | CareState> size="sm" label="الحالة" value={st} onChange={setSt} options={[
@@ -311,7 +311,7 @@ function BlameBox({ f, setup, people, care, by, approver, canEdit, run }: { f: G
           <div key={p.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-1.5 text-[14px]">
             <span>{p.name} <span className="text-[12px] text-muted">{p.cat ? BLAME_LABEL[p.cat] : ""}</span></span>
             {approver && b.status === "pending" ? (
-              <input type="number" aria-label={`نقاط ${p.name}`} value={p.pts} onChange={(e) => setEdit(list.map((x, j) => (j === i ? { ...x, pts: Math.min(0, Math.round(Number(e.target.value) || 0)) } : x)))} className="num h-8 w-20 rounded-lg border border-line bg-surface px-2 text-center" />
+              <input type="number" dir="ltr" aria-label={`نقاط ${p.name}`} value={p.pts} onChange={(e) => setEdit(list.map((x, j) => (j === i ? { ...x, pts: Math.min(0, Math.round(Number(e.target.value) || 0)) } : x)))} className="num h-8 w-20 rounded-lg border border-line bg-surface px-2 text-center" />
             ) : <span className="num font-black text-danger">{p.pts}</span>}
           </div>
         ))}
@@ -347,7 +347,7 @@ function BlameBox({ f, setup, people, care, by, approver, canEdit, run }: { f: G
               return (
                 <label key={p.id} className={cn("flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[14px]", on ? "border-danger bg-danger-soft" : "border-line")}>
                   <span className="flex items-center gap-2"><input type="checkbox" checked={on} onChange={() => toggle(p)} className="size-4" />{p.name}<span className="text-[11.5px] text-muted">{p.cat ? BLAME_LABEL[p.cat] : ""}{p.kind === "driver" ? " (مندوب)" : ""}</span></span>
-                  {on ? <input type="number" aria-label={`نقاط ${p.name}`} value={pick[p.id]} onClick={(e) => e.preventDefault()} onChange={(e) => setPick({ ...pick, [p.id]: Math.min(0, Math.round(Number(e.target.value) || 0)) })} className="num h-8 w-16 rounded-lg border border-line bg-surface px-1 text-center" /> : null}
+                  {on ? <input type="number" dir="ltr" aria-label={`نقاط ${p.name}`} value={pick[p.id]} onClick={(e) => e.preventDefault()} onChange={(e) => setPick({ ...pick, [p.id]: Math.min(0, Math.round(Number(e.target.value) || 0)) })} className="num h-8 w-16 rounded-lg border border-line bg-surface px-1 text-center" /> : null}
                 </label>
               );
             })}
@@ -538,7 +538,7 @@ function Questions({ readOnly }: { readOnly: boolean }) {
             <span className="font-bold">النقاط:</span>
             {q.weights.map((w, n) => (
               <label key={n} className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1"><span className="num">{n + 1}★</span>
-                <input type="number" disabled={readOnly} aria-label={`نقاط ${n + 1} نجوم`} value={w} onChange={(e) => putQ(i, { weights: q.weights.map((x, j) => (j === n ? Math.round(Number(e.target.value) || 0) : x)) as RateQ["weights"] })} className={cn("num h-7 w-12 rounded border border-line bg-surface text-center", w > 0 ? "text-ok" : w < 0 ? "text-danger" : "")} />
+                <input type="number" dir="ltr" disabled={readOnly} aria-label={`نقاط ${n + 1} نجوم`} value={w} onChange={(e) => putQ(i, { weights: q.weights.map((x, j) => (j === n ? Math.round(Number(e.target.value) || 0) : x)) as RateQ["weights"] })} className={cn("num h-7 w-12 rounded border border-line bg-surface text-center", w > 0 ? "text-ok" : w < 0 ? "text-danger" : "")} />
               </label>
             ))}
           </div>
