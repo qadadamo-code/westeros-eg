@@ -49,7 +49,8 @@ export function priceItems(items: OrderItem[], opts: { mode: OrderMode; tax: Tax
         qty: i.qty,
         unitPrice: toAmount(lineUnitPrice(i)),
         category: i.stationId ?? "food",
-        discount: i.discount ? toAmount(i.discount) : undefined,
+        // a line discount never above the line (Saqr 2026-12-27 order 65 «invalid discount» opened no more): clamp instead of crashing the screen
+        discount: i.discount > 0 ? toAmount(Math.min(i.discount, Math.round(lineUnitPrice(i) * i.qty)) as Units) : undefined,
         vatExempt: opts.vatExemptItemIds?.has(i.itemId) ?? false,
       })),
       discount: opts.discount ? (opts.discount.kind === "percent" ? { kind: "percent", rate: opts.discount.rate } : { kind: "amount", value: toAmount(opts.discount.value) }) : undefined,
