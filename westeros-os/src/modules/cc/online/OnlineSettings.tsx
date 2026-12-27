@@ -1,6 +1,6 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
 import { lazy, Suspense, useState } from "react";
-import { Check, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -11,7 +11,7 @@ import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
 import { listsOf } from "../lib";
-import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl } from "./setup";
+import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from "./setup";
 import { itemChKey } from "@/data/channels";
 import { payOf } from "./shopKit";
 
@@ -29,6 +29,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   const zones = useLive("deliveryZones").data.filter((z) => z.active);
   const menu = useMenu();
   const o = onlineOf(listsOf(mfg));
+  const siteCats = siteCatOrder(menu.cats, o.catOrder);
   const [copied, setCopied] = useState(false);
   const look: MenuLook = o.look ?? {};
   const setLook = (p: Partial<MenuLook>) => put({ look: { ...look, ...p } });
@@ -214,16 +215,22 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
       </Card>
 
       <Card className="grid gap-3 p-4">
-        <Head title="المنيو على اللينك" help="اختار الفئات اللي تظهر. لو مفيش ولا فئة متعلّمة، كل فئات المنيو بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
-        <div className="flex flex-wrap gap-2">
-          {menu.cats.map((c) => {
+        <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وشيل العلامة عن اللي ما بدك تظهر. لو ولا فئة متعلّمة، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
+        <div className="grid gap-1.5">
+          {siteCats.map((c, i) => {
             const on = o.catIds.includes(c.id);
+            const move = (d: number) => { const ids = siteCats.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; void put({ catOrder: ids }); };
             return (
-              <button key={c.id} type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
-                className={cn("inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-semibold", on ? "border-primary bg-primary-soft text-primary" : "border-line bg-surface")}>
-                {on ? <Check className="size-4" /> : null}
-                {c.name.ar || c.name.en}
-              </button>
+              <div key={c.id} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
+                <span className="num w-6 text-center text-[12px] font-bold text-muted">{i + 1}</span>
+                <button type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
+                  className={cn("inline-flex h-9 flex-1 items-center gap-2 rounded-lg px-2 text-start text-[13.5px] font-semibold", on ? "text-primary" : "")}>
+                  <span className={cn("grid size-5 place-items-center rounded-md border-2", on ? "border-primary bg-primary text-white" : "border-line-strong")}>{on ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
+                  {c.name.ar || c.name.en}
+                </button>
+                <button type="button" aria-label="لفوق" disabled={readOnly || i === 0} onClick={() => move(-1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronUp className="size-4" /></button>
+                <button type="button" aria-label="لتحت" disabled={readOnly || i === siteCats.length - 1} onClick={() => move(1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronDown className="size-4" /></button>
+              </div>
             );
           })}
         </div>

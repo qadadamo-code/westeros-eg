@@ -277,6 +277,8 @@ export interface OnlineSetup {
   welcome: string;
   /** categories shown; empty = all */
   catIds: string[];
+  /** ترتيب الفئات على الموقع (Saqr 12-27); missing ids follow in the menu order */
+  catOrder?: string[];
   payCard: boolean;
   /** لوجو العلامة التجارية (منسوخ من ملف الشركة) عشان الموقع اللي من غير دخول يقدر يعرضه */
   logo?: string | null;

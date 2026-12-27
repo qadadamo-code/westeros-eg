@@ -304,7 +304,7 @@ export function shopMenu(shop: Shop, mode: "delivery" | "takeaway", branchId: st
   const groups = shop.groups.filter((g) => on(g) && !off.has(g.id));
   const gids = new Set(groups.map((g) => g.id));
   const mods = modsAtLevel(shop.lists, branchId, shop.mods.filter((m) => gids.has(m.groupId)), lv);
-  return { channel, cats: cats.filter((c) => items.some((i) => i.categoryId === c.id)), items, groups, mods };
+  return { channel, cats: siteCatOrder(cats.filter((c) => items.some((i) => i.categoryId === c.id)), shop.online.catOrder), items, groups, mods };
 }
 
 /** one unit of an item with its options (item discount and option discount off) */
@@ -428,4 +428,11 @@ export function onlineChannelsPlan(channels: SalesChannelDef[], o: Pick<OnlineSe
     else patch.takeawayChannelId = def.id;
   }
   return { next, moved, patch, changed: moved.length > 0 };
+}
+
+/** ترتيب الفئات على الموقع (Saqr 12-27): اللي في catOrder بترتيبه، والباقي بعدها بترتيب المنيو */
+export function siteCatOrder<C extends { id: string }>(cats: C[], order: string[] | undefined): C[] {
+  if (!order?.length) return cats;
+  const at = new Map(order.map((id, i) => [id, i]));
+  return cats.map((c, i) => ({ c, k: at.get(c.id) ?? order.length + i })).sort((a, b) => a.k - b.k).map((x) => x.c);
 }
