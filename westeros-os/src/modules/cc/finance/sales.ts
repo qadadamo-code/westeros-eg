@@ -19,7 +19,8 @@ export const PAY_KEYS = ["wallet.card", "wallet.instapay", "wallet.vodafone", "a
 
 export interface SalesPay { accountId: string; amount: Units }
 /** رسوم توصيل طريقة توصيل في اليوم، والمندوب لما الرسوم لصالحه */
-export interface SalesDeliveryFee { methodId: string; driverId: string | null; amount: Units }
+/** cover = خصم عروض التوصيل اللي المطعم بيتحمّله (Saqr 2026-12-27): حصة المندوب بتتحسب من amount + cover، والفرق مصروف تسويق */
+export interface SalesDeliveryFee { methodId: string; driverId: string | null; amount: Units; cover?: Units }
 export interface SalesInput {
   shift: string;
   /** posting key → what was sold on the channel, before discounts */
@@ -84,6 +85,8 @@ export interface SalesAccounts {
   channel: (key: string) => string; fees: string; discounts: string; returns: string; vat: string; tips: string; diff: string;
   /** the account the beneficiary's share of delivery line i is credited to (a current liability or the driver's account) */
   feeParty?: (i: number) => string;
+  /** إعلانات وتسويق: what the restaurant pays the driver for a delivery offer it bears */
+  promo?: string;
 }
 /** القيد: what was collected against the sales of each channel, the tax and the staff's tips; the over or short closes it. */
 export function salesLines(v: SalesInput, ids: SalesAccounts, branchId: string | null, methods: DeliveryMethod[] = []): FinLine[] {
@@ -100,11 +103,14 @@ export function salesLines(v: SalesInput, ids: SalesAccounts, branchId: string |
   (v.delivery ?? []).forEach((l, i) => {
     const m = methods.find((x) => x.id === l.methodId);
     const net = t.deliveryFees[i];
-    if (!m || !net) return;
-    const { party } = feeSplit(m, net);
+    const cover = ids.promo && l.cover ? (v.inclusive ? Math.round((l.cover * 10_000) / (10_000 + v.vatBp)) : l.cover) : 0;
+    if (!m || (!net && !cover)) return;
+    const own = feeSplit(m, net as Units).party;
+    const party = cover ? feeSplit(m, (net + cover) as Units).party : own;
     if (!party || !ids.feeParty) return;
-    feeRevenue -= party;
+    feeRevenue -= own;
     lines.push({ account: ids.feeParty(i), debit: 0, credit: party, memo: `رسوم توصيل ${m.name} لصالح ${m.beneficiary === "company" ? m.company || m.name : BENEFICIARY_LABEL[m.beneficiary]}`, ...b });
+    if (party > own && ids.promo) lines.push({ account: ids.promo, debit: party - own, credit: 0, memo: `عروض التوصيل: الخصم على المطعم (${m.name})`, ...b });
   });
   if (feeRevenue) lines.push({ account: ids.fees, debit: 0, credit: feeRevenue, memo: "رسوم التوصيل", ...b });
   if (t.vat) lines.push({ account: ids.vat, debit: 0, credit: t.vat, memo: "ضريبة القيمة المضافة", ...b });
@@ -143,7 +149,7 @@ export async function deliveryParties(db: Db, v: Pick<SalesInput, "delivery" | "
   }
   return { delivery, partyIds };
 }
-export const salesIds = (j: Ctx, partyIds: string[]): SalesAccounts => ({ channel: (k) => idOf(j, k), fees: idOf(j, "sales.fees"), discounts: idOf(j, "sales.discounts"), returns: idOf(j, "sales.returns"), vat: idOf(j, "vat.output"), tips: idOf(j, "tips.payable"), diff: idOf(j, "cash.diff"), feeParty: (i) => partyIds[i] });
+export const salesIds = (j: Ctx, partyIds: string[]): SalesAccounts => ({ channel: (k) => idOf(j, k), fees: idOf(j, "sales.fees"), discounts: idOf(j, "sales.discounts"), returns: idOf(j, "sales.returns"), vat: idOf(j, "vat.output"), tips: idOf(j, "tips.payable"), diff: idOf(j, "cash.diff"), feeParty: (i) => partyIds[i], promo: (() => { try { return idOf(j, "exp.marketing"); } catch { return undefined; } })() });
 
 /** ملخص مبيعات: one document and one entry for a branch's day (or one shift of it). */
 export async function postSalesDay(db: Db, v: { date: string; branchId: string | null } & SalesInput, actor: Actor): Promise<FinDoc> {

@@ -79,7 +79,7 @@ import { useChannelName } from "./channelName";
 import { openCashDrawer } from "./drawer";
 import { opensDrawer, payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
-import { collectMode, DRIVER, driverOf, feeSplit, methodOfOrder, methodsOf, shareOf, driverKeeps, takenAtTill } from "@/modules/cc/finance/delivery";
+import { collectMode, DRIVER, driverOf, feeBasis, feeSplit, methodOfOrder, methodsOf, shareOf, driverKeeps, takenAtTill } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
@@ -230,7 +230,7 @@ export default function Register() {
       seen.add(c.id);
       sum += Math.max(0, c.total - (c.paid ?? 0));
       const m = methodOfOrder(methods, o);
-      if (m && o.deliveryFee) sum -= takenAtTill(m, o.deliveryFee);
+      if (m && feeBasis(o)) sum -= takenAtTill(m, feeBasis(o));
     }
     return Math.max(0, sum);
   }, [openDeliveryOrders, openChecks, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -283,7 +283,8 @@ export default function Register() {
     const o = check ? orders.find((x) => x.mode === "delivery" && x.delivery?.providerId) ?? orders.find((x) => x.mode === "delivery") : null;
     const m = o ? methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o) : null;
     if (!o || !m) return null;
-    const { party } = feeSplit(m, o.deliveryFee);
+    // عرض على التوصيل: نصيب المندوب من الرسوم الأصلية لو الخصم على المطعم (Saqr 2026-12-27)
+    const { party } = feeSplit(m, feeBasis(o));
     const drv = o.driverId ? drivers.find((d) => d.id === o.driverId)?.name ?? "" : "";
     return { orderId: o.id, delivery: o.delivery, partner: !!m.partnerId && m.viaDriver !== false, fee: o.deliveryFee as Units, party: party as Units, pct: shareOf(m), to: m.beneficiary, mode: collectMode(m), who: m.beneficiary === "company" ? m.company.trim() || m.name : drv, provider: m.name };
   }, [check, orders, finSettings, drivers]);
@@ -1761,7 +1762,7 @@ export default function Register() {
         setDlg(null);
         if (d) void openWithPending(d); // skipped: the item tapped first still goes in; the number is asked again before the kitchen
       }} numbers={hall.pagers.numbers} busy={busyPagers(pagerOrders, pagerItems, order?.id, printOf(listsOf(mfgSettings), session.branchId).kitchenPrint)} current={(check ? order?.pager : draft.pager) ?? null} onPick={(n) => void onPager(n)} />
-      <DeliveryBoard feeShare={(o) => { const m = methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.flatMap((d) => [{ id: d.id, name: d.name }, ...(driverOf(d).memberId ? [{ id: driverOf(d).memberId!, name: d.name }] : [])])}
+      <DeliveryBoard feeShare={(o) => { const m = methodOfOrder(methodsOf((finSettings?.data ?? {}) as never), o); return m && feeBasis(o) ? driverKeeps(m, feeBasis(o)) : 0; }} open={dlg === "deliveries"} onClose={() => setDlg(null)} customers={customers} drivers={drivers.flatMap((d) => [{ id: d.id, name: d.name }, ...(driverOf(d).memberId ? [{ id: driverOf(d).memberId!, name: d.name }] : [])])}
         onHandover={drivers.length ? () => setDlg("handover") : undefined /* توريد المندوب من شاشة طلبات التوصيل (Saqr 2026-12-22) */}
         onPick={(c, isOpenCheck) => (isOpenCheck ? (setDlg(null), c.id === activeId ? undefined : leave(() => setActiveId(c.id))) : void showClosed(c))} />
       <HandoverDialog open={dlg === "handover"} onClose={() => setDlg(null)} shift={shift ?? null} device={device} />

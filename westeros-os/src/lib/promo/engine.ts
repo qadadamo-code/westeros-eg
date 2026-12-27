@@ -106,7 +106,10 @@ function compute(p: Promo, cart: PromoCart, used: Record<string, Units>): { line
   switch (p.type) {
     case "free_delivery": {
       if (cart.mode !== "delivery" || cart.deliveryFee <= 0) return "no_delivery";
-      return { lines: {}, delivery: cart.deliveryFee };
+      // value = what the guest still pays (0 = free delivery, more = a fixed delivery price)
+      const off = Math.max(0, cart.deliveryFee - Math.max(0, p.value || 0));
+      if (!off) return "no_delivery";
+      return { lines: {}, delivery: off };
     }
     case "percent": {
       if (!eligible.length) return "no_items";

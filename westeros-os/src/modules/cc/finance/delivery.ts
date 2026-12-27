@@ -111,6 +111,16 @@ export const takenAtTill = (m: DeliveryMethod, fee: Units): Units => (collectMod
  */
 export const driverKeeps = (m: DeliveryMethod, fee: Units): Units => (collectMode(m) === "daily" || (collectMode(m) === "monthly" && !!m.partnerId && m.viaDriver !== false) ? feeSplit(m, fee).party : (0 as Units));
 /** the beneficiary's share in percent; the restaurant's own fee has none */
+/**
+ * عرض على التوصيل (Saqr 2026-12-27): المندوب/الشركة بيتحاسبوا على الرسوم الأصلية، والخصم على المطعم مصروف تسويق.
+ * `promoCover` = الجزء من الخصم اللي المطعم بيتحمّله، و`feeBasis` = الرسوم اللي حصة المندوب بتتحسب منها.
+ */
+export const promoCover = (o: { delivery?: { promo?: { off: Units; by: string } | null } | null }): Units => {
+  const p = o.delivery?.promo;
+  if (!p || !(p.off > 0)) return 0 as Units;
+  return (p.by === "driver" ? 0 : p.by === "half" ? Math.round(p.off / 2) : p.off) as Units;
+};
+export const feeBasis = (o: { deliveryFee?: Units | null; delivery?: { promo?: { off: Units; by: string } | null } | null }): Units => ((o.deliveryFee ?? 0) + promoCover(o)) as Units;
 export const shareOf = (m: DeliveryMethod) => (m.beneficiary === "restaurant" ? 0 : Math.min(100, Math.max(0, m.sharePct)));
 
 /** نسبة التحصيل: what of a fee goes to the beneficiary (a current liability or the driver's account) and what is left for the revenue account. */

@@ -20,7 +20,7 @@ import { printOf } from "@/modules/cc/print/setup";
 import { queueNodePrint, viaStation } from "@/modules/cc/print/station";
 import { openCashDrawer } from "@/modules/pos/drawer";
 import { closeCheck, takePayment } from "@/modules/pos/sale";
-import { collectMode, DRIVER, driverOf, driverKeeps, methodOfOrder, methodsOf } from "../finance/delivery";
+import { collectMode, DRIVER, driverOf, driverKeeps, feeBasis, methodOfOrder, methodsOf } from "../finance/delivery";
 import { driverRulesOf } from "./rules";
 import { useDispatch, type DRow } from "./useDispatch";
 import { cashLevel, walletOf } from "./wallet";
@@ -78,12 +78,12 @@ function Inner({ onClose, shift, device }: { onClose: () => void; shift: Shift |
   const methods = methodsOf(useLive("finSettings").data[0]?.data ?? {});
   const mfg = useLive("mfgSettings").data[0] ?? null;
   const rules = driverRulesOf(printOf(listsOf(mfg), branchId).driverRules);
-  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); return m && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
+  const share = (o: Pick<DRow["o"], "delivery" | "deliveryFee" | "branchId">) => { const m = methodOfOrder(methods, o); const f = feeBasis(o); return m && f ? driverKeeps(m, f) : 0; };
   const list = (drivers.length ? drivers : allDrivers).map((d) => ({ d, w: walletOf(rows, d.id, share, { out: true }) })).sort((a, b) => b.w.cash - a.w.cash);
   const [pick, setPick] = useState<FinDoc | null>(null);
   const [busy, setBusy] = useState(false);
   // شركة توصيل باشتراك شهري (سبيد): المندوب خد نصيبها من الزبون، فبيتسجل على الطلب علشان يتخصم من الوردية ومش يتحسب في التسوية
-  const atTill = (o: DRow["o"]) => { const m = methodOfOrder(methods, o); return m && collectMode(m) === "monthly" && o.deliveryFee ? driverKeeps(m, o.deliveryFee) : 0; };
+  const atTill = (o: DRow["o"]) => { const m = methodOfOrder(methods, o); return m && collectMode(m) === "monthly" && feeBasis(o) ? driverKeeps(m, feeBasis(o)) : 0; };
   const w = pick ? list.find((x) => x.d.id === pick.id)?.w ?? null : null;
 
   const settle = async (pin: boolean) => {

@@ -21,7 +21,7 @@ import { setTableStatus } from "@/data/ops";
 import { priceItems, toTaxProfile } from "@/data/pricing";
 import type { DeliveryMethod } from "@/data/financeTypes";
 import type { CashMoveKind, Check, LedgerEntry, Localized, Order, Payment, PaymentMethod, Receipt, ReceiptBill, ReceiptBillLine, Settings, Shift } from "@/data/types";
-import { methodOfOrder, methodsOf, takenAtTill } from "@/modules/cc/finance/delivery";
+import { methodOfOrder, methodsOf, feeBasis, takenAtTill } from "@/modules/cc/finance/delivery";
 import type { MethodCount } from "./methodCount";
 import { fromAmount, toAmount, type Units } from "@/lib/money";
 import { loadRaw, saveRaw } from "@/lib/storage";
@@ -477,8 +477,8 @@ export function driverFeesOf(receipts: Pick<Receipt, "kind" | "checkId" | "payme
     if (r.kind !== "SC") continue;
     const o = orders.find((x) => x.checkId === r.checkId && x.mode === "delivery");
     const m = o ? methodOfOrder(methods, o) : null;
-    if (!o || !m || !o.deliveryFee) continue;
-    sum += takenAtTill(m, o.deliveryFee) || (o.delivery?.feeAtTill ?? 0);
+    if (!o || !m || !feeBasis(o)) continue;
+    sum += takenAtTill(m, feeBasis(o)) || (o.delivery?.feeAtTill ?? 0);
   }
   return sum as Units;
 }

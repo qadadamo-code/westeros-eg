@@ -361,6 +361,8 @@ export interface DeliveryInfo {
   feeAtTill?: Units | null;
   /** اتحاسب عليه في توريد المندوب (Saqr 2026-12-16): خدمة طلب مدفوع بغير الكاش اتحسبت للمندوب */
   handedAt?: string | null;
+  /** عرض على التوصيل (Saqr 2026-12-27): الخصم اللي نزل من الرسوم ومين بيتحمّله. المندوب بيتحاسب على fee + الجزء اللي على المطعم */
+  promo?: { off: Units; by: import("@/lib/promo/types").DeliveryBearer } | null;
 }
 
 export interface Order extends TenantRow {

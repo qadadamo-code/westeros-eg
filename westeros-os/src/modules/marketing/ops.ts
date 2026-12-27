@@ -303,6 +303,17 @@ export function inputFromApplied(applied: PromoRedemption[]): CheckPromoInput {
   return { codes, rewards, points };
 }
 
+/**
+ * عرض على التوصيل (Saqr 2026-12-27): الرسوم بتنزل على الفاتورة، والطلب بيشيل الخصم ومين بيتحمّله، علشان المندوب يتحاسب على
+ * الرسوم الأصلية والفرق يتسجل على المطعم مصروف تسويق.
+ */
+export function deliveryPromoPatch(order: Pick<Order, "deliveryFee" | "delivery">, result: Pick<PromoResult, "applied" | "deliveryDiscount">, promotions: Pick<Promotion, "id" | "limits">[]): Partial<Order> {
+  const off = Math.min(order.deliveryFee, result.deliveryDiscount) as Units;
+  const a = result.applied.find((x) => x.deliveryDiscount > 0);
+  const by = promotions.find((p) => p.id === a?.promotionId)?.limits?.deliveryBy ?? "restaurant";
+  return { deliveryFee: (order.deliveryFee - off) as Units, ...(order.delivery ? { delivery: { ...order.delivery, promo: { off, by } } } : {}) };
+}
+
 /** Removes every applied (unpaid) promo from a check, restoring manual line discounts and the delivery fee. */
 export async function clearCheckPromos(db: Db, checkId: string, opts: { noRecompute?: boolean } = {}) {
   const applied = await db.list("promoRedemptions", { where: { checkId, status: "applied" } });
@@ -314,7 +325,7 @@ export async function clearCheckPromos(db: Db, checkId: string, opts: { noRecomp
   const delivery = applied.reduce((a, r) => a + r.deliveryDiscount, 0);
   await Promise.all([
     ...items.filter((i) => share[i.id]).map((i) => db.update("orderItems", i.id, { discount: Math.max(0, i.discount - share[i.id]) })),
-    ...(delivery && orders[0] ? [db.update("orders", orders[0].id, { deliveryFee: orders[0].deliveryFee + delivery })] : []),
+    ...(delivery && orders[0] ? [db.update("orders", orders[0].id, { deliveryFee: orders[0].deliveryFee + delivery, ...(orders[0].delivery ? { delivery: { ...orders[0].delivery, promo: null } } : {}) })] : []),
     ...applied.map((r) => db.update("promoRedemptions", r.id, { status: "voided" })),
   ]);
   if (!opts.noRecompute) await recomputeCheck(db, checkId);
@@ -345,7 +356,7 @@ export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInp
   const ucs = codes.length ? await db.list("couponCodes", { where: { code: codes } }) : [];
   await Promise.all([
     ...items.filter((i) => result.lineDiscounts[i.id]).map((i) => db.update("orderItems", i.id, { discount: i.discount + result.lineDiscounts[i.id] })),
-    ...(result.deliveryDiscount && orders[0] ? [db.update("orders", orders[0].id, { deliveryFee: Math.max(0, orders[0].deliveryFee - result.deliveryDiscount) })] : []),
+    ...(result.deliveryDiscount && orders[0] ? [db.update("orders", orders[0].id, deliveryPromoPatch(orders[0], result, state.promotions))] : []),
     ...result.applied.map((a) => {
       const isReward = a.promotionId.startsWith("reward:");
       const isPoints = a.promotionId === "points";

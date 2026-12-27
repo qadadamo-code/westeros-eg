@@ -6,6 +6,7 @@ import type { Localized, Promotion } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major } from "@/lib/money";
 import { normalizeCode, referralCode, windowCheck, type PromoType } from "@/lib/promo";
+import type { DeliveryBearer } from "@/lib/promo/types";
 import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
 import { Help } from "@/modules/cc/Help";
@@ -18,7 +19,7 @@ export const TYPE_LABEL: Record<PromoType, Localized> = {
   amount: { ar: "خصم مبلغ", en: "Amount off" },
   bogo: { ar: "اشتري واحصل", en: "Buy X get Y" },
   combo: { ar: "كومبو بسعر", en: "Combo price" },
-  free_delivery: { ar: "توصيل مجاني", en: "Free delivery" },
+  free_delivery: { ar: "عرض على التوصيل (مجاني أو بسعر ثابت)", en: "Delivery offer (free or fixed price)" },
   free_item: { ar: "صنف مجاني", en: "Free item" },
 };
 const DAYS: Localized[] = [
@@ -40,7 +41,7 @@ export function describePromo(p: Pick<Promotion, "type" | "value" | "minSpend" |
     : p.type === "amount" ? L(`${m(p.value)} خصم`, `${m(p.value)} off`)
     : p.type === "bogo" ? L(`اشتري ${p.bogo?.buyQty ?? 1} وخد ${p.bogo?.getQty ?? 1} ${p.value >= 10_000 ? "مجانًا" : `بخصم ${p.value / 100}٪`}`, `Buy ${p.bogo?.buyQty ?? 1} get ${p.bogo?.getQty ?? 1} ${p.value >= 10_000 ? "free" : `${p.value / 100}% off`}`)
     : p.type === "combo" ? L(`كومبو بـ ${m(p.value)}`, `Combo for ${m(p.value)}`)
-    : p.type === "free_delivery" ? L("توصيل مجاني", "Free delivery")
+    : p.type === "free_delivery" ? (p.value ? L(`التوصيل بـ ${m(p.value)}`, `Delivery for ${m(p.value)}`) : L("توصيل مجاني", "Free delivery"))
     : L(`${p.value || 1} صنف مجاني`, `${p.value || 1} free item`);
   return [base, p.minSpend ? L(`فوق ${m(p.minSpend)}`, `over ${m(p.minSpend)}`) : null, p.maxDiscount ? L(`لحد ${m(p.maxDiscount)}`, `up to ${m(p.maxDiscount)}`) : null].filter(Boolean).join(" · ");
 }
@@ -223,6 +224,12 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
                 <NumberInput label={hl(L("اشتري", "Buy"), L("عدد القطع اللي الزبون لازم يشتريها من الأصناف المختارة.", "Units the guest must buy."))} value={d.bogo?.buyQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { getQty: 1 }), buyQty: Math.max(1, Math.round(n)) } })} />
                 <NumberInput label={hl(L("وخد", "Get"), L("عدد القطع اللي بياخدها بالخصم أو مجاناً.", "Units the guest gets discounted or free."))} value={d.bogo?.getQty ?? 1} onChange={(n) => set({ bogo: { ...(d.bogo ?? { buyQty: 1 }), getQty: Math.max(1, Math.round(n)) } })} />
                 <NumberInput label={hl(L("خصم على اللي بياخده", "Off the reward units"), L("١٠٠٪ يعني القطع دي مجاناً، ٥٠٪ يعني بنص السعر.", "100% = free, 50% = half price."))} value={d.value / 100} suffix="%" onChange={(n) => set({ value: Math.round(n * 100) })} hint={L("١٠٠٪ = مجانًا", "100% = free")} />
+              </>
+            ) : null}
+            {d.type === "free_delivery" ? (
+              <>
+                <MoneyInput label={hl(L("الزبون بيدفع للتوصيل", "Guest pays for delivery"), L("صفر = توصيل مجاني. أي مبلغ = التوصيل بسعر ثابت، والفرق عن رسوم المنطقة هو الخصم.", "0 = free delivery. Any amount = a fixed delivery price; the gap to the area fee is the discount."))} value={d.value} hint={L("٠ = مجاني", "0 = free")} onChange={(u) => set({ value: u })} />
+                <Select label={hl(L("مين بيتحمّل الخصم", "Who bears the discount"), L("المطعم: المندوب أو شركة التوصيل ياخدوا رسوم المنطقة كاملة والفرق يتسجل مصروف تسويق. المندوب: نصيبه من الرسوم بعد الخصم. بالنص: كل واحد نص الخصم.", "Restaurant: the driver gets the full area fee and the gap is a marketing expense. Driver: his share of the reduced fee. Half: split."))} value={d.limits?.deliveryBy ?? "restaurant"} onChange={(e) => set({ limits: { ...d.limits, deliveryBy: e.target.value as DeliveryBearer } })} options={[{ value: "restaurant", label: L("المطعم (المندوب ياخد رسومه كاملة)", "Restaurant (driver gets the full fee)") }, { value: "driver", label: L("المندوب", "Driver") }, { value: "half", label: L("بالنص", "Half each") }]} />
               </>
             ) : null}
             {d.type === "free_item" ? <NumberInput label={hl(L("عدد الأصناف المجانية", "Free units"), L("كام قطعة مجانية من الأصناف المختارة.", "How many free units of the chosen items."))} value={d.value || 1} onChange={(n) => set({ value: Math.max(1, Math.round(n)) })} /> : null}

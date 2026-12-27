@@ -2,6 +2,7 @@
  * تقارير التوصيل ونقاط المندوبين (Saqr 2026-12-11، التوصيل مرحلة 4):
  * أوقات كل مرحلة، الطلبات المتأخرة، المناطق، ساعات الذروة، القنوات والتطبيقات، وترتيب المندوبين بالنقاط.
  */
+import { feeBasis } from "@/modules/cc/finance/delivery";
 import type { Order } from "@/data/types";
 
 export type ROrder = Pick<Order, "id" | "number" | "openedAt" | "driverId" | "deliveryStatus" | "dispatch" | "delivery" | "deliveryFee" | "channelId" | "mode">;
@@ -42,7 +43,7 @@ export function byZone(orders: ROrder[]) {
     const area = (o.delivery?.area || "من غير منطقة").trim();
     const z = m.get(area) ?? { area, orders: 0, road: [], total: [], fees: 0 };
     z.orders++;
-    z.fees += o.deliveryFee ?? 0;
+    z.fees += feeBasis(o);
     const s = stageOf(o);
     if (s.road != null) z.road.push(s.road);
     if (s.total != null) z.total.push(s.total);
@@ -64,7 +65,7 @@ export function byChannel(orders: ROrder[], name: (o: ROrder) => string) {
     const n = name(o);
     const x = m.get(n) ?? { name: n, orders: 0, fees: 0 };
     x.orders++;
-    x.fees += o.deliveryFee ?? 0;
+    x.fees += feeBasis(o);
     m.set(n, x);
   }
   return [...m.values()].sort((a, b) => b.orders - a.orders);

@@ -8,7 +8,7 @@ import { useLive } from "@/data/hooks";
 import type { Units } from "@/lib/money";
 import { Card, CardHeader, EmptyState, Segmented } from "@/ui";
 import { ExportButton } from "../ui";
-import { collectMode, feeSplit, methodsOf } from "./delivery";
+import { collectMode, feeBasis, feeSplit, methodsOf } from "./delivery";
 import { fmt } from "./ui";
 import { useFinance } from "./useFinance";
 
@@ -23,7 +23,7 @@ export default function DeliveryFees() {
   const rows = useMemo(() => {
     const m = new Map<string, { month: string; id: string; name: string; count: number; fee: number; party: number }>();
     for (const o of orders) {
-      if (o.status === "void" || !o.deliveryFee) continue;
+      if (o.status === "void" || !feeBasis(o)) continue;
       const p = monthly.find((x) => x.id === o.delivery?.providerId);
       if (!p) continue;
       const month = o.openedAt.slice(0, 7);
@@ -31,7 +31,7 @@ export default function DeliveryFees() {
       const r = m.get(k) ?? { month, id: p.id, name: p.company.trim() || p.name, count: 0, fee: 0, party: 0 };
       r.count += 1;
       r.fee += o.deliveryFee;
-      r.party += feeSplit(p, o.deliveryFee as Units).party;
+      r.party += feeSplit(p, feeBasis(o)).party;
       m.set(k, r);
     }
     return [...m.values()].sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name, "ar"));

@@ -14,7 +14,7 @@ import type { PaymentMethod, Receipt, Shift } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { cairoDay, JournalError } from "./journal";
 import { journalContext, postSystem, type Actor } from "./journalOps";
-import { DRIVER, methodOfOrder, methodsOf, onInvoice } from "./delivery";
+import { DRIVER, methodOfOrder, methodsOf, onInvoice, promoCover } from "./delivery";
 import { countToleranceOf } from "./currency";
 import { openCustomerAccount } from "./customerCredit";
 import { partyAccount } from "./parties";
@@ -57,7 +57,7 @@ export function tillAccount(j: Ctx, branchId: string | null): FinAccount {
 }
 
 /** The summary of one shift, from its receipts (sales and returns) and its drawer count. */
-export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod, r?: Receipt, payMethodId?: string | null) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null } | null = () => null): SalesInput {
+export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "difference">, receipts: Receipt[], accountOf: (m: PaymentMethod, r?: Receipt, payMethodId?: string | null) => string, deliveryOf: (r: Receipt) => { methodId: string; driverId: string | null; cover?: Units } | null = () => null): SalesInput {
   const channels: Record<string, Units> = {};
   // رسوم التوصيل لكل مقدم خدمة (ومندوب): each is split between its beneficiary and the revenue (خدمة التوصيل)
   const delivery = new Map<string, SalesDeliveryFee>();
@@ -72,8 +72,8 @@ export function shiftSales(shift: Pick<Shift, "id" | "device" | "zNumber" | "dif
       const key = CHANNEL_OF[b.mode] ?? "sales.takeaway";
       channels[key] = (channels[key] ?? 0) + b.net + b.discount;
       discounts += b.discount;
-      const who = b.deliveryFee ? deliveryOf(r) : null;
-      if (who) { const k = `${who.methodId}|${who.driverId ?? ""}`; const l = delivery.get(k) ?? { methodId: who.methodId, driverId: who.driverId, amount: 0 }; l.amount += b.deliveryFee; delivery.set(k, l); }
+      const who = deliveryOf(r);
+      if (who && (b.deliveryFee || who.cover)) { const k = `${who.methodId}|${who.driverId ?? ""}`; const l = delivery.get(k) ?? { methodId: who.methodId, driverId: who.driverId, amount: 0, cover: 0 }; l.amount += b.deliveryFee; l.cover = ((l.cover ?? 0) + (who.cover ?? 0)) as Units; delivery.set(k, l); }
       else fees += b.deliveryFee;
       vat += b.vat + b.deliveryVat;
       tips += b.service + tip;
@@ -208,14 +208,16 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
       custAcc.set(r.checkId, (await openCustomerAccount(db, c)).id);
     }
     const accountOf = (m: PaymentMethod, r?: Receipt, pm?: string | null) => m === "customer" && r && custAcc.has(r.checkId) ? custAcc.get(r.checkId)! : (m !== "cash" && m !== "employee" && pm && pmAccount.get(pm) && j.byId.get(pmAccount.get(pm)!)?.active !== false && j.byId.has(pmAccount.get(pm)!) ? pmAccount.get(pm)! : m === "employee" && r && staffAcc.has(r.checkId) ? staffAcc.get(r.checkId)! : METHOD_KEY[m] ? linkedAccount(j, METHOD_KEY[m]!) : till);
-    const who = new Map<string, { methodId: string; driverId: string | null } | null>();
-    for (const r of receipts) if (r.kind === "SC" && r.bill.deliveryFee) {
+    const who = new Map<string, { methodId: string; driverId: string | null; cover: Units } | null>();
+    for (const r of receipts) if (r.kind === "SC" && (r.bill.deliveryFee || r.bill.mode === "delivery")) {
       const o = await orderOfCheck(r.checkId);
       const m = o ? methodOfOrder(methods, o) : undefined;
       if (!o || !m || !onInvoice(m)) { who.set(r.id, null); continue; }
       const name = o.driverId ? members.get(o.driverId) : null;
       const drv = drivers.find((d) => d.id === o.driverId) ?? (name ? drivers.find((d) => d.name.trim() === name.trim()) : undefined);
-      who.set(r.id, { methodId: m.id, driverId: m.beneficiary === "driver" ? drv?.id ?? null : null });
+      const cover = promoCover(o);
+      if (!r.bill.deliveryFee && !cover) { who.set(r.id, null); continue; }
+      who.set(r.id, { methodId: m.id, driverId: m.beneficiary === "driver" ? drv?.id ?? null : null, cover });
     }
     return { accountOf, deliveryOf: (r: Receipt) => who.get(r.id) ?? null };
   };

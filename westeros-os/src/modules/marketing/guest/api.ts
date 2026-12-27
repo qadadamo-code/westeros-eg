@@ -17,7 +17,7 @@ import { nowIso } from "@/lib/time";
 import { normalizePhone } from "@/modules/guest/api/service";
 import { canRefer, computeBalance, evaluatePromotions, expiryFor, nextTier, normalizeCode, publicFeed, referralCode, tierFor, windowCheck, type PromoResult, type PublicSponsored, type Tier } from "@/lib/promo";
 import type { CartLine } from "@/modules/guest/cart";
-import { isBirthdayWeek, rulesOf, sellGiftCard } from "../ops";
+import { deliveryPromoPatch, isBirthdayWeek, rulesOf, sellGiftCard } from "../ops";
 
 type Rpc = { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
 
@@ -159,7 +159,7 @@ export class PromoPublic {
     );
     if (!res.applied.length) return res;
     for (const i of items) if (res.lineDiscounts[i.id]) await this.repo.update("orderItems", i.id, { discount: i.discount + res.lineDiscounts[i.id] });
-    if (res.deliveryDiscount) await this.repo.update("orders", order.id, { deliveryFee: Math.max(0, order.deliveryFee - res.deliveryDiscount) });
+    if (res.deliveryDiscount) await this.repo.update("orders", order.id, deliveryPromoPatch(order, res, promotions));
     for (const a of res.applied) {
       const uc = ucs.find((u) => u.promotionId === a.promotionId);
       const p = promotions.find((x) => x.id === a.promotionId);

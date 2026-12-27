@@ -4,6 +4,7 @@
  *  - تطبيق: Dr البنك (الصافي) / Dr عمولة X (+ ضريبة العمولة على ضريبة المدخلات) / Dr خصومات X / Cr مستحقات X
  *  - شركة توصيل: Dr الخزينة أو البنك (اللي ورّدوه) / Dr مصروف توصيل X (رسومهم لو بتتخصم) / Cr مستحقات X
  */
+import { feeBasis } from "@/modules/cc/finance/delivery";
 import type { Db } from "@/data/hooks";
 import type { FinLine } from "@/data/financeTypes";
 import type { Units } from "@/lib/money";
@@ -28,7 +29,7 @@ export async function partnerOrders(db: Db, p: Partner, from: string, to: string
   const byId = new Map(checks.map((c) => [c.id, c]));
   return mine.map((o) => {
     const c = o.checkId ? byId.get(o.checkId) : undefined;
-    return { orderId: o.id, code: (o.externalRef ?? "").trim() || String(o.number), number: o.number, day: cairoDay(o.createdAt), total: c?.status === "void" ? 0 : c?.total ?? 0, deliveryFee: o.deliveryFee ?? 0, feeAtTill: o.delivery?.feeAtTill ?? 0 };
+    return { orderId: o.id, code: (o.externalRef ?? "").trim() || String(o.number), number: o.number, day: cairoDay(o.createdAt), total: c?.status === "void" ? 0 : c?.total ?? 0, deliveryFee: feeBasis(o), feeAtTill: o.delivery?.feeAtTill ?? 0 };
   }).sort((a, b) => a.day.localeCompare(b.day) || a.number - b.number);
 }
 

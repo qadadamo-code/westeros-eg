@@ -20,10 +20,13 @@ export type PromoType =
   | "bogo"
   /** a set of items for a fixed price (value = Units for one combo) */
   | "combo"
-  /** waives the delivery fee */
+  /** عرض على التوصيل: value = what the guest pays for delivery (0 = free) */
   | "free_delivery"
   /** N units of a target item free (value = number of free units) */
   | "free_item";
+
+/** مين بيتحمّل خصم التوصيل (Saqr 2026-12-27): المطعم (المندوب بياخد رسومه كاملة)، المندوب، أو بالنص */
+export type DeliveryBearer = "restaurant" | "driver" | "half";
 
 export interface PromoWindow {
   /** ISO, inclusive */
@@ -61,7 +64,7 @@ export interface PromotionRule {
   modes?: OrderMode[];
   firstOrderOnly?: boolean;
   /** salesChannels (Saqr 2026-12-22): ids of the sales channels (الحسابات > قنوات البيع) plus "qr" / "online"; empty = everywhere (kept in the limits json, no column) */
-  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null } | null;
+  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null; deliveryBy?: DeliveryBearer | null } | null;
   /** may combine with other stackable promotions */
   stackable: boolean;
   /** lower runs first */
