@@ -332,7 +332,16 @@ export async function clearCheckPromos(db: Db, checkId: string, opts: { noRecomp
 }
 
 /** Applies the evaluated result: line discounts (before tax), delivery waiver, "applied" redemption rows. */
-export async function applyToCheck(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel = "pos"): Promise<CheckPromoState> {
+// one apply at a time per check: two at once both added the promo's line discounts, so a line's discount passed its price (order 65, Saqr 2026-12-27)
+const applying = new Map<string, Promise<unknown>>();
+export function applyToCheck(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel = "pos"): Promise<CheckPromoState> {
+  const prev = applying.get(checkId) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(() => applyToCheckNow(db, checkId, input, channel));
+  applying.set(checkId, run);
+  void run.finally(() => { if (applying.get(checkId) === run) applying.delete(checkId); }).catch(() => undefined);
+  return run;
+}
+async function applyToCheckNow(db: Db, checkId: string, input: CheckPromoInput, channel: PromoChannel): Promise<CheckPromoState> {
   const state = await evaluateCheck(db, checkId, input, channel);
   const { result } = state;
   // نفس العروض بنفس الخصم اللي على الفاتورة: مفيش كتابة خالص (Saqr 2026-12-21: كان بيعلق مع كل صنف)
