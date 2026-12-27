@@ -174,7 +174,11 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
     setLastDraft(draft);
     setD(draft);
   }
+  // قفل العرض قبل الحفظ بيسأل: حفظ ولا إلغاء التعديلات (Saqr 2026-12-27)
+  const [ask, setAsk] = useState(false);
   if (!d) return <Dialog open={false} onClose={onClose} />;
+  const changed = JSON.stringify(d) !== JSON.stringify(draft);
+  const close = () => (changed ? setAsk(true) : onClose());
   const set = (x: Partial<Draft>) => setD({ ...d, ...x });
   const target = d.target ?? { itemIds: [], categoryIds: [] };
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -195,9 +199,14 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
     </button>
   );
   return (
+    <>
+    <Dialog open={ask} onClose={() => setAsk(false)} size="sm" title={L("عندك تعديلات مش محفوظة", "Unsaved changes")}
+      footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" onClick={() => { setAsk(false); onClose(); }}>{L("إلغاء التعديلات", "Discard")}</Button><Button disabled={!d.name.ar.trim()} onClick={() => { setAsk(false); void save(); }}>{L("حفظ التعديلات", "Save changes")}</Button></div>}>
+      <p className="text-[14px] text-muted">{L("التعديلات على العرض لسه ما اتحفظتش.", "The offer changes are not saved yet.")}</p>
+    </Dialog>
     <Dialog
       open={!!draft}
-      onClose={onClose}
+      onClose={close}
       size="xl"
       title={d.id ? L("تعديل العرض", "Edit offer") : L("عرض جديد", "New offer")}
       description={describePromo(d, lang)}
@@ -294,6 +303,7 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
         </div>
       </div>
     </Dialog>
+    </>
   );
 }
 

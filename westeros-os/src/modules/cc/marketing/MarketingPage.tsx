@@ -10,6 +10,7 @@ import Dashboard from "./Dashboard";
 import GiftCards from "./GiftCards";
 import Margin from "./Margin";
 import { RatePoints } from "./RatePoints";
+import { DraftScope } from "../Drafts";
 
 const PromotionsPage = lazy(() => import("@/modules/marketing/PromotionsPage"));
 const LoyaltyPage = lazy(() => import("@/modules/marketing/LoyaltyPage"));
@@ -20,7 +21,7 @@ const StaffBuyReport = lazy(() => import("../staffbuy/StaffBuyReport").then((m) 
 
 function Loyalty() {
   const a = useArea();
-  return <div className="grid gap-4"><RatePoints readOnly={!a.edit} /><LoyaltyPage canEdit={a.edit} noStamps /></div>;
+  return <DraftScope tables={["loyaltyPrograms", "mfgSettings"]}><div className="grid gap-4"><RatePoints readOnly={!a.edit} /><LoyaltyPage canEdit={a.edit} noStamps /></div></DraftScope>;
 }
 
 function Promos({ kind }: { kind: "auto" | "coupon" }) {

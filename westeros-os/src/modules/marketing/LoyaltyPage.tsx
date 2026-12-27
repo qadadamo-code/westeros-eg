@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useDrafts } from "@/modules/cc/Drafts";
 import { CalendarClock, Coins, Crown, Gift, Plus, Save, Stamp, Store, Trash2, Trophy, Wallet } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
@@ -27,14 +28,33 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   const menu = useLive("menuItems", { where: { active: true }, orderBy: [{ field: "sort" }] }).data;
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   const salesChannels = channelsOf(useLive("settings").data[0]);
-  const [p, setP] = useState<Omit<LoyaltyProgram, "id" | "restaurantId" | "createdAt" | "updatedAt"> | null>(null);
+  const [local, setP] = useState<Omit<LoyaltyProgram, "id" | "restaurantId" | "createdAt" | "updatedAt"> | null>(null);
+  // جوه صفحة فيها «حفظ التعديلات» (التسويق ← الولاء): كل تعديل بيروح المسودة على طول وما بيتنقلش قبل الحفظ (Saqr 2026-12-27)
+  const drafts = useDrafts();
+  const live = drafts && row && saved ? (saved as unknown as NonNullable<typeof local>) : null;
+  const p = live ?? local;
   useEffect(() => {
     if (!p) setP(saved ? { ...saved } : { ...DEFAULT_RULES, name: { ar: "نادي الولاء", en: "Loyalty club" }, referralPromotionId: null, referralMonthlyCap: 10, terms: { ar: "", en: "" } });
   }, [row, mfg?.lists?.loyaltyX]); // eslint-disable-line react-hooks/exhaustive-deps
   const editable = can("marketing.manage");
   const liability = useMemo(() => sumUnits(customers.map((c) => c.loyaltyPoints)) * (p?.pointValue ?? 0), [customers, p?.pointValue]);
   if (!p) return null;
-  const set = (x: Partial<typeof p>) => setP({ ...p, ...x });
+  const split = (all: typeof p) => {
+    const base: Record<string, unknown> = { ...all };
+    const extras: Record<string, unknown> = {};
+    for (const k of EXTRA_KEYS) {
+      extras[k] = base[k];
+      delete base[k];
+    }
+    for (const k of ["id", "restaurantId", "createdAt", "updatedAt"]) delete base[k];
+    return { base, extras };
+  };
+  const set = (x: Partial<typeof p>) => {
+    if (!live || !row) return setP({ ...p, ...x });
+    const { base, extras } = split({ ...p, ...x });
+    void db.update("loyaltyPrograms", row.id, base as typeof p);
+    if (mfg) void db.update("mfgSettings", mfg.id, { lists: { ...listsOf(mfg), loyaltyX: extras as LoyaltyExtras } });
+  };
   const backPct = p.earnSpend ? ((p.earnPoints * p.pointValue) / p.earnSpend) * 100 : 0;
 
   const basis: TierBasis = p.tierBasis ?? "points";
@@ -46,12 +66,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   const earnCh = p.earnSalesChannels ?? [];
 
   const save = async () => {
-    const base: Record<string, unknown> = { ...p };
-    const extras: Record<string, unknown> = {};
-    for (const k of EXTRA_KEYS) {
-      extras[k] = base[k];
-      delete base[k];
-    }
+    const { base, extras } = split(p);
     if (row) await db.update("loyaltyPrograms", row.id, base as typeof p);
     else await db.insert("loyaltyPrograms", base as typeof p);
     if (mfg) await db.update("mfgSettings", mfg.id, { lists: { ...listsOf(mfg), loyaltyX: extras as LoyaltyExtras } });
@@ -88,7 +103,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   return (
     <div className="grid gap-5">
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Section title={L("البرنامج", "Program")} icon={<Coins />} action={editable ? <Button icon={<Save className="size-4" />} onClick={save}>{L("احفظ", "Save")}</Button> : null}>
+        <Section title={L("البرنامج", "Program")} icon={<Coins />} action={editable && !live ? <Button icon={<Save className="size-4" />} onClick={save}>{L("احفظ", "Save")}</Button> : null}>
           <div className="grid gap-4">
             <Switch checked={p.enabled} onChange={(v) => set({ enabled: v })} label={L("برنامج الولاء شغّال", "Loyalty program on")} description={L("الكاشير والطلب أونلاين بيكسبوا ويصرفوا نقاط", "POS and online orders earn and redeem points")} />
             <Switch checked={!!p.posRedeem} onChange={(v) => set({ posRedeem: v })} label="استخدام النقاط من الكاشير" description="مقفول: الكاشير بيكسّب الزبون نقاط بس، وما بيقدرش يخصم بيها ولا يصرف مكافآت ولا يحوّلها لكود. الزبون بيستخدمها أونلاين." />
