@@ -17,6 +17,7 @@ import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from 
 import { itemChKey } from "@/data/channels";
 import { PAY_METHODS, payMOf } from "./shopKit";
 import { shopVars } from "./shopTheme";
+import { SEASONS, SEASON_KEYS, SeasonArt, SeasonGreet, SeasonHat, seasonBg, seasonNow } from "./seasons";
 
 const MenuPreview = lazy(() => import("./MenuPreview"));
 const MENU_FONT_LABELS: Record<NonNullable<MenuLook["font"]>, string> = { tajawal: "تجوّل (الأساسي)", plex: "IBM Plex عربي", cairo: "القاهرة Cairo", almarai: "المراعي Almarai", kufi: "كوفي Noto Kufi" };
@@ -188,6 +189,7 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
         <DesignEditor design={editDesign} onClose={() => setEditDesign(null)} current={o.design ?? "list"} look={look} setLook={setLook} readOnly={readOnly} items={menu.items}
           brand={o.brand?.color ?? null} onUse={(d) => void put({ design: d })} />
       </Card>
+      <SeasonCard look={look} setLook={setLook} readOnly={readOnly} cover={o.cover ?? null} />
       <Card className="grid gap-3 p-4">
         <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. لو ولا فئة ظاهرة بالعين، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
         <div className="grid gap-1.5">
@@ -367,5 +369,52 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+/** ثيم المناسبة (Saqr 2026-12-27): بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ومعاينة حية بالطاقية على اللوجو وصورة الزبون */
+function SeasonCard({ look, setLook, readOnly, cover }: { look: MenuLook; setLook: (p: Partial<MenuLook>) => void; readOnly: boolean; cover: string | null }) {
+  const cur = look.season ?? { key: "" };
+  const set = (p: Partial<NonNullable<MenuLook["season"]>>) => !readOnly && setLook({ season: { ...cur, ...p } });
+  const [peek, setPeek] = useState<string>(cur.key || "ramadan");
+  const shown = seasonNow({ ...cur, key: cur.key || peek, from: undefined, to: undefined });
+  const live = seasonNow(cur);
+  const def = cur.key && cur.key in SEASONS ? SEASONS[cur.key as keyof typeof SEASONS] : null;
+  return (
+    <Card className="grid gap-3 p-4">
+      <Head title="ثيم المناسبة" help="رسومات خفيفة متحركة فوق صورة الغلاف (الغلاف بيفضل باين)، نقشة ورا الأصناف، طاقية على اللوجو وصورة الزبون من غير ما تغطيهم، وجملة ترحيب بتعدّلها. بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ولو سبت التواريخ فاضية بيفضل شغال لحد ما تشيله. الحركة بتقف لوحدها على الأجهزة اللي طالبة تقليل الحركة." />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={readOnly} onClick={() => set({ key: "" })} className={cn("h-9 rounded-full border px-3 text-[13px] font-bold", !cur.key ? "border-primary bg-primary-soft text-primary" : "border-line")}>بدون ثيم</button>
+        {SEASON_KEYS.map((k) => (
+          <button key={k} type="button" disabled={readOnly} onClick={() => { setPeek(k); set({ key: k, greet: "", sub: undefined }); }} className={cn("h-9 rounded-full border px-3 text-[13px] font-bold", cur.key === k ? "border-primary bg-primary-soft text-primary" : "border-line")}>{SEASONS[k].name}</button>
+        ))}
+      </div>
+      {cur.key ? (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input type="date" label="من يوم" value={cur.from ?? ""} disabled={readOnly} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <Input type="date" label="لحد يوم" value={cur.to ?? ""} disabled={readOnly} onChange={(e) => set({ to: e.target.value || undefined })} />
+            <Input label="جملة الترحيب" value={cur.greet ?? ""} placeholder={def?.greet} disabled={readOnly} onChange={(e) => set({ greet: e.target.value })} />
+            <Input label="السطر الصغير جنبها" value={cur.sub ?? def?.sub ?? ""} disabled={readOnly} onChange={(e) => set({ sub: e.target.value })} />
+          </div>
+          <p className={cn("text-[12.5px] font-bold", live ? "text-ok" : "text-warn")}>{live ? "شغال على الموقع دلوقتي" : "مش شغال النهارده (برا التواريخ)"}</p>
+        </>
+      ) : null}
+      {shown ? (
+        <div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-2xl border border-line" style={seasonBg(shown)}>
+          <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface-3">
+            {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <div className="size-full" style={{ background: "linear-gradient(135deg,#444,#111)" }} />}
+            <SeasonArt art={shown.art} />
+            <SeasonGreet s={shown} />
+          </div>
+          <div className="flex items-center gap-3 bg-surface px-4 pb-3 pt-9">
+            <span className="relative grid size-16 shrink-0 place-items-center rounded-2xl border border-line bg-surface text-[22px] font-black text-brass-text shadow-sf">W<SeasonHat k={shown.key} w={64} shape="box" /></span>
+            <span className="flex-1 text-[16px] font-black">اسم المطعم</span>
+            <span className="relative mt-2 size-14 shrink-0 rounded-full bg-line"><span className="absolute inset-[3px] rounded-full border-2 border-surface bg-surface-3" /><SeasonHat k={shown.key} w={56} shape="circle" /></span>
+          </div>
+          <div className="grid gap-2 p-3">{[0, 1].map((i) => <div key={i} className="h-16 rounded-2xl bg-surface shadow-sf" />)}</div>
+        </div>
+      ) : null}
+    </Card>
   );
 }

@@ -804,4 +804,6 @@ export interface MenuLook {
   imgShape?: "rounded" | "square" | "circle";
   /** أرقام الموقع: 123 أو ١٢٣ (فاضي = 123) */
   digits?: "en" | "ar";
+  /** ثيم المناسبة (Saqr 2026-12-27): رمضان/كريسماس وراس السنة/هجرية/صيف/شتاء، بتاريخ بداية ونهاية وجملة ترحيب */
+  season?: { key: string; from?: string; to?: string; greet?: string; sub?: string };
 }

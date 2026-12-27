@@ -5,6 +5,7 @@
  * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
+import { SeasonArt, SeasonGreet, SeasonHat, seasonBg, seasonNow } from "./seasons";
 import { MessageCircle } from "lucide-react";
 import { guestBase, isOrderSite } from "@/lib/site";
 import { useTrimmed } from "@/lib/trimImage";
@@ -269,6 +270,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const stats = useMemo(() => { const top = topItems(st, menu.items); return { top, trend: trendItems(st, top), st }; }, [st, menu.items]);
   const look = o.look ?? {};
   useMenuFont(look.font);
+  const season = useMemo(() => seasonNow(look.season), [look.season]);
   useDigits(look.digits);
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
@@ -445,7 +447,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     <ByoCtx.Provider value={o.byo?.items ?? NO_BYO}>
     <FavCtx.Provider value={fav}>
     <LookCtx.Provider value={look}>
-    <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look) }}>
+    <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look), ...seasonBg(season) }}>
       {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
       {closedBar ? (
         <div className="sticky top-0 z-40 flex h-6 items-center justify-center gap-1.5 bg-danger px-3 text-[11.5px] font-bold text-white" role="status">
@@ -457,6 +459,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       {tab === "home" ? (
         <header className="relative aspect-[16/9] max-h-[56vh] w-full overflow-hidden bg-surface-3">
           {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <div className="size-full" style={{ background: "linear-gradient(135deg, var(--sf-brass), color-mix(in srgb, var(--sf-brass) 55%, #000))" }} />}
+          {season ? <><SeasonArt art={season.art} /><SeasonGreet s={season} /></> : null}
           <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
           <div className="absolute inset-x-0 top-0 mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 pt-[calc(env(safe-area-inset-top)+12px)]">
             {install ? <IconBtn label={t("ثبّت التطبيق", "Install app")} onClick={install}><Download className="size-[18px]" /></IconBtn> : null}
@@ -469,9 +472,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
-            <Logo o={o} shop={shop} lang={lang} />
+            <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="box" /> : null}</span>
             <span className="min-w-0 flex-1 self-center truncate text-[17px] font-black leading-[64px]">{nm(shop.restaurant.name)}</span>
-            <MeChip hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
+            <MeChip hat={season ? <SeasonHat k={season.key} w={56} shape="circle" /> : null} hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
           </div>
           {/* شريط الفرع (Saqr 2026-12-26): سطرين، الفرع بخط صغير وتحته العنوان وقيمة التوصيل بخط عريض */}
           <button type="button" onClick={() => (dine ? undefined : setWhereOpen(true))} className="flex w-full items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-1.5 text-start" data-where>
@@ -682,7 +685,7 @@ function AdStrip({ ads, onGo, compact }: { ads: ShopAd[]; onGo: (a: ShopAd) => v
 
 /** جنب اللوجو (Saqr 2026-12-26): صورة الزبون وتصنيفه برمز واضح وتحته نقاطه. الصورة ← حسابي، النقاط ← المكافآت */
 /** صورة الزبون بإطار لامع بلون تصنيفه وتاج التصنيف على نفس الدايرة، والنقاط جنبها (Saqr 2026-12-26) */
-function MeChip({ hello, name, photo, t, lang, onMe, onPoints }: { hello: OnlineHello | null; name: string; photo: string; t: T; lang: Lang; onMe: () => void; onPoints: () => void }) {
+function MeChip({ hat, hello, name, photo, t, lang, onMe, onPoints }: { hat?: ReactNode; hello: OnlineHello | null; name: string; photo: string; t: T; lang: Lang; onMe: () => void; onPoints: () => void }) {
   const known = !!hello?.known;
   const tier = known ? hello?.tier ?? null : null;
   const color = tier?.color || "var(--sf-brass)";
@@ -703,14 +706,15 @@ function MeChip({ hello, name, photo, t, lang, onMe, onPoints }: { hello: Online
               <span className="absolute -inset-1/2 animate-[spin_3.5s_linear_infinite]"
                 style={{ background: `conic-gradient(from 0deg, ${color}, color-mix(in srgb, ${color} 35%, #fff) 18%, ${color} 34%, color-mix(in srgb, ${color} 70%, #000) 60%, ${color} 80%, color-mix(in srgb, ${color} 35%, #fff) 92%, ${color})` }} />
             </span>
-            <span className="absolute -top-3 left-1/2 z-10 grid size-6 -translate-x-1/2 place-items-center rounded-full border-2 border-surface shadow" style={{ background: color }}>
+            {hat ? null : <span className="absolute -top-3 left-1/2 z-10 grid size-6 -translate-x-1/2 place-items-center rounded-full border-2 border-surface shadow" style={{ background: color }}>
               <Crown className="size-3.5 text-white" strokeWidth={2.6} />
-            </span>
+            </span>}
           </>
         ) : <span className="absolute inset-0 rounded-full bg-line" />}
         <span className="absolute inset-[3px] grid place-items-center overflow-hidden rounded-full border-2 border-surface bg-surface-2">
           {photo ? <img src={photo} alt="" className="size-full object-cover" /> : name.trim() ? <span className="text-[20px] font-black">{name.trim().slice(0, 1)}</span> : <User className="size-6 text-muted" />}
         </span>
+        {hat}
       </button>
     </span>
   );
