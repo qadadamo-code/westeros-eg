@@ -1,7 +1,7 @@
 /** التسويق (المرحلة الأولى، 2026-12-11): لوحة، العروض والخصومات، الكوبونات، كروت الهدايا. الولاء بالنقاط في المرحلة التانية. */
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { BadgePercent, Coins, Gift, LayoutDashboard, Megaphone, Ticket, TicketPercent, UserRoundCheck, Users } from "lucide-react";
+import { BadgePercent, Coins, Gift, LayoutDashboard, Megaphone, Star, Ticket, TicketPercent, UserRoundCheck, Users } from "lucide-react";
 import { PageHeader } from "@/shell/PageHeader";
 import { Skeleton } from "@/ui";
 import { RouteTabs } from "@/modules/marketing/ui";
@@ -14,6 +14,7 @@ import { RatePoints } from "./RatePoints";
 const PromotionsPage = lazy(() => import("@/modules/marketing/PromotionsPage"));
 const LoyaltyPage = lazy(() => import("@/modules/marketing/LoyaltyPage"));
 const Customers = lazy(() => import("./Customers"));
+const Ratings = lazy(() => import("../ratings/RatingsPage"));
 const PointsCodes = lazy(() => import("./PointsCodes"));
 const StaffBuyReport = lazy(() => import("../staffbuy/StaffBuyReport").then((m) => ({ default: m.StaffBuyReport })));
 
@@ -35,6 +36,7 @@ const TABS = [
   { to: "/marketing/loyalty", area: "marketing.loyalty", label: "الولاء", icon: <Coins /> },
   { to: "/marketing/points-codes", area: "marketing.loyalty", label: "أكواد النقاط", icon: <TicketPercent /> },
   { to: "/marketing/customers", area: "marketing.customers", label: "الزبائن والنقاط", icon: <Users /> },
+  { to: "/marketing/ratings", area: "marketing.ratings", label: "تقييمات الزبائن", icon: <Star /> },
   { to: "/marketing/staff", area: "marketing.staff", label: "خصومات ووجبات الموظفين", icon: <UserRoundCheck /> },
 ];
 
@@ -54,6 +56,7 @@ export default function MarketingPage() {
           <Route path="loyalty" element={gate("marketing.loyalty", <Loyalty />)} />
           <Route path="points-codes" element={gate("marketing.loyalty", <PointsCodes />)} />
           <Route path="customers" element={gate("marketing.customers", <Customers />)} />
+          <Route path="ratings" element={gate("marketing.ratings", <Ratings />)} />
           {/* نقلت لاعدادات التشغيل (Saqr 12-27) */}
           <Route path="online" element={<Navigate to="/ops-settings?part=online&sub=site" replace />} />
           <Route path="site-ads" element={<Navigate to="/ops-settings?part=online&sub=ads" replace />} />

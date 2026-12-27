@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, MapPin, Navigation, Phone, Receipt, RotateCcw, ShoppingBag, Star, Store, UtensilsCrossed, X } from "lucide-react";
+import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, MapPin, Navigation, Phone, Receipt, RotateCcw, ShoppingBag, Store, UtensilsCrossed, X } from "lucide-react";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { ME_KEY } from "./shopKit";
 import { formatMoney, type Units } from "@/lib/money";
@@ -12,8 +12,9 @@ import { pickupUrl } from "../hall/setup";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { EmptyState, Spinner } from "@/ui";
-import { followOnlineReady, onlineStatus, rateOnline, type OnlineStage, type OnlineStatus } from "./setup";
+import { followOnlineReady, onlineStatus, type OnlineStage, type OnlineStatus } from "./setup";
 import { useShopTheme } from "./shopTheme";
+import { RateForm } from "./RateForm";
 
 const nm = (n: unknown) => (typeof n === "string" ? n : (n as { ar?: string } | null)?.ar || (n as { en?: string } | null)?.en || "");
 
@@ -127,7 +128,7 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
           <Link to={`/r/${slug}/d/${s.orderId}`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-brass font-bold text-brass-ink"><Bike className="size-5" />تابع المندوب على الخريطة</Link>
         ) : null}
 
-        {!stopped && s.status === "accepted" && (s.stage === "done" || (!delivery && s.stage === "ready")) ? <RateCard slug={slug} id={s.id} points={brand?.ratePoints ?? 10} /> : null}
+        {!stopped && s.status === "accepted" && (s.stage === "done" || (!delivery && s.stage === "ready")) ? <RateCard slug={slug} id={s.id} points={brand?.ratePoints ?? 10} mode={delivery ? "delivery" : "pickup"} /> : null}
 
         {svc && !stopped && s.stage !== "new" && bill ? (
           <section className="grid gap-2 rounded-3xl border border-line bg-surface p-5">
@@ -193,57 +194,14 @@ function EtaCard({ s }: { s: OnlineStatus }) {
   );
 }
 
-/** التقييم بعد الاستلام: نجوم + تعليق، والنقاط للزبون العضو */
-function RateCard({ slug, id, points }: { slug: string; id: string; points: number }) {
-  const repo = useRepo();
-  const key = `westeros.online.rated.${id}`;
-  const [done, setDone] = useState<null | number>(() => loadJSON<number | null>(key, null));
-  const [stars, setStars] = useState(0);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const send = async () => {
-    if (!stars) return setErr("اختار عدد النجوم");
-    setBusy(true);
-    setErr("");
-    try {
-      const r = await rateOnline(repo, slug, id, stars, comment.trim());
-      setDone(r.points);
-      saveJSON(key, r.points);
-    } catch (e) {
-      setErr(String((e as Error)?.message) === "not_ready" ? "التقييم هيشتغل خلال ساعات، جرّب بعدين" : "حصلت مشكلة، جرّب تاني");
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (done != null) return (
-    <section className="grid gap-1 rounded-3xl border border-ok/40 bg-ok-soft p-5 text-center">
-      <p className="text-[18px] font-black">شكراً على تقييمك</p>
-      {done > 0 ? <p className="text-[14px]">اتضافلك <b className="num">{done}</b> نقطة 🎉</p> : null}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <Link to={`/r/${slug}?again=${id}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-brass font-bold text-brass-ink"><RotateCcw className="size-4" />اطلب تاني</Link>
-        <Link to={`/r/${slug}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface font-bold"><UtensilsCrossed className="size-4" />ارجع للمنيو</Link>
-      </div>
-    </section>
-  );
+/** التقييم بعد الاستلام (Saqr 2026-12-27): سؤال نجوم لكل حاجة + تعليق، والنقاط للزبون العضو، وزرار اطلب تاني والمنيو */
+function RateCard({ slug, id, points, mode }: { slug: string; id: string; points: number; mode: "delivery" | "pickup" }) {
   return (
-    <section className="grid gap-3 rounded-3xl border border-line bg-surface p-5">
-      <p className="text-center text-[16px] font-black">قيّم طلبك{points > 0 ? <> واكسب <span className="num text-brass-text">{points}</span> نقطة</> : null}</p>
-      <div className="flex justify-center gap-1.5" role="radiogroup" aria-label="التقييم" dir="ltr">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n}`} onClick={() => setStars(n)} className="grid size-11 place-items-center">
-            <Star className={cn("size-9", n <= stars ? "fill-[#f5b400] text-[#f5b400]" : "text-line-strong")} />
-          </button>
-        ))}
-      </div>
-      {stars ? <textarea value={comment} onChange={(e) => setComment(e.target.value.slice(0, 300))} placeholder="عايز تقولنا حاجة؟ (اختياري)" className="min-h-20 rounded-2xl border border-line bg-surface-2 p-3 text-[14px]" /> : null}
-      {err ? <p className="text-center text-[13px] font-semibold text-danger">{err}</p> : null}
-      <button type="button" onClick={() => void send()} disabled={busy} className="h-12 rounded-2xl bg-brass font-bold text-brass-ink disabled:opacity-60">{busy ? "بنبعت…" : "ابعت التقييم"}</button>
-      {points > 0 ? <p className="text-center text-[12px] text-muted">النقاط للأعضاء في نادي العملاء (برقم موبايلك)</p> : null}
-      <div className="grid grid-cols-2 gap-2">
+    <RateForm slug={slug} mode={mode} onlineId={id} points={points} doneKey={`westeros.online.rated2.${id}`} rated={loadJSON<number | null>(`westeros.online.rated.${id}`, null) != null}>
+      <div className="mt-1 grid grid-cols-2 gap-2">
         <Link to={`/r/${slug}?again=${id}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-brass font-bold text-brass-ink"><RotateCcw className="size-4" />اطلب تاني</Link>
         <Link to={`/r/${slug}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface font-bold"><UtensilsCrossed className="size-4" />ارجع للمنيو</Link>
       </div>
-    </section>
+    </RateForm>
   );
 }

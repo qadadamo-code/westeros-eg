@@ -268,6 +268,10 @@ export interface GuestFeedback extends TenantRow {
   reply?: string | null;
   repliedAt?: string | null;
   repliedBy?: string | null;
+  /** إجابات أسئلة التقييم بنصها وقت التقييم (0153) */
+  scores?: import("@/modules/cc/ratings/model").Score[] | null;
+  /** متابعة خدمة العملاء (0153) */
+  care?: import("@/modules/cc/ratings/model").Care | null;
 }
 
 /* ───────── Westeros platform (super-admin) ───────── */

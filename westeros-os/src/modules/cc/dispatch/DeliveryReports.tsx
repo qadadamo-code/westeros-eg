@@ -8,6 +8,9 @@ import { channelFor } from "@/data/channels";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { Card, CardHeader } from "@/ui";
+import { driverRateMaps, rateSetupOf } from "../ratings/model";
+import { onlineOf } from "../online/setup";
+import { listsOf } from "../lib";
 import { byChannel, byHour, byZone, driverPoints, lateOrders, POINTS, stageAverages, type ROrder } from "./reports";
 
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -20,8 +23,10 @@ export function DeliveryReports({ orders, drivers, lateMin, feedback }: { orders
   const zones = useMemo(() => byZone(orders), [orders]);
   const hours = useMemo(() => byHour(orders), [orders]);
   const chans = useMemo(() => byChannel(orders, (o) => o.dispatch?.aggregator?.id ?? channelFor(settings, o)?.name ?? "توصيل"), [orders, settings]);
-  const stars = useMemo(() => new Map(feedback.filter((f) => f.orderId).map((f) => [f.orderId!, f.stars])), [feedback]);
-  const board = useMemo(() => drivers.map((d) => ({ d, ...driverPoints(orders, d.id, lateMin, stars) })).filter((x) => x.delivered > 0).sort((a, b) => b.points - a.points), [drivers, orders, lateMin, stars]);
+  const mfg = useLive("mfgSettings").data[0];
+  const rs = useMemo(() => rateSetupOf(onlineOf(mfg ? listsOf(mfg) : null).ratings), [mfg]);
+  const { stars, pts } = useMemo(() => { const by = new Map(orders.map((o) => [o.id, o.driverId])); return driverRateMaps(feedback as never, rs, (id) => by.get(id)); }, [feedback, rs, orders]);
+  const board = useMemo(() => drivers.map((d) => ({ d, ...driverPoints(orders, d.id, lateMin, stars, pts) })).filter((x) => x.delivered > 0).sort((a, b) => b.points - a.points), [drivers, orders, lateMin, stars, pts]);
   const peak = Math.max(1, ...hours);
   const tile = (label: string, v: string, tone = "") => <div className={cn("grid justify-items-center rounded-2xl bg-surface-2 px-2 py-3", tone)}><span className="num text-[24px] font-black leading-none">{v}</span><span className="text-[12.5px] font-semibold text-muted">{label}</span></div>;
   return (

@@ -296,6 +296,8 @@ export interface OnlineSetup {
   spots?: Record<string, { lat: number; lng: number }>;
   /** نقاط تقييم طلب الأونلاين للزبون العضو (مرة لكل طلب)؛ الافتراضي 10، 0 = من غير نقاط */
   ratePoints?: number;
+  /** أسئلة تقييم الزبون وأوزانها (Saqr 2026-12-27) من التسويق ← تقييمات الزبائن */
+  ratings?: Partial<import("@/modules/cc/ratings/model").RateSetup>;
   /** صورة الغلاف فوق الموقع؛ فاضي = صورة أول صنف */
   cover?: string | null;
   /** شركة الرسائل (Saqr 2026-12-19): تسجيل الدخول برقم الموبايل وكود التحقق بيظهر بس لما تتفعّل */

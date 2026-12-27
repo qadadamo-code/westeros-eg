@@ -4,7 +4,7 @@
  * بخط كبير، ومحفظة الكاش اللي معاه وحدها، وبدله النهارده، ووقت الوصول المتوقع، وزر «مشكلة» بيبلغ المشرف فورًا.
  * «استلمت» من الفرع و«وصلت» عند الزبون في حدود المسافة اللي في اعدادات التشغيل > التوصيل (من 2026-12-02).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Bike, Home, Satellite, Volume2, VolumeX } from "lucide-react";
@@ -22,6 +22,9 @@ import { allowanceFor, allowanceOf, cashLevel, minsLeft, walletOf } from "./wall
 import { say, setVoiceOn, unlockAudio, useDriverAlerts, voiceOn } from "./voice";
 import { TrackButton } from "./TrackButton";
 import { driverPoints } from "./reports";
+import { driverRateMaps, rateSetupOf } from "../ratings/model";
+import { onlineOf } from "../online/setup";
+import { listsOf } from "../lib";
 import { uploadHallMedia } from "../hall/media";
 import { ring } from "../hall/alert";
 import { RoadAlarm } from "./RoadAlarm";
@@ -70,7 +73,9 @@ export default function DriverScreen() {
   const doneToday = done.filter((r) => r.o.dispatch?.deliveredAt && new Date(r.o.dispatch.deliveredAt).toDateString() === today);
   const allowance = me ? allowanceFor(allowanceOf(driverOf(me).allowance), doneToday.map((r) => ({ deliveredAt: r.o.dispatch!.deliveredAt!, to: customerPoint(r.o) })), shop) : 0;
   const feedback = useLive("guestFeedback").data;
-  const points = me ? driverPoints(doneToday.map((r) => r.o), me.id, rules.lateRoadMin + 20, new Map(feedback.filter((f) => f.orderId).map((f) => [f.orderId!, f.stars]))).points : 0;
+  const mfgRow = useLive("mfgSettings").data[0];
+  const rate = useMemo(() => driverRateMaps(feedback as never, rateSetupOf(onlineOf(mfgRow ? listsOf(mfgRow) : null).ratings), () => me?.id), [feedback, mfgRow, me?.id]);
+  const points = me ? driverPoints(doneToday.map((r) => r.o), me.id, rules.lateRoadMin + 20, rate.stars, rate.pts).points : 0;
   useDriverAlerts(active.map((r) => ({ id: r.o.id, stage: r.stage, late: r.late, number: r.o.number })), (msg) => toast({ tone: "warn", title: `🔔 ${msg}`, duration: 12000 }));
   // «نادي المندوب» من شاشة التسليم بيرن هنا (Saqr 2026-12-21): طلباته، أو طلب توصيل لسه ما اتحددلوش مندوب
   const calls = me ? rows.filter((r) => r.o.dispatch?.calledAt && r.stage !== "delivered" && (r.o.driverId === me.id || !r.o.driverId)) : [];

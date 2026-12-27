@@ -70,16 +70,17 @@ export function byChannel(orders: ROrder[], name: (o: ROrder) => string) {
   return [...m.values()].sort((a, b) => b.orders - a.orders);
 }
 
-/** نقاط المندوب: 10 لكل تسليم، +5 لو في الوقت، −5 لو متأخر، ونجوم التقييم ×2 */
+/** نقاط المندوب: 10 لكل تسليم، +5 لو في الوقت، −5 لو متأخر، ونجوم التقييم ×2.
+ *  تقييمات الزبائن (Saqr 2026-12-27): لما rate موجود (نقاط سؤال المندوب بالأوزان + اللي اتحمّله بموافقة المدير) بيحل محل النجوم ×2 */
 export const POINTS = { delivered: 10, onTime: 5, late: -5, star: 2 } as const;
-export function driverPoints(orders: ROrder[], driverId: string, lateMin: number, stars: Map<string, number>) {
+export function driverPoints(orders: ROrder[], driverId: string, lateMin: number, stars: Map<string, number>, rate?: Map<string, number>) {
   const mine = orders.filter((o) => o.driverId === driverId && o.deliveryStatus === "delivered");
   const late = new Set(lateOrders(mine, lateMin).map((x) => x.o.id));
   let pts = 0, starSum = 0, rated = 0;
   for (const o of mine) {
     pts += POINTS.delivered + (late.has(o.id) ? POINTS.late : POINTS.onTime);
     const s = stars.get(o.id);
-    if (s) { pts += s * POINTS.star; starSum += s; rated++; }
+    if (s) { pts += rate ? rate.get(o.id) ?? 0 : s * POINTS.star; starSum += s; rated++; }
   }
   return { delivered: mine.length, late: late.size, points: Math.max(0, pts), rating: rated ? Math.round((starSum / rated) * 10) / 10 : null };
 }

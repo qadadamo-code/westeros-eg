@@ -284,6 +284,34 @@ export async function rateOnline(repo: Repo, slug: string, id: string, stars: nu
   return { points: 0, already: false };
 }
 
+/**
+ * تقييم الطلب بأكتر من سؤال (Saqr 2026-12-27): guest_rate_order (0153). قبل ما التحديث ينزل بيرجع للتقييم القديم بنجمة واحدة
+ * (متوسط الإجابات) والإجابات مكتوبة في التعليق، فمفيش تقييم بيضيع.
+ */
+export async function rateOrder(repo: Repo, slug: string, ref: { onlineId?: string | null; orderId?: string | null }, scores: { k: string; t: string; s: number }[], comment: string): Promise<{ points: number; already: boolean }> {
+  const avg = scores.length ? Math.round(scores.reduce((a, x) => a + x.s, 0) / scores.length) : 0;
+  if (!avg) throw new Error("no_stars");
+  if (repo.kind !== "local") {
+    try {
+      return await rpc<{ points: number; already: boolean }>(repo, "guest_rate_order", { p_slug: slug, p_online_id: ref.onlineId ?? null, p_order_id: ref.orderId ?? null, p_scores: scores.map(({ k, s }) => ({ k, s })), p_comment: comment.slice(0, 500), p_stars: avg });
+    } catch (e) {
+      if (!/guest_rate_order|function|schema cache/i.test(String((e as Error)?.message))) throw e;
+    }
+    const text = [scores.map((x) => `${x.t} ${x.s}★`).join(" · "), comment].filter(Boolean).join("\n").slice(0, 500);
+    if (ref.onlineId) return rateOnline(repo, slug, ref.onlineId, avg, text);
+    const { rateDelivery } = await import("../dispatch/track");
+    await rateDelivery(repo, slug, ref.orderId!, avg, text);
+    return { points: 0, already: false };
+  }
+  const oo = ref.onlineId ? await repo.get("onlineOrders", ref.onlineId) : null;
+  const o = await repo.get("orders", oo?.orderId ?? ref.orderId ?? "");
+  if (!o) throw new Error("not_found");
+  if ((await repo.list("guestFeedback")).some((f) => f.orderId === o.id)) return { points: 0, already: true };
+  const tags = o.mode === "delivery" ? ["delivery"] : oo ? ["online"] : ["dine"];
+  await repo.insert("guestFeedback", { restaurantId: o.restaurantId, branchId: o.branchId, checkId: o.checkId, orderId: o.id, tableId: null, customerId: o.customerId ?? null, stars: avg, tags, comment: comment.slice(0, 500), scores } as never);
+  return { points: 0, already: false };
+}
+
 /* ── the menu the page shows: same rules as the cashier for the channel ── */
 
 export function shopChannel(shop: Pick<Shop, "settings" | "online">, mode: "delivery" | "takeaway"): SalesChannelDef | null {

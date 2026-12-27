@@ -1,12 +1,13 @@
 /** متابعة طلب التوصيل للزبون /r/:slug/d/:orderId (Saqr 2026-12-11، التوصيل مرحلة 2): المرحلة، الوقت المتوقع، المندوب ومكانه، كود التسليم، والتقييم. */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bike, Check, ChefHat, Home, MapPin, Phone, ShoppingBag, Star, Store, X } from "lucide-react";
+import { Bike, Check, ChefHat, Home, MapPin, Phone, ShoppingBag, Store, X } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { formatMoney, type Units } from "@/lib/money";
 import { EmptyState, Spinner } from "@/ui";
-import { deliveryTrack, rateDelivery, type TrackInfo, type TrackStage } from "../dispatch/track";
+import { RateForm } from "./RateForm";
+import { deliveryTrack, type TrackInfo, type TrackStage } from "../dispatch/track";
 
 const nm = (n: unknown) => (typeof n === "string" ? n : (n as { ar?: string } | null)?.ar || (n as { en?: string } | null)?.en || "");
 const STEPS: { stages: TrackStage[]; label: string; icon: typeof Check }[] = [
@@ -114,29 +115,5 @@ export default function DeliveryTrackPage() {
 }
 
 function Rate({ slug, orderId, rated }: { slug: string; orderId: string; rated: boolean }) {
-  const repo = useRepo();
-  const [stars, setStars] = useState(0);
-  const [comment, setComment] = useState("");
-  const [sent, setSent] = useState(rated);
-  const [busy, setBusy] = useState(false);
-  if (sent) return <div className="rounded-3xl bg-ok/15 p-4 text-center font-bold">شكرًا على تقييمك 💛</div>;
-  const send = async () => {
-    if (!stars || busy) return;
-    setBusy(true);
-    try { await rateDelivery(repo, slug, orderId, stars, comment.trim()); setSent(true); } catch { setBusy(false); }
-  };
-  return (
-    <div className="grid gap-3 rounded-3xl border border-line bg-surface p-4">
-      <p className="text-center text-[16px] font-black">قيّم التوصيل</p>
-      <div className="flex justify-center gap-1" dir="ltr">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" aria-label={`${n} نجوم`} onClick={() => setStars(n)} className="p-1">
-            <Star className={cn("size-9", n <= stars ? "fill-brass text-brass" : "text-line-strong")} />
-          </button>
-        ))}
-      </div>
-      <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={2} placeholder="عايز تقول حاجة؟ (اختياري)" className="rounded-2xl border border-line bg-bg p-3 text-[15px]" />
-      <button type="button" disabled={!stars || busy} onClick={() => void send()} className="h-12 rounded-2xl bg-brass font-black text-black disabled:opacity-50">ابعت التقييم</button>
-    </div>
-  );
+  return <RateForm slug={slug} mode="delivery" orderId={orderId} title="قيّم طلبك والتوصيل" doneKey={`westeros.delivery.rated.${orderId}`} rated={rated} />;
 }
