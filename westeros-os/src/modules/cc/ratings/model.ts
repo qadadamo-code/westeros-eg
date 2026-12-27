@@ -66,6 +66,8 @@ export interface Care {
   coupon?: {
     status: "pending" | "approved" | "rejected";
     kind: "pct" | "amount" | "item";
+    /** العرض المختار من «العروض والخصومات» (تصنيف تعويضات): الكوبون بيطلع كود شخصي منه (Saqr 2026-12-27) */
+    offerId?: string | null; offerName?: string;
     value: number; days: number; reason: string; by: string; at: string;
     decidedBy?: string; decidedAt?: string; note?: string;
     code?: string; promotionId?: string; sentAt?: string; usedAt?: string | null;

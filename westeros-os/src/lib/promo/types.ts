@@ -27,6 +27,10 @@ export type PromoType =
 
 /** مين بيتحمّل خصم التوصيل (Saqr 2026-12-27): المطعم (المندوب بياخد رسومه كاملة)، المندوب، أو بالنص */
 export type DeliveryBearer = "restaurant" | "driver" | "half";
+/** تصنيف العرض (Saqr 2026-12-27): كل قائمة عروض في السيستم بتعرض تصنيفها بس. فاضي = تسويق */
+export type OfferGroup = "marketing" | "loyalty" | "care" | "staff";
+export const OFFER_GROUP_LABEL: Record<OfferGroup, string> = { marketing: "تسويق", loyalty: "ولاء", care: "تعويضات", staff: "موظفين" };
+export const offerGroupOf = (p: { limits?: { group?: OfferGroup | null } | null }): OfferGroup => p.limits?.group ?? "marketing";
 
 export interface PromoWindow {
   /** ISO, inclusive */
@@ -64,7 +68,7 @@ export interface PromotionRule {
   modes?: OrderMode[];
   firstOrderOnly?: boolean;
   /** salesChannels (Saqr 2026-12-22): ids of the sales channels (الحسابات > قنوات البيع) plus "qr" / "online"; empty = everywhere (kept in the limits json, no column) */
-  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null; deliveryBy?: DeliveryBearer | null } | null;
+  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null; deliveryBy?: DeliveryBearer | null; group?: OfferGroup | null } | null;
   /** may combine with other stackable promotions */
   stackable: boolean;
   /** lower runs first */

@@ -6,7 +6,7 @@ import type { Localized, Promotion } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major } from "@/lib/money";
 import { normalizeCode, referralCode, windowCheck, type PromoType } from "@/lib/promo";
-import type { DeliveryBearer } from "@/lib/promo/types";
+import { OFFER_GROUP_LABEL, offerGroupOf, type DeliveryBearer, type OfferGroup } from "@/lib/promo/types";
 import { Badge, Button, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { LocalizedInput, MoneyInput, NumberInput } from "./ui";
 import { Help } from "@/modules/cc/Help";
@@ -107,6 +107,7 @@ export default function PromotionsPage({ kind, canEdit, Extra }: { kind?: "auto"
         );
       },
     },
+    { key: "group", header: L("التصنيف", "Group"), cell: (p) => <span className="text-[12.5px] font-semibold text-muted">{OFFER_GROUP_LABEL[offerGroupOf(p)]}</span> },
     { key: "uses", header: L("استخدام", "Uses"), align: "end", cell: (p) => <span className="num">{p.uses}{p.limits?.total ? <span className="text-muted">/{p.limits.total}</span> : null}</span> },
     { key: "disc", header: L("خصومات", "Discounts"), align: "end", hideOnMobile: true, cell: (p) => <span className="num text-muted">{formatMoney(byPromo.get(p.id)?.disc ?? 0, { lang, whole: true })}</span> },
     {
@@ -223,6 +224,7 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
           <LocalizedInput label={hl(L("اسم العرض", "Offer name"), L("الاسم اللي بيظهر للكاشير وعلى الفاتورة وفي التقارير.", "Shown to the cashier, on the bill and in reports."))} value={d.name} onChange={(v) => set({ name: v })} />
           <span className="-mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2">{L("النوع", "Kind")}<Help>{L("كوبون بكود: الخصم بينزل لما الزبون يقول أو يكتب الكود. عرض تلقائي: بيتطبق لوحده على الشيك أول ما شروطه تتحقق.", "Coupon: applies when the code is entered. Automatic: applies by itself when its conditions hold.")}</Help></span>
           <Segmented block label={L("النوع", "Kind")} value={d.kind} onChange={(k) => set({ kind: k })} options={[{ value: "coupon", label: L("كوبون بكود", "Coupon code"), icon: <Ticket /> }, { value: "auto", label: L("عرض تلقائي", "Automatic"), icon: <Zap /> }]} />
+          <Select label={hl(L("التصنيف", "Group"), L("بيحدد العرض يظهر في أنهي قائمة في السيستم: تسويق (العروض العادية)، ولاء (مكافآت النقاط ومزايا المستويات)، تعويضات (كوبونات تعويض الزبون من التقييمات)، موظفين (مكافآت الموظفين).", "Where the offer can be picked: marketing, loyalty rewards, make-good coupons, staff rewards."))} value={offerGroupOf(d)} onChange={(e) => set({ limits: { ...d.limits, group: e.target.value as OfferGroup } })} options={(Object.keys(OFFER_GROUP_LABEL) as OfferGroup[]).map((g) => ({ value: g, label: OFFER_GROUP_LABEL[g] }))} />
           {d.kind === "coupon" ? <Input label={hl(L("الكود المشترك (سيبه فاضي للأكواد الشخصية)", "Shared code (leave empty for unique codes)"), L("كود واحد لكل الناس، مثلاً SAVE15. لو سبته فاضي تقدر تطلع كود مختلف لكل زبون من زرار الأكواد.", "One code for everyone. Leave empty to generate a unique code per customer."))} dir="ltr" value={d.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() })} placeholder="SAVE15" /> : null}
           <Select label={hl(L("نوع الخصم", "Discount type"), L("نسبة من السعر، أو مبلغ ثابت، أو اشتري وخد، أو صنف مجاني، أو كومبو بسعر ثابت، أو توصيل مجاني.", "Percent, fixed amount, buy X get Y, free item, combo price or free delivery."))} value={d.type} onChange={(e) => set({ type: e.target.value as PromoType, value: e.target.value === "percent" ? 1000 : e.target.value === "bogo" ? 10_000 : e.target.value === "free_item" ? 1 : e.target.value === "free_delivery" ? 0 : major(50) })} options={(Object.keys(TYPE_LABEL) as PromoType[]).map((t) => ({ value: t, label: loc(TYPE_LABEL[t]) }))} />
           <div className="grid gap-3 sm:grid-cols-2">

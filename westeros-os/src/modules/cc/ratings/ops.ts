@@ -83,7 +83,8 @@ export async function approveCoupon(db: Db, f: GuestFeedback, by: string, custom
   if (!c0 || c0.status !== "pending") throw new Error("not_pending");
   const c = { ...c0, ...(edit ?? {}) };
   const ends = new Date(Date.now() + Math.max(1, c.days) * 86_400_000).toISOString();
-  const promo = await db.insert("promotions", {
+  const offer = c.offerId ? await db.get("promotions", c.offerId) : null;
+  const promo = offer ?? await db.insert("promotions", {
     name: { ar: `تعويض تقييم: ${c.reason || "زبون"}`.slice(0, 80), en: "Rating make-good" }, kind: "coupon",
     type: c.kind === "pct" ? "percent" : c.kind === "amount" ? "amount" : "free_item", code: null,
     value: c.kind === "pct" ? Math.round(c.value * 100) : c.kind === "amount" ? major(c.value) : 1,

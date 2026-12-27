@@ -11,6 +11,7 @@ import type { Customer, GuestFeedback, Membership, Order, OrderItem } from "@/da
 import { cn } from "@/lib/cn";
 const loc = (x: { ar?: string; en?: string } | string | null | undefined) => (typeof x === "string" ? x : x?.ar || x?.en || "");
 import { DraftScope, useDraftGuard } from "../Drafts";
+import { offerGroupOf } from "@/lib/promo/types";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Spinner, StatTile, Switch, useToast } from "@/ui";
 import { fmtAt, listsOf } from "../lib";
 import { useArea, useMay } from "../useAccess";
@@ -370,8 +371,10 @@ function CouponBox({ f, care, by, approver, canEdit, run, customer }: { f: Guest
   const db = useDb();
   const { restaurant } = useSession();
   const c = care.coupon;
-  const [v, setV] = useState({ kind: "pct" as "pct" | "amount" | "item", value: 15, days: 14, reason: "" });
-  const what = (x: { kind: string; value: number }) => (x.kind === "pct" ? `خصم ${x.value}%` : x.kind === "amount" ? `خصم ${x.value} جنيه` : "صنف هدية");
+  // الكوبون من عروض «تعويضات» في العروض والخصومات (Saqr 2026-12-27)
+  const offers = useLive("promotions").data.filter((p) => p.active && p.kind === "coupon" && offerGroupOf(p) === "care");
+  const [v, setV] = useState({ kind: "pct" as "pct" | "amount" | "item", value: 15, days: 14, reason: "", offerId: "" });
+  const what = (x: { kind: string; value: number; offerName?: string }) => x.offerName || (x.kind === "pct" ? `خصم ${x.value}%` : x.kind === "amount" ? `خصم ${x.value} جنيه` : "صنف هدية");
   if (c && c.status !== "rejected") {
     const msg = c.code ? `أهلاً ${customer?.name ?? ""} 💛 آسفين على تجربتك مع ${restaurant ? loc(restaurant.name) : "المطعم"}. ده كوبون ${what(c)} لطلبك الجاي، الكود: ${c.code} (صالح ${c.days} يوم).` : "";
     return (
@@ -400,13 +403,13 @@ function CouponBox({ f, care, by, approver, canEdit, run, customer }: { f: Guest
     <Card className="grid gap-2 p-3">
       <h4 className="font-black">كوبون تعويض للزبون (بموافقة مدير الفرع)</h4>
       {c?.status === "rejected" ? <Badge tone="danger">المدير رفض الطلب اللي فات</Badge> : null}
+      {!offers.length ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">مفيش عروض بتصنيف «تعويضات». عرّفها من التسويق ← الكوبونات (التصنيف: تعويضات) وسيب الكود فاضي.</p> : null}
       <div className="flex flex-wrap items-end gap-2">
-        <Segmented<"pct" | "amount" | "item"> size="sm" label="نوع الكوبون" value={v.kind} onChange={(kind) => setV({ ...v, kind })} options={[{ value: "pct", label: "خصم %" }, { value: "amount", label: "خصم مبلغ" }, { value: "item", label: "صنف هدية" }]} />
-        {v.kind !== "item" ? <Input wrapClassName="w-28" type="number" label={v.kind === "pct" ? "النسبة %" : "المبلغ"} value={String(v.value)} onChange={(e) => setV({ ...v, value: Math.max(0, Number(e.target.value) || 0) })} /> : null}
+        <Select className="min-w-56" label="العرض" value={v.offerId} onChange={(e) => setV({ ...v, offerId: e.target.value })} options={[{ value: "", label: "اختار عرض تعويض" }, ...offers.map((p) => ({ value: p.id, label: loc(p.name) }))]} />
         <Input wrapClassName="w-24" type="number" label="صالح (يوم)" value={String(v.days)} onChange={(e) => setV({ ...v, days: Math.max(1, Number(e.target.value) || 1) })} />
       </div>
       <Input value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} placeholder="السبب" aria-label="سبب الكوبون" />
-      <Button variant="secondary" onClick={() => void run(saveCare(db, f, { status: "contacting", coupon: { ...v, status: "pending", by, at: new Date().toISOString() } }), "اتبعت لمدير الفرع")}>اطلب الكوبون</Button>
+      <Button variant="secondary" onClick={() => void run(saveCare(db, f, { status: "contacting", coupon: { ...v, offerName: loc(offers.find((p) => p.id === v.offerId)?.name), status: "pending", by, at: new Date().toISOString() } }), "اتبعت لمدير الفرع")} disabled={!v.offerId}>اطلب الكوبون</Button>
     </Card>
   );
 }
