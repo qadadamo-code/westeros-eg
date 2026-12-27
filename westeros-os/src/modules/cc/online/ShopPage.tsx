@@ -1096,7 +1096,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
   useEffect(() => {
     if (!item) return;
     const init: Record<string, Record<string, number>> = {};
-    for (const g of itemGroups) init[g.id] = Object.fromEntries(mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).slice(0, Math.max(1, g.max || 1)).map((m) => [m.id, 1]));
+    for (const g of itemGroups) init[g.id] = Object.fromEntries(mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).slice(0, Math.max(1, g.max || 1)).map((m) => [m.id, Math.max(1, m.minQty ?? 0)]));
     setPicked(init);
     setQty(1);
     setNotes("");
@@ -1104,18 +1104,26 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
   }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = (gid: string) => Object.values(picked[gid] ?? {}).reduce((a, b) => a + b, 0);
   const limitOf = (m: Modifier) => m.maxQty ?? 1;
+  // زي الكاشير (Saqr 2026-12-27): مجموعة إجبارية ما بتنزل عن حدها الأدنى، والخيار التلقائي ما بينزل عن أقل كمية إله
+  const floorOf = (m: Modifier) => (m.isDefault ? m.minQty ?? 0 : 0);
+  const canDrop = (p: Record<string, Record<string, number>>, g: ModifierGroup, m: Modifier) => {
+    const n = p[g.id]?.[m.id] ?? 0;
+    const sum = Object.values(p[g.id] ?? {}).reduce((a, b) => a + b, 0);
+    return n > floorOf(m) && sum > groupNeed(g);
+  };
   const tap = (g: ModifierGroup, m: Modifier) => setPicked((p) => {
     const cur = { ...(p[g.id] ?? {}) };
     const n = cur[m.id] ?? 0;
     const lim = limitOf(m);
-    if (g.max === 1 && lim === 1) return { ...p, [g.id]: n && !groupNeed(g) ? {} : { [m.id]: 1 } };
-    if (lim === 1 && n) { delete cur[m.id]; return { ...p, [g.id]: cur }; }
+    if (g.max === 1 && lim === 1) return { ...p, [g.id]: n ? (canDrop(p, g, m) ? {} : p[g.id]) : { [m.id]: 1 } };
+    if (lim === 1 && n) { if (!canDrop(p, g, m)) return p; delete cur[m.id]; return { ...p, [g.id]: cur }; }
     if (lim !== 0 && n >= lim) return p;
     if (g.max > 0 && total(g.id) >= g.max) return g.max === 1 ? { ...p, [g.id]: { [m.id]: 1 } } : p;
     cur[m.id] = n + 1;
     return { ...p, [g.id]: cur };
   });
   const less = (g: ModifierGroup, m: Modifier) => setPicked((p) => {
+    if (!canDrop(p, g, m)) return p;
     const cur = { ...(p[g.id] ?? {}) };
     if ((cur[m.id] ?? 0) <= 1) delete cur[m.id]; else cur[m.id] -= 1;
     return { ...p, [g.id]: cur };
@@ -1162,9 +1170,14 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
                         </span>
                         <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
                         {p ? <span className="num text-[13px] text-muted">+{money(p)}</span> : null}
-                        {counter && n ? <span className="w-9" /> : null}
+                        {counter ? <span className="w-[76px]" /> : null}
                       </button>
-                      {counter && n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg border border-line bg-surface text-[18px] font-bold">−</button> : null}
+                      {counter ? (
+                        <span className="absolute end-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+                          <button type="button" aria-label={t("شيل واحد", "Remove one")} disabled={!n || !canDrop(picked, g, m)} onClick={() => less(g, m)} className="grid size-8 place-items-center rounded-lg border border-line bg-surface disabled:opacity-35"><Minus className="size-4" /></button>
+                          <button type="button" aria-label={t("زوّد واحد", "Add one")} disabled={!m.available || (limitOf(m) !== 0 && n >= limitOf(m)) || (g.max > 1 && total(g.id) >= g.max)} onClick={() => tap(g, m)} className="grid size-8 place-items-center rounded-lg border border-brass bg-brass/15 disabled:opacity-35"><Plus className="size-4" /></button>
+                        </span>
+                      ) : null}
                     </div>
                   );
                 })}
