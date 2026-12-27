@@ -37,7 +37,7 @@ import { isVideo } from "../hall/media";
 import { groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
-import { menuStats, topItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
+import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
@@ -264,7 +264,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   }, [hello?.known]); // eslint-disable-line react-hooks/exhaustive-deps
   const [st, setSt] = useState<MenuStats | null>(null);
   useEffect(() => { let off = false; menuStats(repo, slug).then((x) => { if (!off) setSt(x); }); return () => { off = true; }; }, [repo, slug]);
-  const stats = useMemo(() => ({ top: topItems(st), trend: new Set(st?.trend ?? []), st }), [st]);
+  const stats = useMemo(() => { const top = topItems(st); return { top, trend: trendItems(st, top), st }; }, [st]);
   const look = o.look ?? {};
   useMenuFont(look.font);
   const [meTab, setMeTab] = useState<MeTab>("rewards");

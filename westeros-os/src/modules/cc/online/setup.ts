@@ -363,6 +363,14 @@ export function topItems(st: MenuStats | null): Set<string> {
   if (!st) return new Set();
   return new Set(Object.entries(st.pop).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id));
 }
+/** «ترند» (Saqr 2026-12-27): at most 3, never on a «الأكثر طلباً» item. If the list covers too many of the sold
+ *  items the shop has no history to compare with yet (new system), so nothing is shown. */
+export function trendItems(st: MenuStats | null, top: Set<string>): Set<string> {
+  if (!st) return new Set();
+  const sold = Object.values(st.pop).filter((n) => n > 0).length;
+  if (!st.trend.length || st.trend.length > Math.max(3, sold * 0.25)) return new Set();
+  return new Set(st.trend.filter((id) => !top.has(id)).slice(0, 3));
+}
 /** «يطلب عادة»: items people usually order with what's in the cart, best first */
 export function usuallyWith(st: MenuStats | null, cart: string[]): string[] {
   if (!st || !cart.length) return [];
