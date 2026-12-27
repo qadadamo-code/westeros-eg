@@ -1,6 +1,6 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -20,7 +20,10 @@ const MENU_FONT_LABELS: Record<NonNullable<MenuLook["font"]>, string> = { tajawa
 import { DineCard, GatewayCard, SmsCard, TransferFields } from "./DineSettings";
 import type { OnlinePay } from "@/data/productionTypes";
 
-export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
+export type OnlineSection = "site" | "design" | "local" | "pay" | "otp";
+
+/** الموقع والطلب أونلاين (Saqr 12-27): في اعدادات التشغيل، كل قسم تبويب لحاله، وما بيظهر غير «إعدادات الموقع» لحد ما اللينك يشتغل */
+export default function OnlineSettings({ readOnly, section = "site" }: { readOnly: boolean; section?: OnlineSection }) {
   const db = useDb();
   const { toast } = useToast();
   const { restaurant, branches } = useSession();
@@ -87,7 +90,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
   };
   const wa = `https://wa.me/?text=${encodeURIComponent(`اطلب من ${restaurant?.name.ar ?? "المطعم"} أونلاين: ${url}`)}`;
 
-  return (
+  if (section === "site" || !o.on) return (
     <div className="grid gap-4">
       <Card className="grid gap-3 p-4">
         <Head icon={<Globe />} title="لينك الطلب أونلاين" help="الزبون يطلب من موبايله (توصيل أو استلام)، الطلب بيرن عند كاشير الفرع في زرار «أونلاين»، والكاشير يقبله فيتفتح ويتبعت للمطبخ، أو يرفضه بسبب. الأسعار والعروض والنقاط بتتحسب في الكاشير زي أي طلب." />
@@ -106,7 +109,47 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           </div>
         ) : null}
       </Card>
-
+      {o.on ? (
+        <>
+          <Card className="grid gap-3 p-4">
+            <Head icon={<UserRound />} title="دخول الزبون بجيميل أو فيسبوك" help="الزبون يعمل حساب بضغطة بحساب جوجل أو فيسبوك، وبياناته (الاسم والموبايل والعناوين والصورة) بتتحفظ في ملفه عندك في العملاء، واللي بتغيّره في ملفه بيظهر له. شغّل الزرار بعد ما الدخول ده يتفعّل في إعدادات قاعدة البيانات، وإلا الزبون هيشوف غلط." />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Switch boxed label="الدخول بجيميل (جوجل)" checked={!!o.login?.google} disabled={readOnly} onChange={(google) => void put({ login: { ...o.login, google } })} />
+              <Switch boxed label="الدخول بفيسبوك" checked={!!o.login?.facebook} disabled={readOnly} onChange={(facebook) => void put({ login: { ...o.login, facebook } })} />
+            </div>
+          </Card>
+          <Card className="grid gap-3 p-4">
+            <Head title="نوع الطلب والمواعيد" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Switch boxed label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
+              <Switch boxed label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
+            </div>
+            {(o.delivery && isOnlineCh(o.deliveryChannelId)) || (o.takeaway && isOnlineCh(o.takeawayChannelId)) ? (
+              <p className="text-[12.5px] text-ok">✓ الأونلاين قناة بيع لحاله (اتعملت تلقائي): من المنيو افتح كارت الصنف ← «قنوات البيع المفعل فيها» أو جدول الأسعار، وشيل «أونلاين» عن الصنف اللي ما بدك يظهر.</p>
+            ) : null}
+            <p className="text-[12.5px] text-muted">الطلب بيروح تلقائي لفرع منطقة الزبون، والاستلام الزبون بيختار فرعه. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
+              <Switch boxed label="الزبون يقدر يطلب لمعاد بعدين" description="في مواعيد شغل الفرع بس" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
+            </div>
+          </Card>
+          <Card className="grid gap-3 p-4">
+            <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />
+            <div className="grid sm:grid-cols-2"><Switch boxed label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} /></div>
+            {o.firstOrder.on ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Segmented label="نوع الخصم" value={o.firstOrder.kind} onChange={(kind) => void put({ firstOrder: { ...o.firstOrder, kind } })} options={[{ value: "pct", label: "نسبة ٪" }, { value: "amount", label: "مبلغ" }]} />
+                <Input label={o.firstOrder.kind === "pct" ? "النسبة ٪" : "المبلغ (جنيه)"} inputMode="decimal" dir="ltr" defaultValue={String(o.firstOrder.value)} key={o.firstOrder.kind} disabled={readOnly}
+                  onBlur={(e) => void put({ firstOrder: { ...o.firstOrder, value: Math.max(0, Math.min(o.firstOrder.kind === "pct" ? 100 : 1e6, Number(e.target.value) || 0)) } })} />
+              </div>
+            ) : null}
+          </Card>
+        </>
+      ) : <p className="text-[13px] text-muted">شغّل اللينك عشان تظهر باقي إعدادات الموقع.</p>}
+    </div>
+  );
+  if (section === "design") return (
+    <div className="grid gap-4">
       <Card className="grid gap-3 p-4">
         <Head icon={<LayoutGrid />} title="شكل المنيو على الموقع" help="3 تصاميم كاملة، وتحت كل واحد معاينة بأصناف من المنيو بتاعك. وتحتهم إعدادات العرض (الخط وحجمه، والوصف والسعر والخصم والشارات) بتتطبق على أي تصميم. اللي تختاره بيظهر للزباين على طول." />
         <div className="grid gap-3 sm:grid-cols-3">
@@ -145,36 +188,33 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
           </div>
         </div>
       </Card>
-
       <Card className="grid gap-3 p-4">
-        <Head icon={<UserRound />} title="دخول الزبون بجيميل أو فيسبوك" help="الزبون يعمل حساب بضغطة بحساب جوجل أو فيسبوك، وبياناته (الاسم والموبايل والعناوين والصورة) بتتحفظ في ملفه عندك في العملاء، واللي بتغيّره في ملفه بيظهر له. شغّل الزرار بعد ما الدخول ده يتفعّل في إعدادات قاعدة البيانات، وإلا الزبون هيشوف غلط." />
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Switch boxed label="الدخول بجيميل (جوجل)" checked={!!o.login?.google} disabled={readOnly} onChange={(google) => void put({ login: { ...o.login, google } })} />
-          <Switch boxed label="الدخول بفيسبوك" checked={!!o.login?.facebook} disabled={readOnly} onChange={(facebook) => void put({ login: { ...o.login, facebook } })} />
+        <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. لو ولا فئة ظاهرة بالعين، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
+        <div className="grid gap-1.5">
+          {siteCats.map((c, i) => {
+            const on = o.catIds.includes(c.id);
+            const move = (d: number) => { const ids = siteCats.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; void put({ catOrder: ids }); };
+            return (
+              <div key={c.id} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
+                <span className="num w-6 text-center text-[12px] font-bold text-muted">{i + 1}</span>
+                <button type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
+                  className={cn("inline-flex h-9 flex-1 items-center gap-2 rounded-lg px-2 text-start text-[13.5px] font-semibold", on ? "text-primary" : "")}>
+                  {on ? <Eye className="size-5" /> : <EyeOff className="size-5 text-muted" />}
+                  {c.name.ar || c.name.en}
+                </button>
+                <button type="button" aria-label="لفوق" disabled={readOnly || i === 0} onClick={() => move(-1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronUp className="size-4" /></button>
+                <button type="button" aria-label="لتحت" disabled={readOnly || i === siteCats.length - 1} onClick={() => move(1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronDown className="size-4" /></button>
+              </div>
+            );
+          })}
         </div>
       </Card>
-
-      <Card className="grid gap-3 p-4">
-        <Head title="نوع الطلب والفرع" />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Switch boxed label="توصيل" checked={o.delivery} disabled={readOnly || (o.delivery && !o.takeaway)} onChange={(delivery) => void put({ delivery })} />
-          <Switch boxed label="استلام من الفرع" checked={o.takeaway} disabled={readOnly || (o.takeaway && !o.delivery)} onChange={(takeaway) => void put({ takeaway })} />
-        </div>
-        {(o.delivery && isOnlineCh(o.deliveryChannelId)) || (o.takeaway && isOnlineCh(o.takeawayChannelId)) ? (
-          <p className="text-[12.5px] text-ok">✓ الأونلاين قناة بيع لحاله (اتعملت تلقائي): من المنيو افتح كارت الصنف ← «قنوات البيع المفعل فيها» أو جدول الأسعار، وشيل «أونلاين» عن الصنف اللي ما بدك يظهر.</p>
-        ) : null}
-        <p className="text-[12.5px] text-muted">الطلب بيروح تلقائي لفرع منطقة الزبون، والاستلام الزبون بيختار فرعه. مناطق التوصيل الشغالة: <span className="num">{zones.length}</span> (من اعدادات التشغيل ← التوصيل).</p>
-      </Card>
-
-      <Card className="grid gap-3 p-4">
-        <Head title="الطلب والمواعيد" />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="أقل طلب (جنيه، 0 = مفيش)" inputMode="decimal" dir="ltr" defaultValue={String(o.minOrder || 0)} disabled={readOnly} onBlur={(e) => void put({ minOrder: Math.max(0, Number(e.target.value) || 0) })} />
-          <Input label="نقاط تقييم الطلب (للزبون العضو، 0 = مفيش)" inputMode="numeric" dir="ltr" defaultValue={String(o.ratePoints ?? 10)} disabled={readOnly} onBlur={(e) => void put({ ratePoints: Math.max(0, Math.min(1000, Math.floor(Number(e.target.value) || 0))) })} />
-          <Switch boxed label="الزبون يقدر يطلب لمعاد بعدين" description="في مواعيد شغل الفرع بس" checked={o.later !== false} disabled={readOnly} onChange={(later) => void put({ later })} />
-        </div>
-      </Card>
-
+    </div>
+  );
+  if (section === "local") return <DineCard o={o} readOnly={readOnly} put={put} />;
+  if (section === "otp") return <SmsCard o={o} readOnly={readOnly} put={put} />;
+  return (
+    <div className="grid gap-4">
       <Card className="grid gap-3 p-4">
         <Head title="طرق الدفع" help="اللي بيظهر للزبون في آخر خطوة. لكل فرع تقدر تخلي طرق خاصة بيه. التحويل (محفظة أو إنستاباي) بيظهر برقم التحويل، والزبون بيبعت صورة التحويل واتساب، والكاشير بيتأكد قبل ما يقبل." />
         <PayRow label="كل الفروع" value={payOf(o, null)} readOnly={readOnly} onChange={(pay) => void put({ pay })} />
@@ -190,46 +230,7 @@ export default function OnlineSettings({ readOnly }: { readOnly: boolean }) {
         }) : null}
         <p className="text-[12.5px] text-muted">الدفع أونلاين بالكارت محتاج ربط بشركة دفع، وإعداداتها تحت في «بوابة الدفع أونلاين».</p>
       </Card>
-
       <GatewayCard o={o} readOnly={readOnly} put={put} />
-
-      <SmsCard o={o} readOnly={readOnly} put={put} />
-
-      <DineCard o={o} readOnly={readOnly} put={put} />
-
-      <Card className="grid gap-3 p-4">
-        <Head title="خصم أول طلب أونلاين" help="بيتطبق لوحده لما الكاشير يقبل أول طلب لزبون رقمه مش متسجل قبل كده أو ملوش طلبات. بيشجّع الزبون يجرّب اللينك." />
-        <div className="grid sm:grid-cols-2"><Switch boxed label="فيه خصم على أول طلب" checked={o.firstOrder.on} disabled={readOnly} onChange={(on) => void put({ firstOrder: { ...o.firstOrder, on } })} /></div>
-        {o.firstOrder.on ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Segmented label="نوع الخصم" value={o.firstOrder.kind} onChange={(kind) => void put({ firstOrder: { ...o.firstOrder, kind } })} options={[{ value: "pct", label: "نسبة ٪" }, { value: "amount", label: "مبلغ" }]} />
-            <Input label={o.firstOrder.kind === "pct" ? "النسبة ٪" : "المبلغ (جنيه)"} inputMode="decimal" dir="ltr" defaultValue={String(o.firstOrder.value)} key={o.firstOrder.kind} disabled={readOnly}
-              onBlur={(e) => void put({ firstOrder: { ...o.firstOrder, value: Math.max(0, Math.min(o.firstOrder.kind === "pct" ? 100 : 1e6, Number(e.target.value) || 0)) } })} />
-          </div>
-        ) : null}
-      </Card>
-
-      <Card className="grid gap-3 p-4">
-        <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وشيل العلامة عن اللي ما بدك تظهر. لو ولا فئة متعلّمة، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
-        <div className="grid gap-1.5">
-          {siteCats.map((c, i) => {
-            const on = o.catIds.includes(c.id);
-            const move = (d: number) => { const ids = siteCats.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; void put({ catOrder: ids }); };
-            return (
-              <div key={c.id} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
-                <span className="num w-6 text-center text-[12px] font-bold text-muted">{i + 1}</span>
-                <button type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
-                  className={cn("inline-flex h-9 flex-1 items-center gap-2 rounded-lg px-2 text-start text-[13.5px] font-semibold", on ? "text-primary" : "")}>
-                  <span className={cn("grid size-5 place-items-center rounded-md border-2", on ? "border-primary bg-primary text-white" : "border-line-strong")}>{on ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
-                  {c.name.ar || c.name.en}
-                </button>
-                <button type="button" aria-label="لفوق" disabled={readOnly || i === 0} onClick={() => move(-1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronUp className="size-4" /></button>
-                <button type="button" aria-label="لتحت" disabled={readOnly || i === siteCats.length - 1} onClick={() => move(1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronDown className="size-4" /></button>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
     </div>
   );
 }

@@ -6,15 +6,20 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, ChefHat, Factory, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, Globe, ChefHat, Factory, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils } from "lucide-react";
 import { hallOf } from "../hall/setup";
 import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
+const OnlineSettings = lazy(() => import("../online/OnlineSettings"));
+const AdsSettings = lazy(() => import("../online/AdsSettings"));
+const ByoSettings = lazy(() => import("../online/ByoSettings"));
 const PartnersPage = lazy(() => import("../partners/PartnersPage"));
 const ZonesMap = lazy(() => import("../delivery/ZonesMap").then((m) => ({ default: m.ZonesMap })));
 import { kioskOf } from "../kiosk/setup";
+import { CountToleranceCard } from "./CountTolerance";
+import { onlineOf } from "../online/setup";
 import { DeliverySection } from "../delivery/DeliveryPage";
 import { useDb, useLive } from "@/data/hooks";
 import { useDraftGuard } from "../Drafts";
@@ -37,9 +42,9 @@ import { cn } from "@/lib/cn";
 
 const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
 
-type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg";
-const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg"];
-type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers";
+type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg" | "online";
+const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg", "online"];
+type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers" | "site" | "design" | "ads" | "local" | "pay" | "otp" | "byo";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -70,18 +75,21 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
       <p className="text-[13px] text-muted">{part === "hall" ? "نظام الصالة وطريقة الاستدعاء وشكل الصالة خاصين بالفرع ده. باقي الإعدادات لكل الفروع." : "نظام العمل في المطبخ خاص بالفرع ده. باقي الإعدادات لكل الفروع."}</p>
     </Card>
   ) : null;
-  const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : "devices"); });
+  const go = (p: Part) => guard(() => { setPart(p); setSub(p === "mfg" ? "printers" : p === "online" ? "site" : "devices"); });
+  const siteOn = onlineOf(lists).on;
   const subs: { value: Sub; label: string }[] =
     part === "kitchen" ? [{ value: "devices", label: "الأجهزة" }, { value: "printers", label: "الطابعات" }, { value: "settings", label: "الإعدادات" }, { value: "labels", label: "ستيكرات اليومي" }]
     : part === "mfg" ? [{ value: "devices", label: "الأجهزة" }, { value: "makers", label: "مين بيصنّع" }, { value: "printers", label: "طابعات الستيكرات" }]
     : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "zones", label: "مناطق التوصيل" }, { value: "zonesmap", label: "حدود المناطق على الخريطة" }, { value: "drivers", label: "المناديب" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
+    // الموقع والطلب أونلاين (Saqr 12-27): باقي الخانات بتظهر بعد ما اللينك يشتغل
+    : part === "online" ? [{ value: "site", label: "إعدادات الموقع" }, ...(siteOn ? [{ value: "design", label: "تصميم الموقع" }, { value: "ads", label: "إعلانات الموقع" }, { value: "local", label: "الطلب المحلي" }, { value: "pay", label: "طرق الدفع والتحقق" }, { value: "otp", label: "كود التحقق OTP" }, { value: "byo", label: "صنفك بنفسك" }] as { value: Sub; label: string }[] : [])]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
   const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
   const P = { setup, save, readOnly };
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={go} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }, { value: "mfg", label: "التصنيع", icon: <Factory /> }]} />
+      <Segmented label="التشغيل" value={part} onChange={go} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }, { value: "mfg", label: "التصنيع", icon: <Factory /> }, { value: "online", label: "الطلب أونلاين", icon: <Globe /> }]} />
       {subs.length > 1 ? <div><Segmented size="sm" label="القائمة" value={s} onChange={(v) => guard(() => setSub(v))} options={subs} /></div> : null}
       {part === "cashier" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={CASHIER_KINDS} report title="أجهزة الكاشير" help="كل جهاز ليه اسم وفرع ونوع (كاشير رئيسي أو مساعد إدخال طلبات) وطابعة فواتير بتاعته. اسم الجهاز بيتسجل على كل طلب. تسجيل جهاز الكاشير إجباري: الجهاز الجديد بيختار نفسه من القائمة أو بيطلب التسجيل ويستنى موافقة الإدارة." />
@@ -105,6 +113,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["mfg"]} title="أجهزة المطبخ المركزي" help="الجهاز اللي بيتعرف هنا بيفتح على التصنيع على فرع المطبخ المركزي (تصنيع صنف، التشغيلات، الستيكرات)، وما بيفتحش الشاشة الرئيسية بتاعة الموبايل. افتح الشاشة دي من الجهاز نفسه واضغط «سجّله جهاز جديد» أو اختاره من القائمة." />
         : s === "makers" ? <MakersSettings settings={settings} readOnly={readOnly} />
         : <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />)
+        : part === "online" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "ads" ? <AdsSettings readOnly={readOnly} /> : s === "byo" ? <ByoSettings readOnly={readOnly} /> : <OnlineSettings readOnly={readOnly} section={s === "design" || s === "local" || s === "pay" || s === "otp" ? s : "site"} />}</Suspense>
         : s === "zones" ? <DeliverySection part="zones" />
         : s === "zonesmap" ? <Suspense fallback={<Skeleton className="h-40" />}><ZonesMap readOnly={readOnly} /></Suspense>
         : s === "drivers" ? <DeliverySection part="drivers" />
@@ -252,6 +261,7 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
     <div className="grid gap-5">
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
       <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
+      <CountToleranceCard readOnly={readOnly} />
       <Card className="grid gap-3 p-4">
         <Head title="ترتيب فئات الكاشير" help="ترتيب ظهور فئات الأصناف في شاشة الكاشير" />
         <Segmented label="ترتيب فئات الكاشير" value={setup.posCatOrder?.length ? "custom" : "menu"} onChange={(v) => !readOnly && (void save({ posCatOrder: v === "custom" ? posCats.map((c) => c.id) : [] }), setPosOpen(v === "custom"))}
