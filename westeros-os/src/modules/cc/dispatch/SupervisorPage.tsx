@@ -11,6 +11,7 @@ import { Badge, Card, CardHeader, EmptyState, Segmented, Select, Skeleton, Tabs,
 import type { MapPin } from "@/modules/delivery/map/DeliveryMap";
 import { driverOf, methodOfOrder, methodsOf, driverKeeps, takenAtTill } from "../finance/delivery";
 import { customerPoint, driverReport, LATE_LABEL } from "./rules";
+import { RoadAlarm } from "./RoadAlarm";
 import { locOf, STAGE_LABEL, useDispatch } from "./useDispatch";
 import { assignDriver, markDelivered, PROBLEMS, reportProblem, undoDelivered, undoPickUp } from "./ops";
 import { applyAction } from "@/modules/kitchen/ops";
@@ -120,6 +121,7 @@ export default function SupervisorPage() {
 
   return (
     <div className="grid gap-4 p-4">
+      <RoadAlarm rows={live} rules={d.rules} now={d.now} role="supervisor" onOpen={setSel} />
       <DriverPush />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-bold">مشرف المندوبين</h1>

@@ -84,6 +84,7 @@ export function useDriverAlerts(rows: { id: string; stage: string; late: string 
       const b = before.get(r.id);
       if (!b) msg ||= r.number ? `اتعينلك طلب جديد رقم ${r.number}` : "عندك طلب جديد";
       else if (r.late === "pickup" && !b.late) msg = r.number ? `اتأخرت على استلام طلب رقم ${r.number} من المطعم` : "اتأخرت على استلام الطلب من المطعم";
+      else if (r.late === "road" && !b.late) msg = r.number ? `طلب رقم ${r.number} تأخر في الطريق، سلّمه أو بلّغ عن مشكلة` : "الطلب تأخر في الطريق";
       else if (r.late && !b.late) msg = "اتأخرت، كلم المشرف";
       else if (r.stage === "pass" && b.stage !== "pass") msg ||= "الطلب جاهز في المطبخ";
     }

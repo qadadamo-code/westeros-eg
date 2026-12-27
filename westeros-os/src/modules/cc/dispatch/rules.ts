@@ -51,6 +51,9 @@ export function lateOf(o: Pick<Order, "openedAt" | "driverId" | "dispatch">, sta
   const since = (iso: string | null | undefined) => (iso ? Math.floor((now - Date.parse(iso)) / 60_000) : 0);
   if (stage === "road") {
     const m = since(o.dispatch?.pickedUpAt ?? null);
+    // Saqr 2026-12-27: متأخر في الطريق من أول ما يعدّي الوقت المتوقع للتسليم (لو محسوب عند الاستلام)، وإلا بالقاعدة القديمة
+    const eta = o.dispatch?.etaAt ? Date.parse(o.dispatch.etaAt) : NaN;
+    if (Number.isFinite(eta)) return { late: now >= eta ? "road" : null, mins: m };
     return { late: rules.lateRoadMin && m >= rules.lateRoadMin ? "road" : null, mins: m };
   }
   if (stage === "delivered" || stage === "new") return { late: null, mins: 0 };
@@ -64,7 +67,7 @@ export function lateOf(o: Pick<Order, "openedAt" | "driverId" | "dispatch">, sta
   }
   return { late: null, mins: since(o.openedAt) };
 }
-export const LATE_LABEL: Record<Exclude<Late, null>, string> = { unassigned: "من غير مندوب", pickup: "متأخر في الاستلام", road: "متأخر في التسليم" };
+export const LATE_LABEL: Record<Exclude<Late, null>, string> = { unassigned: "من غير مندوب", pickup: "متأخر في الاستلام", road: "تأخر في الطريق" };
 
 /** تقرير المندوب: طلبات اتسلمت، متوسط وقت الطريق، والمتأخر */
 export function driverReport(orders: Pick<Order, "driverId" | "deliveryStatus" | "dispatch">[], driverId: string, rules: DriverRules) {
@@ -74,4 +77,24 @@ export function driverReport(orders: Pick<Order, "driverId" | "deliveryStatus" |
   const avg = road.length ? Math.round(road.reduce((a, b) => a + b, 0) / road.length) : null;
   const late = road.filter((m) => rules.lateRoadMin && m >= rules.lateRoadMin).length;
   return { orders: mine.length, delivered: mine.filter((o) => o.deliveryStatus === "delivered").length, avgRoad: avg, late };
+}
+
+/** Saqr 2026-12-27: بعد موعد التسليم المتوقع بنص ساعة، موبايل المندوب وشاشة المشرف بيرنّوا لحد ما يتعلّم «اتسلّم» أو يتبلّغ عن مشكلة */
+export const RING_AFTER_MIN = 30;
+/** بعد البلاغ عن مشكلة الرنّة بتسكت المدة دي، ولو الطلب لسه في الطريق بترجع */
+export const PROBLEM_QUIET_MIN = 20;
+/** موعد التسليم المتوقع لطلب في الطريق: وقت الوصول المحسوب عند الاستلام، وإلا الاستلام + مدة التأخير في الإعدادات */
+export function roadDueAt(o: Pick<Order, "dispatch">, rules: DriverRules): number | null {
+  const eta = o.dispatch?.etaAt ? Date.parse(o.dispatch.etaAt) : NaN;
+  if (Number.isFinite(eta)) return eta;
+  const up = o.dispatch?.pickedUpAt ? Date.parse(o.dispatch.pickedUpAt) : NaN;
+  return Number.isFinite(up) && rules.lateRoadMin ? up + rules.lateRoadMin * 60_000 : null;
+}
+/** هل الطلب لازم يرن دلوقتي؟ (pure) */
+export function roadRing(o: Pick<Order, "dispatch">, stage: Stage, rules: DriverRules, now: number): boolean {
+  if (stage !== "road") return false;
+  const due = roadDueAt(o, rules);
+  if (due == null || now < due + RING_AFTER_MIN * 60_000) return false;
+  const pr = o.dispatch?.problem?.at ? Date.parse(o.dispatch.problem.at) : NaN;
+  return !(Number.isFinite(pr) && now - pr < PROBLEM_QUIET_MIN * 60_000);
 }

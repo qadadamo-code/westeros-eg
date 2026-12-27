@@ -5,7 +5,7 @@
  * وبيتسجل كسجل في staff_requests (kind 'dayclose') فيه اليوم ومن / إلى والتقرير النهائي.
  */
 import type { Db } from "@/data/hooks";
-import type { Receipt, Shift, StaffRequest } from "@/data/types";
+import type { Check, Order, Receipt, Shift, StaffRequest } from "@/data/types";
 import type { Units } from "@/lib/money";
 import { fixedRange } from "@/lib/workDay";
 import { closesForDevice, dayCloseOf, isDeviceOf, openDayStart, type DayCloseData, type DayReport } from "./workDays";
@@ -66,6 +66,22 @@ export async function openChecksOf(db: Db, branchId: string, device?: string | n
 
 export class DayCloseError extends Error {}
 
+/** Saqr 2026-12-27: طلبات توصيل لسه «في الطريق» وفاتورتها مقفولة (اتحاسبت) — بتتعلّم «اتسلّم» مع إقفال اليوم (pure) */
+export function roadOrdersToSettle<O extends Pick<Order, "id" | "deliveryStatus" | "checkId" | "openedAt">>(orders: O[], checks: Pick<Check, "id" | "status">[], toAt: string): O[] {
+  const shut = new Set(checks.filter((c) => c.status !== "open" && c.status !== "bill_requested").map((c) => c.id));
+  return orders.filter((o) => o.deliveryStatus === "picked_up" && o.openedAt <= toAt && !!o.checkId && shut.has(o.checkId));
+}
+async function settleRoadOrders(db: Db, branchId: string, toAt: string) {
+  const orders = await db.list("orders", { where: { mode: "delivery", branchId, deliveryStatus: "picked_up" } });
+  const ids = [...new Set(orders.map((o) => o.checkId).filter((x): x is string => !!x))];
+  if (!ids.length) return;
+  const checks = await db.list("checks", { where: { id: ids } });
+  for (const o of roadOrdersToSettle(orders, checks, toAt)) {
+    await db.update("orders", o.id, { deliveryStatus: "delivered", dispatch: o.dispatch ? { ...o.dispatch, stage: "delivered", deliveredAt: o.dispatch.deliveredAt ?? toAt, autoDelivered: true } : o.dispatch } as never);
+    void db.audit("delivery.auto_delivered", "orders", o.id, { number: o.number, reason: "day_close_closed_check" });
+  }
+}
+
 /**
  * إقفال اليوم. manual: all shifts must be closed; open checks block when blockOpen, else they carry over (counted in the report).
  * auto: closes whatever is there (open shifts are noted in the report). A second close of the same day (another device) fails on the unique index.
@@ -97,12 +113,14 @@ export async function closeDay(db: Db, opts: { branchId: string; closes: StaffRe
   if (extend) {
     // باقي نفس اليوم بعد إقفال في النهار: نفس الإقفال بيكبر لحد دلوقتي (مش يوم بكرة)
     const row = await db.update("staffRequests", extend, { amount: report.sales.total, data: data as unknown as Record<string, unknown> });
+    void settleRoadOrders(db, branchId, toAt).catch(() => undefined);
     void db.audit("day.close", "staffRequests", extend, { day, fromAt, toAt, device, auto: !!opts.auto, total: report.sales.total, carried: open.length, extended: true });
     return row;
   }
   const row = await db.insert("staffRequests", {
     branchId, kind: "dayclose", memberId: null, checkId: null, status: "active", amount: report.sales.total, data: data as unknown as Record<string, unknown>, createdBy: db.actorId ?? null,
   });
+  void settleRoadOrders(db, branchId, toAt).catch(() => undefined);
   void db.audit("day.close", "staffRequests", row.id, { day, fromAt, toAt, device, auto: !!opts.auto, total: report.sales.total, carried: open.length });
   return row;
 }

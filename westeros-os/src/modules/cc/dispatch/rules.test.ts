@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAt, DEFAULT_DRIVER_RULES as R, driverReport, lateOf, metersBetween } from "./rules";
+import { canAt, DEFAULT_DRIVER_RULES as R, driverReport, lateOf, metersBetween, roadRing } from "./rules";
 
 const shop = { lat: 30.0626, lng: 31.3417 };
 const near = { lat: 30.06268, lng: 31.3417 }; // ~9 m
@@ -24,6 +24,17 @@ describe("مندوب التوصيل (Saqr 2026-12-02)", () => {
     expect(lateOf({ openedAt: "2026-12-02T10:15:00Z", driverId: "d", dispatch: null }, "pass", "2026-12-02T10:20:00Z", R, now).late).toBe("pickup");
     expect(lateOf({ openedAt: "2026-12-02T10:00:00Z", driverId: "d", dispatch: { pickedUpAt: "2026-12-02T10:20:00Z" } as never }, "road", null, R, now).late).toBe(null);
     expect(lateOf({ openedAt: "2026-12-02T09:00:00Z", driverId: "d", dispatch: { pickedUpAt: "2026-12-02T09:50:00Z" } as never }, "road", null, R, now).late).toBe("road");
+  });
+  it("is late on the road once the expected delivery time passes, and rings 30 min after", () => {
+    const d = (eta: string, problemAt?: string) => ({ openedAt: "2026-12-02T09:00:00Z", driverId: "d", dispatch: { pickedUpAt: "2026-12-02T10:00:00Z", etaAt: eta, problem: problemAt ? { kind: "no_answer", at: problemAt } : null } as never });
+    const at = (t: string) => Date.parse(`2026-12-02T${t}:00Z`);
+    expect(lateOf(d("2026-12-02T10:20:00Z"), "road", null, R, at("10:19")).late).toBe(null);
+    expect(lateOf(d("2026-12-02T10:20:00Z"), "road", null, R, at("10:20")).late).toBe("road");
+    expect(roadRing(d("2026-12-02T10:20:00Z"), "road", R, at("10:49"))).toBe(false);
+    expect(roadRing(d("2026-12-02T10:20:00Z"), "road", R, at("10:50"))).toBe(true);
+    expect(roadRing(d("2026-12-02T10:20:00Z"), "delivered", R, at("11:50"))).toBe(false);
+    expect(roadRing(d("2026-12-02T10:20:00Z", "2026-12-02T10:45:00Z"), "road", R, at("10:55"))).toBe(false);
+    expect(roadRing(d("2026-12-02T10:20:00Z", "2026-12-02T10:45:00Z"), "road", R, at("11:05"))).toBe(true);
   });
   it("reports per driver", () => {
     const o = (a: string, b: string) => ({ driverId: "d", deliveryStatus: "delivered" as const, dispatch: { pickedUpAt: a, deliveredAt: b } as never });

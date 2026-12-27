@@ -977,6 +977,8 @@ export interface DispatchInfo {
   dropAt?: { lat: number; lng: number } | null;
   /** الوقت المتوقع للوصول عند الاستلام (لينك متابعة الزبون) */
   etaAt?: string | null;
+  /** اتعلّم «اتسلّم» لوحده مع إقفال اليوم لأن فاتورته مقفولة وهو لسه «في الطريق» (Saqr 2026-12-27) */
+  autoDelivered?: boolean;
 }
 
 export interface DeliverySettings {

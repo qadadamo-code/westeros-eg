@@ -24,6 +24,7 @@ import { TrackButton } from "./TrackButton";
 import { driverPoints } from "./reports";
 import { uploadHallMedia } from "../hall/media";
 import { ring } from "../hall/alert";
+import { RoadAlarm } from "./RoadAlarm";
 
 const GPS_TEXT = { off: "الموقع مقفول", waiting: "بيدور على الموقع…", sharing: "متصل", denied: "اسمح للموقع من إعدادات الموبايل", unavailable: "الموقع مش متاح" } as const;
 const money = (u: number) => formatMoney(u as Units, { lang: "ar" });
@@ -167,6 +168,7 @@ export default function DriverScreen() {
 
   return (
     <Full>
+      <RoadAlarm rows={mine} rules={rules} now={now} role="driver" onOpen={setFocus} />
     <div className="mx-auto grid max-w-lg gap-3 p-3 pb-24" onPointerDown={() => { if (!unlocked.current) { unlocked.current = true; unlockAudio(); } }}>
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between gap-2">
