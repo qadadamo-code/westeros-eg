@@ -794,4 +794,10 @@ export interface MenuLook {
   badges?: boolean;
   /** auto = حسب التصميم */
   discount?: "auto" | "pct" | "amount" | "none";
+  /** شاشة تعديل التصميم (Saqr 12-27): لون الأزرار والأسعار على الموقع (فاضي = لون العلامة من ملف الشركة) */
+  color?: string;
+  /** صور الأصناف في تصميم «قائمة» */
+  photos?: boolean;
+  /** شكل الصورة في «قائمة» */
+  imgShape?: "rounded" | "square" | "circle";
 }

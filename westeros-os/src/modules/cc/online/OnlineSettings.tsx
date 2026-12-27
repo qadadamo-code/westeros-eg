@@ -7,7 +7,8 @@ import { channelsOf } from "@/data/channels";
 import type { MenuLook, OnlineSetup } from "@/data/productionTypes";
 import { cn } from "@/lib/cn";
 import { major } from "@/lib/money";
-import { Card, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import { Button, Card, Dialog, Input, Segmented, Select, Switch, useToast } from "@/ui";
+import type { MenuItem } from "@/data/types";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
@@ -15,6 +16,7 @@ import { listsOf } from "../lib";
 import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from "./setup";
 import { itemChKey } from "@/data/channels";
 import { PAY_METHODS, payMOf } from "./shopKit";
+import { shopVars } from "./shopTheme";
 
 const MenuPreview = lazy(() => import("./MenuPreview"));
 const MENU_FONT_LABELS: Record<NonNullable<MenuLook["font"]>, string> = { tajawal: "تجوّل (الأساسي)", plex: "IBM Plex عربي", cairo: "القاهرة Cairo", almarai: "المراعي Almarai", kufi: "كوفي Noto Kufi" };
@@ -35,6 +37,7 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
   const o = onlineOf(listsOf(mfg));
   const siteCats = siteCatOrder(menu.cats, o.catOrder);
   const [copied, setCopied] = useState(false);
+  const [editDesign, setEditDesign] = useState<"list" | "grid" | "big" | null>(null);
   const look: MenuLook = o.look ?? {};
   const setLook = (p: Partial<MenuLook>) => put({ look: { ...look, ...p } });
   const put = async (p: Partial<OnlineSetup>) => {
@@ -170,10 +173,11 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
           ] as const).map(([k, title, body]) => {
             const on = (o.design ?? "list") === k;
             return (
-              <button key={k} type="button" disabled={readOnly} onClick={() => void put({ design: k })}
+              <button key={k} type="button" onClick={() => setEditDesign(k)}
                 className={"grid content-start gap-2 rounded-2xl border p-3 text-start transition-colors " + (on ? "border-primary bg-primary/10" : "border-line bg-surface-2")}>
-                <span className="flex items-center gap-1.5 text-[14.5px] font-black">{on ? <Check className="size-4 text-primary" /> : null}{title}</span>
+                <span className="flex items-center gap-1.5 text-[14.5px] font-black">{on ? <Check className="size-4 text-primary" /> : null}{title}{on ? <span className="ms-auto rounded-full bg-primary px-2 py-0.5 text-[11px] text-white">المعتمد</span> : null}</span>
                 <span className="text-[12px] text-muted">{body}</span>
+                <span className="text-[12px] font-bold text-primary">اضغط للمعاينة والتعديل</span>
                 <Suspense fallback={<span className="block h-40 animate-pulse rounded-xl bg-surface-3" />}>
                   <MenuPreview items={menu.items} design={k} look={look} className="max-h-[340px]" />
                 </Suspense>
@@ -181,22 +185,8 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
             );
           })}
         </div>
-        {/* إعدادات طريقة العرض (Saqr 2026-12-26) */}
-        <div className="grid gap-3 rounded-2xl border border-line p-3">
-          <p className="text-[14px] font-black">طريقة العرض</p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Select label="نوع الخط" value={look.font ?? "tajawal"} disabled={readOnly} onChange={(e) => void setLook({ font: e.target.value as MenuLook["font"] })}
-              options={Object.entries(MENU_FONT_LABELS).map(([value, label]) => ({ value, label }))} />
-            <Segmented label="حجم الخط" value={look.size ?? "m"} onChange={(size) => void setLook({ size })} options={[{ value: "s", label: "صغير" }, { value: "m", label: "عادي" }, { value: "l", label: "كبير" }]} />
-            <Select label="عرض الخصم" value={look.discount ?? "auto"} disabled={readOnly} onChange={(e) => void setLook({ discount: e.target.value as MenuLook["discount"] })}
-              options={[{ value: "auto", label: "حسب التصميم" }, { value: "pct", label: "نسبة ٪" }, { value: "amount", label: "بالمبلغ «وفّر»" }, { value: "none", label: "مخفي (السعر بعد الخصم بس)" }]} />
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Switch boxed label="عرض الوصف" checked={look.desc !== false} disabled={readOnly} onChange={(desc) => void setLook({ desc })} />
-            <Switch boxed label="عرض السعر" checked={look.price !== false} disabled={readOnly} onChange={(price) => void setLook({ price })} />
-            <Switch boxed label="شارات (الأكثر طلباً، ترند، جديد)" checked={look.badges !== false} disabled={readOnly} onChange={(badges) => void setLook({ badges })} />
-          </div>
-        </div>
+        <DesignEditor design={editDesign} onClose={() => setEditDesign(null)} current={o.design ?? "list"} look={look} setLook={setLook} readOnly={readOnly} items={menu.items}
+          brand={o.brand?.color ?? null} onUse={(d) => void put({ design: d })} />
       </Card>
       <Card className="grid gap-3 p-4">
         <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. لو ولا فئة ظاهرة بالعين، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
@@ -303,5 +293,76 @@ function PayMethods({ o, readOnly, put, branches }: { o: OnlineSetup; readOnly: 
       })}
       <p className="text-[12.5px] text-muted">لو ولا طريقة ظاهرة لنوع طلب أو فرع، الكاش بيظهر لحاله عشان الزبون يقدر يطلب.</p>
     </div>
+  );
+}
+
+const DESIGN_NAME = { list: "قائمة", grid: "شبكة", big: "صور كبيرة" } as const;
+const COLORS = ["#e0a100", "#F8BB18", "#d62828", "#1d7a46", "#1f4fd1", "#7b2cbf", "#111111"];
+
+/** شاشة معاينة وتعديل التصميم (Saqr 12-27): معاينة حيّة كبيرة بأصناف المنيو وجنبها كل خيارات الشكل */
+function DesignEditor({ design, onClose, current, look, setLook, readOnly, items, brand, onUse }: {
+  design: "list" | "grid" | "big" | null; onClose: () => void; current: string; look: MenuLook; setLook: (p: Partial<MenuLook>) => void; readOnly: boolean;
+  items: MenuItem[]; brand: string | null; onUse: (d: "list" | "grid" | "big") => void;
+}) {
+  const [wide, setWide] = useState(false);
+  const color = look.color || brand || "#e0a100";
+  return (
+    <Dialog open={!!design} onClose={onClose} size="2xl" title={design ? `تصميم «${DESIGN_NAME[design]}»` : ""}
+      footer={design ? (
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+          {current === design ? <span className="me-auto text-[13px] font-bold text-ok">✓ ده التصميم المعتمد على الموقع</span> : null}
+          <Button variant="ghost" onClick={onClose}>إغلاق</Button>
+          {current !== design ? <Button disabled={readOnly} onClick={() => { onUse(design); onClose(); }}>اعتمد التصميم ده</Button> : null}
+        </div>
+      ) : undefined}>
+      {design ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <div className="grid content-start gap-3">
+            <div className="grid gap-1.5">
+              <span className="text-[13px] font-bold">لون الأزرار والأسعار</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" disabled={readOnly} onClick={() => setLook({ color: undefined })} className={cn("h-9 rounded-full border px-3 text-[12.5px] font-semibold", !look.color ? "border-primary bg-primary-soft text-primary" : "border-line")}>لون العلامة</button>
+                {COLORS.map((c) => <button key={c} type="button" aria-label={c} disabled={readOnly} onClick={() => setLook({ color: c })} className={cn("size-9 rounded-full border-2", look.color === c ? "border-ink ring-2 ring-primary" : "border-white shadow-sf")} style={{ background: c }} />)}
+                <input type="color" aria-label="لون تاني" disabled={readOnly} value={color} onChange={(e) => setLook({ color: e.target.value })} className="size-9 cursor-pointer rounded-full border border-line bg-transparent" />
+              </div>
+            </div>
+          <div className="grid gap-3 rounded-2xl border border-line p-3">
+            <p className="text-[14px] font-black">طريقة العرض</p>
+            <div className="grid gap-3">
+              <Select label="نوع الخط" value={look.font ?? "tajawal"} disabled={readOnly} onChange={(e) => void setLook({ font: e.target.value as MenuLook["font"] })}
+                options={Object.entries(MENU_FONT_LABELS).map(([value, label]) => ({ value, label }))} />
+              <Segmented label="حجم الخط" value={look.size ?? "m"} onChange={(size) => void setLook({ size })} options={[{ value: "s", label: "صغير" }, { value: "m", label: "عادي" }, { value: "l", label: "كبير" }]} />
+              <Select label="عرض الخصم" value={look.discount ?? "auto"} disabled={readOnly} onChange={(e) => void setLook({ discount: e.target.value as MenuLook["discount"] })}
+                options={[{ value: "auto", label: "حسب التصميم" }, { value: "pct", label: "نسبة ٪" }, { value: "amount", label: "بالمبلغ «وفّر»" }, { value: "none", label: "مخفي (السعر بعد الخصم بس)" }]} />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Switch boxed label="عرض الوصف" checked={look.desc !== false} disabled={readOnly} onChange={(desc) => void setLook({ desc })} />
+              <Switch boxed label="عرض السعر" checked={look.price !== false} disabled={readOnly} onChange={(price) => void setLook({ price })} />
+              <Switch boxed label="شارات (الأكثر طلباً، ترند، جديد)" checked={look.badges !== false} disabled={readOnly} onChange={(badges) => void setLook({ badges })} />
+            </div>
+          </div>
+            {design === "list" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Switch boxed label="صور الأصناف" checked={look.photos !== false} disabled={readOnly} onChange={(photos) => setLook({ photos })} />
+                {look.photos !== false ? <Segmented label="شكل الصورة" value={look.imgShape ?? "rounded"} onChange={(imgShape) => !readOnly && setLook({ imgShape })} options={[{ value: "rounded", label: "حواف دايرية" }, { value: "square", label: "مربعة" }, { value: "circle", label: "دايرة" }]} /> : null}
+              </div>
+            ) : null}
+          </div>
+          <div className="grid content-start gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] font-bold">المعاينة</span>
+              <Segmented size="sm" label="الجهاز" value={wide ? "pc" : "phone"} onChange={(v) => setWide(v === "pc")} options={[{ value: "phone", label: "موبايل" }, { value: "pc", label: "كمبيوتر" }]} />
+            </div>
+            <div className="max-h-[70vh] overflow-y-auto rounded-2xl bg-surface-3 p-3" style={shopVars(color) as React.CSSProperties}>
+              <div className={cn("mx-auto", wide ? "max-w-none" : "max-w-[390px]")}>
+                <Suspense fallback={<span className="block h-80 animate-pulse rounded-xl bg-surface-2" />}>
+                  <MenuPreview items={items} design={design} look={look} count={wide ? 8 : 6} />
+                </Suspense>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </Dialog>
   );
 }

@@ -20,9 +20,9 @@ export function previewItems(items: MenuItem[], n: number): MenuItem[] {
   return pick;
 }
 
-export default function MenuPreview({ items, design, look, className }: { items: MenuItem[]; design: MenuDesign; look: MenuLook; className?: string }) {
+export default function MenuPreview({ items, design, look, className, count }: { items: MenuItem[]; design: MenuDesign; look: MenuLook; className?: string; count?: number }) {
   useMenuFont(look.font);
-  const list = previewItems(items, design === "grid" ? 4 : design === "big" ? 1 : 2);
+  const list = previewItems(items, count ?? (design === "grid" ? 4 : design === "big" ? 1 : 2));
   if (!list.length) return <p className="p-3 text-center text-[12px] text-muted">ضيف أصناف للمنيو عشان المعاينة تظهر</p>;
   return (
     <LookCtx.Provider value={look}>

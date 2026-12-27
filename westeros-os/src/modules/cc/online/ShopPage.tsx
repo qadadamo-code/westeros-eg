@@ -65,7 +65,7 @@ export default function ShopPage() {
     return () => { on = false; };
   }, [repo, slug]);
   // لون العلامة من ملف الشركة (Saqr 2026-12-25)، وإلا لون المطعم
-  const color = shop?.online.brand?.color || shop?.restaurant.brandColor;
+  const color = shop?.online.look?.color || shop?.online.brand?.color || shop?.restaurant.brandColor;
   useShopTheme(color);
   // موقع الطلب تطبيق لوحده (Saqr 2026-12-25): اسمه وأيقونته وتثبيته منفصلين عن السيستم
   useEffect(() => {
@@ -1004,8 +1004,8 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           {off ? <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11.5px] font-bold text-muted">{t("خلص", "Sold out")}</span> : null}
         </span>
       </span>
-      <span className="relative shrink-0">
-        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-[104px] rounded-2xl bg-surface-2 object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-[104px] place-items-center rounded-2xl bg-surface-2"><ShoppingBag className="size-7 text-faint" /></span>}
+      <span className={cn("relative shrink-0", k.photos === false && "self-end")}>
+        {k.photos === false ? null : photo ? <img src={photo} alt="" loading="lazy" className={cn("size-[104px] bg-surface-2 object-cover", k.imgShape === "circle" ? "rounded-full" : k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off && "opacity-50 grayscale")} /> : <span className="grid size-[104px] place-items-center rounded-2xl bg-surface-2"><ShoppingBag className="size-7 text-faint" /></span>}
         {off ? null : (
           <span className={cn("absolute -bottom-2 start-[-8px] grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text")}>{n ? <span className="num">{n}</span> : <Plus className="size-5" strokeWidth={2.6} />}</span>
         )}
