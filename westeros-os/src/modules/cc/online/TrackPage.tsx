@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, MapPin, Navigation, Phone, Receipt, ShoppingBag, Star, Store, X } from "lucide-react";
+import { Bell, Bike, Check, ChefHat, Clock, Gift, Hand, MapPin, Navigation, Phone, Receipt, RotateCcw, ShoppingBag, Star, Store, UtensilsCrossed, X } from "lucide-react";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { ME_KEY } from "./shopKit";
 import { formatMoney, type Units } from "@/lib/money";
@@ -220,6 +220,10 @@ function RateCard({ slug, id, points }: { slug: string; id: string; points: numb
     <section className="grid gap-1 rounded-3xl border border-ok/40 bg-ok-soft p-5 text-center">
       <p className="text-[18px] font-black">شكراً على تقييمك</p>
       {done > 0 ? <p className="text-[14px]">اتضافلك <b className="num">{done}</b> نقطة 🎉</p> : null}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Link to={`/r/${slug}?again=${id}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-brass font-bold text-brass-ink"><RotateCcw className="size-4" />اطلب تاني</Link>
+        <Link to={`/r/${slug}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface font-bold"><UtensilsCrossed className="size-4" />ارجع للمنيو</Link>
+      </div>
     </section>
   );
   return (
@@ -236,6 +240,10 @@ function RateCard({ slug, id, points }: { slug: string; id: string; points: numb
       {err ? <p className="text-center text-[13px] font-semibold text-danger">{err}</p> : null}
       <button type="button" onClick={() => void send()} disabled={busy} className="h-12 rounded-2xl bg-brass font-bold text-brass-ink disabled:opacity-60">{busy ? "بنبعت…" : "ابعت التقييم"}</button>
       {points > 0 ? <p className="text-center text-[12px] text-muted">النقاط للأعضاء في نادي العملاء (برقم موبايلك)</p> : null}
+      <div className="grid grid-cols-2 gap-2">
+        <Link to={`/r/${slug}?again=${id}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-brass font-bold text-brass-ink"><RotateCcw className="size-4" />اطلب تاني</Link>
+        <Link to={`/r/${slug}`} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface font-bold"><UtensilsCrossed className="size-4" />ارجع للمنيو</Link>
+      </div>
     </section>
   );
 }

@@ -345,6 +345,19 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     setTab("home");
     setStep("cart");
   };
+  // «اطلب تاني» من شاشة التقييم (Saqr 2026-12-27): /r/slug?again=<رقم الطلب أونلاين> بيحط نفس الطلب في السلة
+  const againDone = useRef(false);
+  useEffect(() => {
+    if (againDone.current || !menu.items.length) return;
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("again");
+    if (!id) return;
+    againDone.current = true;
+    q.delete("again");
+    window.history.replaceState(window.history.state, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+    const h = loadJSON<Hist[]>(histKey(slug), []).find((x) => x.id === id);
+    if (h) reorder(h);
+  }, [menu.items.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // زرار الرجوع (Saqr 2026-12-26): بيقفل اللي مفتوح أو يرجع للمنيو، وعلى المنيو رجوع مرتين عشان تخرج
   const backRef = useRef<() => boolean>(() => false);
