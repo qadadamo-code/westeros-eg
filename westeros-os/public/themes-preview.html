@@ -2,170 +2,175 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:#ece9e2}
+html{background:#e9e6df}
 body{max-width:430px;margin:0 auto;font-family:Tajawal,sans-serif;color:#1b1b1b;background:#f6f4ef;min-height:100vh;position:relative;overflow-x:hidden}
-.sw{position:sticky;top:0;z-index:40;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0d0d0d;scrollbar-width:none}
-.sw::-webkit-scrollbar{display:none}
-.sw button{flex:none;border:0;border-radius:99px;padding:8px 14px;background:#262626;color:#eee;font:800 13.5px Tajawal}
-.sw button.on{background:#f8bb18;color:#111}
-.hero{position:relative;height:300px;overflow:hidden;color:#fff;background:linear-gradient(170deg,var(--h1),var(--h2))}
-.hero svg.art{position:absolute;inset:0;width:100%;height:100%}
-.hero .par{will-change:transform}
-.brand{position:absolute;right:18px;bottom:66px;display:flex;align-items:center;gap:12px;z-index:5}
-.lg{position:relative;width:62px;height:62px;border-radius:18px;background:#111;color:#f8bb18;display:grid;place-items:center;font:900 26px Tajawal;border:2px solid var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.lg .hat{position:absolute;top:-24px;left:-14px;width:54px;transform:rotate(-18deg)}
-.brand b{display:block;font-size:26px;font-weight:900;text-shadow:0 2px 10px rgba(0,0,0,.35)}
-.brand small{font-size:13px;opacity:.9}
-.greet{position:absolute;right:14px;left:14px;bottom:12px;z-index:5;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:16px;background:rgba(0,0,0,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.35)}
-.greet .t{font:700 18px 'Reem Kufi',Tajawal;color:var(--gold,#fff);flex:1}
-.greet small{font-size:12px;font-weight:600;opacity:.95;max-width:48%}
-.chips{display:flex;gap:8px;padding:12px 14px;background:#fff;border-bottom:1px solid #eee;overflow:auto;position:sticky;top:46px;z-index:30}
-.chips b{flex:none;padding:8px 15px;border-radius:99px;background:#f1efe9;font-size:13.5px;font-weight:800}
-.chips b.on{background:var(--acc);color:#fff}
-.card{display:flex;gap:12px;padding:12px 14px;background:#fff;border-bottom:1px solid #f0eee8;position:relative}
-.card img{width:100px;height:100px;border-radius:18px;object-fit:cover;background:#f1efe9}
-.card h4{font-size:16.5px;font-weight:900}.card p{font-size:12.5px;color:#7a7a7a;margin:4px 0 8px;line-height:1.5}.card em{font-style:normal;font-weight:900;font-size:16.5px;color:var(--price,#1b1b1b)}
-.add{position:absolute;left:14px;bottom:14px;width:38px;height:38px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.16);color:var(--acc);font:900 24px Tajawal;display:grid;place-items:center;transition:transform .15s}
-.add:active{transform:scale(.85)}
+.sw{position:sticky;top:0;z-index:40;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0d0d0d;scrollbar-width:none}.sw::-webkit-scrollbar{display:none}
+.sw button{flex:none;border:0;border-radius:99px;padding:8px 14px;background:#262626;color:#eee;font:800 13.5px Tajawal}.sw button.on{background:#f8bb18;color:#111}
+.hero{position:relative;height:310px;overflow:hidden;color:#fff;background:#222}
+.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 35%,rgba(0,0,0,.65))}
+.hero svg.art{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+.brand{position:absolute;right:16px;bottom:72px;display:flex;align-items:center;gap:12px;z-index:5;pointer-events:none}
+.lg{position:relative;width:62px;height:62px;border-radius:18px;background:#111;color:#f8bb18;display:grid;place-items:center;font:900 26px Tajawal;border:2px solid var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.brand b{display:block;font-size:26px;font-weight:900;text-shadow:0 2px 10px rgba(0,0,0,.5)}.brand small{font-size:13px;opacity:.95;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.greet{position:absolute;right:12px;left:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:16px;background:color-mix(in srgb,var(--acc) 82%,#000);border:1px solid rgba(255,255,255,.3);box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.greet .t{font:700 17px 'Reem Kufi',Tajawal;color:var(--gold);white-space:nowrap}.greet small{flex:1;font-size:12.5px;font-weight:700;line-height:1.35}
+.greet [contenteditable=true]{outline:2px dashed rgba(255,255,255,.7);outline-offset:2px;border-radius:6px}
+.ed{flex:none;border:0;border-radius:10px;background:rgba(255,255,255,.2);color:#fff;font:800 12px Tajawal;padding:6px 8px}
+.chips{display:flex;gap:8px;padding:12px 14px;background:#fff;border-bottom:1px solid #eee;overflow:auto;position:sticky;top:46px;z-index:30;scrollbar-width:none}
+.chips b{flex:none;padding:8px 15px;border-radius:99px;background:#f1efe9;font-size:13.5px;font-weight:800}.chips b.on{background:var(--acc);color:#fff}
+#list{padding:10px 12px 110px;display:grid;gap:10px;background-color:var(--pbg);background-image:var(--pat);background-size:120px 120px}
+.card{display:flex;gap:12px;padding:12px;background:#fff;border-radius:18px;position:relative;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.card img{width:98px;height:98px;border-radius:16px;object-fit:cover;background:#f1efe9}
+.card h4{font-size:16.5px;font-weight:900}.card p{font-size:12.5px;color:#7a7a7a;margin:4px 0 8px;line-height:1.5}.card em{font-style:normal;font-weight:900;font-size:16.5px}
+.add{position:absolute;left:12px;bottom:12px;width:38px;height:38px;border-radius:50%;border:0;background:var(--acc);color:#fff;font:900 24px Tajawal;display:grid;place-items:center;transition:transform .15s}.add:active{transform:scale(.85)}
 .bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(402px,calc(100% - 28px));height:58px;border-radius:20px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:35}
 .bar .n{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:99px;background:rgba(255,255,255,.25);margin-inline-start:6px}
-.bar.bump{animation:bump .35s}@keyframes bump{50%{transform:translateX(-50%) scale(1.05)}}
-.pad{height:96px}
-canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:38}
-.hint{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:45;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:99px;transition:opacity .6s}
-/* animations */
+.note{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:45;width:max-content;max-width:92%;background:rgba(0,0,0,.78);color:#fff;font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:12px;text-align:center;transition:opacity .6s}
+/* characters */
+.bub{opacity:0;transition:opacity .25s;pointer-events:none}.talk .bub{opacity:1}
+.hit{cursor:pointer}
+@keyframes walkL{from{transform:translateX(0)}to{transform:translateX(-560px)}}
+@keyframes walkR{from{transform:translateX(0)}to{transform:translateX(560px)}}
+@keyframes step{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes legA{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
+@keyframes legB{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+@keyframes drum{0%,100%{transform:rotate(-30deg)}50%{transform:rotate(18deg)}}
+@keyframes wave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(-55deg)}}
 @keyframes swing{0%,100%{transform:rotate(5deg)}50%{transform:rotate(-5deg)}}
-.swing{transform-box:fill-box;transform-origin:50% 0;animation:swing 3.2s ease-in-out infinite}
-@keyframes glow{0%,100%{opacity:.55}50%{opacity:1}}
-.glow{animation:glow 2.2s ease-in-out infinite}
-@keyframes tw{0%,100%{opacity:.2}50%{opacity:1}}
-.tw{animation:tw 1.8s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes shiver{0%,100%{transform:translateX(0)}25%{transform:translateX(-1.2px)}75%{transform:translateX(1.2px)}}
+@keyframes sip{0%,60%,100%{transform:translate(0,0) rotate(0)}70%,90%{transform:translate(-4px,-14px) rotate(-25deg)}}
+@keyframes steam{0%{transform:translateY(3px);opacity:0}40%{opacity:.9}100%{transform:translateY(-18px);opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
-.spin{transform-box:fill-box;transform-origin:center;animation:spin 30s linear infinite}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-.bob{animation:bob 3s ease-in-out infinite}
-@keyframes wave{to{transform:translateX(-120px)}}
-.wave{animation:wave 4s linear infinite}.wave.b{animation-duration:6s}
-@keyframes steam{0%{transform:translateY(4px);opacity:0}40%{opacity:.85}100%{transform:translateY(-26px);opacity:0}}
-.steam{animation:steam 2.4s ease-out infinite}.steam.d{animation-delay:-1.2s}
-@keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
-.sway{transform-box:fill-box;transform-origin:50% 100%;animation:sway 4s ease-in-out infinite}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
-.bl{animation:blink 1.4s infinite}
+@keyframes jump{0%,100%{transform:translateY(0)}40%{transform:translateY(-14px)}}
+@keyframes flag{0%,100%{transform:skewX(0)}50%{transform:skewX(8deg)}}
+@keyframes snow{from{transform:translateY(-20px)}to{transform:translateY(330px)}}
+@keyframes camel{from{transform:translateX(0)}to{transform:translateX(-520px)}}
+.fb{transform-box:fill-box}
+.walkL{animation:walkL 22s linear infinite}.walkR{animation:walkR 16s linear infinite}
+.step{animation:step .5s ease-in-out infinite}
+.legA{transform-origin:50% 0;animation:legA .5s ease-in-out infinite}.legB{transform-origin:50% 0;animation:legB .5s ease-in-out infinite}
+.stick{transform-origin:100% 100%;animation:drum .35s ease-in-out infinite}
+.waveA{transform-origin:10% 90%;animation:wave 1.2s ease-in-out infinite}
+.swing{transform-origin:50% 0;animation:swing 3.2s ease-in-out infinite}
+.glow{animation:glow 2s ease-in-out infinite}
+.shiver{animation:shiver .18s linear infinite}
+.sip{transform-origin:50% 50%;animation:sip 4s ease-in-out infinite}
+.steam{animation:steam 2.2s ease-out infinite}.steam.d{animation-delay:-1.1s}
+.wheel{transform-origin:50% 50%;animation:spin .6s linear infinite}
+.jump{animation:jump .45s ease-in-out 3}
+.flag{transform-origin:50% 0;animation:flag 2.4s ease-in-out infinite}
+.camel{animation:camel 40s linear infinite}
+.paused,.paused *{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <nav class="sw" id="sw"></nav>
 <div class="hero" id="hero"></div>
 <div class="chips"><b class="on">الكل</b><b>برجر بيف</b><b>تشكن</b><b>وجبات</b><b>مشروبات</b></div>
-<div id="list"></div><div class="pad"></div>
-<div class="bar" id="bar"><span>عرض السلة<span class="n" id="cnt">2</span></span><span id="tot">351 ج.م</span></div>
-<canvas id="fx"></canvas>
-<div class="hint" id="hint">جرّب: المس الشاشة، واسحب لتحت، ودوس +</div>
+<div id="list"></div>
+<div class="bar"><span>عرض السلة<span class="n">2</span></span><span>351 ج.م</span></div>
+<div class="note" id="note">المس الشخصية عشان تتفاعل، ودوس «✏️» تعدّل الكلام. صورة الغلاف هنا مثال، بتكون صورتكم.</div>
 <script>
 const IMG=["https://api.bonbell.net/1137/1769710985_%D9%83%D9%84%D8%A7%D8%B3%D9%8A%D9%83-%D8%A8%D9%8A%D9%81.jpg","https://api.bonbell.net/1137/1769711014_%D8%B3%D9%85%D9%88%D9%83%D9%8A%20%D8%A8%D9%8A%D9%81.jpg","https://api.bonbell.net/1137/1769711022_%D8%A8%D8%B1%D8%A7%D9%88%D9%86%D9%8A%20%D8%A8%D9%8A%D9%81.jpg"];
+const COVER="https://images.unsplash.com/photo-1550547660-d9450f859349?w=900&q=70";
 const ITEMS=[["كلاسيك بيف","برجر لحم صافي، جبنة شيدر، صوص وستروس",166],["سموكي بيف","لحم مدخن، بصل مكرمل، صوص باربكيو",185],["براوني بيف","لحم، جبنة، صوص البراون الخاص",195]];
-document.getElementById('list').innerHTML=[0,1,2,0,1,2].map((j,i)=>{const[n,d,p]=ITEMS[j];return `<div class="card"><img src="${IMG[j]}" alt=""><div><h4>${n}</h4><p>${d}</p><em>${p} ج.م</em></div><button class="add" data-p="${p}" aria-label="أضف">+</button></div>`}).join('');
+document.getElementById('list').innerHTML=[0,1,2,0,1,2].map(j=>{const[n,d,p]=ITEMS[j];return `<div class="card"><img src="${IMG[j]}" alt=""><div><h4>${n}</h4><p>${d}</p><em>${p} ج.م</em></div><button class="add" aria-label="أضف">+</button></div>`}).join('');
 
-/* ---------- SVG art per theme ---------- */
-const lantern=(x,y,s,c1,c2,cls='swing',d=0)=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="${cls}" style="animation-delay:-${d}s">
-<line x1="0" y1="-60" x2="0" y2="0" stroke="${c1}" stroke-width="1.4"/>
-<path d="M-6 0h12l3 6h-18z" fill="${c1}"/><path d="M-12 6h24l-4 6h-16z" fill="${c1}"/>
-<path d="M-14 12h28l-4 36h-20z" fill="${c2}" class="glow"/>
-<path d="M-14 12h28l-4 36h-20z" fill="none" stroke="${c1}" stroke-width="2"/>
-<path d="M0 12v36M-7 12l-2 36M7 12l2 36" stroke="${c1}" stroke-width="1.2"/>
-<path d="M-10 48h20l-4 7h-12z" fill="${c1}"/><circle cx="0" cy="60" r="3" fill="${c1}"/></g></g>`;
-const mosque=(fill)=>`<g fill="${fill}"><rect x="0" y="262" width="430" height="40"/>
-<path d="M150 262v-38a65 65 0 0 1 130 0v38z"/><path d="M215 158c-6 10-14 14-14 26h28c0-12-8-16-14-26z"/><rect x="211" y="150" width="8" height="10"/>
-<rect x="96" y="170" width="14" height="92"/><path d="M92 170h22l-11-22z"/><rect x="320" y="170" width="14" height="92"/><path d="M316 170h22l-11-22z"/>
-<path d="M30 262v-22a28 28 0 0 1 56 0v22z"/><path d="M344 262v-22a28 28 0 0 1 56 0v22z"/></g>`;
-const crescent=(x,y,r,c)=>`<g class="bob"><circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x+r*.42}" cy="${y-r*.2}" r="${r*.86}" fill="var(--h1)"/><path transform="translate(${x+r*.35} ${y-r*.15}) scale(${r/40})" d="M0-10l2.6 7.6h8l-6.4 4.8 2.4 7.6L0 5.4l-6.6 4.6 2.4-7.6-6.4-4.8h8z" fill="${c}" class="tw"/></g>`;
-const stars=(n,c)=>Array.from({length:n},(_,i)=>`<circle cx="${(i*73)%430}" cy="${(i*41)%170+6}" r="${1+(i%3)*.6}" fill="${c}" class="tw" style="animation-delay:-${(i%9)*.3}s"/>`).join('');
-const tree=(x,y)=>`<g transform="translate(${x} ${y})"><rect x="-6" y="96" width="12" height="16" fill="#5b3a1e"/>
-<path d="M0 0L-30 40h14L-40 72h16L-50 100h100L24 72h16L16 40h14z" fill="#1f7a3e"/>
-${[[-14,34,'#ffd54a'],[10,46,'#f87171'],[-22,66,'#60a5fa'],[18,78,'#ffd54a'],[-6,88,'#f472b6'],[30,92,'#4ade80'],[-34,92,'#ffd54a'],[2,60,'#60a5fa']].map(([a,b,c],i)=>`<circle cx="${a}" cy="${b}" r="3.6" fill="${c}" class="bl" style="animation-delay:-${i*.25}s"/>`).join('')}
-<path d="M-26 48q26 14 50 -2M-36 80q36 16 72 -4" stroke="#ffd54a" stroke-width="2" fill="none" opacity=".8"/>
-<path transform="translate(0 -4)" d="M0-14l4 9h10l-8 6 3 10-9-6-9 6 3-10-8-6h10z" fill="#ffd54a" class="glow"/></g>`;
-const gift=(x,y,w,c,r)=>`<g transform="translate(${x} ${y})"><rect x="0" y="0" width="${w}" height="${w*.8}" rx="3" fill="${c}"/><rect x="${w/2-3}" y="0" width="6" height="${w*.8}" fill="${r}"/><rect x="0" y="${w*.3}" width="${w}" height="6" fill="${r}"/><path d="M${w/2} 0c-10-12-18-2-8 0M${w/2} 0c10-12 18-2 8 0" stroke="${r}" stroke-width="4" fill="none"/></g>`;
-const hat=`<svg class="hat" viewBox="0 0 60 50"><path d="M6 38C12 14 30 2 52 10c-6 4-8 14-6 28z" fill="#d62828"/><rect x="2" y="34" width="50" height="12" rx="6" fill="#fff"/><circle cx="52" cy="10" r="7" fill="#fff"/></svg>`;
-const sun=`<g transform="translate(330 72)"><g class="spin">${Array.from({length:12},(_,i)=>`<rect x="-3" y="-62" width="6" height="18" rx="3" fill="#fff3b0" transform="rotate(${i*30})"/>`).join('')}</g><circle r="38" fill="#ffe066"/><circle r="38" fill="url(#sg)"/>
-<path d="M-24-6h18v8a9 9 0 0 1-18 0zM6-6h18v8a9 9 0 0 1-18 0z" fill="#222"/><path d="M-6-4h12" stroke="#222" stroke-width="3"/><path d="M-12 16q12 10 24 0" stroke="#7a4a00" stroke-width="3" fill="none" stroke-linecap="round"/></g>`;
-const palm=(x)=>`<g transform="translate(${x} 300)"><g class="sway"><path d="M0 0c4-50 2-90-10-130" stroke="#8a5a2b" stroke-width="10" fill="none" stroke-linecap="round"/>
-<g transform="translate(-10 -130)" fill="#2f9e44"><path d="M0 0c-30-20-60-10-74 8 24-8 48-6 74-8z"/><path d="M0 0c30-24 64-16 76 4-26-8-50-4-76-4z"/><path d="M0 0c-14-30-44-40-64-32 26 4 46 16 64 32z"/><path d="M0 0c16-30 48-38 66-28-26 2-48 12-66 28z"/><circle cx="-4" cy="6" r="6" fill="#7a4a1d"/><circle cx="6" cy="8" r="6" fill="#6a3d12"/></g></g></g>`;
-const umbrella=`<g transform="translate(100 168)"><path d="M0 0v100" stroke="#555" stroke-width="4"/><path d="M-60 6a60 40 0 0 1 120 0z" fill="#ff6b6b"/><path d="M-60 6a60 40 0 0 1 40 -32 40 40 0 0 0 0 32z" fill="#fff"/><path d="M20 -26a40 40 0 0 1 40 32h-40z" fill="#fff"/></g>`;
-const icecream=`<g transform="translate(200 50)"><g class="bob"><path d="M-14 20l14 40 14-40z" fill="#e0a96d"/><path d="M-14 20l14 40M14 20L0 60M-8 30l18 0M-10 40h18" stroke="#b07a3c" stroke-width="1.5"/><circle cx="-6" cy="14" r="12" fill="#ff9ec4"/><circle cx="8" cy="12" r="12" fill="#a0e7e5"/><circle cx="1" cy="0" r="12" fill="#fff3b0"/><circle cx="1" cy="-12" r="4" fill="#e63946"/></g></g>`;
-const snowman=`<g transform="translate(96 196)"><g class="bob"><circle cy="60" r="34" fill="#fff"/><circle cy="10" r="24" fill="#fff"/><circle cx="-8" cy="4" r="3" fill="#222"/><circle cx="8" cy="4" r="3" fill="#222"/><path d="M0 10l18 4-18 4z" fill="#ff7f11"/>
-<path d="M-24 24h48v8h-48z" fill="#d62828"/><path d="M10 30h9v26h-9z" fill="#d62828"/><rect x="-18" y="-24" width="36" height="12" fill="#222"/><rect x="-12" y="-46" width="24" height="24" fill="#222"/><circle cy="46" r="3" fill="#222"/><circle cy="62" r="3" fill="#222"/>
-<path d="M-30 40l-26-20M30 40l26-20" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/></g></g>`;
-const mug=`<g transform="translate(320 50)"><path d="M-24 0h48v40a14 14 0 0 1-14 14h-20a14 14 0 0 1-14-14z" fill="#e63946"/><path d="M24 8h8a10 10 0 0 1 0 20h-8" stroke="#e63946" stroke-width="6" fill="none"/><path d="M-20 4h40" stroke="#fff" stroke-width="3" opacity=".6"/><text x="0" y="34" font-size="18" text-anchor="middle">❄</text>
-<path class="steam" d="M-10-8c-6-8 6-14 0-22" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><path class="steam d" d="M6-8c-6-8 6-14 0-22" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>`;
-const snowpile=`<path d="M0 270q60-30 120-6t110-8 100 10 100-10v60H0z" fill="#fff"/><path d="M0 286q80-18 160 0t160-4 110 6v30H0z" fill="#eaf4ff"/>`;
-const arab=(c)=>`<g opacity=".16" fill="none" stroke="${c}" stroke-width="1.4">${Array.from({length:8},(_,i)=>`<g transform="translate(${i*60+20} 30)"><path d="M0-18l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><rect x="-12" y="-12" width="24" height="24" transform="rotate(45)"/></g>`).join('')}</g>`;
-const firework=(x,y,c,d)=>`<g transform="translate(${x} ${y})"><g class="fwk" style="animation-delay:-${d}s">${Array.from({length:14},(_,i)=>`<line x1="0" y1="8" x2="0" y2="30" stroke="${c}" stroke-width="3" stroke-linecap="round" transform="rotate(${i*25.7})"/>`).join('')}<circle r="4" fill="${c}"/></g></g>`;
+const bubble=(x,y,txt,w=118)=>`<g class="bub" transform="translate(${x} ${y})"><rect x="${-w/2}" y="-30" width="${w}" height="28" rx="12" fill="#fff"/><path d="M-6 -3l6 9 6-9z" fill="#fff"/><text x="0" y="-11" text-anchor="middle" font-family="Tajawal" font-weight="800" font-size="13" fill="#222">${txt}</text></g>`;
+/* ---- Ramadan ---- */
+const lantern=(x,y,s,d)=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="swing fb" style="animation-delay:-${d}s"><line x1="0" y1="-50" x2="0" y2="0" stroke="#e8b54a" stroke-width="1.5"/>
+<path d="M-6 0h12l3 6h-18z" fill="#d4a537"/><path d="M-12 6h24l-4 6h-16z" fill="#d4a537"/><path d="M-14 12h28l-4 34h-20z" fill="#ffcf5c" class="glow"/><path d="M-14 12h28l-4 34h-20zM0 12v34M-7 12l-2 34M7 12l2 34" fill="none" stroke="#b8862b" stroke-width="1.6"/>
+<path d="M-10 46h20l-4 7h-12z" fill="#d4a537"/><circle cy="58" r="3" fill="#d4a537"/></g></g>`;
+const zeina=`<path d="M-10 18q205 30 410 0" stroke="#fff" stroke-width="1.2" fill="none" opacity=".8"/>${Array.from({length:14},(_,i)=>{const x=i*29+4,y=18+Math.sin(i/13*Math.PI)*13;return `<g transform="translate(${x} ${y})"><path class="flag fb" style="animation-delay:-${i*.2}s" d="M0 0h20l-10 18z" fill="${['#e63946','#f4a261','#2a9d8f','#e9c46a','#457b9d'][i%5]}"/></g>`}).join('')}`;
+const mesaharati=`<g transform="translate(430 92)"><g class="walkL"><g class="hit chr" data-say="1"><g class="step">
+${bubble(0,-38,'اصحى يا نايم وحّد الدايم',170)}
+<rect x="-22" y="-40" width="44" height="100" fill="transparent"/>
+<g transform="translate(-6 44)"><rect class="legA fb" x="0" y="0" width="5" height="16" rx="2" fill="#5b3a1e"/></g><g transform="translate(2 44)"><rect class="legB fb" x="0" y="0" width="5" height="16" rx="2" fill="#5b3a1e"/></g>
+<path d="M-14 4q14-8 28 0l4 42h-36z" fill="#f1e3c6"/><path d="M-14 22h28" stroke="#b5651d" stroke-width="4"/>
+<circle cy="-8" r="11" fill="#e0ac69"/><path d="M-11-12q11-14 22 0z" fill="#fff"/><path d="M-11-12h22" stroke="#ddd" stroke-width="2"/><circle cx="-4" cy="-8" r="1.5" fill="#222"/><path d="M-7-2q4 3 8 0" stroke="#5b3a1e" stroke-width="2.4" fill="none"/>
+<g transform="translate(-16 16)"><ellipse rx="10" ry="12" fill="#c0392b"/><ellipse rx="6" ry="12" fill="#f5deb3" transform="translate(-5 0)"/></g>
+<g transform="translate(6 10)"><g class="stick fb"><path d="M0 0l-22 6" stroke="#e0ac69" stroke-width="5" stroke-linecap="round"/><path d="M-22 6l-6 -6" stroke="#6b4423" stroke-width="3" stroke-linecap="round"/></g></g>
+</g></g></g></g>`;
+const ramadanArt=`${zeina}${lantern(60,72,.9,0)}${lantern(330,60,1.1,1.2)}${lantern(370,90,.75,2)}
+<g transform="translate(44 150) scale(.7)"><path d="M14-30a32 32 0 1 0 0 60a26 26 0 1 1 0-60z" fill="#f6d27a"/></g>${mesaharati}`;
+/* ---- Christmas + NY ---- */
+const santa=`<g transform="translate(-60 136)"><g class="walkR"><g class="hit chr" data-say="1"><g class="step">
+${bubble(0,-44,'هو هو هو! سنة سعيدة 🎁',150)}
+<rect x="-26" y="-44" width="52" height="106" fill="transparent"/>
+<g transform="translate(-24 -2)"><path d="M0 0q-14 10-10 30q8 10 22 2q4-20-12-32z" fill="#8b5a2b"/><path d="M-2 2q6-4 10 2" stroke="#5b3a1e" stroke-width="3" fill="none"/></g>
+<g transform="translate(-8 44)"><rect class="legA fb" width="7" height="14" rx="2" fill="#222"/></g><g transform="translate(2 44)"><rect class="legB fb" width="7" height="14" rx="2" fill="#222"/></g>
+<ellipse cy="24" rx="18" ry="22" fill="#d62828"/><rect x="-18" y="26" width="36" height="6" fill="#222"/><rect x="-4" y="25" width="8" height="8" fill="#ffd54a"/><path d="M-2 4v40" stroke="#fff" stroke-width="4"/>
+<circle cy="-8" r="12" fill="#f4c7a1"/><path d="M-12-6q12 30 24 0q-4 8-12 8t-12-8z" fill="#fff"/><path d="M-12-13q8-20 22-8l10 4q-14-2-32 4z" fill="#d62828"/><circle cx="20" cy="-17" r="4" fill="#fff"/><rect x="-13" y="-15" width="26" height="5" rx="2.5" fill="#fff"/>
+<circle cx="3" cy="-9" r="1.6" fill="#222"/><circle cx="7" cy="-5" r="2.4" fill="#e76f51"/>
+<g transform="translate(14 10)"><g class="waveA fb"><path d="M0 0l12-14" stroke="#d62828" stroke-width="7" stroke-linecap="round"/><circle cx="13" cy="-15" r="4" fill="#fff"/></g></g>
+</g></g></g></g>`;
+const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="70" width="10" height="12" fill="#5b3a1e"/><path d="M0 0L-24 30h10L-32 54h12L-40 74h80L20 54h12L14 30h10z" fill="#1f7a3e"/>${[[-10,26,'#ffd54a'],[8,36,'#f87171'],[-18,52,'#60a5fa'],[14,60,'#ffd54a'],[-4,66,'#f472b6']].map(([a,b,c],i)=>`<circle cx="${a}" cy="${b}" r="3" fill="${c}" class="glow" style="animation-delay:-${i*.3}s"/>`).join('')}<path d="M0-12l3 7h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z" fill="#ffd54a"/></g>`;
+const xmasArt=`<text x="195" y="50" text-anchor="middle" direction="ltr" font-family="Reem Kufi" font-weight="700" font-size="42" fill="#ffd54a" stroke="#7a1020" stroke-width="1.2">2027</text>
+<text x="195" y="72" text-anchor="middle" font-family="Reem Kufi" font-size="15" fill="#fff">سنة جديدة سعيدة</text>
+${Array.from({length:22},(_,i)=>`<circle cx="${(i*53)%390}" cy="0" r="${2+(i%3)}" fill="#fff" opacity=".85" style="animation:snow ${7+(i%5)}s linear infinite;animation-delay:-${(i*1.3)%9}s"/>`).join('')}
+${tree(340,150,.8)}${santa}`;
+/* ---- Hijri ---- */
+const star8=(x,y,r,c,o=1)=>`<g transform="translate(${x} ${y})" opacity="${o}"><rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" fill="none" stroke="${c}" stroke-width="2"/><rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" fill="none" stroke="${c}" stroke-width="2" transform="rotate(45)"/><circle r="${r*.35}" fill="${c}"/></g>`;
+const camel=(x)=>`<g transform="translate(${x} 0)"><path d="M0 0q4-16 14-14q6-14 16 0q6-4 10 2l10-12q4-2 4 4l-8 16q-2 6-8 6v16h-4v-14h-18v14h-4v-14q-10-2-12-4z" fill="#3b2a14"/></g>`;
+const caravan=`<g transform="translate(420 262)"><g class="camel"><g class="hit chr" data-say="1">${bubble(40,-16,'هجرة مباركة 🌙',110)}<rect x="-10" y="-20" width="160" height="40" fill="transparent"/>${camel(0)}${camel(60)}<g transform="translate(128 -12)"><circle r="5" fill="#3b2a14"/><path d="M-5 5h10l2 22h-14z" fill="#3b2a14"/></g></g></g></g>`;
+const hijriArt=`<g opacity=".9">${star8(40,40,14,'#e9c46a')}${star8(350,44,12,'#e9c46a')}${star8(300,120,8,'#e9c46a',.7)}${star8(90,120,8,'#e9c46a',.7)}</g>
+<g transform="translate(195 70)"><path d="M14-30a32 32 0 1 0 0 60a26 26 0 1 1 0-60z" fill="#e9c46a"/></g>
+<text x="195" y="150" text-anchor="middle" font-family="Reem Kufi" font-weight="700" font-size="30" fill="#e9c46a">عام ١٤٤٩ هجري</text>
+<g fill="#0b2b24" opacity=".85"><path d="M0 284h390v30H0z"/><path d="M140 284v-26a55 55 0 0 1 110 0v26z"/><rect x="100" y="210" width="10" height="74"/><path d="M97 210h16l-8-16z"/><rect x="280" y="210" width="10" height="74"/><path d="M277 210h16l-8-16z"/></g>
+${lantern(30,0,.7,0).replace('#ffcf5c','#7ee0c3')}${lantern(360,0,.7,1).replace('#ffcf5c','#7ee0c3')}${caravan}`;
+/* ---- Summer ---- */
+const person=(x,hat,c)=>`<g transform="translate(${x} 0)"><circle r="9" fill="#e0ac69"/><path d="M-7-2h6v3a3 3 0 0 1-6 0zM1-2h6v3a3 3 0 0 1-6 0z" fill="#111"/><path d="M-1-1h2" stroke="#111"/><path d="M-4 5q4 3 8 0" stroke="#7a3e00" stroke-width="1.6" fill="none"/>${hat?`<ellipse cy="-8" rx="14" ry="4" fill="${c}"/><path d="M-8-8q8-12 16 0z" fill="${c}"/>`:`<path d="M-9-4q9-12 18 0q-4-4-9-3t-9 3z" fill="#4a2c0a"/>`}</g>`;
+const car=`<g transform="translate(-140 236)"><g class="walkR" style="animation-duration:14s"><g class="hit chr" data-say="1"><g class="step" style="animation-duration:.35s">
+${bubble(60,-62,'بيب بيب! عالبحر 🏖️',130)}<rect x="-6" y="-60" width="140" height="80" fill="transparent"/>
+<rect x="18" y="-56" width="70" height="6" rx="3" fill="#ff6b6b"/><path d="M14-56h80q6 0 4 4h-86q-2-4 2-4z" fill="#48cae4"/><rect x="72" y="-50" width="16" height="10" rx="2" fill="#8b5a2b"/>
+<path d="M0 0v-14q0-8 8-10l18-20q4-4 10-4h40q6 0 10 4l16 20h12q10 2 10 12v12z" fill="#ffd166"/>
+<path d="M30-40h22v16h-34zM58-40h18l14 16h-32z" fill="#bde0fe"/>
+<g transform="translate(40 -30)">${person(0,true,'#e76f51')}</g><g transform="translate(72 -30)">${person(0,false)}</g>
+<g transform="translate(40 -10)" class="waveA fb"><path d="M-14 0l-10-16" stroke="#e0ac69" stroke-width="4" stroke-linecap="round"/></g>
+<rect x="114" y="-12" width="8" height="5" rx="2" fill="#fff3b0"/><rect x="-2" y="-12" width="6" height="5" rx="2" fill="#e63946"/>
+<g transform="translate(28 2)"><g class="wheel fb"><circle r="11" fill="#222"/><circle r="5" fill="#bbb"/><path d="M0-5v10M-5 0h10" stroke="#666" stroke-width="2"/></g></g>
+<g transform="translate(96 2)"><g class="wheel fb"><circle r="11" fill="#222"/><circle r="5" fill="#bbb"/><path d="M0-5v10M-5 0h10" stroke="#666" stroke-width="2"/></g></g>
+</g></g></g></g>`;
+const summerArt=`<g transform="translate(330 60)"><g style="animation:spin 30s linear infinite" class="fb">${Array.from({length:12},(_,i)=>`<rect x="-3" y="-52" width="6" height="14" rx="3" fill="#ffe066" transform="rotate(${i*30})"/>`).join('')}</g><circle r="30" fill="#ffd60a"/><path d="M-18-4h14v6a7 7 0 0 1-14 0zM4-4h14v6a7 7 0 0 1-14 0z" fill="#222"/><path d="M-4-2h8" stroke="#222" stroke-width="2"/><path d="M-9 12q9 7 18 0" stroke="#7a4a00" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
+<path d="M0 250q50-12 100 0t100 0 100 0 100 0v70H0z" fill="#48cae4" opacity=".55"/>${car}`;
+/* ---- Winter ---- */
+const cold=(x,scarf,hatc,d)=>`<g transform="translate(${x} 200)"><g class="hit chr" data-say="1">${bubble(x<80?70-x+40:0,-46,'برررر 🥶 اشرب إشي سخن',150)}<rect x="-24" y="-40" width="48" height="104" fill="transparent"/><g class="shiver">
+<path d="M-18 14q18-10 36 0l4 46h-44z" fill="${hatc}" opacity=".9"/>
+<circle cy="-6" r="14" fill="#f1c27d"/><circle cx="-5" cy="-8" r="1.8" fill="#222"/><circle cx="5" cy="-8" r="1.8" fill="#222"/><circle cx="-8" cy="-2" r="3" fill="#f4978e" opacity=".8"/><circle cx="8" cy="-2" r="3" fill="#f4978e" opacity=".8"/><path d="M-4 2q4-2 8 0" stroke="#7a3e00" stroke-width="1.6" fill="none"/>
+<path d="M-15-10q15-24 30 0z" fill="${hatc}"/><circle cy="-24" r="5" fill="#fff"/><rect x="-16" y="-12" width="32" height="6" rx="3" fill="#fff"/>
+<path d="M-15 8h30v8h-30z" fill="${scarf}"/><path d="M6 14h7v22h-7z" fill="${scarf}"/>
+<g transform="translate(-10 26)"><g class="sip fb" style="animation-delay:-${d}s"><path d="M-6 0h12v12a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3z" fill="#fff"/><path d="M6 3h3a3 3 0 0 1 0 6h-3" stroke="#fff" stroke-width="2" fill="none"/><path class="steam" d="M-2-3c-3-4 3-7 0-11" stroke="#fff" stroke-width="2" fill="none"/><path class="steam d" d="M3-3c-3-4 3-7 0-11" stroke="#fff" stroke-width="2" fill="none"/></g></g>
+</g></g></g>`;
+const winterArt=`${Array.from({length:26},(_,i)=>`<text x="${(i*37)%390}" y="0" font-size="${10+(i%3)*4}" fill="#fff" opacity=".85" style="animation:snow ${8+(i%5)}s linear infinite;animation-delay:-${(i*1.1)%9}s">❄</text>`).join('')}
+<path d="M0 0h110c-30 10-60 30-110 64zM390 0H280c30 10 60 30 110 64z" fill="#fff" opacity=".35"/>${cold(46,'#e63946','#3a86ff',0)}${cold(100,'#2a9d8f','#e76f51',2)}`;
 
+/* ---- background patterns under cards ---- */
+const pat=(svg,bg)=>({pbg:bg,pat:`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>${svg}</svg>`)}")`});
+const P={
+ramadan:pat(`<g fill='none' stroke='#c9a24a' stroke-width='1.4' opacity='.35'><path d='M30 20a12 12 0 1 0 8 20a9 9 0 1 1-8-20z'/><path d='M84 70h10l2 4h-14zM80 74h18l-3 22h-12z'/><path d='M89 62v8'/></g><g fill='#c9a24a' opacity='.3'><circle cx='96' cy='22' r='2'/><circle cx='20' cy='92' r='2'/></g>`,'#fbf6ea'),
+xmasny:pat(`<g opacity='.28'><path d='M30 14l-12 18h6l-9 13h30l-9-13h6z' fill='#1f7a3e'/><rect x='27' y='45' width='6' height='6' fill='#8b5a2b'/><rect x='78' y='70' width='22' height='18' rx='2' fill='#d62828'/><rect x='87' y='70' width='4' height='18' fill='#ffd54a'/><rect x='78' y='77' width='22' height='4' fill='#ffd54a'/><text x='70' y='34' font-size='16' fill='#9bb'>❄</text><text x='14' y='100' font-size='14' fill='#9bb'>❄</text></g>`,'#fbf3f3'),
+hijri:pat(`<g fill='none' stroke='#1d8a6b' stroke-width='1.4' opacity='.3'><rect x='20' y='20' width='24' height='24'/><rect x='20' y='20' width='24' height='24' transform='rotate(45 32 32)'/><rect x='76' y='76' width='24' height='24'/><rect x='76' y='76' width='24' height='24' transform='rotate(45 88 88)'/><path d='M96 22a9 9 0 1 0 6 15a7 7 0 1 1-6-15z'/><path d='M24 98a9 9 0 1 0 6 15a7 7 0 1 1-6-15z'/></g>`,'#f1f8f5'),
+summer:pat(`<g opacity='.35'><circle cx='28' cy='28' r='9' fill='#ffd166'/><path d='M70 80q10-8 20 0t20 0' stroke='#48cae4' stroke-width='3' fill='none'/><path d='M10 90q10-8 20 0t20 0' stroke='#48cae4' stroke-width='3' fill='none'/><path d='M86 18l4 12 12 2-10 6 2 12-8-8-10 6 4-12-8-8 12 0z' fill='#f4a261'/></g>`,'#fff8ec'),
+winter:pat(`<g opacity='.3' fill='#457b9d'><text x='16' y='36' font-size='22'>❄</text><text x='76' y='96' font-size='18'>❄</text><path d='M80 20h14v10a7 7 0 0 1-14 0z'/><path d='M94 22h3a3 3 0 0 1 0 6h-3' stroke='#457b9d' stroke-width='1.6' fill='none'/><path d='M20 76l6 10h-12z'/><rect x='13' y='86' width='14' height='6' rx='3'/></g>`,'#f2f6fa')
+};
 const T={
-ramadan:{name:"رمضان",h1:"#0b1636",h2:"#1e3577",acc:"#d4a537",gold:"#f6d27a",greet:"رمضان كريم",sub:"فطورك وسحورك علينا، توصيل قبل المغرب",
- art:()=>`${stars(26,'#fff6d6')}<g class="par" data-k=".35">${crescent(72,78,30,'#f6d27a')}</g>${lantern(150,60,.9,'#d4a537','#ffcf5c',undefined,.4)}${lantern(250,40,1.15,'#d4a537','#ffd76a',undefined,1.2)}${lantern(340,66,.8,'#d4a537','#ffc94a',undefined,2)}<g class="par" data-k=".15">${mosque('#081029')}</g>`,
- part:'star',burst:'star'},
-xmasny:{name:"الكريسماس وراس السنة",h1:"#3a0a14",h2:"#8f1428",acc:"#c81e3a",gold:"#ffd54a",greet:"عيد سعيد وسنة حلوة",sub:"عروض العيد على الوجبات العائلية",hat:true,
- art:()=>`${stars(14,'#ffe9a8')}${firework(180,50,'#ffd54a',0)}${firework(330,40,'#60a5fa',1)}${firework(220,120,'#f472b6',1.8)}<g class="par" data-k=".2"><text x="250" y="96" font-family="Reem Kufi" font-weight="700" font-size="46" fill="#ffd54a" opacity=".95">2027</text></g>${tree(80,150)}${gift(118,238,30,'#2e9e5b','#ffd54a')}${gift(26,242,26,'#60a5fa','#fff')}<path d="M0 290q215-26 430 0v20H0z" fill="#fff" opacity=".9"/>
- <path d="M0 12q54 22 108 0t108 0 108 0 108 0" stroke="#2b2b2b" stroke-width="2" fill="none"/>${Array.from({length:12},(_,i)=>`<circle cx="${i*36+18}" cy="${20+ (i%2?4:8)}" r="5" fill="${['#ffd54a','#4ade80','#60a5fa','#f87171'][i%4]}" class="bl" style="animation-delay:-${i*.2}s"/>`).join('')}`,
- part:'snow',burst:'confetti',fw:true},
-hijri:{name:"راس السنة الهجرية",h1:"#0a3a32",h2:"#13624f",acc:"#1d8a6b",gold:"#e9c46a",greet:"كل عام وأنتم بخير",sub:"سنة هجرية جديدة ١٤٤٩ هـ",
- art:()=>`${arab('#e9c46a')}${stars(20,'#fff7d1')}<g class="par" data-k=".35">${crescent(320,86,42,'#e9c46a')}</g><g class="par" data-k=".2"><text x="110" y="150" text-anchor="middle" direction="ltr" font-family="Reem Kufi" font-weight="700" font-size="48" fill="#e9c46a">١٤٤٩</text><text x="110" y="178" text-anchor="middle" font-family="Reem Kufi" font-size="18" fill="#e9c46a" opacity=".9">هـ</text></g><g class="par" data-k=".12">${mosque('#062a23')}</g>`,
- part:'star',burst:'star'},
-summer:{name:"الصيف",h1:"#ff8c42",h2:"#ffd166",acc:"#0096c7",gold:"#fff",greet:"صيف حلو",sub:"مشروبك المثلج هدية مع كل وجبة",
- art:()=>`<defs><radialGradient id="sg"><stop offset="60%" stop-color="#ffe066" stop-opacity="0"/><stop offset="100%" stop-color="#ffb703"/></radialGradient></defs><g class="par" data-k=".3">${sun}</g>${icecream}${umbrella}${palm(30)}
- <g transform="translate(0 246)"><path class="wave b" d="M0 20q30-16 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0V80H0z" fill="#48cae4" opacity=".85"/><path class="wave" d="M0 34q30-14 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0V80H0z" fill="#0096c7"/></g>`,
- part:'bubble',burst:'splash'},
-winter:{name:"الشتاء",h1:"#1d3557",h2:"#457b9d",acc:"#2f6fc4",gold:"#fff",greet:"دفّي حالك",sub:"شوربة اليوم ومشروبك السخن",
- art:()=>`${stars(10,'#fff')}<g class="par" data-k=".25">${mug}</g>${snowman}${snowpile}<path d="M0 0h120c-30 10-60 30-120 70zM430 0H310c30 10 60 30 120 70z" fill="#fff" opacity=".35"/>`,
- part:'flake',burst:'flake'}
+ramadan:{name:"رمضان",acc:"#1e3577",gold:"#f6d27a",greet:"رمضان كريم",sub:"فطورك وسحورك علينا، توصيل قبل المغرب",art:ramadanArt},
+xmasny:{name:"الكريسماس وراس السنة",acc:"#b3192f",gold:"#ffd54a",greet:"سنة سعيدة",sub:"عروض العيد على الوجبات العائلية",art:xmasArt},
+hijri:{name:"راس السنة الهجرية",acc:"#13624f",gold:"#e9c46a",greet:"كل عام وأنتم بخير",sub:"سنة هجرية مباركة",art:hijriArt},
+summer:{name:"الصيف",acc:"#0077b6",gold:"#ffd166",greet:"صيف حلو",sub:"مشروبك المثلج هدية مع كل وجبة",art:summerArt},
+winter:{name:"الشتاء",acc:"#2f5d8a",gold:"#bde0fe",greet:"دفّي حالك",sub:"شوربة اليوم ومشروبك السخن",art:winterArt}
 };
 const sw=document.getElementById('sw'),hero=document.getElementById('hero');
-let cur='ramadan';
 sw.innerHTML=Object.entries(T).map(([k,t])=>`<button data-k="${k}">${t.name}</button>`).join('');
 sw.onclick=e=>{const b=e.target.closest('button');if(b)set(b.dataset.k)};
-function set(k){cur=k;const t=T[k];sw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
- const s=document.body.style;s.setProperty('--h1',t.h1);s.setProperty('--h2',t.h2);s.setProperty('--acc',t.acc);s.setProperty('--gold',t.gold);
- hero.innerHTML=`<svg class="art" viewBox="0 0 430 300" preserveAspectRatio="xMidYMid slice">${t.art()}</svg>
- <div class="brand"><span class="lg">W${t.hat?hat:''}</span><div><b>وستروس</b><small>برجر وساندوتشات</small></div></div>
- <div class="greet"><span class="t">${t.greet}</span><small>${t.sub}</small></div>`;
- parts.length=0;seed();scrollTo(0,0);}
-/* ---------- canvas particles + interaction ---------- */
-const cv=document.getElementById('fx'),cx=cv.getContext('2d');let W,H,dpr=Math.min(2,devicePixelRatio||1);
-function rs(){W=cv.width=innerWidth*dpr;H=cv.height=innerHeight*dpr}rs();addEventListener('resize',rs);
-const parts=[],bursts=[];let wind=0,tx=0;
-const COL={confetti:['#ffd54a','#f87171','#60a5fa','#4ade80','#f472b6','#fff']};
-function seed(){const t=T[cur],n={star:26,snow:55,flake:34,bubble:22}[t.part]||0;for(let i=0;i<n;i++)parts.push(mk(t.part,Math.random()*W,Math.random()*H))}
-function mk(k,x,y){return{k,x,y,r:(k==='snow'?1.5+Math.random()*2.5:k==='flake'?6+Math.random()*6:k==='bubble'?4+Math.random()*7:1+Math.random()*1.8)*dpr,vy:(k==='bubble'?-(.3+Math.random()*.6):k==='star'?0:.35+Math.random()*.9)*dpr,ph:Math.random()*6.28,a:Math.random()}}
-function burst(x,y){const t=T[cur];x*=dpr;y*=dpr;const n=t.burst==='confetti'?42:28;
- for(let i=0;i<n;i++){const an=Math.random()*6.28,sp=(2+Math.random()*5)*dpr;bursts.push({k:t.burst,x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-(t.burst==='splash'?3*dpr:0),life:1,r:(3+Math.random()*4)*dpr,c:COL.confetti[i%6],rot:Math.random()*6})}
- if(t.fw)setTimeout(()=>{for(let i=0;i<30;i++){const an=i/30*6.28;bursts.push({k:'spark',x:x+(Math.random()-.5)*160*dpr,y:y-120*dpr,vx:Math.cos(an)*3*dpr,vy:Math.sin(an)*3*dpr,life:1,r:2.2*dpr,c:COL.confetti[i%5]})}},180)}
-function drawStar(x,y,r,c,a){cx.save();cx.globalAlpha=a;cx.fillStyle=c;cx.translate(x,y);cx.beginPath();for(let i=0;i<10;i++){const rr=i%2?r*.45:r;cx.lineTo(Math.cos(i*Math.PI/5-Math.PI/2)*rr,Math.sin(i*Math.PI/5-Math.PI/2)*rr)}cx.fill();cx.restore()}
-function drawFlake(x,y,r,a){cx.save();cx.globalAlpha=a;cx.strokeStyle='#fff';cx.lineWidth=1.4*dpr;cx.translate(x,y);for(let i=0;i<6;i++){cx.rotate(Math.PI/3);cx.beginPath();cx.moveTo(0,0);cx.lineTo(0,r);cx.moveTo(0,r*.55);cx.lineTo(r*.25,r*.75);cx.moveTo(0,r*.55);cx.lineTo(-r*.25,r*.75);cx.stroke()}cx.restore()}
-let last=0;function loop(ts){const dt=Math.min(40,ts-last)/16;last=ts;cx.clearRect(0,0,W,H);wind+=(tx-wind)*.04;
- for(const p of parts){p.ph+=.03*dt;
-  if(p.k==='star'){const a=.35+.65*Math.abs(Math.sin(p.ph));drawStar(p.x,p.y,p.r*2.2,'#ffe9a8',a*.8);continue}
-  p.y+=p.vy*dt;p.x+=(Math.sin(p.ph)*.4+wind)*dpr*dt;
-  if(p.y>H+20){p.y=-20;p.x=Math.random()*W}if(p.y<-30){p.y=H+20;p.x=Math.random()*W}if(p.x>W+20)p.x=-20;if(p.x<-20)p.x=W+20;
-  if(p.k==='snow'){cx.globalAlpha=.85;cx.fillStyle='#fff';cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}
-  else if(p.k==='flake')drawFlake(p.x,p.y,p.r,.75);
-  else if(p.k==='bubble'){cx.globalAlpha=.55;cx.strokeStyle='#fff';cx.lineWidth=1.5*dpr;cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.stroke();cx.globalAlpha=.4;cx.fillStyle='#fff';cx.beginPath();cx.arc(p.x-p.r*.35,p.y-p.r*.35,p.r*.25,0,7);cx.fill()}}
- for(let i=bursts.length-1;i>=0;i--){const b=bursts[i];b.life-=.018*dt;if(b.life<=0){bursts.splice(i,1);continue}
-  b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=(b.k==='splash'||b.k==='confetti'?.15:.05)*dpr*dt;b.vx*=.98;cx.globalAlpha=b.life;
-  if(b.k==='star')drawStar(b.x,b.y,b.r*1.4,'#ffd76a',b.life);
-  else if(b.k==='flake')drawFlake(b.x,b.y,b.r*1.6,b.life);
-  else if(b.k==='splash'){cx.fillStyle='#bde0fe';cx.beginPath();cx.arc(b.x,b.y,b.r*.8,0,7);cx.fill()}
-  else if(b.k==='spark'){cx.fillStyle=b.c;cx.beginPath();cx.arc(b.x,b.y,b.r,0,7);cx.fill()}
-  else{b.rot+=.2*dt;cx.save();cx.translate(b.x,b.y);cx.rotate(b.rot);cx.fillStyle=b.c;cx.fillRect(-b.r,-b.r*.5,b.r*2,b.r);cx.restore()}}
- cx.globalAlpha=1;requestAnimationFrame(loop)}
-requestAnimationFrame(loop);
-addEventListener('pointerdown',e=>{if(e.target.closest('.sw'))return;burst(e.clientX,e.clientY)});
-addEventListener('pointermove',e=>{tx=(e.clientX/innerWidth-.5)*2});
-addEventListener('deviceorientation',e=>{if(e.gamma!=null)tx=Math.max(-1.5,Math.min(1.5,e.gamma/25))});
-addEventListener('scroll',()=>{const y=scrollY;hero.querySelectorAll('.par').forEach(g=>g.style.transform=`translateY(${y*+g.dataset.k}px)`);tx=Math.max(-1,Math.min(1,(y-(window._ly||0))*.05));window._ly=y},{passive:true});
-let n=2,tot=351;document.getElementById('list').onclick=e=>{const b=e.target.closest('.add');if(!b)return;n++;tot+=+b.dataset.p;document.getElementById('cnt').textContent=n;document.getElementById('tot').textContent=tot+' ج.م';const bar=document.getElementById('bar');bar.classList.remove('bump');void bar.offsetWidth;bar.classList.add('bump')};
-setTimeout(()=>document.getElementById('hint').style.opacity=0,4500);
-const fwStyle=document.createElement('style');fwStyle.textContent='@keyframes fwk{0%{transform:scale(.1);opacity:0}12%{opacity:1}70%{transform:scale(1.1);opacity:.95}100%{transform:scale(1.25);opacity:0}}.fwk{transform-box:fill-box;transform-origin:center;animation:fwk 2.4s ease-out infinite}';document.head.appendChild(fwStyle);
+function set(k){const t=T[k],p=P[k],s=document.body.style;sw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+ s.setProperty('--acc',t.acc);s.setProperty('--gold',t.gold);s.setProperty('--pbg',p.pbg);s.setProperty('--pat',p.pat);
+ hero.innerHTML=`<img class="cover" src="${COVER}" alt=""><div class="shade"></div><svg class="art" viewBox="0 0 390 310" preserveAspectRatio="xMidYMid slice">${t.art}</svg>
+ <div class="brand"><span class="lg">W</span><div><b>وستروس</b><small>برجر وساندوتشات</small></div></div>
+ <div class="greet"><span class="t">${t.greet}</span><small>${t.sub}</small><button class="ed" id="ed">✏️ عدّل</button></div>`;
+ document.getElementById('ed').onclick=()=>{const on=hero.querySelector('.greet .t').isContentEditable;hero.querySelectorAll('.greet .t,.greet small').forEach(x=>x.contentEditable=String(!on));document.getElementById('ed').textContent=on?'✏️ عدّل':'✓ تمام';if(!on)hero.querySelector('.greet .t').focus()};}
+hero.addEventListener('click',e=>{const c=e.target.closest('.chr');if(!c)return;const mover=c.parentElement;c.classList.add('talk');mover.classList.add('paused');const st=c.querySelector('.step')||c;st.classList.remove('jump');void st.getBBox;st.classList.add('jump');clearTimeout(c._t);c._t=setTimeout(()=>{c.classList.remove('talk');mover.classList.remove('paused');st.classList.remove('jump')},2600)});
+setTimeout(()=>document.getElementById('note').style.opacity=0,6000);
 set('ramadan');
 </script></body></html>
