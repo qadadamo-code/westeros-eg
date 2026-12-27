@@ -20,6 +20,19 @@ function useScrollLock(on: boolean) {
   }, [on]);
 }
 
+// a tap that closes a dialog on a touch screen can arrive a second time a moment later (the screen's own mouse click)
+// and press whatever sits under it, like «تعديل الصنف» under a group's «حفظ», which then reopens on every X (Saqr
+// 2026-12-27). Clicks in the first moment after a dialog closes are dropped.
+let closedAt = 0;
+if (typeof document !== "undefined")
+  document.addEventListener("click", (e) => { if (performance.now() - closedAt < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
+function useCloseGuard(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    return () => { closedAt = performance.now(); };
+  }, [open]);
+}
+
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 function useFocusTrap(open: boolean, ref: React.RefObject<HTMLElement | null>) {
@@ -84,6 +97,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   const panel = useRef<HTMLDivElement>(null);
   useScrollLock(open);
   useFocusTrap(open, panel);
+  useCloseGuard(open);
 
   const mode = variant === "sheet-end" ? (isMobile ? "bottom" : "end") : variant === "bottom" || isMobile ? "bottom" : "center";
   const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
