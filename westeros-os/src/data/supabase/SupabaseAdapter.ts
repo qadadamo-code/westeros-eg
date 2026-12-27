@@ -97,6 +97,13 @@ export class SupabaseAdapter implements Repo {
       window.addEventListener("online", () => {
         this.setStatus({ online: true });
         void this.flush();
+        this.resync();
+      });
+      // الشاشة رجعت بعد ما كانت مقفولة/في الخلفية أكتر من دقيقة: نجيب الجديد بدل ما نستنى ريفريش
+      let hiddenAt = 0;
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) hiddenAt = Date.now();
+        else if (hiddenAt && Date.now() - hiddenAt > 60_000) this.resync();
       });
       window.addEventListener("offline", () => this.setStatus({ online: false }));
     }
@@ -160,6 +167,14 @@ export class SupabaseAdapter implements Repo {
   private setStatus(p: Partial<SyncStatus>) {
     this.status = { ...this.status, ...p };
     for (const cb of this.syncListeners) cb(this.status);
+  }
+  /** re-read every collection a screen is showing now (after a dropped connection or a long sleep); one read each, no polling */
+  private resyncAt = 0;
+  private resync() {
+    if (Date.now() - this.resyncAt < 15_000) return;
+    this.resyncAt = Date.now();
+    const cols = new Set<CollectionName>([...this.results.values()].map((r) => r.c));
+    for (const c of cols) this.emit({ collection: c, type: "update", id: "*", origin: "server" });
   }
   private emit(e: ChangeEvent) {
     if (e.row && e.id !== "*" && !e.rollback) {
@@ -512,7 +527,11 @@ export class SupabaseAdapter implements Repo {
         this.emit({ collection: c as CollectionName, type: "update", id: "*", origin: "server" });
       }
     });
+    let joined = false;
     ch.subscribe((state) => {
+      // اتصال رجع بعد ما وقع (Saqr 2026-12-27: خيارات ناقصة لحد الريفريش): أي تغيير فات وقت الانقطاع بيتجاب تاني
+      if (state === "SUBSCRIBED" && joined) this.resync();
+      if (state === "SUBSCRIBED") joined = true;
       if (state === "SUBSCRIBED") this.setStatus({ online: true, error: null });
       if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") this.setStatus({ error: `realtime ${state.toLowerCase()}` });
     });
