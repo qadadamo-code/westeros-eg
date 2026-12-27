@@ -15,9 +15,9 @@ import { Badge, Button, Card, Input, Segmented, Select, Switch } from "@/ui";
 import { cn } from "@/lib/cn";
 import { useBrand } from "@/lib/brand";
 import type { HallSystem } from "@/data/productionTypes";
-import { CARD_CSS, DESIGN_LABEL, cardHtml, defaultTexts, printPage, textsOf, type CardDesign, type CardTexts, type TableCardSetup } from "./tableCards";
+import { CARD_CSS, DESIGN_LABEL, cardHtml, printPage, textsOf, type CardDesign, type CardTexts, type TableCardSetup } from "./tableCards";
 import { Head } from "../Help";
-import { dineOf, dineUrl } from "./setup";
+import { dineFlow, dineOf, dineUrl } from "./setup";
 import { listsOf } from "../lib";
 import { HALL_LABEL, hallOf } from "../hall/setup";
 
@@ -42,7 +42,7 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
   const slug = restaurant?.slug ?? "";
   return (
     <Card className="grid gap-3 p-4">
-      <Head icon={<UtensilsCrossed />} title="الطلب من جوا المطعم (QR على الترابيزة)" help="الزبون يمسح الـQR اللي على ترابيزته، يطلب من موبايله، والطلب بيرن في الكاشير في زرار «المحلي». الكاشير يقبله فيتفتح طلب صالة على الترابيزة ويتبعت للمطبخ. محتاج «اللينك شغال» و«استلام من الفرع» يكونوا شغالين." />
+      <Head icon={<UtensilsCrossed />} title="الطلب المحلي (QR على الترابيزة)" help="الزبون يمسح الـQR اللي على ترابيزته، يطلب من موبايله، والطلب بيرن في الكاشير في زرار «المحلي». الكاشير يقبله فيتفتح طلب صالة على الترابيزة ويتبعت للمطبخ. محتاج «اللينك شغال» و«استلام من الفرع» يكونوا شغالين." />
       <div className="grid sm:grid-cols-2"><Switch boxed label="الطلب من الترابيزة شغال" checked={d.on} disabled={readOnly} onChange={(on) => void set({ on, branchId })} /></div>
       {d.on ? (
         <>
@@ -51,6 +51,15 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
             <Select label="قناة البيع" value={d.channelId ?? ""} options={[{ value: "", label: "قناة الصالة" }, ...channels.map((c) => ({ value: c.id, label: c.name }))]} disabled={readOnly} onChange={(e) => void set({ channelId: e.target.value || null })} />
           </div>
           <p className="text-[12.5px] text-muted">طرق الدفع للطلب المحلي بتتحدد من تبويب «طرق الدفع والتحقق».</p>
+          <div className="grid gap-2">
+            <Segmented label="آخر خطوة عند الزبون" value={dineFlow(d)} onChange={(flow) => !readOnly && void set({ flow })}
+              options={[{ value: "cashier", label: "ابعت الطلب للكاشير" }, { value: "waiter", label: "نادي الجرسون" }, { value: "show", label: "اطلب من الكاشير" }]} />
+            <p className="text-[12.5px] text-muted">{dineFlow(d) === "cashier" ? "الزبون بيكبس «ابعت الطلب للكاشير» والطلب بيرن عند الكاشير يقبله."
+              : dineFlow(d) === "waiter" ? "الزبون بيجهز طلبه ويكبس «نادي الجرسون»، والطلب بيوصل لأجهزة الويتر، والجرسون بيبعته."
+              : "الزبون بيجهز طلبه بس، وبيكبس «اطلب من الكاشير» فبتطلعله شاشة بالطلب يعرضها على الكاشير. ما في إشي بيتبعت."}</p>
+            {dineFlow(d) === "cashier" && full ? <p className="text-[12.5px] font-semibold text-warn">الفرع شغال بنظام الصالة الكاملة، فالجرسون بيأكد الطلب من جهازه قبل ما يوصل للكاشير.</p> : null}
+            {dineFlow(d) === "waiter" && !full ? <p className="text-[12.5px] font-semibold text-warn">«نادي الجرسون» محتاج نظام الصالة الكاملة في الفرع (اعدادات التشغيل ← الصالة)، غير هيك الطلب بيروح للكاشير.</p> : null}
+          </div>
           <div className="grid gap-1 rounded-2xl bg-surface-2 p-3 text-[13px]">
             <p className="font-bold">نظام الصالة في الفرع: {HALL_LABEL[hall.system]} <span className="font-normal text-muted">(بيتغير من اعدادات التشغيل ← الصالة)</span></p>
             <p className="text-muted">{full ? "QR لكل ترابيزة. الزبون بيطلب ويكبس «نادي الجرسون»، والطلب بيرن على أجهزة الويتر، والجرسون بيأكده من جهازه فيتبعت للمطبخ."
@@ -85,11 +94,11 @@ function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: Onli
   const savedKey = JSON.stringify(saved);
   useEffect(() => setTx(JSON.parse(savedKey) as CardTexts), [savedKey]);
   const [copies, setCopies] = useState("10");
-  const live: TableCardSetup = { design: card.design, texts: tx };
+  const live: TableCardSetup = { design: card.design, texts: tx, lang: card.lang };
   const sample = full ? d.tables[0] ?? "1" : "";
   const url = dineUrl(slug, branchId, sample);
-  const save = () => { if (!readOnly && JSON.stringify(tx) !== savedKey) onCard({ design: card.design, texts: tx }); };
-  const pick = (design: CardDesign) => { if (!readOnly && design !== card.design) onCard({ design }); };
+  const save = () => { if (!readOnly && JSON.stringify(tx) !== savedKey) onCard({ design: card.design, texts: tx, lang: card.lang }); };
+  const pick = (design: CardDesign) => { if (!readOnly && design !== card.design) onCard({ design, lang: card.lang }); };
   const print = () => {
     const n = Math.max(1, Math.min(60, Number(copies) || 1));
     const cards = full ? d.tables.map((t) => cardHtml(live, system, b, dineUrl(slug, branchId, t), t))
@@ -106,6 +115,7 @@ function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: Onli
     <div className="grid gap-3">
       <style>{CARD_CSS}</style>
       <span className="text-[13px] font-bold">شكل كارت الـQR</span>
+      <div><Segmented size="sm" label="لغة الطباعة" value={card.lang ?? "ar"} onChange={(lang) => !readOnly && onCard({ ...card, texts: tx, lang })} options={[{ value: "ar", label: "عربي" }, { value: "en", label: "إنجليزي" }, { value: "both", label: "الاتنين" }]} /></div>
       <div className="grid grid-cols-3 gap-2">
         {([1, 2, 3] as CardDesign[]).map((k) => (
           <button key={k} type="button" disabled={readOnly} onClick={() => pick(k)}
@@ -131,7 +141,6 @@ function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: Onli
             </div>
           ) : null}
           <div className="flex flex-wrap items-end gap-2">
-            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => { setTx(defaultTexts(card.design, system)); onCard({ design: card.design }); }}>رجّع الكلام الأصلي</Button>
           </div>
           <p className="text-[12px] text-muted">الاسم واللوجو بييجوا من ملف الشركة. {full ? "كل ترابيزة ليها كارت باسمها." : "كارت واحد لكل الترابيزات، اطبع منه العدد اللي محتاجه."}</p>
           <div className="mt-1 flex flex-wrap items-end gap-2 rounded-2xl bg-surface-2 p-3">

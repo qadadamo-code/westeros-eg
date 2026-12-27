@@ -36,6 +36,8 @@ export const onlineOf = (lists: Pick<MfgLists, "online"> | null | undefined): On
 
 export const DEFAULT_DINE: OnlineDine = { on: false, branchId: null, tables: [], channelId: null, pay: { cash: true, card: true, wallet: false, walletNo: "" } };
 export const dineOf = (o: Pick<OnlineSetup, "dine">): OnlineDine => ({ ...DEFAULT_DINE, ...(o.dine ?? {}), pay: { ...DEFAULT_DINE.pay, ...(o.dine?.pay ?? {}) } });
+/** زرار آخر خطوة في الطلب المحلي؛ لو ما اتختارش بيمشي على نظام الصالة (كاملة = الجرسون) */
+export const dineFlow = (d: Pick<OnlineDine, "flow" | "system">): "cashier" | "waiter" | "show" => d.flow ?? ((d.system ?? "full") === "full" ? "waiter" : "cashier");
 
 /**
  * الطلب المحلي goes up as a pickup order of the table's branch, marked at the start of its note (the server has no

@@ -7,7 +7,9 @@ import { encodeQr, qrPath } from "@/modules/guest/qr/qrcode";
 
 export type CardDesign = 1 | 2 | 3;
 export interface CardTexts { head: string; sub: string; steps: string[]; foot: string }
-export interface TableCardSetup { design: CardDesign; texts?: Partial<CardTexts> }
+/** لغة الكارت المطبوع (Saqr 12-27): عربي، إنجليزي، أو الاتنين */
+export type CardLang = "ar" | "en" | "both";
+export interface TableCardSetup { design: CardDesign; texts?: Partial<CardTexts>; lang?: CardLang }
 
 export const DESIGN_LABEL: Record<CardDesign, string> = { 1: "كلاسيك أسود وذهبي", 2: "ملوّن بالخطوات", 3: "بسيط (ستيكر أو كوستر)" };
 
@@ -20,6 +22,17 @@ export function defaultTexts(design: CardDesign, system: HallSystem): CardTexts 
   if (design === 1) return { head: "اطلب من ترابيزتك من غير ما تستنى", sub: "امسح الكود بكاميرا موبايلك", steps, foot: full ? "" : "اطلب · ادفع · استلم برقم طلبك" };
   if (design === 2) return { head: "جعان؟ اطلب من مكانك", sub: "", steps, foot: full ? "" : "من غير طابور" };
   return { head: "امسح واطلب", sub: full ? "المنيو كامل بالصور والأسعار. اطلب ونادي الجرسون من موبايلك." : "المنيو كامل بالصور والأسعار. اطلب وادفع، واستلم برقم طلبك.", steps, foot: "" };
+}
+
+/** the English words (printed when the card is English or both) */
+export function enTexts(design: CardDesign, system: HallSystem): CardTexts {
+  const full = system === "full";
+  const steps = full ? ["Scan the code", "Pick your food", "Call the waiter", "Food is on its way"]
+    : system === "semi" ? ["Scan the code", "Pick your food", "Pay online or at the cashier", "The waiter brings your food"]
+    : ["Scan the code", "Pick your food", "Pay online or at the cashier", "Pick up when your number shows"];
+  if (design === 1) return { head: "Order from your table, no waiting", sub: "Scan with your phone camera", steps, foot: full ? "" : "Order · Pay · Pick up" };
+  if (design === 2) return { head: "Hungry? Order from your seat", sub: "", steps, foot: full ? "" : "No queue" };
+  return { head: "Scan & order", sub: full ? "Full menu with photos and prices. Order and call the waiter from your phone." : "Full menu with photos and prices. Order, pay and pick up by number.", steps, foot: "" };
 }
 
 export const textsOf = (c: TableCardSetup | undefined, system: HallSystem): CardTexts => {
@@ -66,22 +79,27 @@ export const CARD_CSS = `
 /** one card: table "" = the shared code (self / semi service) */
 export function cardHtml(c: TableCardSetup | undefined, system: HallSystem, b: CardBrand, url: string, table: string): string {
   const design = c?.design ?? 1;
-  const t = textsOf(c, system);
-  const name = esc(b.name || b.nameEn);
+  const lang = c?.lang ?? "ar";
+  const ar = textsOf(c, system);
+  const en = enTexts(design, system);
+  const pair = (x: string, y: string) => (lang === "en" ? y : lang === "both" && y && x !== y ? `${x} / ${y}` : x);
+  const t: CardTexts = lang === "ar" ? ar : { head: pair(ar.head, en.head), sub: pair(ar.sub, en.sub), steps: ar.steps.map((x, i) => pair(x, en.steps[i] ?? "")), foot: pair(ar.foot, en.foot) };
+  const name = esc(lang === "en" ? b.nameEn || b.name : b.name || b.nameEn);
   const tbl = table ? esc(table) : "";
+  const tw = lang === "en" ? "Table" : lang === "both" ? "ترابيزة / Table" : "ترابيزة";
   if (design === 2) {
-    return `<div class="tq tq2"><div class="top"><div class="lg">${logoHtml(b, "13mm", true)}</div><div><div class="n">${name}</div>${b.nameEn && b.nameEn !== b.name ? `<div class="ne">${esc(b.nameEn)}</div>` : ""}</div></div>
+    return `<div class="tq tq2"${lang === "en" ? ' dir="ltr"' : ""}><div class="top"><div class="lg">${logoHtml(b, "13mm", true)}</div><div><div class="n">${name}</div>${b.nameEn && b.nameEn !== b.name ? `<div class="ne">${esc(b.nameEn)}</div>` : ""}</div></div>
 <div class="h">${esc(t.head)}</div>${t.sub ? `<div style="font-size:3.4mm;font-weight:700">${esc(t.sub)}</div>` : ""}
 <div class="mid"><div class="q">${qrSvg(url)}</div><ol>${t.steps.map((s, i) => `<li><span>${i + 1}</span>${esc(s)}</li>`).join("")}</ol></div>
-<div class="ft">${tbl ? `ترابيزة<b>${tbl}</b>` : `<span>${esc(t.foot)}</span><b>⚡</b>`}</div></div>`;
+<div class="ft">${tbl ? `${tw}<b>${tbl}</b>` : `<span>${esc(t.foot)}</span><b>⚡</b>`}</div></div>`;
   }
   if (design === 3) {
-    return `<div class="tq tq3"><div class="n">${logoHtml(b, "11mm", false)}${name}</div><div class="h">${esc(t.head)}</div>
-<div class="ring">${qrSvg(url, "#111")}${tbl ? `<div class="tr">ترابيزة ${tbl}</div>` : t.foot ? `<div class="tr">${esc(t.foot)}</div>` : ""}</div>
+    return `<div class="tq tq3"${lang === "en" ? ' dir="ltr"' : ""}><div class="n">${logoHtml(b, "11mm", false)}${name}</div><div class="h">${esc(t.head)}</div>
+<div class="ring">${qrSvg(url, "#111")}${tbl ? `<div class="tr">${tw} ${tbl}</div>` : t.foot ? `<div class="tr">${esc(t.foot)}</div>` : ""}</div>
 ${t.sub ? `<div class="s">${esc(t.sub)}</div>` : ""}</div>`;
   }
-  return `<div class="tq tq1">${logoHtml(b, "24mm", true)}<div><div class="n">${name}</div><div class="h">${esc(t.head)}</div></div>
-<div class="q">${qrSvg(url)}</div>${tbl ? `<div class="tb">ترابيزة <b>${tbl}</b></div>` : t.foot ? `<div class="f">${esc(t.foot)}</div>` : ""}${t.sub ? `<div class="h">${esc(t.sub)}</div>` : ""}</div>`;
+  return `<div class="tq tq1"${lang === "en" ? ' dir="ltr"' : ""}>${logoHtml(b, "24mm", true)}<div><div class="n">${name}</div><div class="h">${esc(t.head)}</div></div>
+<div class="q">${qrSvg(url)}</div>${tbl ? `<div class="tb">${tw} <b>${tbl}</b></div>` : t.foot ? `<div class="f">${esc(t.foot)}</div>` : ""}${t.sub ? `<div class="h">${esc(t.sub)}</div>` : ""}</div>`;
 }
 
 /** the print window: 2 cards across an A4 page */

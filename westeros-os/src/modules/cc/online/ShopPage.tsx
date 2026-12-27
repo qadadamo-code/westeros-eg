@@ -37,7 +37,7 @@ import { isVideo } from "../hall/media";
 import { fixGroup, groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
-import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
+import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineFlow, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
   ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
@@ -1428,6 +1428,7 @@ function Checkout(p: {
   useEffect(() => { if (payment !== "staff" && !payOpts.some((x) => x.v === payment) && payOpts[0]) setPayment(payOpts[0].v); }, [branchId, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const [coupon, setCoupon] = useState("");
   const [note, setNote] = useState("");
+  const [showOrder, setShowOrder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -1542,14 +1543,40 @@ function Checkout(p: {
       {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
-        <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy} data-place>
-          {dine && (dineOf(o).system ?? "full") === "full" ? t("نادي الجرسون يأكد طلبك", "Call the waiter to confirm") : t("أكّد الطلب", "Place order")} · <span className="num">{money(total)}</span>
-        </Button>
+        {dine && dineFlow(dineOf(o)) === "show" ? (
+          <Button size="lg" className="flex-1" onClick={() => setShowOrder(true)} disabled={!lines.length || !!gone.length} data-place>
+            {t("اطلب من الكاشير", "Order at the cashier")} · <span className="num">{money(total)}</span>
+          </Button>
+        ) : (
+          <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy} data-place>
+            {dine ? (dineFlow(dineOf(o)) === "waiter" ? t("نادي الجرسون", "Call the waiter") : t("ابعت الطلب للكاشير", "Send to the cashier")) : t("أكّد الطلب", "Place order")} · <span className="num">{money(total)}</span>
+          </Button>
+        )}
       </div>
     </div>
   );
 
+  // «اطلب من الكاشير» (Saqr 12-27): الطلب ما بيتبعتش، الزبون بيعرض الشاشة دي على الكاشير
+  const showSheet = (
+    <Dialog open={showOrder} onClose={() => setShowOrder(false)} size="lg" title={t("اعرض الطلب ده على الكاشير", "Show this order to the cashier")}>
+      <div className="grid gap-3" dir={dir}>
+        {dine?.table ? <p className="text-[15px] font-black">{t("ترابيزة", "Table")} <span className="num">{dine.table}</span></p> : null}
+        <ul className="grid gap-2">
+          {lines.filter((l) => !l.gone).map((l) => (
+            <li key={l.key} className="grid gap-0.5 rounded-xl border border-line p-3">
+              <span className="flex items-center gap-2 text-[17px] font-black"><span className="num">{l.qty}×</span>{nm(l.item.name)}</span>
+              {l.mods.length ? <span className="text-[14px] text-muted">{l.mods.map((x) => `${x.qty > 1 ? `${x.qty}× ` : ""}${nm(x.m.name)}`).join("، ")}</span> : null}
+              {l.notes ? <span className="text-[13.5px] text-muted">📝 {l.notes}</span> : null}
+            </li>
+          ))}
+        </ul>
+        <p className="flex items-center justify-between rounded-xl bg-surface-2 p-3 text-[18px] font-black"><span>{t("الإجمالي", "Total")}</span><span className="num">{money(total)}</span></p>
+      </div>
+    </Dialog>
+  );
   return (
+    <>
+    {showSheet}
     <Dialog open={!!step} onClose={() => setStep(null)} size="lg" title={title} footer={footer}>
       <div className="grid gap-4" dir={dir}>
         <ol className={cn("grid gap-1.5", dine ? "grid-cols-2" : "grid-cols-3")} aria-label={t("الخطوات", "Steps")}>
@@ -1722,6 +1749,7 @@ function Checkout(p: {
         ) : null}
       </div>
     </Dialog>
+    </>
   );
 }
 

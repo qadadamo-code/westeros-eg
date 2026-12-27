@@ -417,6 +417,8 @@ export interface OnlineDine {
   system?: HallSystem;
   /** شاشة استدعاء الزبون (QR الاستلام) شغالة في الصالة */
   pickup?: boolean;
+  /** الطلب المحلي (Saqr 12-27): زرار آخر خطوة عند الزبون. cashier = «ابعت الطلب للكاشير»، waiter = «نادي الجرسون» والجرسون يبعته، show = الزبون يجهز طلبه ويعرضه على الكاشير من غير ما يتبعت */
+  flow?: "cashier" | "waiter" | "show";
   /** شكل كارت الـQR المطبوع والكلام اللي عليه (Saqr 2026-12-18) */
   card?: { design: 1 | 2 | 3; texts?: { head?: string; sub?: string; steps?: string[]; foot?: string } };
 }
