@@ -28,8 +28,11 @@ export async function saveDoc(db: Db, row: HrDoc | null, f: DocFields): Promise<
 }
 export const removeDoc = (db: Db, id: string) => db.remove("hrDocs", id);
 
+let firstSettings: Promise<HrDoc> | null = null;
 export async function saveSettings(db: Db, hrx: Hrx, patch: Partial<HrSettings>): Promise<HrDoc> {
-  return saveDoc(db, hrx.settingsRow, { kind: K.settings, name: "إعدادات الموارد البشرية", data: { ...hrx.settings, ...patch } });
+  // first time: an empty row now, then the change as an update (held as a draft inside the settings page)
+  const row = hrx.settingsRow ?? (await (firstSettings ??= saveDoc(db, null, { kind: K.settings, name: "إعدادات الموارد البشرية", data: {} })));
+  return saveDoc(db, row, { kind: K.settings, name: "إعدادات الموارد البشرية", data: { ...hrx.settings, ...patch } });
 }
 /** حفظ تعديل في القواعد أو اللائحة + تنبيه للموظفين بالسطور اللي اتغيرت (لو في) */
 export async function saveWithNotice(db: Db, hrx: Hrx, patch: Partial<HrSettings>, title: string, lines: string[]): Promise<HrDoc> {

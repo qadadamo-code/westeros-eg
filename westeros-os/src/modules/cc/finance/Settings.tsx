@@ -16,6 +16,7 @@ import { AccountSelect, fromText, toText } from "./ui";
 import { useFinance } from "./useFinance";
 import { runSync, useSyncState } from "./useStockSync";
 import { fmtAt } from "../lib";
+import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
 
 const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 export const COSTING: { id: FinCosting; label: string; hint: string }[] = [
@@ -39,6 +40,13 @@ const SCOPES: { id: FinLinkRule["scope"]; label: string }[] = [{ id: "storeType"
 const RULE_KEYS = [...STOCK_KEYS, "waste.store", "count.loss", "count.gain", "staff.meals", "cogs.raw", "cogs.packaging"];
 
 export default function Settings() {
+  // التعديلات بتتمسك مسودة لحد «حفظ التعديلات» وما بيتنقلش لخانة تانية قبل الحفظ (Saqr 2026-12-27)
+  return <DraftScope tables={["finSettings", "mfgSettings"]}><Body /></DraftScope>;
+}
+
+function Body() {
+  const guard = useDraftGuard();
+  const drafts = useDrafts();
   const fin = useFinance();
   const db = useDb();
   const { toast } = useToast();
@@ -56,7 +64,7 @@ export default function Settings() {
   const perms = useFinPerms();
   const [grp, setGrp] = useState("");
   const save = async (patch: Partial<FinSettingsData>, title = "تم الحفظ") => {
-    try { await saveSettings(db, patch); toast({ tone: "success", title }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); }
+    try { await saveSettings(db, patch); if (!drafts) toast({ tone: "success", title }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); }
   };
   const keys = useMemo(() => [...new Set([...Object.keys(KEY_LABEL), ...Object.keys(s.links)])], [s.links]);
   const grouped = useMemo(() => {
@@ -86,7 +94,7 @@ export default function Settings() {
   const openGroup = grouped.find((g) => g.title === grp) ?? grouped[0];
   return (
     <div className="grid gap-4">
-      <Segmented label="الإعدادات" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 sm:w-fit" value={tab} onChange={setTab} options={[{ value: "general", label: "السنة والبداية" }, { value: "costing", label: "تكلفة المخزون" }, { value: "links", label: "ربط الحسابات" }, { value: "rules", label: "ربط خاص" }, { value: "pay", label: "طرق الدفع" }]} />
+      <Segmented label="الإعدادات" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 sm:w-fit" value={tab} onChange={(t) => guard(() => setTab(t))} options={[{ value: "general", label: "السنة والبداية" }, { value: "costing", label: "تكلفة المخزون" }, { value: "links", label: "ربط الحسابات" }, { value: "rules", label: "ربط خاص" }, { value: "pay", label: "طرق الدفع" }]} />
       {tab === "pay" ? <PayMethodsBoth can={perms.has("vouchers") || perms.has("settings")} /> : null}
       {tab === "general" ? <Card className="grid gap-4 p-4">
         <h2 className="text-[16px] font-bold">السنة المالية ونقطة البداية</h2>
@@ -155,7 +163,7 @@ export default function Settings() {
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="مجموعات الربط">
           {grouped.map((g) => {
             const on = g.title === openGroup?.title;
-            return <button key={g.title} type="button" role="tab" aria-selected={on} onClick={() => setGrp(g.title)} className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${on ? "bg-brass-soft text-brass-text ring-1 ring-brass/40" : "bg-surface-2 text-muted hover:text-ink"}`}>{g.title}<span className="num text-[11.5px] opacity-70">{g.keys.length}</span></button>;
+            return <button key={g.title} type="button" role="tab" aria-selected={on} onClick={() => guard(() => setGrp(g.title))} className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${on ? "bg-brass-soft text-brass-text ring-1 ring-brass/40" : "bg-surface-2 text-muted hover:text-ink"}`}>{g.title}<span className="num text-[11.5px] opacity-70">{g.keys.length}</span></button>;
           })}
         </div>
         {openGroup ? (

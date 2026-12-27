@@ -10,6 +10,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { Customer, GuestFeedback, Membership, Order, OrderItem } from "@/data/types";
 import { cn } from "@/lib/cn";
 const loc = (x: { ar?: string; en?: string } | string | null | undefined) => (typeof x === "string" ? x : x?.ar || x?.en || "");
+import { DraftScope, useDraftGuard } from "../Drafts";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Spinner, StatTile, Switch, useToast } from "@/ui";
 import { fmtAt, listsOf } from "../lib";
 import { useArea, useMay } from "../useAccess";
@@ -34,6 +35,11 @@ function useSetup() {
 type Tab = "log" | "coupons" | "reports" | "questions";
 
 export default function RatingsPage() {
+  return <DraftScope tables={["mfgSettings"]}><Ratings /></DraftScope>;
+}
+
+function Ratings() {
+  const guard = useDraftGuard();
   const area = useArea();
   const may = useMay();
   const approver = may("marketing.ratingsApprove", "view");
@@ -50,7 +56,7 @@ export default function RatingsPage() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented<Tab> label="أقسام التقييمات" value={tab} onChange={setTab} options={[
+        <Segmented<Tab> label="أقسام التقييمات" value={tab} onChange={(t) => guard(() => setTab(t))} options={[
           { value: "log", label: <span className="flex items-center gap-1.5"><ClipboardList className="size-4" />السجل</span> },
           { value: "coupons", label: <span className="flex items-center gap-1.5"><Ticket className="size-4" />التعويضات</span> },
           { value: "reports", label: <span className="flex items-center gap-1.5"><BarChart3 className="size-4" />التقارير</span> },
@@ -497,22 +503,17 @@ function Reports({ rows, setup }: { rows: GuestFeedback[]; setup: RateSetup }) {
 /* ───────── الأسئلة والأوزان ───────── */
 
 function Questions({ readOnly }: { readOnly: boolean }) {
+  // التعديل بيتمسك مسودة لحد «حفظ التعديلات»، وما بيتنقلش لتبويب تاني قبل الحفظ (Saqr 2026-12-27)
   const db = useDb();
-  const { toast } = useToast();
-  const { mfg, lists, setup, online } = useSetup();
-  const [s, setS] = useState<RateSetup>(setup);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) setS(setup); }, [setup, dirty]);
-  const put = (p: Partial<RateSetup>) => { setS({ ...s, ...p }); setDirty(true); };
-  const putQ = (i: number, p: Partial<RateQ>) => put({ questions: s.questions.map((q, j) => (j === i ? { ...q, ...p } : q)) });
-  const save = async () => {
+  const { mfg, lists, setup: s, online } = useSetup();
+  const put = (p: Partial<RateSetup>) => {
     if (!mfg || !lists) return;
+    const next = { ...s, ...p };
     const keys = new Set<string>();
-    const qs = s.questions.filter((q) => q.text.trim()).map((q) => { let k = q.k || "q"; while (keys.has(k)) k += "1"; keys.add(k); return { ...q, k, text: q.text.trim() }; });
-    await db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...online, ratings: { ...s, questions: qs } } } });
-    setDirty(false);
-    toast({ tone: "success", title: "اتحفظت الأسئلة", description: "التقييمات القديمة فاضلة بأسئلتها وقتها" });
+    const questions = next.questions.map((q) => { let k = q.k || "q"; while (keys.has(k)) k += "1"; keys.add(k); return { ...q, k }; });
+    void db.update("mfgSettings", mfg.id, { lists: { ...lists, online: { ...online, ratings: { ...next, questions } } } });
   };
+  const putQ = (i: number, p: Partial<RateQ>) => put({ questions: s.questions.map((q, j) => (j === i ? { ...q, ...p } : q)) });
   return (
     <div className="grid gap-3">
       <p className="text-[13px] text-muted">كل سؤال بيظهر للزبون سطر نجوم. التقييم بيتسجل بنص السؤال وقتها، فلو غيّرت الأسئلة السجل القديم بيفضل زي ما هو. الوزن = نقاط كل نجمة للي بيتحمّل السؤال (المسؤولية تشاركية: كل واحد بياخدها كاملة).</p>
@@ -550,7 +551,6 @@ function Questions({ readOnly }: { readOnly: boolean }) {
         <Input type="number" label="تنبيه لو الموظف خد كام تقييم وحش في الأسبوع" value={String(s.badWeek)} disabled={readOnly} onChange={(e) => put({ badWeek: Math.max(1, Number(e.target.value) || 3) })} />
         <Input label="لينك تقييم جوجل (بيظهر للزبون لما يدّي 5 نجوم)" dir="ltr" value={s.googleUrl} disabled={readOnly} onChange={(e) => put({ googleUrl: e.target.value.trim() })} placeholder="https://g.page/r/..." />
       </Card>
-      {!readOnly ? <Button disabled={!dirty} onClick={() => void save()}>احفظ</Button> : null}
     </div>
   );
 }

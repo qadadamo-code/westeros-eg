@@ -1,4 +1,5 @@
 /** Shared pieces of the HR screens: pickers, the generic record form (with the extra fields management adds), list editor. */
+import { useDrafts } from "../Drafts";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pencil, Plus, Search, Trash2, ArrowUp, ArrowDown, ChevronDown, MoreVertical } from "lucide-react";
 import { useDb } from "@/data/hooks";
@@ -188,7 +189,10 @@ export function ListEditor<T extends { id: string; name?: string; active?: boole
   render?: (row: T, set: (row: T) => void) => ReactNode;
 }) {
   const { toast } = useToast();
-  const [rows, setRows] = useState<T[] | null>(null);
+  // جوه صفحة الإعدادات كل تعديل بيروح المسودة على طول، والحفظ من «حفظ التعديلات» تحت (Saqr 2026-12-27)
+  const drafts = useDrafts();
+  const [rows, setLocal] = useState<T[] | null>(null);
+  const setRows = (x: T[] | null) => (drafts && x ? void onSave(x) : setLocal(x));
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const list = rows ?? items;
@@ -198,7 +202,7 @@ export function ListEditor<T extends { id: string; name?: string; active?: boole
   const save = async () => {
     if (list.some((r) => "name" in r && !String(r.name ?? "").trim())) return toast({ tone: "error", title: "في سطر من غير اسم" });
     setBusy(true);
-    try { await onSave(list); setRows(null); toast({ tone: "success", title: "تم الحفظ" }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
+    try { await onSave(list); setLocal(null); toast({ tone: "success", title: "تم الحفظ" }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); }
   };
   const hasActive = list.some((r) => "active" in r || r.active !== undefined);
   const width = (c: ColSpec<T>) => c.width ?? (c.type === "number" ? "w-24" : c.type === "switch" ? "sm:w-16" : c.type === "select" ? "w-40" : "min-w-24 flex-1");

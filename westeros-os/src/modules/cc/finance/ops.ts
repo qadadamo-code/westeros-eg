@@ -12,10 +12,13 @@ export const DEFAULT_SETTINGS: FinSettingsData = {
 };
 export const settingsOf = (row: FinSettings | null | undefined): FinSettingsData => ({ ...DEFAULT_SETTINGS, ...(row?.data ?? {}), links: { ...DEFAULT_LINKS, ...(row?.data?.links ?? {}) } });
 
+let firstFin: Promise<FinSettings> | null = null;
 export async function saveSettings(db: Db, patch: Partial<FinSettingsData>) {
   const [row] = await db.list("finSettings");
   if (row) return db.update("finSettings", row.id, { data: { ...row.data, ...patch } });
-  return db.insert("finSettings", { data: patch });
+  // first time: an empty row now, then the change as an update (held as a draft inside the settings page)
+  const fresh = await (firstFin ??= db.insert("finSettings", { data: {} }));
+  return db.update("finSettings", fresh.id, { data: patch });
 }
 
 export type AccountFields = Pick<FinAccount, "code" | "name" | "parentCode" | "postable" | "kind" | "cashflow" | "branchId" | "requireCentre" | "allowManual" | "alertMin" | "alertMax" | "active" | "note"> & { currency?: string | null };

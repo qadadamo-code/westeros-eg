@@ -2,6 +2,7 @@
  * قواعد أنواع التعاقد (Mohammed 2026-12-12): لكل نوع (دائم، محدد المدة، يومية…) الساعات والراحة والإجازات والإضافي والتعويضات
  * وبنود زيادة. القيمة المخالفة لقانون العمل بتتحفظ عادي وبيظهر جنبها تنبيه أحمر.
  */
+import { useDrafts } from "../Drafts";
 import { useState } from "react";
 import { AlertTriangle, Plus, Scale, Trash2 } from "lucide-react";
 import { useDb } from "@/data/hooks";
@@ -44,11 +45,14 @@ export function ContractRules({ hrx, readOnly }: { hrx: Hrx; readOnly: boolean }
 function RuleForm({ hrx, typeId, readOnly }: { hrx: Hrx; typeId: string; readOnly: boolean }) {
   const db = useDb();
   const { toast } = useToast();
-  const [r, setR] = useState<ContractRule>(() => ruleOf(hrx.settings, typeId));
+  const drafts = useDrafts();
+  const [local, setR] = useState<ContractRule>(() => ruleOf(hrx.settings, typeId));
+  // جوه الإعدادات التعديل بيروح المسودة على طول (Saqr 2026-12-27)
+  const r = drafts ? ruleOf(hrx.settings, typeId) : local;
   const [busy, setBusy] = useState(false);
   const issues = lawIssues(r);
   const issueOf = (k: keyof ContractRule) => issues.find((i) => i.key === k)?.text;
-  const set = (p: Partial<ContractRule>) => setR((x) => ({ ...x, ...p }));
+  const set = (p: Partial<ContractRule>) => (drafts ? void saveSettings(db, hrx, { contractRules: { ...(hrx.settings.contractRules ?? {}), [typeId]: { ...r, ...p } } }) : setR((x) => ({ ...x, ...p })));
   const save = async () => {
     setBusy(true);
     try {
@@ -91,7 +95,7 @@ function RuleForm({ hrx, typeId, readOnly }: { hrx: Hrx; typeId: string; readOnl
           </div>
         ))}
       </div>
-      {readOnly ? null : <div className="flex justify-end"><Button loading={busy} onClick={() => void save()}>حفظ قواعد النوع ده</Button></div>}
+      {readOnly || drafts ? null : <div className="flex justify-end"><Button loading={busy} onClick={() => void save()}>حفظ قواعد النوع ده</Button></div>}
     </div>
   );
 }

@@ -45,7 +45,7 @@ export const rateSetupOf = (r: Partial<RateSetup> | null | undefined): RateSetup
   ...DEFAULT_RATE, ...(r ?? {}),
   questions: (r?.questions?.length ? r.questions : DEFAULT_RATE.questions).map((q) => ({ ...q, cats: q.cats ?? [], modes: q.modes?.length ? q.modes : ["delivery", "pickup", "dine"], weights: (q.weights?.length === 5 ? q.weights : W) as RateQ["weights"] })),
 });
-export const questionsFor = (s: RateSetup, mode: RateMode) => s.questions.filter((q) => q.on && q.modes.includes(mode));
+export const questionsFor = (s: RateSetup, mode: RateMode) => s.questions.filter((q) => q.on && q.text.trim() && q.modes.includes(mode));
 
 /* ── the stored rating ── */
 export interface Score { k: string; t: string; s: number }

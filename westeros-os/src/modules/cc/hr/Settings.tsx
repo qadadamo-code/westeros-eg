@@ -9,12 +9,19 @@ import { ACTION_LABEL, type Checklist, type Criterion, type LeaveType, type Opt,
 import { saveSettings } from "./ops";
 import { BYLAW_PENALTIES } from "./policy";
 import { useHrx } from "./useHrx";
+import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
 import { ContractRules } from "./ContractRules";
 import { err, ListEditor, ReadOnlyNote, Sel } from "./ui";
 
 const WHO = [{ value: "hr", label: "الموارد البشرية" }, { value: "direct", label: "المدير المباشر" }, { value: "employee", label: "الموظف نفسه" }];
 
 export default function Settings() {
+  // كل الإعدادات بتتمسك مسودة لحد «حفظ التعديلات» وما بيتنقلش لتبويب تاني قبل الحفظ (Saqr 2026-12-27)
+  return <DraftScope tables={["hrDocs", "mfgSettings"]}><Body /></DraftScope>;
+}
+
+function Body() {
+  const guard = useDraftGuard();
   const hrx = useHrx();
   const db = useDb();
   const readOnly = !useArea().edit;
@@ -24,7 +31,7 @@ export default function Settings() {
     <ListEditor<Opt> title={title} subtitle={subtitle} readOnly={readOnly} items={s[k] as Opt[]} onSave={put(k) as (v: Opt[]) => Promise<void>} cols={[{ key: "name", label: "الاسم", type: "text" }]} blank={() => ({ id: "", name: "", active: true })} />
   );
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem(TAB_KEY) as Tab) || "general"; } catch { return "general"; } });
-  const pick = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
+  const pick = (t: Tab) => guard(() => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } });
   const two = "sf-masonry";
   return (
     <div className="grid gap-4">
@@ -99,15 +106,10 @@ const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
 function General({ readOnly }: { readOnly: boolean }) {
   const hrx = useHrx();
   const db = useDb();
-  const { toast } = useToast();
-  const s = hrx.settings;
-  const [v, setV] = useState({ alertDays: s.alertDays, probationDays: s.probationDays, noticeDays: s.noticeDays, monthDays: s.monthDays, passMark: s.passMark, jobSetsRole: s.jobSetsRole, pushDeductions: s.pushDeductions, gratuity: s.gratuity, minStaff: s.minStaff });
-  const [busy, setBusy] = useState(false);
-  const n = (k: "alertDays" | "probationDays" | "noticeDays" | "monthDays" | "passMark", label: string, hint?: string) => <Input label={label} hint={hint} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v[k])} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) || 0 })} />;
-  const save = async () => { setBusy(true); try { await saveSettings(db, hrx, v); toast({ tone: "success", title: "تم الحفظ" }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e) }); } finally { setBusy(false); } };
-  const setG = (i: number, k: "fromYears" | "months", x: string) => setV({ ...v, gratuity: v.gratuity.map((g, j) => (j === i ? { ...g, [k]: Number(x) || 0 } : g)) });
-  const base = { alertDays: s.alertDays, probationDays: s.probationDays, noticeDays: s.noticeDays, monthDays: s.monthDays, passMark: s.passMark, jobSetsRole: s.jobSetsRole, pushDeductions: s.pushDeductions, gratuity: s.gratuity, minStaff: s.minStaff };
-  const dirty = !readOnly && JSON.stringify(v) !== JSON.stringify(base);
+  const v = hrx.settings;
+  const setV = (next: Partial<HrSettings>) => void saveSettings(db, hrx, next);
+  const n = (k: "alertDays" | "probationDays" | "noticeDays" | "monthDays" | "passMark", label: string, hint?: string) => <Input label={label} hint={hint} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v[k])} onChange={(e) => setV({ [k]: Number(e.target.value) || 0 })} />;
+  const setG = (i: number, k: "fromYears" | "months", x: string) => setV({ gratuity: v.gratuity.map((g, j) => (j === i ? { ...g, [k]: Number(x) || 0 } : g)) });
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card className="lg:col-span-2">
@@ -123,14 +125,14 @@ function General({ readOnly }: { readOnly: boolean }) {
       <Card>
         <CardHeader icon={<SlidersHorizontal />} title="التشغيل التلقائي" />
         <div className="grid divide-y divide-line px-5 pb-3">
-          <div className="py-1"><Switch disabled={readOnly} checked={v.jobSetsRole} onChange={(x) => setV({ ...v, jobSetsRole: x })} label="الوظيفة بتحدد الصلاحيات" description="الموظف بياخد دور وظيفته وصلاحياته تلقائيًا. الأدوار بتتعدل من المستخدمين ← الأدوار." /></div>
-          <div className="py-1"><Switch disabled={readOnly} checked={v.pushDeductions} onChange={(x) => setV({ ...v, pushDeductions: x })} label="خصم الجزاءات ينزل على الراتب" description="الإنذار اللي فيه خصم بيتسجل في حركات الموظفين ويدخل كشف الشهر." /></div>
+          <div className="py-1"><Switch disabled={readOnly} checked={v.jobSetsRole} onChange={(x) => setV({ jobSetsRole: x })} label="الوظيفة بتحدد الصلاحيات" description="الموظف بياخد دور وظيفته وصلاحياته تلقائيًا. الأدوار بتتعدل من المستخدمين ← الأدوار." /></div>
+          <div className="py-1"><Switch disabled={readOnly} checked={v.pushDeductions} onChange={(x) => setV({ pushDeductions: x })} label="خصم الجزاءات ينزل على الراتب" description="الإنذار اللي فيه خصم بيتسجل في حركات الموظفين ويدخل كشف الشهر." /></div>
         </div>
       </Card>
       <Card>
         <CardHeader icon={<Users />} title="أقل عدد موظفين في اليوم" subtitle="تنبيه لو ورديات الفرع ناقصة ناس." />
         <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
-          {hrx.branches.map((b) => <Input key={b.id} label={b.name.ar} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v.minStaff[b.id] ?? "")} onChange={(e) => setV({ ...v, minStaff: { ...v.minStaff, [b.id]: Number(e.target.value) || 0 } })} />)}
+          {hrx.branches.map((b) => <Input key={b.id} label={b.name.ar} dir="ltr" inputMode="numeric" disabled={readOnly} value={String(v.minStaff[b.id] ?? "")} onChange={(e) => setV({ minStaff: { ...v.minStaff, [b.id]: Number(e.target.value) || 0 } })} />)}
         </div>
       </Card>
       <Card className="lg:col-span-2">
@@ -143,22 +145,14 @@ function General({ readOnly }: { readOnly: boolean }) {
                 <Input aria-label="من سنة" placeholder="من سنة" wrapClassName="w-32" dir="ltr" inputMode="numeric" disabled={readOnly} value={String(g.fromYears)} onChange={(e) => setG(i, "fromYears", e.target.value)} />
                 <Input aria-label="شهور عن كل سنة" placeholder="شهور" wrapClassName="w-40" dir="ltr" inputMode="decimal" disabled={readOnly} value={String(g.months)} onChange={(e) => setG(i, "months", e.target.value)} />
                 <span className="min-w-0 flex-1 text-[13px] text-muted">من السنة {g.fromYears}: {g.months} شهر عن كل سنة</span>
-                {readOnly ? null : <IconButton label="حذف الشريحة" size="sm" onClick={() => setV({ ...v, gratuity: v.gratuity.filter((_, j) => j !== i) })}><Trash2 /></IconButton>}
+                {readOnly ? null : <IconButton label="حذف الشريحة" size="sm" onClick={() => setV({ gratuity: v.gratuity.filter((_, j) => j !== i) })}><Trash2 /></IconButton>}
               </li>
             ))}
           </ul>
           {v.gratuity.length ? null : <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-[13.5px] text-muted">مفيش شرايح.</p>}
-          {readOnly ? null : <div className="pt-3"><Button size="sm" variant="outline" icon={<Plus />} onClick={() => setV({ ...v, gratuity: [...v.gratuity, { fromYears: 10, months: 1 }] })}>إضافة شريحة</Button></div>}
+          {readOnly ? null : <div className="pt-3"><Button size="sm" variant="outline" icon={<Plus />} onClick={() => setV({ gratuity: [...v.gratuity, { fromYears: 10, months: 1 }] })}>إضافة شريحة</Button></div>}
         </div>
       </Card>
-      {dirty ? (
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-ink px-4 py-2.5 text-surface shadow-sf lg:col-span-2">
-          <span className="size-2 rounded-full bg-brass" />
-          <span className="flex-1 text-[13.5px] font-semibold">في تعديلات لسه ما اتحفظتش</span>
-          <Button size="sm" variant="ghost" className="text-surface hover:bg-white/10" onClick={() => setV(base)}>تراجع</Button>
-          <Button size="sm" loading={busy} onClick={save}>احفظ</Button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -191,7 +185,8 @@ function RequestTypeEditor({ r, set, readOnly }: { r: RequestType; set: (r: Requ
 function TasksEditor({ tasks, onChange, readOnly, save }: { tasks: TaskTpl[]; onChange: (t: TaskTpl[]) => void | Promise<void>; readOnly: boolean; save?: boolean }) {
   const [rows, setRows] = useState<TaskTpl[] | null>(null);
   const list = save ? rows ?? tasks : tasks;
-  const put = (t: TaskTpl[]) => (save ? setRows(t) : onChange(t));
+  const drafts = useDrafts();
+  const put = (t: TaskTpl[]) => (save && !drafts ? setRows(t) : onChange(t));
   return (
     <div className="grid">
       {list.length ? <div className="hidden items-center gap-2 border-b border-line px-1 pb-2 text-[12px] font-semibold text-muted sm:flex"><span className="min-w-0 flex-1">المهمة</span><span className="w-40">المسؤول</span><span className="w-24">بعد كام يوم</span>{readOnly ? null : <span className="w-8" />}</div> : null}
