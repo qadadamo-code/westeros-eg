@@ -190,7 +190,8 @@ async function run(db: Db, actor: Actor): Promise<PosSyncResult> {
     // على حساب موظف (Saqr 2026-12-04): على حساب الموظف (سلف الموظفين) زي فاتورة مبيعات الموظفين، فبيتخصم من مرتبه
     const staffAcc = new Map<string, string>();
     for (const r of receipts) if (r.payments.some((p) => p.method === "employee") && !staffAcc.has(r.checkId)) {
-      const [q] = await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "used" }, limit: 1 });
+      // «used» normally; «approved» = the employee said yes and the payment was taken but marking it used did not reach the server (Saqr 12-27 POS2-000069)
+      const q = (await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId }, limit: 20 })).find((x) => x.status === "used") ?? (await db.list("staffRequests", { where: { kind: "request", checkId: r.checkId, status: "approved" }, limit: 1 }))[0];
       if (!q) throw new JournalError(`فاتورة ${r.receiptNo} على حساب موظف من غير موافقته`);
       const d = q.data as { name?: string; finEmployeeId?: string | null };
       // the payroll employee as linked now (Saqr 12-09: linked in ملف الموظف after the bill, or never copied to the buy profile)

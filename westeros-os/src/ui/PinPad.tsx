@@ -7,10 +7,9 @@ import { useT } from "@/i18n/i18n";
 import { useHotkeys } from "./hotkeys";
 import { useReduced } from "./motion";
 
-/** New PINs are 6 digits (Mohammed 2026-11-24). Older 4–5 digit PINs still sign in with the "دخول" key / Enter. */
+/** PINs are 6 digits (Mohammed 2026-11-24). The old 4–5 digit «دخول» key was removed (Saqr 2026-12-27). */
 export const PIN_LENGTH = 6;
 export const PIN_RULE = /^\d{6}$/;
-const OLD_MIN = 4;
 
 /**
  * Big touch PIN pad (72px keys). Calls onComplete when `length` digits are in; parent answers true/false.
@@ -20,7 +19,6 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<"idle" | "ok" | "bad">("idle");
-  const [go, setGo] = useState(false);
   const controls = useAnimationControls();
   const reduced = useReduced();
   const { t } = useT();
@@ -28,15 +26,12 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
   const push = (d: string) => {
     if (disabled || busy || state === "ok") return;
     setState("idle");
-    setGo(false);
     setPin((p) => (p.length < length ? p + d : p));
   };
-  const back = () => !busy && (setGo(false), setPin((p) => p.slice(0, -1)));
-  const short = pin.length >= OLD_MIN && pin.length < length;
-  const submit = () => !disabled && !busy && short && setGo(true);
+  const back = () => !busy && setPin((p) => p.slice(0, -1));
 
   useEffect(() => {
-    if (!(pin.length === length || (go && pin.length >= OLD_MIN))) return;
+    if (pin.length !== length) return;
     let alive = true;
     setBusy(true);
     // a failed check (network, server) must never leave the pad frozen: it counts as a miss and the pad clears (Saqr 2026-12-04)
@@ -46,22 +41,22 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
       // "quiet": the PIN was right but sign-in is refused for another reason (the caller shows it), so no «wrong PIN»
       if (ok === "quiet") {
         setState("idle");
-        setGo(false);
+
         setPin("");
       } else if (ok) setState("ok");
       else {
         setState("bad");
         if (!reduced) void controls.start({ x: [0, -14, 12, -9, 7, -3, 0], transition: { duration: 0.42 } });
-        setTimeout(() => alive && (setGo(false), setPin("")), 380);
+        setTimeout(() => alive && setPin(""), 380);
       }
     });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pin, go]);
+  }, [pin]);
 
-  const keys: Record<string, () => void> = { backspace: back, delete: () => setPin(""), enter: submit };
+  const keys: Record<string, () => void> = { backspace: back, delete: () => setPin("") };
   for (let i = 0; i <= 9; i++) keys[String(i)] = () => push(String(i));
   "٠١٢٣٤٥٦٧٨٩".split("").forEach((d) => (keys[d] = () => push(latinDigits(d))));
   useHotkeys(keys, { inInputs: true });
@@ -105,11 +100,6 @@ export function PinPad({ length = PIN_LENGTH, onComplete, disabled, error, size 
           <Delete className="size-7" />
         </PadKey>
       </div>
-      {short ? (
-        <button type="button" onClick={submit} disabled={disabled || busy} className="mt-3 min-h-11 w-full rounded-full text-[14px] font-semibold text-primary transition-colors hover:bg-surface-3 disabled:opacity-40">
-          {t("pin.submitShort")}
-        </button>
-      ) : null}
     </div>
   );
 }

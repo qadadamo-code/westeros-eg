@@ -223,7 +223,9 @@ export function StaffPayDialog({ open, onClose, check, items, menu, buyer, part 
     setCompleting(true);
     try {
       const p = r.amount > 0 ? await takePayment(db, check, { method: "employee", amount: r.amount, tip: 0, tendered: null, reference: buyer.profile.name }) : null;
-      void markUsed(db, r, (p as { id?: string } | null)?.id ?? null).catch(() => undefined);
+      // marked used before the bill closes, retried: an approved request left unmarked blocked posting the bill (Saqr 12-27)
+      const pid = (p as { id?: string } | null)?.id ?? null;
+      for (let i = 0; i < 3; i++) { try { await markUsed(db, r, pid); break; } catch { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); } }
       toast({ tone: "success", title: manager ? `${manager} وافق (مدير)` : `${buyer.profile.name} وافق`, description: `${egp(r.amount)} على حسابه` });
       await onPaid();
     } catch (e) {
