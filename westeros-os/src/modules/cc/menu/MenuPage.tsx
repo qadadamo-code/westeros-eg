@@ -377,8 +377,8 @@ function Body() {
       )}
       {costSet ? <CostSettings warn={warnPct} onClose={() => setCostSet(false)} /> : null}
       {cat ? <CategoryDialog key={cat === "new" ? "new" : cat.id} cat={cat === "new" ? null : cat} cats={cats} sort={cats.length + 1} count={cat === "new" ? 0 : items.filter((i) => i.categoryId === cat.id).length} onClose={() => setCat(null)} /> : null}
-      {item ? <ItemDialog key={item === "new" ? "new" : item.id} item={item === "new" ? null : item} cats={cats} items={items} defaultCat={current?.id ?? ""} sort={items.length + 1} onClose={() => setItem(null)} onSaved={(id) => setDetail(id)} /> : null}
-      {open ? <ItemDetail key={open.id} item={open} cats={cats} groups={groups} mods={mods} manage={manage} canDelete={area.delete} onEdit={() => setItem(open)} onClose={() => setDetail(null)}
+      {item ? <ItemDialog key={item === "new" ? "edit:new" : `edit:${item.id}`} item={item === "new" ? null : item} cats={cats} items={items} defaultCat={current?.id ?? ""} sort={items.length + 1} onClose={() => setItem(null)} onSaved={(id) => setDetail(id)} /> : null}
+      {open ? <ItemDetail key={`detail:${open.id}`} item={open} cats={cats} groups={groups} mods={mods} manage={manage} canDelete={area.delete} onEdit={() => setItem(open)} onClose={() => setDetail(null)}
         nav={<PrevNext list={rows} current={open} idOf={(i) => i.id} onGo={(i) => setDetail(i.id)} />} /> : null}
     </div>
     </MenuBranchCtx.Provider>
