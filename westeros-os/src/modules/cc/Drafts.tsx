@@ -42,6 +42,25 @@ function describeActive(): string {
   return s.slice(0, 90);
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** نفس القيمة؟ (فاضي وnull وundefined واحد) */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  // مفيش قيمة = فاضي/لأ/قائمة فاضية (الإعداد اللي اتكتب لأول مرة بقيمته الأصلية مش تعديل)
+  const empty = (v: unknown) => v == null || v === "" || v === false || (Array.isArray(v) && !v.length) || (isObj(v) && Object.values(v).every(empty));
+  if (empty(a) && empty(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (isObj(a) && isObj(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k]));
+  return false;
+}
+/** أماكن الاختلاف بين قيمتين لحد آخر حقل (القوائم بتتحسب حقل واحد) */
+function diffPaths(a: unknown, b: unknown, path: string): string[] {
+  if (same(a, b)) return [];
+  if (isObj(a) && isObj(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => diffPaths(a[k], b[k], `${path}|${k}`));
+  return [path];
+}
+const at = (o: unknown, p: string[]): unknown => p.reduce<unknown>((v, k) => (isObj(v) ? v[k] : undefined), o);
+
 export function DraftScope({ tables = ["mfgSettings", "finSettings"] as CollectionName[], children }: { tables?: CollectionName[]; children: ReactNode }) {
   const db = useDbNow();
   const navigate = useNavigate();
@@ -54,19 +73,54 @@ export function DraftScope({ tables = ["mfgSettings", "finSettings"] as Collecti
   const set = useMemo(() => new Set(tables), [tables.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchOf = useCallback((c: CollectionName, id: string) => entries.current.get(`${c}:${id}`)?.patch ?? null, []);
+  // كل تعديل مربوط بالحقول اللي غيّرها؛ لو الحقل رجع زي المحفوظ التعديل بيتشال من العدد (Saqr 2026-12-27)
+  const paths = useRef(new Map<string, Set<string>>());
+  const chain = useRef(Promise.resolve());
   const put = useCallback((c: CollectionName, id: string, patch: Record<string, unknown>) => {
     const k = `${c}:${id}`;
     const cur = entries.current.get(k);
-    entries.current.set(k, { c, id, patch: { ...(cur?.patch ?? {}), ...patch } });
+    const prev = cur?.patch ?? {};
+    const next = { ...prev, ...patch };
+    entries.current.set(k, { c, id, patch: next });
     const what = describeActive() || "تعديل في الإعدادات";
-    setLabels((l) => (l.includes(what) ? l : [...l, what]));
     setVersion((v) => v + 1);
-  }, []);
+    chain.current = chain.current.then(async () => {
+      const base = ((await db.get(c, id).catch(() => null)) ?? {}) as Record<string, unknown>;
+      const touched = Object.keys(patch).flatMap((f) => diffPaths(f in prev ? prev[f] : base[f], next[f], `${k}|${f}`));
+      if (touched.length) {
+        const set = paths.current.get(what) ?? new Set<string>();
+        touched.forEach((x) => set.add(x));
+        paths.current.set(what, set);
+      }
+      // الحقول اللي رجعت زي المحفوظ بتتشال من المسودة
+      const e = entries.current.get(k);
+      if (e) {
+        const left = Object.fromEntries(Object.entries(e.patch).filter(([f, v]) => !same(v, base[f])));
+        if (Object.keys(left).length) entries.current.set(k, { ...e, patch: left });
+        else entries.current.delete(k);
+      }
+      const live = (x: string) => {
+        const [key, ...rest] = x.split("|");
+        const en = entries.current.get(key);
+        if (!en) return false;
+        const b = key === k ? base : null;
+        return b ? !same(at({ ...b, ...en.patch }, rest), at(b, rest)) : true;
+      };
+      for (const [label, set] of [...paths.current]) {
+        const still = [...set].filter(live);
+        if (still.length) paths.current.set(label, new Set(still));
+        else paths.current.delete(label);
+      }
+      setLabels([...paths.current.keys()]);
+      setVersion((v) => v + 1);
+    });
+  }, [db]);
   const api: DraftApi = useMemo(() => ({ tables: set, version, patchOf, put }), [set, version, patchOf, put]);
   const dirty = labels.length > 0 || entries.current.size > 0;
 
   const discard = useCallback(() => {
     entries.current.clear();
+    paths.current.clear();
     setLabels([]);
     setVersion((v) => v + 1);
   }, []);
@@ -78,6 +132,7 @@ export function DraftScope({ tables = ["mfgSettings", "finSettings"] as Collecti
         await db.update(e.c, e.id, e.patch as never);
         entries.current.delete(k);
       }
+      paths.current.clear();
       setLabels([]);
       setVersion((v) => v + 1);
       toast({ tone: "success", title: "تم حفظ التعديلات" });

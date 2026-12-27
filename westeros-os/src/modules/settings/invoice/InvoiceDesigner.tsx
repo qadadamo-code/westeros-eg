@@ -1,7 +1,8 @@
 /** Receipt / invoice designer with a live preview (58 mm, 80 mm, A4), saved to the restaurant's settings. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowDown, ArrowUp, ImagePlus, Printer, RotateCcw, Save, Trash2, Type } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp, ImagePlus, Printer, RotateCcw, Save, Type } from "lucide-react";
 import { useSession, useBranch } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { InvoiceDesign, InvoiceTemplate, Localized, ReceiptPromoBlock } from "@/data/types";
@@ -18,27 +19,6 @@ import { SettingsNav } from "../SettingsNav";
 const ACCENTS = ["#0d5a53", "#16211e", "#a8700c", "#c2412d", "#2f6f9f", "#6b4fa0"];
 type FieldKey = keyof InvoiceDesign["fields"];
 
-/** Downscale an uploaded logo to ≤ 480 px wide PNG (thermal heads are 384–576 dots), keeping settings small. */
-async function shrinkLogo(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const scale = Math.min(1, 480 / img.width, 240 / img.height);
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(img.width * scale));
-    c.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = c.getContext("2d")!;
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/png");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 /** `embedded`: inside التشغيل > اعدادات التشغيل > الكاشير (Cost Control version), without the settings menu */
 export default function InvoiceDesigner({ embedded = false }: { embedded?: boolean }) {
@@ -52,7 +32,6 @@ export default function InvoiceDesigner({ embedded = false }: { embedded?: boole
   const [tpl, setTpl] = useState<InvoiceTemplate | null>(null);
   const [kind, setKind] = useState<"SC" | "prebill">("SC");
   const [saving, setSaving] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const editable = can("settings.edit");
 
   useEffect(() => {
@@ -169,39 +148,11 @@ export default function InvoiceDesigner({ embedded = false }: { embedded?: boole
                 <Segmented block label={L("اللغة", "Language")} value={tpl.language} onChange={(v) => setTpl({ ...tpl, language: v })} options={[{ value: "ar", label: "عربي" }, { value: "en", label: "English" }, { value: "both", label: L("الاتنين", "Both") }]} />
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="grid size-20 place-items-center overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface-2">
-                {design.logoDataUrl ? <img src={design.logoDataUrl} alt={L("اللوجو", "Logo")} className="max-h-full max-w-full object-contain" /> : <ImagePlus className="size-7 text-faint" />}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                  className="sr-only"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    try {
-                      setDesign({ logoDataUrl: await shrinkLogo(f) });
-                      setTpl((t) => (t ? { ...t, showLogo: true } : t));
-                    } catch {
-                      toast({ title: L("الصورة دي مش نافعة", "That image could not be read"), tone: "error" });
-                    }
-                    e.target.value = "";
-                  }}
-                />
-                <Button variant="secondary" icon={<ImagePlus className="size-4" />} onClick={() => fileRef.current?.click()}>
-                  {design.logoDataUrl ? L("غيّر اللوجو", "Change logo") : L("ارفع لوجو", "Upload logo")}
-                </Button>
-                {design.logoDataUrl ? (
-                  <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDesign({ logoDataUrl: null })}>
-                    {L("شيل", "Remove")}
-                  </Button>
-                ) : null}
-                <p className="w-full text-[12.5px] text-muted">{L("PNG بخلفية شفافة أحسن. بيتصغّر تلقائيًا ويتطبع أبيض وأسود على الحراري.", "Transparent PNG works best. Auto-downsized; printed black & white on thermal.")}</p>
-              </div>
-            </div>
+            <p className="flex flex-wrap items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">
+              <ImagePlus className="size-4 text-faint" />
+              {L("اللوجو بيتاخد من ملف الشركة (لوجو الطباعة، وإلا اللوجو العادي).", "The logo comes from the company profile (print logo, else the main logo).")}
+              <Link to="/constants/company" className="font-bold text-primary underline">{L("غيّره من ملف الشركة", "Change it in the company profile")}</Link>
+            </p>
           </Card>
 
           <Card className="grid gap-4 p-5">

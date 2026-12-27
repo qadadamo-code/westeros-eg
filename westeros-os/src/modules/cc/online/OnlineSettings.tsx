@@ -341,11 +341,14 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
               <Switch boxed label="شارات (الأكثر طلباً، ترند، جديد)" checked={look.badges !== false} disabled={readOnly} onChange={(badges) => void setLook({ badges })} />
             </div>
           </div>
-            {design === "list" ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Switch boxed label="صور الأصناف" checked={look.photos !== false} disabled={readOnly} onChange={(photos) => setLook({ photos })} />
-                {look.photos !== false ? <Segmented label="شكل الصورة" value={look.imgShape ?? "rounded"} onChange={(imgShape) => !readOnly && setLook({ imgShape })} options={[{ value: "rounded", label: "حواف دايرية" }, { value: "square", label: "مربعة" }, { value: "circle", label: "دايرة" }]} /> : null}
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5"><span className="text-[13px] font-bold">الأرقام على الموقع</span><Segmented label="الأرقام" value={look.digits ?? "en"} onChange={(digits) => !readOnly && setLook({ digits })} options={[{ value: "en", label: "123" }, { value: "ar", label: "١٢٣" }]} /></div>
+              {design === "list" ? <Switch boxed label="صور الأصناف" checked={look.photos !== false} disabled={readOnly} onChange={(photos) => setLook({ photos })} /> : null}
+            </div>
+            {design !== "list" || look.photos !== false ? (
+              <div className="grid gap-1.5"><span className="text-[13px] font-bold">{design === "list" ? "شكل الصورة" : design === "grid" ? "شكل الكارت والصورة" : "حواف الكارت"}</span>
+              <Segmented label={design === "list" ? "شكل الصورة" : design === "grid" ? "شكل الكارت والصورة" : "حواف الكارت"} value={design === "big" && look.imgShape === "circle" ? "rounded" : look.imgShape ?? "rounded"} onChange={(imgShape) => !readOnly && setLook({ imgShape })}
+                options={[{ value: "rounded", label: "حواف دايرية" }, { value: "square", label: "مربعة" }, ...(design === "big" ? [] : [{ value: "circle" as const, label: design === "grid" ? "صورة دايرة" : "دايرة" }])]} /></div>
             ) : null}
           </div>
           <div className="grid content-start gap-2">

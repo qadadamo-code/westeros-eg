@@ -233,7 +233,7 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     brand: {
       name: TRADE.name ?? src.restaurant.name,
       header: src.invoice.header,
-      logo: src.invoice.showLogo ? (design.logoDataUrl ?? TRADE.logo ?? BRAND_LOGO) : null,
+      logo: src.invoice.showLogo ? (TRADE.logo ?? design.logoDataUrl ?? BRAND_LOGO) : null,
       branch: f.branch && src.branch ? src.branch.name : null,
       address: f.address && src.branch ? src.branch.address : null,
       phone: f.phone ? (src.branch?.phone ?? src.restaurant.phone) : null,

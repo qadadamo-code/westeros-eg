@@ -36,6 +36,7 @@ import { liveAds, popupDue } from "./ads";
 import { isVideo } from "../hall/media";
 import { fixGroup, groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
+import { useDigits } from "./digits";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineFlow, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
@@ -268,6 +269,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const stats = useMemo(() => { const top = topItems(st); return { top, trend: trendItems(st, top), st }; }, [st]);
   const look = o.look ?? {};
   useMenuFont(look.font);
+  useDigits(look.digits);
   const [meTab, setMeTab] = useState<MeTab>("rewards");
   const [prof, setProfS] = useState<Profile>(() => loadProfile());
   const setProf = (p: Profile) => { setProfS(p); saveProfile(p); };
@@ -1022,9 +1024,9 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const k = useContext(LookCtx);
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
-      className={cn("flex flex-col overflow-hidden rounded-2xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.98]")}>
-      <span className="relative block aspect-square w-full bg-surface-2">
-        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
+      className={cn("flex flex-col overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off ? "cursor-not-allowed" : "active:scale-[.98]")}>
+      <span className={cn("relative block aspect-square w-full", k.imgShape === "circle" ? "p-3" : "bg-surface-2")}>
+        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", k.imgShape === "circle" && "rounded-full bg-surface-2", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
         <OffTag i={i} def="amount" money={money} t={t} className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white" />
         {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="absolute bottom-2 end-2" />}
       </span>
@@ -1054,7 +1056,7 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
   const badges = k.badges !== false && (isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id));
   return (
     <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
-      className={cn("block w-full overflow-hidden rounded-3xl border border-line bg-surface text-start shadow-sf transition-transform", off ? "cursor-not-allowed" : "active:scale-[.99]")}>
+      className={cn("block w-full overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-3xl", off ? "cursor-not-allowed" : "active:scale-[.99]")}>
       <span className="relative block aspect-[16/10] w-full bg-surface-2">
         {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-10 text-faint" /></span>}
         <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 to-transparent" />

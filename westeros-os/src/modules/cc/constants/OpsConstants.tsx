@@ -255,7 +255,7 @@ function DrawerReasonsCard({ setup, save, readOnly }: Props) {
 
 function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string }) {
   const { branches } = useSession();
-  const posCats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
+  const posCats = useLive("menuCategories", { where: { active: true }, orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, mainBranchOf(branches)));
   const [posOpen, setPosOpen] = useState(false);
   return (
     <div className="grid gap-5">
@@ -284,7 +284,7 @@ function Kitchen({ setup, save, saveBranch, readOnly, branchId }: Props & { save
   // the branch's own menu categories (منيو منفصل لكل فرع)
   const { branches } = useSession();
   const main = mainBranchOf(branches);
-  const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, main));
+  const cats = useLive("menuCategories", { where: { active: true }, orderBy: [{ field: "sort" }] }).data.filter(onMenuOf(branchId, main));
   const setK = (p: Partial<KitchenTicketDesign>) => void save({ kitchen: { ...k, ...p } });
   const paper = setup.printers.find((p) => p.id === setup.kitchenDefaultPrinterId)?.paper ?? "80";
   return (

@@ -800,4 +800,6 @@ export interface MenuLook {
   photos?: boolean;
   /** شكل الصورة في «قائمة» */
   imgShape?: "rounded" | "square" | "circle";
+  /** أرقام الموقع: 123 أو ١٢٣ (فاضي = 123) */
+  digits?: "en" | "ar";
 }
