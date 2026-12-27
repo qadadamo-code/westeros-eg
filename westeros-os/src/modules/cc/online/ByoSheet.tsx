@@ -75,7 +75,7 @@ export function ByoSheet({ item, groups, mods: modsIn, offMods, byo, t, lang, mo
     setPicked({ ...picked, [g.id]: cur });
   };
   const chosen = itemGroups.flatMap((g) => Object.entries(picked[g.id] ?? {}).map(([id, q]) => ({ m: mods.find((x) => x.id === id)!, qty: q })).filter((x) => x.m));
-  const missing = itemGroups.findIndex((g) => total(picked, g.id) < groupNeed(g));
+  const missing = itemGroups.findIndex((g) => total(picked, g.id) < groupNeed(g) || Object.entries(picked[g.id] ?? {}).some(([id, q]) => q > 0 && q < (mods.find((m) => m.id === id)?.minQty ?? 0)));
   const price = item ? unitPrice(item, chosen) : 0;
   const base = item ? unitPrice(item, []) : 0;
   const submit = () => {

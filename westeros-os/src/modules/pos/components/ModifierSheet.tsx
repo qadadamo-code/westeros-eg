@@ -85,23 +85,19 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
   // how many times an option may be picked (المنيو، زي Bonbell): 1 = on/off, more = a counter, 0 = no limit
   const limitOf = (m: Modifier) => m.maxQty ?? 1;
   const countOf = (g: ModifierGroup, m: Modifier) => (picked[g.id] ?? []).filter((x) => x === m.id).length;
-  // a required group never drops under its minimum, and an automatic (default) option never under its min qty (Saqr 2026-12-27)
-  const canDrop = (cur: string[], g: ModifierGroup, m: Modifier) =>
-    cur.filter((x) => x === m.id).length > (m.isDefault ? m.minQty ?? 0 : 0) && cur.length > groupNeed(g);
   const toggle = (g: ModifierGroup, m: Modifier) =>
     setPicked((p) => {
       const cur = p[g.id] ?? [];
       const lim = limitOf(m);
-      if (g.max === 1 && lim === 1) return { ...p, [g.id]: cur[0] === m.id ? (canDrop(cur, g, m) ? [] : cur) : [m.id] };
+      if (g.max === 1 && lim === 1) return { ...p, [g.id]: cur[0] === m.id && g.min === 0 ? [] : [m.id] };
       const n = cur.filter((x) => x === m.id).length;
-      if (lim === 1 && n) return canDrop(cur, g, m) ? { ...p, [g.id]: cur.filter((x) => x !== m.id) } : p;
+      if (lim === 1 && n) return { ...p, [g.id]: cur.filter((x) => x !== m.id) };
       if (lim !== 0 && n >= lim) return p;
       if (cur.length >= g.max) return g.max === 1 ? { ...p, [g.id]: [m.id] } : p;
       return { ...p, [g.id]: [...cur, m.id] };
     });
   const less = (g: ModifierGroup, m: Modifier) =>
     setPicked((p) => {
-      if (!canDrop(p[g.id] ?? [], g, m)) return p;
       const cur = [...(p[g.id] ?? [])];
       const i = cur.lastIndexOf(m.id);
       if (i >= 0) cur.splice(i, 1);
