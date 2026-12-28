@@ -172,6 +172,43 @@ export interface StockRequest extends Row {
   sentAt?: string | null;
   /** what happened to the request, in order (0041) */
   history?: StockRequestEvent[];
+  /** رقابة السواق (Saqr 2026-12-28, 0154): the supply driver's trip */
+  trip?: SupplyTrip | null;
+}
+export interface TransportCfg {
+  /** رقابة السواق شغالة: a driver is assigned when sending */
+  on: boolean;
+  /** السواق يعد الحمولة وقت التحميل */
+  countAtLoad: boolean;
+  /** صورة الحمولة إجباري */
+  loadPhoto: boolean;
+  /** تتبع الموقع أثناء الرحلة */
+  gps: boolean;
+  /** كود التسليم: the branch types the driver's 4 digits */
+  code: boolean;
+  /** أقصى مدة للرحلة بالدقايق */
+  maxTripMin: number;
+  /** تنبيه لو السواق وقف أكتر من (دقايق) */
+  stopMin: number;
+  /** تقسيم الفرق تلقائي: below the driver's count → on the driver, between sent and counted → on the sending warehouse */
+  autoSplit: boolean;
+}
+export interface SupplyTrip {
+  /** membership id of the driver (driver_locations.driver_id) */
+  driverId: string;
+  driverName: string;
+  assignedBy: string | null;
+  assignedAt: string;
+  /** كود التسليم: the driver shows it, the branch types it */
+  code: string;
+  /** العدّ وقت التحميل: itemId → quantity the driver counted (line unit) */
+  loaded?: Record<string, number> | null;
+  loadPhoto?: string | null;
+  loadedAt?: string | null;
+  /** the driver hasn't moved since (set by the driver's phone) */
+  stopSince?: string | null;
+  handedAt?: string | null;
+  handedTo?: string | null;
 }
 
 export type LocationKind = "store" | "kitchen" | "bar" | "fridge" | "freezer" | "central";

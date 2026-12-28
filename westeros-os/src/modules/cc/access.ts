@@ -41,6 +41,8 @@ const LISTED: Area[] = [
   { id: "stores.moves", screen: "cc-stores", label: "الحركات المخزنية", acts: ["view", "add", "export"] },
   { id: "stores.count", screen: "cc-stores", label: "جرد المخزن", acts: ["view", "add"] },
   { id: "stores.supply", screen: "cc-stores", label: "طلب توريد", acts: ["view", "add"], note: "التنفيذ والاستلام بيتحددوا من صلاحيات طلبات التوريد تحت. تغيير الفرع بعد الإرسال للإدارة بس." },
+  { id: "stores.trips", screen: "cc-stores", label: "رحلات التوريد (شاشة السواق)", acts: ["view"], note: "للسواق: رحلاته، عدّ الحمولة، الموقع وكود التسليم. لازم كمان صلاحية «سواق توريد» تحت." },
+  { id: "stores.transport", screen: "cc-stores", label: "متابعة النقل", acts: ["view"], note: "خريطة سواقين التوريد ورحلاتهم وتنبيهات التأخير والوقوف." },
   { id: "stores.purchase", screen: "cc-stores", label: "طلب شراء", acts: ["view", "add", "edit", "delete"], note: "التعديل والحذف قبل ما مسؤول المشتريات يبدأ في الطلب." },
   // the ids stay "catalog.*" so the permissions roles already have keep working after the move
   { id: "catalog.raws", screen: "cc-stores", was: "cc-catalog", label: "مواد الخام", acts: ALL },

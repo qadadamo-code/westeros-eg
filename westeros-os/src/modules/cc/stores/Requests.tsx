@@ -27,6 +27,7 @@ import { suggestSupply } from "./levels";
 import { todayCairo } from "./Expiry";
 import { KIND_LABEL, SHORT_BY, cancelRequest, inTransit, lineKind, matchScan, mineLine, pendingFor, progressOf, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, supplyStatus, waitingOn, waitingToReceive, waitingToSend, type LineKind } from "./supply";
 import { printSupplyStickers, SupplyLabel, supplyStickers, type SupplySticker } from "./SupplyLabel";
+import { assignDriver, markHanded, newTrip, splitShort, STAGE_LABEL, supplyDrivers, transportOf, tripStage } from "./transport";
 
 /** موعد التوريد: the day after the request's date */
 const nextDay = (local: string) => {
@@ -234,7 +235,33 @@ function RequestDialog({ cc, number, initial, onClose }: { cc: Cc; number: numbe
   );
 }
 
-const ACTION: Record<string, string> = { branch: "تغيير الفرع", new: "طلب التوريد", in_progress: "بدأ التجهيز", postponed: "تأجيل", sent: "إرسال (طلع في الطريق)", received: "استلام", rejected: "رفض", cancelled: "إلغاء من الطالب" };
+/** السواق ومرحلة الرحلة، وتغيير السواق قبل التحميل (الإدارة أو أمين المخزن) */
+function TripCard({ cc, row }: { cc: Cc; row: StockRequest }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const t = row.trip!;
+  const stage = tripStage(row);
+  const may = !t.loadedAt && requestOpen(row) && (isManagement(cc.staff) || memberCan(cc.staff, cc.lists, "supply.handle"));
+  const drivers = supplyDrivers(cc.members, cc.lists);
+  const change = async (id: string) => {
+    const d = drivers.find((x) => x.id === id);
+    if (!d || id === t.driverId) return;
+    try { await assignDriver(db, row, cc.staff, d); toast({ tone: "success", title: `السواق بقى ${d.name}` }); } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: msg(e) }); }
+  };
+  const loadedShort = row.lines.filter((l) => t.loaded?.[l.itemId] != null && t.loaded[l.itemId] < (l.sentQty ?? 0) - 1e-6);
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2/50 px-3 py-2.5 text-[13.5px]">
+      <span className="grid size-9 place-items-center rounded-xl bg-brass/15 text-brass"><Truck className="size-5" /></span>
+      {may ? <span className="w-52"><Select aria-label="السواق" value={t.driverId} onChange={(e) => void change(e.target.value)} options={drivers.map((d) => ({ value: d.id, label: `السواق: ${d.name}` }))} /></span> : <span>السواق: <b>{t.driverName}</b></span>}
+      {stage ? <Badge tone={stage === "road" ? "brass" : stage === "handed" ? "ok" : "info"} size="sm">{STAGE_LABEL[stage]}</Badge> : null}
+      {t.loadedAt ? <span className="text-muted">حمّل <span className="num">{fmtAt(t.loadedAt)}</span></span> : null}
+      {t.handedAt ? <span className="text-muted">سلّم <span className="num">{fmtAt(t.handedAt)}</span>{t.handedTo ? ` لـ ${t.handedTo}` : ""}</span> : null}
+      {loadedShort.length ? <span className="font-semibold text-warn">عدّ ناقص وقت التحميل: {loadedShort.map((l) => `${l.name.ar} ${num(t.loaded![l.itemId])}/${num(l.sentQty ?? 0)}`).join("، ")}</span> : null}
+    </div>
+  );
+}
+
+const ACTION: Record<string, string> = { branch: "تغيير الفرع", new: "طلب التوريد", in_progress: "بدأ التجهيز", postponed: "تأجيل", sent: "إرسال (طلع في الطريق)", received: "استلام", rejected: "رفض", cancelled: "إلغاء من الطالب", driver: "تغيير السواق", loaded: "السواق استلم الحمولة" };
 
 function RequestView({ cc, row, onClose, onAct }: { cc: Cc; row: StockRequest; onClose: () => void; onAct: (mode: "handle" | "receive") => void }) {
   const db = useDb();
@@ -291,6 +318,7 @@ function RequestView({ cc, row, onClose, onAct }: { cc: Cc; row: StockRequest; o
           ) : <span>الفرع: <b>{askedBy(cc, row)}</b></span>}
           <span>طالب التوريد: <b>{row.keeperName || "—"}</b></span>
         </div>
+        {row.trip ? <TripCard cc={cc} row={row} /> : null}
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[620px] text-[14px]">
             <thead className="bg-surface-2 text-[12.5px] text-muted"><tr><th className={th}>المنتج</th><th className={th}>النوع</th><th className="px-3 py-2 text-end font-semibold">المطلوب</th><th className="px-3 py-2 text-end font-semibold">المرسل</th><th className="px-3 py-2 text-end font-semibold">المستلم</th><th className={th}>من مخزن</th><th className={th}>إلى مخزن</th></tr></thead>
@@ -349,6 +377,10 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
   const [newDue, setNewDue] = useState(row.dueDate && row.dueDate > new Date().toISOString().slice(0, 10) ? row.dueDate : nextDay(nowLocal()));
   const [busy, setBusy] = useState(false);
   const [printFor, setPrintFor] = useState<StockRequest | null>(null);
+  // رقابة السواق: the load leaves with a driver
+  const tcfg = transportOf(cc.lists);
+  const drivers = supplyDrivers(cc.members, cc.lists);
+  const [driver, setDriver] = useState(row.trip?.driverId ?? drivers[0]?.id ?? "");
   const have = (itemId: string) => { const it = cc.itemById.get(itemId); return it && from[itemId] ? toLine(cc.onHand(itemId, from[itemId]), it) : 0; };
   const problem = mine.map((l) => {
     const q = Number(qty[l.itemId] || 0);
@@ -356,7 +388,7 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
     if (q > 0 && !from[l.itemId]) return `${l.name.ar}: مفيش رصيد في مخزن تاني`;
     if (q > have(l.itemId) + 1e-6) return `${l.name.ar}: المتوفر ${num(have(l.itemId))} بس`;
     return "";
-  }).find(Boolean) ?? "";
+  }).find(Boolean) ?? (tcfg.on && !row.trip && mine.some((l) => Number(qty[l.itemId] || 0) > 0) && !driver ? (drivers.length ? "اختار السواق" : "مفيش سواق توريد: فعّل «سواق توريد» على دور السواق") : "");
   const [refuse, setRefuse] = useState<string | null>(null);
   const status = async (s: "in_progress" | "postponed" | "rejected") => {
     setBusy(true);
@@ -374,7 +406,9 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
   const send = async () => {
     setBusy(true);
     try {
-      const next = await sendLines(db, row.id, cc.staff, Object.fromEntries(mine.map((l) => [l.itemId, { qty: Number(qty[l.itemId] || 0), locationId: from[l.itemId] || null }])));
+      let next = await sendLines(db, row.id, cc.staff, Object.fromEntries(mine.map((l) => [l.itemId, { qty: Number(qty[l.itemId] || 0), locationId: from[l.itemId] || null }])));
+      const d = drivers.find((x) => x.id === driver);
+      if (tcfg.on && d && !next.trip && next.lines.some((l) => (l.sentQty ?? 0) > 0)) next = await db.update("stockRequests", next.id, { trip: newTrip(d, cc.staff) });
       toast({ tone: "success", title: "اتبعت وطلع في الطريق", description: "الكمية خرجت من مخزنك وهتدخل مخزن الفرع لما يأكد الاستلام" });
       const raws = next.lines.some((l) => lineKind(l, cc.itemById) === "raw" && (l.sentQty ?? 0) > 0 && l.receivedQty == null && mine.some((m) => m.itemId === l.itemId));
       if (raws) setPrintFor(next);
@@ -411,6 +445,12 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
             ) : null}
           </div>
         </div>
+        {tcfg.on && !row.trip ? (
+          <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line p-3">
+            <div className="w-64"><Select label="السواق" value={driver} onChange={(e) => setDriver(e.target.value)} options={drivers.length ? drivers.map((d) => ({ value: d.id, label: d.name })) : [{ value: "", label: "مفيش سواق توريد" }]} /></div>
+            <p className="min-w-0 flex-1 text-[12.5px] text-muted">السواق هيشوف الرحلة على موبايله{tcfg.countAtLoad ? "، يعد الحمولة" : ""}{tcfg.gps ? "، ويشارك موقعه في الطريق" : ""}{tcfg.code ? "، ويدّي الفرع كود التسليم" : ""}.</p>
+          </div>
+        ) : row.trip ? <p className="text-[13.5px]">السواق: <b>{row.trip.driverName}</b></p> : null}
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[680px] text-[14px]">
             <thead className="bg-surface-2 text-[12.5px] text-muted"><tr><th className={th}>المنتج</th><th className="px-3 py-2 text-end font-semibold">المطلوب</th><th className={th}>يخرج من مخزن</th><th className="px-3 py-2 text-end font-semibold">المتوفر</th><th className={th}>الكمية المرسلة</th></tr></thead>
@@ -488,6 +528,16 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(lines.map((l) => [l.itemId, toFor(l.itemId)[0]?.id ?? ""])));
   const [busy, setBusy] = useState(false);
   const [shortBy, setShortBy] = useState<Record<string, "driver" | "store" | "back">>({});
+  const tcfg = transportOf(cc.lists);
+  const trip = row.trip ?? null;
+  const [code, setCode] = useState("");
+  const approve = useApproval();
+  // فرق الاستلام التلقائي: what the driver counted decides who carries it, unless picked by hand
+  const byOf = (itemId: string) => {
+    if (shortBy[itemId]) return shortBy[itemId];
+    const l = lines.find((x) => x.itemId === itemId);
+    return (trip && tcfg.autoSplit && l ? splitShort(l, qtyOf(itemId), trip)?.by : undefined) ?? "store";
+  };
   const [shortNote, setShortNote] = useState<Record<string, string>>({});
   // ستيكر تالف: a manufactured product received from a batch picked by hand, approved with a manager's PIN
   const [noSt, setNoSt] = useState<Record<string, { batch: string; by: string; name: string }>>({});
@@ -529,11 +579,18 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
     if (q > (l.sentQty ?? 0) + 1e-6) return `${l.name.ar}: أكبر من المرسل (${num(l.sentQty ?? 0)})`;
     if (!to[l.itemId]) return `${l.name.ar}: أضف مخزن مناسب لفرعك من خانة المخازن`;
     return "";
-  }).find(Boolean) ?? "";
+  }).find(Boolean) ?? (trip && tcfg.code && !trip.handedAt && code.trim() !== trip.code ? (code.trim() ? "كود التسليم غلط" : "اكتب كود التسليم اللي مع السواق") : "");
   const save = async () => {
+    // فرق على السواق: needs «اعتماد فرق التوريد على السواق» or a PIN of someone with it
+    const onDriver = ready.filter((l) => qtyOf(l.itemId) < (l.sentQty ?? 0) - 1e-6 && byOf(l.itemId) === "driver");
+    if (onDriver.length && !memberCan(cc.staff, cc.lists, "supply.diff")) {
+      const a = await approve({ kind: "supply.diff" }, `فرق توريد على السواق: ${onDriver.map((l) => l.name.ar).join("، ")}`);
+      if (!a) return;
+    }
     setBusy(true);
     try {
-      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "", noSticker: noSt[l.itemId] ?? null }])), { typed: typedOk });
+      const next0 = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: byOf(l.itemId), shortNote: shortNote[l.itemId] || (byOf(l.itemId) === "driver" && trip ? trip.driverName : ""), noSticker: noSt[l.itemId] ?? null }])), { typed: typedOk });
+      const next = trip && !trip.handedAt ? await markHanded(db, next0, cc.staff) : next0;
       toast({ tone: "success", title: "تم توثيق الاستلام", description: next.receivedAt ? "اتنقلت الكميات لمخازن الفرع" : "اتنقل اللي اتمسح. الباقي مستني الاستلام" });
       // a new expiry sticker for what came without one
       const again = [...new Set(ready.filter((l) => noSt[l.itemId] && !(scans[l.itemId]?.length)).map((l) => noSt[l.itemId].batch))].map((n) => batches.find((b) => b.number === n)).filter(Boolean) as MfgBatch[];
@@ -550,6 +607,12 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
     <Dialog open onClose={onClose} size="xl" title={`استلام طلب التوريد رقم ${row.number}`} description="المنتجات المصنعة: امسح ملصق الصلاحية. مواد الخام: امسح ملصق التوريد بالكاميرا أو اكتب الكمية بإيدك. وبعدها اختار المخزن"
       footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button><Button loading={busy} disabled={!!problem} icon={<CheckCircle2 />} onClick={save}>تأكيد الاستلام</Button></div>}>
       <div className="grid gap-4">
+        {trip && tcfg.code && !trip.handedAt ? (
+          <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-brass/40 bg-brass/10 p-3">
+            <div className="w-40"><Input label="كود التسليم" inputMode="numeric" dir="ltr" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))} /></div>
+            <p className="min-w-0 flex-1 text-[13px]">اطلب من السواق <b>{trip.driverName}</b> الكود اللي ظاهر على موبايله.{trip.loaded ? " الفرق بيتقسم تلقائي حسب عدّ السواق وقت التحميل." : ""}</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1"><Scanner onScan={onScan} /></div>
           {lines.some((l) => isRaw(l.itemId)) ? <Button variant="secondary" icon={<CheckCheck />} onClick={allIn}>{typedOk ? "استلمت كله" : "استلمت كل الخامات"}</Button> : null}
@@ -584,8 +647,8 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
                         <div className="flex flex-wrap items-center gap-2 text-[13px]">
                           <span className="inline-flex items-center gap-1 font-bold text-warn"><AlertTriangle className="size-4" />فرق استلام {num((l.sentQty ?? 0) - qtyOf(l.itemId))} {l.unit}</span>
                           <span className="text-muted">الفرق</span>
-                          <div className="w-52"><Select aria-label="الفرق على" value={shortBy[l.itemId] ?? "store"} onChange={(e) => setShortBy((p) => ({ ...p, [l.itemId]: e.target.value as "driver" | "store" | "back" }))} options={(Object.keys(SHORT_BY) as ("driver" | "store" | "back")[]).map((k) => ({ value: k, label: SHORT_BY[k] }))} /></div>
-                          <Input aria-label="ملاحظة الفرق" wrapClassName="min-w-40 flex-1" placeholder={(shortBy[l.itemId] ?? "store") === "driver" ? "اسم السواق" : "ملاحظة (اختياري)"} value={shortNote[l.itemId] ?? ""} onChange={(e) => setShortNote((p) => ({ ...p, [l.itemId]: e.target.value }))} />
+                          <div className="w-52"><Select aria-label="الفرق على" value={byOf(l.itemId)} onChange={(e) => setShortBy((p) => ({ ...p, [l.itemId]: e.target.value as "driver" | "store" | "back" }))} options={(Object.keys(SHORT_BY) as ("driver" | "store" | "back")[]).map((k) => ({ value: k, label: SHORT_BY[k] }))} /></div>
+                          <Input aria-label="ملاحظة الفرق" wrapClassName="min-w-40 flex-1" placeholder={byOf(l.itemId) === "driver" ? (trip?.driverName ?? "اسم السواق") : "ملاحظة (اختياري)"} value={shortNote[l.itemId] ?? ""} onChange={(e) => setShortNote((p) => ({ ...p, [l.itemId]: e.target.value }))} />
                         </div>
                       </td>
                     </tr>

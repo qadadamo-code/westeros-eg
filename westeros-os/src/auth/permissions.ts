@@ -148,6 +148,8 @@ export type Action =
   | { kind: "day.close" }
   /** استلام منتج مصنع بدون ستيكر (Saqr 2026-12-18): بصلاحية «اعتماد استلام بدون ستيكر» */
   | { kind: "supply.noSticker" }
+  /** فرق توريد على السواق (Saqr 2026-12-28): بصلاحية «اعتماد فرق التوريد على السواق» */
+  | { kind: "supply.diff" }
   /** شاشة الإيصالات الإلكترونية ETA (Saqr 2026-12-20): بصلاحية «شاشة الإيصالات الإلكترونية (ETA)»، وغير كده الرقم السري لحد عنده الصلاحية */
   | { kind: "eta.open" }
   /** سلفة موظف من الدرج (Saqr 2026-12-24): بعد موافقة الموظف، موافقة مدير كمان */
@@ -211,6 +213,7 @@ export function authorize(role: Role, a: Action, policy: Policy = DEFAULT_POLICY
     case "staff.buy":
     case "day.close":
     case "supply.noSticker":
+    case "supply.diff":
     case "eta.open":
       // the users-list permission decides (src/auth/approval.tsx); the owner always may
       return role === "owner" ? { ok: true } : need();

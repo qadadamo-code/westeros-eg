@@ -19,6 +19,8 @@ import Waste from "./Waste";
 import Levels from "./Levels";
 import Usage from "./Usage";
 import Temps from "./Temps";
+import Trips from "./Trips";
+import Transport from "./Transport";
 
 export default function StoresPage() {
   const { tabs, first } = useStoresTabs();
@@ -42,6 +44,8 @@ export default function StoresPage() {
         <Route path="summary" element={<AreaGate id="stores.summary" fallback={first}><StoresSummary /></AreaGate>} />
         <Route path="branches" element={<AreaGate id="stores.branches" fallback={first}><Branches /></AreaGate>} />
         <Route path="supply" element={<AreaGate id="stores.supply" fallback={first}><Requests /></AreaGate>} />
+        <Route path="trips" element={<AreaGate id="stores.trips" fallback={first}><Trips /></AreaGate>} />
+        <Route path="transport" element={<AreaGate id="stores.transport" fallback={first}><Transport /></AreaGate>} />
         <Route path="purchase" element={<AreaGate id="stores.purchase" fallback={first}><Purchases /></AreaGate>} />
         <Route path="*" element={<Navigate to="/stores" replace />} />
       </Routes>

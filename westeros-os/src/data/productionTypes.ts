@@ -445,6 +445,8 @@ export interface MfgLists {
   autoSupply?: Record<string, { on: boolean; time: string }>;
   /** استلام التوريد (Saqr 2026-12-28): the branch scans the stickers (required, the default) or may type the quantities (optional) */
   supplyScan?: "required" | "optional";
+  /** التوريد والنقل (Saqr 2026-12-28): رقابة سواق التوريد */
+  supplyTransport?: Partial<import("./inventoryTypes").TransportCfg>;
   /** سجل حرارة الثلاجات والفريزرات: الحدود لكل مخزن (درجة مئوية) ومعاد القرايتين في اليوم */
   tempRanges?: Record<string, { min: number; max: number }>;
   tempTimes?: [string, string];
