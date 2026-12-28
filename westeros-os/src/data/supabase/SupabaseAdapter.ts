@@ -170,11 +170,18 @@ export class SupabaseAdapter implements Repo {
   }
   /** re-read every collection a screen is showing now (after a dropped connection or a long sleep); one read each, no polling */
   private resyncAt = 0;
+  // (2026-12-28 outage) at most every 2 minutes per device, and spread over 3-20 s, so devices that reconnect together
+  // don't all re-read everything at the same moment while the database is struggling
+  private resyncTimer: ReturnType<typeof setTimeout> | null = null;
   private resync() {
-    if (Date.now() - this.resyncAt < 15_000) return;
+    if (this.resyncTimer || Date.now() - this.resyncAt < 120_000) return;
     this.resyncAt = Date.now();
-    const cols = new Set<CollectionName>([...this.results.values()].map((r) => r.c));
-    for (const c of cols) this.emit({ collection: c, type: "update", id: "*", origin: "server" });
+    this.resyncTimer = setTimeout(() => {
+      this.resyncTimer = null;
+      if (typeof document !== "undefined" && document.hidden) return;
+      const cols = new Set<CollectionName>([...this.results.values()].map((r) => r.c));
+      for (const c of cols) this.emit({ collection: c, type: "update", id: "*", origin: "server" });
+    }, 3_000 + Math.random() * 17_000);
   }
   private emit(e: ChangeEvent) {
     if (e.row && e.id !== "*" && !e.rollback) {
