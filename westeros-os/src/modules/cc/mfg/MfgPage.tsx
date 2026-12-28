@@ -9,7 +9,6 @@ import { RouteTabs } from "@/modules/marketing/ui";
 import { Button, Skeleton } from "@/ui";
 import Recipes from "./Recipes";
 import Products from "../catalog/Products";
-import SaleItems from "../catalog/SaleItems";
 import MfgSummary from "./MfgSummary";
 import Plan from "./Plan";
 import Yield from "./Yield";
@@ -40,7 +39,7 @@ export default function MfgPage() {
           <Route path="tablet" element={<Navigate to="/manufacturing" replace />} />
           <Route path="yield" element={<AreaGate id="mfg.log" fallback={first}><Yield /></AreaGate>} />
           <Route path="products" element={<AreaGate id="catalog.products" fallback={first}><Products /></AreaGate>} />
-          <Route path="sale" element={<AreaGate id="catalog.sale" fallback={first}><SaleItems /></AreaGate>} />
+          <Route path="sale" element={<Navigate to="/menu?view=sale" replace />} />
           <Route path="summary" element={<AreaGate id="mfg.summary" fallback={first}><MfgSummary /></AreaGate>} />
           <Route path="*" element={<Navigate to="/manufacturing" replace />} />
         </Routes>

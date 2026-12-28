@@ -33,12 +33,12 @@ describe("detailed permissions", () => {
   });
   it("the catalog tabs moved to المخازن and التصنيع keep the permissions roles had", () => {
     expect(areas().find((a) => a.id === "catalog.raws")?.screen).toBe("cc-stores");
-    expect(areas().find((a) => a.id === "catalog.sale")?.screen).toBe("cc-mfg");
+    expect(areas().find((a) => a.id === "catalog.sale")?.screen).toBe("cc-menu");
     // a role saved with only قائمة المنتجات والخامات opens the two screens, with only the moved tabs
     const old = { ...chef, screens: ["cc-summary", "cc-catalog"] };
     const set = accessOf(old);
     expect([set.has("catalog.raws:edit"), set.has("catalog.products:view"), set.has("stores.warehouses:view"), set.has("stores.summary:view")]).toEqual([true, true, false, false]);
-    expect(screensOfRole(old)).toEqual(["cc-summary", "cc-stores", "cc-mfg"]);
+    expect([...screensOfRole(old)].sort()).toEqual(["cc-menu", "cc-mfg", "cc-stores", "cc-summary"]);
   });
   it("a list saved before the ملخص tabs shows them on the screens the role sees, a list saved after decides", () => {
     const before = accessOf({ ...chef, access: ["mfg.make:view"] });

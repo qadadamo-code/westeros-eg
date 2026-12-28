@@ -86,7 +86,7 @@ export default function MenuAnalysis() {
         <Card className="flex flex-wrap items-center gap-2 border-brass/40 bg-brass/5 p-4 text-[14px]">
           <AlertTriangle className="size-4 text-brass" />
           <span className="flex-1"><b className="num">{missing.length}</b> صنف انباع وماله وصفة، فتكلفته مش محسوبة ({missing.slice(0, 4).map((r) => r.name).join("، ")}{missing.length > 4 ? "…" : ""}).</span>
-          <Link to="/manufacturing/sale" className="font-semibold text-brass hover:underline">أضف الوصفات من أصناف البيع</Link>
+          <Link to="/menu?view=sale" className="font-semibold text-brass hover:underline">أضف الوصفات من أصناف البيع</Link>
         </Card>
       ) : null}
 

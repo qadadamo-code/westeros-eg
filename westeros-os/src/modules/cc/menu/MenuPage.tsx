@@ -18,7 +18,9 @@ import { useViewBranch } from "@/auth/viewBranch";
 import { branchMenu, syncMenu, mainBranchOf, MenuBranchCtx, useMenuBranch } from "./menuBranch";
 import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { ImageField } from "../ui";
-import { AreaGate, useArea } from "../useAccess";
+import { AreaGate, useArea, useMay } from "../useAccess";
+import SaleItems from "../catalog/SaleItems";
+import { useSearchParams } from "react-router-dom";
 import { Confirm } from "../finance/ui";
 import { GroupDialog } from "./GroupDialog";
 import { ItemDialog } from "./ItemDialog";
@@ -41,10 +43,14 @@ export const pctOf = (i: Pick<MenuItem, "price" | "discount">) => (i.price && i.
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 
 export default function MenuPage() {
+  const may = useMay();
+  // أصناف البيع اتنقلت من التصنيع للمنيو (Saqr 2026-12-28): someone with only that tab sees it alone
+  if (!may("menu", "view") && may("catalog.sale", "view"))
+    return <div className="grid gap-5"><PageHeader icon={<BookOpen />} title="المنيو" /><AreaGate id="catalog.sale"><SaleItems /></AreaGate></div>;
   return <AreaGate id="menu"><Body /></AreaGate>;
 }
 
-type View = "menu" | "prices" | "recommended" | "discount" | "off" | "side";
+type View = "menu" | "prices" | "recommended" | "discount" | "off" | "side" | "sale";
 
 function Body() {
   const area = useArea();
@@ -90,7 +96,10 @@ function Body() {
       setCopying(false);
     }
   };
-  const [view, setView] = useState<View>("menu");
+  const may = useMay();
+  const canSale = may("catalog.sale", "view");
+  const [params] = useSearchParams();
+  const [view, setView] = useState<View>(() => (params.get("view") === "sale" ? "sale" : "menu"));
   const [sideTab, setSideTab] = useState<"options" | "groups">("options");
   const [catId, setCatId] = useState<string>("");
   const [q, setQ] = useState("");
@@ -227,8 +236,9 @@ function Body() {
         { value: "discount", label: "عليها خصم" },
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "خيارات إضافية" },
+        ...(canSale ? [{ value: "sale" as const, label: "أصناف البيع" }] : []),
       ]} />
-      {view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
+      {view === "sale" && canSale ? <AreaGate id="catalog.sale"><SaleItems /></AreaGate> : view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
         <div className="grid gap-3">
           <Segmented size="sm" label="الخيارات الإضافية" value={sideTab} onChange={setSideTab} options={[{ value: "options", label: "الخيارات" }, { value: "groups", label: "مجموعة خيارات" }]} />
           {sideTab === "groups" ? <OptionGroups readOnly={!manage} groups={groups} mods={mods} items={items} cats={cats} /> : <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} />}

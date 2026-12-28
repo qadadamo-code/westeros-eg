@@ -28,7 +28,7 @@ export interface Area {
   /** what an action means on this tab, when it is not plain (shown under the row) */
   note?: string;
   /** the screen the tab sat on before it moved (2026-11-22: قائمة المنتجات والخامات was split over المخازن and التصنيع) */
-  was?: string;
+  was?: string | string[];
   /** a ملخص tab added on 2026-11-22: a role saved before then sees it on every screen it opens */
   summary?: boolean;
 }
@@ -54,7 +54,8 @@ const LISTED: Area[] = [
   { id: "mfg.recipes", screen: "cc-mfg", label: "الوصفات", acts: ["view", "add", "edit", "delete"] },
   { id: "mfg.log", screen: "cc-mfg", label: "سجل التشغيلات", acts: ["view", "delete", "export"], note: "الحذف: إلغاء التشغيلة." },
   { id: "catalog.products", screen: "cc-mfg", was: "cc-catalog", label: "المنتجات المصنعة", acts: ALL },
-  { id: "catalog.sale", screen: "cc-mfg", was: "cc-catalog", label: "أصناف البيع", acts: ALL },
+  // moved to المنيو (Saqr 2026-12-28)
+  { id: "catalog.sale", screen: "cc-menu", was: ["cc-catalog", "cc-mfg"], label: "أصناف البيع", acts: ALL },
   { id: "mfg.summary", screen: "cc-mfg", label: "ملخص التصنيع", acts: ["view"], summary: true },
 
   { id: "users.list", screen: "cc-users", label: "المستخدمين", acts: ALL },
@@ -147,7 +148,7 @@ export function accessOf(t: MfgUserType): Set<string> {
     return set;
   }
   const open = new Set(screensOf(t));
-  return new Set(areas().filter((a) => open.has(a.screen) || (a.was && open.has(a.was))).flatMap((a) => a.acts.map((x) => accessKey(a.id, x))));
+  return new Set(areas().filter((a) => open.has(a.screen) || (a.was && [a.was].flat().some((w) => open.has(w)))).flatMap((a) => a.acts.map((x) => accessKey(a.id, x))));
 }
 
 /** the screens a role opens: those where it may see at least one tab */
