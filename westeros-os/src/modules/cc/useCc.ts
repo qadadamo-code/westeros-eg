@@ -20,7 +20,9 @@ export function useCc() {
   const viewKey = view.ids?.join(",") ?? "*";
   return useMemo(() => {
     const lists = listsOf(prod.settings);
-    const raws = all.filter((i) => i.kind === "raw").sort((a, b) => a.sku.localeCompare(b.sku, "en", { numeric: true }));
+    // الخامات الأساسية (Saqr 2026-12-28) are listed apart: buying, receiving, counting and waste use the raw materials only
+    const raws = all.filter((i) => i.kind === "raw" && !i.spec?.base).sort((a, b) => a.sku.localeCompare(b.sku, "en", { numeric: true }));
+    const bases = all.filter((i) => i.kind === "raw" && !!i.spec?.base).sort((a, b) => a.sku.localeCompare(b.sku, "en", { numeric: true }));
     const made = all.filter((i) => i.kind === "prep");
     const itemById = new Map(all.map((i) => [i.id, i]));
     const warehouses = locations.filter((l) => l.active);
@@ -45,7 +47,7 @@ export function useCc() {
     const viewIds = new Set(viewWarehouses.map((l) => l.id));
     /** on hand in the warehouses in view (الفرع المعروض) */
     const viewOnHand = (itemId: string) => levels.reduce((a, l) => (l.itemId === itemId && viewIds.has(l.locationId) ? a + l.qty : a), 0);
-    return { inView, viewWarehouses, viewOnHand, viewBranch: view.value, branches: branchesSorted, branchById, branchName, storeTypeOf, fits, prod, lists, all, raws, made, itemById, warehouses, locations, levels, members: members.filter((m) => m.active), memberById, onHand, staff, branchId: branch };
+    return { inView, viewWarehouses, viewOnHand, viewBranch: view.value, branches: branchesSorted, branchById, branchName, storeTypeOf, fits, prod, lists, all, raws, bases, made, itemById, warehouses, locations, levels, members: members.filter((m) => m.active), memberById, onHand, staff, branchId: branch };
   }, [prod, all, levels, locations, members, branchRows, staff, branch, viewKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 export type Cc = ReturnType<typeof useCc>;

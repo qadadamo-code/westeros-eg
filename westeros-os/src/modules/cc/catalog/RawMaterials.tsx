@@ -20,6 +20,9 @@ import { ExcelImport, type ImportField, type ImportMatch, type ImportPlan } from
 import { stockItemUse } from "./usage";
 import { importTick } from "../importProgress";
 import { CellInput, CellSelect, EditModeButton, PrevNext, useColumnPicker, type PickCol } from "./tableTools";
+import BaseMaterials, { BaseDialog, useMembers } from "./BaseMaterials";
+import { setBaseOf } from "./baseOps";
+import { Tabs } from "@/ui";
 
 const FIELDS: ImportField[] = [
   { key: "كود الخام", aliases: ["الكود", "كود", "رقم الصنف", "كود الصنف", "code", "sku"] },
@@ -55,13 +58,28 @@ function newRaw(cc: Cc, name: string, sku: string, spec: RawSpec, mfg: boolean):
   };
 }
 
+// تبويبين (Saqr 2026-12-28): «مواد الخام» (الشراء والتوريد والمخزون) و«الخامات الأساسية» (الوصفات والتكاليف)
 export default function RawMaterials() {
   const cc = useCc();
+  const [tab, setTab] = useState<"raws" | "bases">("raws");
+  const [raw, setRaw] = useState<StockItem | null>(null);
+  return (
+    <div className="grid gap-4">
+      <Tabs label="مواد الخام" value={tab} onChange={setTab} items={[{ value: "raws", label: `مواد الخام · ${cc.raws.length}` }, { value: "bases", label: `الخامات الأساسية · ${cc.bases.length}` }]} />
+      {tab === "raws" ? <RawList cc={cc} open={raw} setOpen={setRaw} /> : <BaseMaterials cc={cc} onOpenRaw={(i) => (setRaw(i), setTab("raws"))} />}
+    </div>
+  );
+}
+
+function RawList({ cc, open, setOpen }: { cc: Cc; open: StockItem | null; setOpen: (i: StockItem | null) => void }) {
   const db = useDb();
   const { can } = useSession();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
-  const [edit, setEdit] = useState<StockItem | "new" | null>(null);
+  const [edit, setEditState] = useState<StockItem | "new" | null>(open);
+  const setEdit = (v: StockItem | "new" | null) => { setEditState(v); if (v === null) setOpen(null); };
+  const [baseOpen, setBaseOpen] = useState<StockItem | null>(null);
+  const membersOf = useMembers(cc);
   const area = useArea();
   const { toast } = useToast();
   const manage = can("inventory.manage");
@@ -115,6 +133,9 @@ export default function RawMaterials() {
     { key: "code", fixed: true, header: "كود الخام", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("raw", i.sku)}</span> },
     { key: "name", fixed: true, header: "اسم الخام", cell: (i) => <span className="font-semibold">{i.name.ar}{i.mfg === false ? <Badge tone="neutral" size="sm" className="ms-2">مخزن ومشتريات فقط</Badge> : null}</span>,
       edit: (i) => <CellInput value={i.name.ar} onSave={(v) => v.trim() && saveSpec(i, {}, { name: { ar: v.trim(), en: i.name.en && i.name.en !== i.name.ar ? i.name.en : v.trim() } })} /> },
+    { key: "base", header: "الخامة الأساسية", hideOnMobile: true,
+      cell: (i) => { const b = i.spec?.baseId ? cc.itemById.get(i.spec.baseId) : undefined; return b ? <button type="button" className="font-semibold text-brass-text underline-offset-2 hover:underline" onClick={(e) => (e.stopPropagation(), setBaseOpen(b))}>{b.name.ar}</button> : <span className="text-faint">—</span>; },
+      edit: (i) => <CellSelect value={i.spec?.baseId ?? ""} options={[{ value: "", label: "—" }, ...cc.bases.filter((b) => b.baseUnit === i.baseUnit).map((b) => ({ value: b.id, label: b.name.ar }))]} onSave={(v) => setBaseOf(db, [i], v ? cc.itemById.get(v) ?? null : null, { lists: cc.lists, recipes, products: cc.prod.products })} /> },
     { key: "cat", header: "فئة الخام", hideOnMobile: true, cell: (i) => specOf(i, cc.lists).category || "—", edit: (i) => <CellSelect value={specOf(i, cc.lists).category} options={cats.map((c) => ({ value: c, label: c }))} onSave={(category) => saveSpec(i, { category })} /> },
     { key: "st", header: "نوع التخزين", hideOnMobile: true, cell: (i) => (storeType(specOf(i, cc.lists).storeType) ? storeTypeName(specOf(i, cc.lists).storeType) : <span className="text-faint">—</span>),
       edit: (i) => <CellSelect value={specOf(i, cc.lists).storeType ?? ""} options={[{ value: "", label: "—" }, ...storeTypeOptions()]} onSave={(v) => saveSpec(i, { storeType: v || undefined })} /> },
@@ -219,6 +240,7 @@ export default function RawMaterials() {
       </Card>
       {edit ? <RawDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} cc={cc} cats={cats} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)}
         nav={edit === "new" ? undefined : <PrevNext list={rows} current={edit} idOf={(i) => i.id} onGo={setEdit} />} /> : null}
+      {baseOpen ? <BaseDialog cc={cc} base={cc.itemById.get(baseOpen.id) ?? baseOpen} members={membersOf(baseOpen.id)} free={cc.raws.filter((x) => !x.spec?.baseId && x.active)} readOnly={!manage || !area.edit} onClose={() => setBaseOpen(null)} onOpenRaw={(r) => (setBaseOpen(null), setEdit(r))} onCreated={setBaseOpen} /> : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import type { Db } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import { applyMoves, levelId } from "@/modules/inventory/stock";
+import { basesTouched, syncBaseCosts } from "@/modules/inventory/bases";
 import { toBaseQty } from "../lib";
 import { cairoDay, cashProblem, cleanLines, entryProblem, fiscalYear, JournalError } from "./journal";
 import { journalContext, postSystem, reverseEntry, submitEntry, type Actor } from "./journalOps";
@@ -65,6 +66,7 @@ export async function postPurchase(db: Db, v: PurchaseInput, actor: Actor): Prom
     await applyMoves(db, stock.map(({ l, net }) => { const item = items.get(l.itemId!)!, loc = locs.get(l.locationId!)!; return { itemId: item.id, locationId: loc.id, branchId: loc.branchId, kind: "receive" as const, qty: toBaseQty(l.qty, item), value: net, refType: PURCHASE_REF, refId: doc.id, groupId: doc.id, note: `فاتورة شراء ${doc.code}: ${supplier.name}`, at: momentOf(v.date) }; }), { items });
     // آخر سعر شراء follows the invoice, so recipes and the next movements are costed at it
     await Promise.all(stock.map(({ l, net }) => { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; return cost > 0 && cost !== item.lastCost ? db.update("stockItems", item.id, { lastCost: cost }) : null; }));
+    await syncBaseCosts(db, basesTouched(stock.map(({ l }) => l.itemId!), items)).catch(() => undefined);
   }
   // العملة (Saqr 2026-12-10): الخزينة بعملة تانية → المبلغ اللي خرج بعملتها بالسعر ده
   const payCur = v.payment === "cash" && v.moneyId ? currencyOf(j.byId.get(v.moneyId), j.settings) : baseOf(j.settings);
@@ -192,6 +194,7 @@ export async function editPurchase(db: Db, oldId: string, v: PurchaseInput, acto
   }
   if (inMoves.length) await applyMoves(db, inMoves, { items });
   if (changed.length) await Promise.all(lines.map((l, i) => ({ l, net: t.nets[i] })).filter((x) => x.l.type === "item").map(({ l, net }) => { const item = items.get(l.itemId!)!, q = toBaseQty(l.qty, item); const cost = q > 0 ? Math.round(net / q) : 0; return cost > 0 && cost !== item.lastCost ? db.update("stockItems", item.id, { lastCost: cost }) : null; }));
+  if (changed.length) await syncBaseCosts(db, basesTouched(lines.filter((l) => l.type === "item").map((l) => l.itemId!), items)).catch(() => undefined);
 
   // the entry, edited in place: same number, new lines (and the cost difference, if any)
   const acc = await partyAccount(db, { key: "suppliers", linkType: SUPPLIER_LINK, linkId: supplier.id, name: supplier.name, kind: "supplier" });

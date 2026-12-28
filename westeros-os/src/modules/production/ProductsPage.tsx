@@ -151,7 +151,7 @@ function ProductDialog({ product, prod, readOnly, onClose }: { product: MfgProdu
 export function packagingItems(prod: Pick<Prod, "items" | "settings">, selfStockId?: string): StockItem[] {
   // فئات طبيعتها «تغليف» (Saqr 2026-11-28)
   const cats = rawCatsOf(prod.settings?.lists, "packaging");
-  return prod.items.filter((i) => i.kind === "raw" && i.id !== selfStockId && (!cats.size || cats.has(rawCatOf(i))));
+  return prod.items.filter((i) => i.kind === "raw" && !i.spec?.baseId && i.id !== selfStockId && (!cats.size || cats.has(rawCatOf(i))));
 }
 
 /**
@@ -171,5 +171,6 @@ export function recipeItems(prod: Pick<Prod, "items" | "products" | "settings"> 
   const hidden = new Set<string>([...named, ...prod.items.filter((i) => i.kind === "raw" && meatCats.has(rawCatOf(i)) && !fat(i)).map((i) => i.id)]);
   const typeOf = new Map(prod.products.map((p) => [p.stockItemId, p.recipeType]));
   const allowed = type === "main" ? ["sub", "marinade"] : type === "sub" ? ["marinade"] : [];
-  return prod.items.filter((i) => !hidden.has(i.id) && (i.kind !== "prep" || allowed.includes(typeOf.get(i.id) ?? "main")));
+  // a raw material under a خامة أساسية is used through its base (Saqr 2026-12-28)
+  return prod.items.filter((i) => !hidden.has(i.id) && !i.spec?.baseId && (i.kind !== "prep" || allowed.includes(typeOf.get(i.id) ?? "main")));
 }

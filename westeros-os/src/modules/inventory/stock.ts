@@ -11,6 +11,7 @@ import type { Units } from "@/lib/money";
 import { avgCost, consume, countTo, grossQty, receive, type Position } from "./costing";
 import { addTo, postCountVariance, postWasteCost, type ByAccount } from "./posting";
 import { q3 } from "./units";
+import { basesTouched, expandBaseMoves, syncBaseCosts } from "./bases";
 
 /** Home location of a stock item in a branch (first of its defaultLocationIds there), else the branch kitchen. */
 export function homeLocation(item: Pick<StockItem, "defaultLocationIds"> | undefined, branchId: string, locations: StorageLocation[]): StorageLocation | null {
@@ -48,8 +49,10 @@ export const UNIT_AR: Record<string, string> = { g: "جم", kg: "كجم", ml: "�
 export class StockShortError extends Error {}
 
 /** Applies moves in order, keeping one cached position per (item, location). Returns the written move rows. */
-export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: Map<string, StockItem>; /** صلاحية mfg.makeShort: warehouse moves may go below zero */ allowShort?: boolean }): Promise<StockMove[]> {
+export async function applyMoves(db: Db, input: MoveInput[], cache?: { items?: Map<string, StockItem>; /** صلاحية mfg.makeShort: warehouse moves may go below zero */ allowShort?: boolean }): Promise<StockMove[]> {
   const items = cache?.items ?? new Map((await db.list("stockItems")).map((i) => [i.id, i]));
+  // الخامات الأساسية (Saqr 2026-12-28): a move on a base goes to its raw materials, the old stock first
+  const moves = await expandBaseMoves(db, input, items);
   const levels = new Map<string, StockLevel | Omit<StockLevel, "createdAt" | "updatedAt">>();
   const touched = new Set<string>();
   const out: StockMove[] = [];
@@ -123,6 +126,9 @@ export async function applyMoves(db: Db, moves: MoveInput[], cache?: { items?: M
       ? db.update("stockLevels", lid, { qty: lv.qty, value: lv.value, lastMoveAt: lv.lastMoveAt, lastCountAt: lv.lastCountAt })
       : db.insert("stockLevels", { ...(lv as Omit<StockLevel, "createdAt" | "updatedAt" | "restaurantId">), id: lid });
   }));
+  // the price of a base follows the stock that is used next (in the background: it never holds up a sale)
+  const bases = basesTouched(moves.map((m) => m.itemId), items);
+  if (bases.size) void syncBaseCosts(db, bases).catch(() => undefined);
   return out;
 }
 

@@ -9,6 +9,7 @@ import type { Db } from "@/data/hooks";
 import type { Membership, MfgBatch, MfgSettings, StockItem } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { nowIso } from "@/lib/time";
+import { fifoOrder, isBase, membersOf, splitOverMembers } from "@/modules/inventory/bases";
 import { applyMoves, homeLocation, StockShortError, UNIT_AR, type MoveInput } from "@/modules/inventory/stock";
 import { buildBatch, type BatchDraft, type BuildError } from "./build";
 import { batchNumber, cairoDay } from "./calc";
@@ -69,7 +70,10 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
   // المكونات بتتسحب من المخزن اللي فيه الرصيد (Saqr 2026-12-21: «التصنيع مش شايف المخازن»، «ملفوف أبيض» موجود في المخازن
   // والتشغيلة رفضت): the item's home warehouse first, then the branch's other warehouses that hold it, then any other
   // branch's warehouse (the central kitchen's stores), each move on the branch of its warehouse
-  const inIds = [...new Set(built.inputs.map((l) => l.itemId))];
+  // الخامات الأساسية (Saqr 2026-12-28): a base in the recipe is taken from its raw materials, the old stock first
+  const memberIdsOf = (id: string) => membersOf(id, items.values()).filter((i) => i.active).map((i) => i.id);
+  const baseIds = [...new Set(built.inputs.filter((l) => isBase(items.get(l.itemId))).map((l) => l.itemId))];
+  const inIds = [...new Set([...built.inputs.map((l) => l.itemId), ...baseIds.flatMap(memberIdsOf)])];
   const branchLocs = new Set(locations.filter((l) => l.active).map((l) => l.id));
   const liveLocs = new Map(everyLocation.filter((l) => l.active).map((l) => [l.id, l]));
   const levels = inIds.length ? (await db.list("stockLevels", { where: { itemId: inIds } })).filter((lv) => liveLocs.has(lv.locationId) && lv.qty > 0) : [];
@@ -92,8 +96,18 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
     for (const r of res) taken.set(`${r.locationId}:${itemId}`, (taken.get(`${r.locationId}:${itemId}`) ?? 0) + r.qty);
     return res;
   };
+  const totalOf = (id: string) => levels.filter((lv) => lv.itemId === id).reduce((a, lv) => a + lv.qty, 0);
+  const fifo = new Map<string, string[]>();
+  for (const b of baseIds) fifo.set(b, await fifoOrder(db, memberIdsOf(b)));
+  const usedOf = new Map<string, number>();
+  const useLines = built.inputs.flatMap((l) => {
+    const order = fifo.get(l.itemId);
+    if (!order) return [l];
+    if (!order.length) throw new Error(`الخامة الأساسية «${items.get(l.itemId)?.name.ar ?? ""}» ما تحتها ولا مادة خام`);
+    return splitOverMembers(l.qty, order, (id) => totalOf(id) - (usedOf.get(id) ?? 0)).map((p) => (usedOf.set(p.itemId, (usedOf.get(p.itemId) ?? 0) + p.qty), { ...l, itemId: p.itemId, qty: p.qty }));
+  });
   const moves: MoveInput[] = [
-    ...built.inputs.flatMap((l): MoveInput[] => outsOf(l.itemId, l.qty).map((o) => ({ ...ref, itemId: l.itemId, locationId: o.locationId, branchId: o.branchId, kind: "production_out", qty: -o.qty, note: number }))),
+    ...useLines.flatMap((l): MoveInput[] => outsOf(l.itemId, l.qty).map((o) => ({ ...ref, itemId: l.itemId, locationId: o.locationId, branchId: o.branchId, kind: "production_out", qty: -o.qty, note: number }))),
     ...built.outputs.map((o): MoveInput => ({ ...ref, itemId: o.stockItemId, locationId: outLoc(o.stockItemId).id, branchId: outLoc(o.stockItemId).branchId, kind: "production_in", qty: outQty(o), value: o.totalCost, note: number })),
   ];
   // نقص الخامات (Saqr 2026-12-21 «التشغيلات بتنحفظ في السجل وهي مرفوضة»): checked BEFORE the batch is saved, so a refused
@@ -103,7 +117,7 @@ export async function saveBatch(db: Db, draft: BatchDraft, p: { chef: Pick<Membe
   for (const l of built.inputs) need.set(l.itemId, (need.get(l.itemId) ?? 0) + l.qty);
   const short: Shortage[] = [];
   for (const [itemId, qty] of need) {
-    const have = Math.max(0, levels.filter((lv) => lv.itemId === itemId).reduce((a, lv) => a + lv.qty, 0));
+    const have = Math.max(0, fifo.has(itemId) ? memberIdsOf(itemId).reduce((a, id) => a + totalOf(id), 0) : totalOf(itemId));
     if (have + 0.0005 < qty) { const it = items.get(itemId); short.push({ itemId, name: it?.name.ar ?? "صنف", unit: UNIT_AR[it?.baseUnit ?? ""] ?? it?.baseUnit ?? "", have: Math.round(have * 1000) / 1000, need: Math.round(qty * 1000) / 1000 }); }
   }
   if (short.length && !p.allowShort) throw new ShortageError(short);

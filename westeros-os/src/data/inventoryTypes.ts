@@ -96,6 +96,10 @@ export interface RawSpec {
   /** نوع التخزين: the warehouse type the raw material is kept in (STORE_TYPES id); unset on older cards */
   storeType?: string;
   expiryDate: string | null;
+  /** خامة أساسية (Saqr 2026-12-28): groups raw materials for recipes and costing; never bought or stocked itself */
+  base?: boolean;
+  /** the خامة أساسية this raw material belongs to */
+  baseId?: string | null;
 }
 
 /** طلب شراء / طلب توريد للفرع (Cost Control 2.4, 2.5). */

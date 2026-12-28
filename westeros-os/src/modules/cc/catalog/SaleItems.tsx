@@ -179,7 +179,8 @@ function SaleDialog({ item, recipe, cats, items, cc, readOnly, onClose, nav }: {
   const choices = useMemo(() => {
     const made = new Set(prod.products.filter((p) => p.active && p.recipeType === "main").map((p) => p.stockItemId));
     const onRecipe = new Set((recipe?.lines ?? []).map((l) => l.itemId));
-    return prod.items.filter((i) => (i.active && (i.kind === "raw" || made.has(i.id))) || onRecipe.has(i.id));
+    // a raw material under a خامة أساسية is picked through its base (Saqr 2026-12-28)
+    return prod.items.filter((i) => (i.active && ((i.kind === "raw" && !i.spec?.baseId) || made.has(i.id))) || onRecipe.has(i.id));
   }, [prod.products, prod.items, recipe]);
   // كود الصنف: the next free code of the category's block of 1000 (same rule as المنيو), until the user types one
   const auto = nextCode(cats.find((c) => c.id === d.categoryId), items, d.categoryId);
@@ -245,7 +246,8 @@ function SideDialog({ opt, recipe, cc, readOnly, onClose }: { opt: SideOpt; reci
   const choices = useMemo(() => {
     const made = new Set(prod.products.filter((p) => p.active && p.recipeType === "main").map((p) => p.stockItemId));
     const onRecipe = new Set((recipe?.lines ?? []).map((l) => l.itemId));
-    return prod.items.filter((i) => (i.active && (i.kind === "raw" || made.has(i.id))) || onRecipe.has(i.id));
+    // a raw material under a خامة أساسية is picked through its base (Saqr 2026-12-28)
+    return prod.items.filter((i) => (i.active && ((i.kind === "raw" && !i.spec?.baseId) || made.has(i.id))) || onRecipe.has(i.id));
   }, [prod.products, prod.items, recipe]);
   const save = async () => {
     setBusy(true);

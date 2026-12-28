@@ -322,7 +322,8 @@ function MethodQuestions({ cc, method, category, selfStockId, setup, onChange }:
   const prod = cc.prod;
   const lists = cc.lists;
   const made = new Set(prod.products.map((p) => p.stockItemId));
-  const raws = cc.raws.filter((i) => i.active && !made.has(i.id));
+  // الخامات الأساسية (Saqr 2026-12-28) stand for their raw materials here
+  const raws = [...cc.bases, ...cc.raws.filter((i) => !i.spec?.baseId)].filter((i) => i.active && !made.has(i.id));
   const rawOpt = (i: (typeof raws)[number]) => ({ value: i.id, label: `${i.name.ar} · ${itemCode(i)}` });
   const ofKinds = (...k: Parameters<typeof rawCatsOf> extends [unknown, ...infer R] ? R : never) => { const cats = rawCatsOf(lists, ...k); return raws.filter((i) => cats.has(rawCatOf(i))); };
   const keep = (list: { value: string; label: string }[], id: string | null) => (id && !list.some((o) => o.value === id) && cc.itemById.get(id) ? [...list, { value: id, label: cc.itemById.get(id)!.name.ar }] : list);
