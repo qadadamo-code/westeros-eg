@@ -113,10 +113,12 @@ export function BaseDialog({ cc, base, members, free, readOnly, onClose, onOpenR
       onCreated(made);
       return;
     }
-    if (nameChanged) await db.update("stockItems", base.id, { name: { ar: name.trim(), en: name.trim() } });
-    if (pick.length) await setBaseOf(db, pick.map((id) => cc.itemById.get(id)!), base, ctx);
     const gone = members.filter((m) => outs.has(m.id));
-    if (gone.length) await setBaseOf(db, gone, null, ctx);
+    await Promise.all([
+      nameChanged ? db.update("stockItems", base.id, { name: { ar: name.trim(), en: name.trim() } }) : null,
+      pick.length ? setBaseOf(db, pick.map((id) => cc.itemById.get(id)!), base, ctx) : null,
+      gone.length ? setBaseOf(db, gone, null, ctx) : null,
+    ]);
     setPick([]); setOuts(new Set());
   }, base ? "اتحفظت التعديلات" : "اتعملت الخامة الأساسية");
   const del = () => base && run(async () => { await removeBase(db, base, members, ctx); onClose(); }, "اتحذفت الخامة الأساسية");

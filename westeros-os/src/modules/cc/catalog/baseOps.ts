@@ -38,32 +38,37 @@ const swapLines = <L extends { itemId: string; qty: number; use?: unknown }>(lin
 
 /** every recipe and product line on one of `from` now points at `to(id)` */
 export async function moveRecipeLines(db: Db, recipes: Recipe[], products: MfgProduct[], to: (id: string) => string): Promise<number> {
-  let n = 0;
+  // كله مع بعض مش واحد ورا التاني (Saqr 2026-12-28: الحفظ كان بياخد وقت)
+  const jobs: Promise<unknown>[] = [];
   for (const r of recipes) {
     const lines = swapLines(r.lines, to);
-    if (lines) (await db.update("recipes", r.id, { lines }), n++);
+    if (lines) jobs.push(db.update("recipes", r.id, { lines }));
   }
   for (const p of products) {
     const lines = swapLines(p.lines, to);
     const packaging = swapLines(p.packaging, to);
-    if (lines || packaging) (await db.update("mfgProducts", p.id, { ...(lines ? { lines } : {}), ...(packaging ? { packaging } : {}) }), n++);
+    if (lines || packaging) jobs.push(db.update("mfgProducts", p.id, { ...(lines ? { lines } : {}), ...(packaging ? { packaging } : {}) }));
   }
-  return n;
+  await Promise.all(jobs);
+  return jobs.length;
 }
 
 /** puts raw materials under a base (or out of it with base = null) and moves their recipe lines to the base */
-export async function setBaseOf(db: Db, items: StockItem[], base: StockItem | null, ctx: { lists: MfgLists; recipes: Recipe[]; products: MfgProduct[] }): Promise<void> {
+export async function setBaseOf(db: Db, items: StockItem[], base: StockItem | null, ctx: { lists: MfgLists; recipes: Recipe[]; products: MfgProduct[] }, opts?: { wait?: boolean }): Promise<string[]> {
   const old = new Set(items.map((i) => i.spec?.baseId).filter((x): x is string => !!x));
-  for (const i of items) {
+  await Promise.all(items.flatMap((i) => {
     const spec = specOf(i, ctx.lists);
-    if ((spec.baseId ?? null) === (base?.id ?? null)) continue;
-    await db.update("stockItems", i.id, { spec: { ...spec, baseId: base?.id ?? null } });
-  }
+    return (spec.baseId ?? null) === (base?.id ?? null) ? [] : [db.update("stockItems", i.id, { spec: { ...spec, baseId: base?.id ?? null } })];
+  }));
   if (base) {
     const ids = new Set(items.map((i) => i.id));
     await moveRecipeLines(db, ctx.recipes, ctx.products, (id) => (ids.has(id) ? base.id : id));
   }
-  await syncBaseCosts(db, [...old, ...(base ? [base.id] : [])]).catch(() => undefined);
+  const touched = [...old, ...(base ? [base.id] : [])];
+  // سعر الخامة الأساسية بيتحدّث في الخلفية، الشاشة ما بتستناه
+  const sync = syncBaseCosts(db, touched).catch(() => undefined);
+  if (opts?.wait) await sync;
+  return touched;
 }
 
 /** deletes a base: its raw materials stand alone again and its recipe lines go to the raw material used next */
@@ -72,7 +77,7 @@ export async function removeBase(db: Db, base: StockItem, members: StockItem[], 
   const used = ctx.recipes.some((r) => r.lines.some((l) => l.itemId === base.id)) || ctx.products.some((p) => [...p.lines, ...p.packaging].some((l) => l.itemId === base.id));
   if (used && !heir) throw new Error("الخامة الأساسية داخلة في وصفات وما تحتها ولا مادة خام");
   if (used) await moveRecipeLines(db, ctx.recipes, ctx.products, (id) => (id === base.id ? heir.id : id));
-  for (const m of members) await db.update("stockItems", m.id, { spec: { ...specOf(m, ctx.lists), baseId: null } });
+  await Promise.all(members.map((m) => db.update("stockItems", m.id, { spec: { ...specOf(m, ctx.lists), baseId: null } })));
   await db.remove("stockItems", base.id);
 }
 
