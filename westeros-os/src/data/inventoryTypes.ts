@@ -121,6 +121,11 @@ export interface StockRequestLine {
   sentQty?: number | null;
   sentBy?: string | null;
   sentByName?: string;
+  /** في الطريق (Saqr 2026-12-28): when the quantity left the sending warehouse (on send, into بضاعة بالطريق); unset on
+   *  lines sent before that change, whose stock still leaves on receipt */
+  outAt?: string | null;
+  /** the value that left with sentQty, carried into the branch on receipt */
+  outValue?: number | null;
   /** الكمية المستلمة after the scans */
   receivedQty?: number | null;
   /** the stickers scanned for this line (one entry per sticker, so a sticker is not counted twice) */

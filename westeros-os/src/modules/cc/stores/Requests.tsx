@@ -8,7 +8,7 @@ import { useArea } from "../useAccess";
 import { SourceEntry } from "../finance/SourceEntry";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, CheckCircle2, FileWarning, PackageCheck, Play, Plus, Printer, Send, Sparkles, Timer, Truck, Wand2 } from "lucide-react";
+import { AlertTriangle, Ban, CalendarClock, CheckCircle2, CheckCheck, FileWarning, PackageCheck, Play, Plus, Printer, Send, Sparkles, Timer, Truck, Wand2, XCircle } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useApproval } from "@/auth/approval";
 import { LabelDialog } from "@/modules/production/LabelDialog";
@@ -17,7 +17,7 @@ import type { MfgBatch, StockRequest } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { labelSizes, saveLabelSize, savedLabelSize } from "@/modules/production/Label";
-import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, REQUEST_STATUS, requestOpen, storeTypeName, toLine } from "../lib";
+import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, requestOpen, storeTypeName, toLine } from "../lib";
 import { isManagement, memberCan } from "../perms";
 import { Scanner } from "../Scanner";
 import { whName } from "./Moves";
@@ -25,7 +25,7 @@ import { ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { suggestSupply } from "./levels";
 import { todayCairo } from "./Expiry";
-import { KIND_LABEL, SHORT_BY, lineKind, matchScan, mineLine, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, waitingToReceive, waitingToSend, type LineKind } from "./supply";
+import { KIND_LABEL, SHORT_BY, cancelRequest, inTransit, lineKind, matchScan, mineLine, pendingFor, progressOf, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, supplyStatus, waitingOn, waitingToReceive, waitingToSend, type LineKind } from "./supply";
 import { printSupplyStickers, SupplyLabel, supplyStickers, type SupplySticker } from "./SupplyLabel";
 
 /** موعد التوريد: the day after the request's date */
@@ -52,8 +52,23 @@ export default function Requests() {
     const central = cc.branches.some((b) => b.isCentral && cc.inView(b.id) && cc.viewBranch === b.id);
     return all.filter((r) => r.kind === "supply" && (central || cc.inView(r.branchId ?? br.get(r.branchLocationId ?? "")) || (!!r.toLocationId && cc.inView(br.get(r.toLocationId)))));
   }, [all, cc]);
-  const [onlyOpen, setOnlyOpen] = useState(true);
-  const shown = useMemo(() => (onlyOpen ? rows.filter(requestOpen) : rows), [rows, onlyOpen]);
+  // تبويبات القائمة (Saqr 2026-12-28): what waits for me, in transit, postponed, closed, all
+  const today = todayCairo();
+  const mineIds = useMemo(() => {
+    const p = pendingFor(cc.staff, cc.lists, rows, { locations: cc.locations, levels: cc.levels });
+    return new Set([...p.toSend, ...p.toReceive].map((r) => r.id));
+  }, [cc, rows]);
+  const TABS = [
+    { id: "mine", label: "محتاج مني", test: (r: StockRequest) => mineIds.has(r.id) },
+    { id: "open", label: "المفتوحة", test: (r: StockRequest) => requestOpen(r) },
+    { id: "road", label: "في الطريق", test: (r: StockRequest) => requestOpen(r) && r.lines.some(waitingToReceive) },
+    { id: "later", label: "مؤجل", test: (r: StockRequest) => requestOpen(r) && r.status === "postponed" && !!r.dueDate && r.dueDate > today },
+    { id: "closed", label: "مقفول", test: (r: StockRequest) => !requestOpen(r) },
+    { id: "all", label: "الكل", test: () => true },
+  ] as const;
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"] | null>(null);
+  const tabId = tab ?? (mineIds.size ? "mine" : "open");
+  const shown = useMemo(() => rows.filter(TABS.find((t) => t.id === tabId)!.test), [rows, tabId, mineIds, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const [add, setAdd] = useState<false | { branch?: string; lines?: QtyLine[]; note?: string }>(false);
   const [autoSet, setAutoSet] = useState(false);
   const [show, setShow] = useState<string | null>(null);
@@ -103,7 +118,11 @@ export default function Requests() {
     { key: "k", header: "النوع", hideOnMobile: true, cell: (r) => <span className="flex flex-wrap gap-1">{kindsOf(cc, r).map((k) => <Badge key={k} tone="neutral" size="sm">{KIND_LABEL[k]}</Badge>)}</span> },
     { key: "c", header: "المنتجات", align: "end", hideOnMobile: true, cell: (r) => <span className="num">{r.lines.length}</span> },
     { key: "p", header: "الموظف", hideOnMobile: true, cell: (r) => r.keeperName || "—" },
-    { key: "s", header: "الحالة", cell: (r) => <Badge tone={REQUEST_STATUS[r.status]?.tone ?? "neutral"} size="sm">{REQUEST_STATUS[r.status]?.ar ?? r.status}</Badge> },
+    { key: "s", header: "الحالة", cell: (r) => { const st = supplyStatus(r, today); return <Badge tone={st.tone} size="sm">{st.ar}</Badge>; } },
+    { key: "w", header: "مستني", hideOnMobile: true, cell: (r) => {
+      const w = waitingOn(r, today), p = progressOf(r);
+      return w ? <span className="block text-[12.5px]"><span className="font-semibold">{w}</span><span className="num block text-muted">اتبعت {p.sent}/{p.lines} · اتستلم {p.got}/{p.lines}</span></span> : <span className="text-muted">—</span>;
+    } },
   ];
   const current = show ? rows.find((r) => r.id === show) ?? null : null;
   const acting = act ? rows.find((r) => r.id === act.id) ?? null : null;
@@ -112,8 +131,7 @@ export default function Requests() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[17px] font-bold">قائمة طلبات التوريد</h2>
         <div className="flex flex-wrap gap-2">
-          <Button variant={onlyOpen ? "soft" : "outline"} onClick={() => setOnlyOpen((v) => !v)}>{onlyOpen ? "إظهار كل الطلبات" : "المفتوحة فقط"}</Button>
-          {isManagement(cc.staff) ? <Button variant="outline" icon={<Timer />} onClick={() => setAutoSet(true)}>التوريد التلقائي</Button> : null}
+          {isManagement(cc.staff) ? <Button variant="outline" icon={<Timer />} onClick={() => setAutoSet(true)}>إعدادات التوريد</Button> : null}
           {can("inventory.count") && area.add ? <Button icon={<Plus />} onClick={() => setAdd({})}>طلب توريد جديد</Button> : null}
         </div>
       </div>
@@ -127,8 +145,14 @@ export default function Requests() {
           <Button icon={<Send />} onClick={() => setAdd({ branch: d.branch, lines: d.lines, note: "طلب توريد تلقائي" })}>راجع وابعت</Button>
         </div>
       )) : null}
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => {
+          const n = rows.filter(t.test).length;
+          return <Button key={t.id} size="sm" variant={tabId === t.id ? "soft" : "ghost"} onClick={() => setTab(t.id)}>{t.label}{t.id !== "all" && t.id !== "closed" ? <span className={cn("num ms-1 rounded-full px-1.5 text-[11.5px]", t.id === "mine" && n ? "bg-danger text-white" : "bg-surface-2")}>{n}</span> : null}</Button>;
+        })}
+      </div>
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={shown} rowKey={(r) => r.id} onRowClick={(r) => setShow(r.id)} empty={<EmptyState compact icon={<Truck />} title={onlyOpen ? "لا توجد طلبات مفتوحة" : "لا توجد طلبات توريد"} />} />
+        <Table columns={columns} rows={shown} rowKey={(r) => r.id} onRowClick={(r) => setShow(r.id)} empty={<EmptyState compact icon={<Truck />} title={tabId === "mine" ? "مفيش حاجة مستنياك" : "لا توجد طلبات هنا"} />} />
       </Card>
       {add ? <RequestDialog cc={cc} number={Math.max(0, ...all.filter((r) => r.kind === "supply").map((r) => r.number)) + 1} initial={add} onClose={() => setAdd(false)} /> : null}
       {autoSet ? <AutoSupplyDialog cc={cc} onClose={() => setAutoSet(false)} /> : null}
@@ -210,7 +234,7 @@ function RequestDialog({ cc, number, initial, onClose }: { cc: Cc; number: numbe
   );
 }
 
-const ACTION: Record<string, string> = { branch: "تغيير الفرع", new: "طلب التوريد", in_progress: "قيد التنفيذ", postponed: "تأجيل", sent: "إرسال", received: "استلام", rejected: "رفض" };
+const ACTION: Record<string, string> = { branch: "تغيير الفرع", new: "طلب التوريد", in_progress: "بدأ التجهيز", postponed: "تأجيل", sent: "إرسال (طلع في الطريق)", received: "استلام", rejected: "رفض", cancelled: "إلغاء من الطالب" };
 
 function RequestView({ cc, row, onClose, onAct }: { cc: Cc; row: StockRequest; onClose: () => void; onAct: (mode: "handle" | "receive") => void }) {
   const db = useDb();
@@ -233,17 +257,35 @@ function RequestView({ cc, row, onClose, onAct }: { cc: Cc; row: StockRequest; o
   const canReceive = requestOpen(row) && (row.keeperId === cc.staff?.id || cc.staff?.role === "owner") && row.lines.some(waitingToReceive);
   const rawSent = row.lines.filter((l) => lineKind(l, cc.itemById) === "raw" && (l.sentQty ?? 0) > 0 && l.receivedQty == null);
   const [print, setPrint] = useState(false);
+  // إلغاء الطلب: the employee who asked, while nothing was sent
+  const canCancel = requestOpen(row) && row.keeperId === cc.staff?.id && row.lines.every(waitingToSend);
+  const [cancelling, setCancelling] = useState(false);
+  const cancel = async () => {
+    setCancelling(true);
+    try {
+      await cancelRequest(db, row, cc.staff);
+      toast({ tone: "success", title: "اتلغى الطلب" });
+      onClose();
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الإلغاء", description: msg(e) });
+    } finally {
+      setCancelling(false);
+    }
+  };
+  const st = supplyStatus(row);
   const th = "px-3 py-2 text-start font-semibold";
   return (
     <Dialog open onClose={onClose} size="xl" title={`طلب توريد رقم ${row.number}`} description={`${fmtAt(row.at)} · موعد التوريد ${fmtDay(row.dueDate)}`}
       footer={<div className="flex flex-wrap justify-end gap-2"><SourceEntry refId={row.id} />
         {rawSent.some((l) => mine(l) || l.sentBy === cc.staff?.id) ? <Button variant="outline" icon={<Printer />} onClick={() => setPrint(true)}>ملصق الخامات</Button> : null}
-        {canHandle ? <Button icon={<Play />} onClick={() => onAct("handle")}>تنفيذ الطلب</Button> : null}
+        {canCancel ? <Button variant="outline" icon={<Ban />} loading={cancelling} onClick={() => void cancel()}>إلغاء الطلب</Button> : null}
+        {canHandle ? <Button icon={<Play />} onClick={() => onAct("handle")}>تجهيز وإرسال</Button> : null}
         {canReceive ? <Button icon={<PackageCheck />} onClick={() => onAct("receive")}>توثيق الاستلام</Button> : null}
         <Button variant="ghost" onClick={onClose}>إغلاق</Button></div>}>
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2 text-[14px]">
-          <Badge tone={REQUEST_STATUS[row.status]?.tone ?? "neutral"}>{REQUEST_STATUS[row.status]?.ar ?? row.status}</Badge>
+          <Badge tone={st.tone}>{st.ar}</Badge>
+          {waitingOn(row) ? <span className="text-muted">مستني: <b className="text-ink">{waitingOn(row)}</b></span> : null}
           {canMoveBranch ? (
             <span className="w-52"><Select aria-label="الفرع" value={row.branchId ?? ""} onChange={(e) => void moveBranch(e.target.value)} options={cc.branches.map((b) => ({ value: b.id, label: `الفرع: ${b.name.ar}` }))} /></span>
           ) : <span>الفرع: <b>{askedBy(cc, row)}</b></span>}
@@ -315,11 +357,13 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
     if (q > have(l.itemId) + 1e-6) return `${l.name.ar}: المتوفر ${num(have(l.itemId))} بس`;
     return "";
   }).find(Boolean) ?? "";
-  const status = async (s: "in_progress" | "postponed") => {
+  const [refuse, setRefuse] = useState<string | null>(null);
+  const status = async (s: "in_progress" | "postponed" | "rejected") => {
     setBusy(true);
     try {
-      await setRequestStatus(db, row, cc.staff, s, s === "postponed" ? newDue : undefined);
-      toast({ tone: "success", title: s === "postponed" ? `تم تأجيل الطلب إلى ${fmtDay(newDue)}` : "الطلب قيد التنفيذ" });
+      await setRequestStatus(db, row, cc.staff, s, s === "postponed" ? newDue : undefined, s === "rejected" ? refuse ?? "" : undefined);
+      toast({ tone: "success", title: s === "postponed" ? `تم تأجيل الطلب إلى ${fmtDay(newDue)}` : s === "rejected" ? "اترفض الطلب" : "بدأ تجهيز الطلب" });
+      if (s === "in_progress") return;
       onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: msg(e) });
@@ -331,7 +375,7 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
     setBusy(true);
     try {
       const next = await sendLines(db, row.id, cc.staff, Object.fromEntries(mine.map((l) => [l.itemId, { qty: Number(qty[l.itemId] || 0), locationId: from[l.itemId] || null }])));
-      toast({ tone: "success", title: "تم تسجيل الكميات المرسلة", description: "الكمية هتتنقل للفرع بعد ما يأكد الاستلام بالمسح" });
+      toast({ tone: "success", title: "اتبعت وطلع في الطريق", description: "الكمية خرجت من مخزنك وهتدخل مخزن الفرع لما يأكد الاستلام" });
       const raws = next.lines.some((l) => lineKind(l, cc.itemById) === "raw" && (l.sentQty ?? 0) > 0 && l.receivedQty == null && mine.some((m) => m.itemId === l.itemId));
       if (raws) setPrintFor(next);
       else onClose();
@@ -345,13 +389,20 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
   const th = "px-3 py-2 text-start font-semibold";
   return (
     <Dialog open onClose={onClose} size="xl" title={`تنفيذ طلب التوريد رقم ${row.number}`} description={`${askedBy(cc, row)} · طالب التوريد ${row.keeperName || "—"} · موعد التوريد ${fmtDay(row.dueDate)}`}
-      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button><Button loading={busy} disabled={!!problem || !mine.length} icon={<Send />} onClick={send}>تم الإرسال</Button></div>}>
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button><Button loading={busy} disabled={!!problem || !mine.length} icon={<Send />} onClick={send}>اتبعت (طلع في الطريق)</Button></div>}>
       <div className="grid gap-4">
         <div className="grid gap-2 rounded-2xl border border-line p-3">
-          <p className="text-[14px] font-bold">حالة الطلب: <Badge tone={REQUEST_STATUS[row.status]?.tone ?? "neutral"}>{REQUEST_STATUS[row.status]?.ar ?? row.status}</Badge></p>
+          <p className="text-[14px] font-bold">حالة الطلب: <Badge tone={supplyStatus(row).tone}>{supplyStatus(row).ar}</Badge></p>
           <div className="flex flex-wrap items-end gap-2">
-            <Button variant={row.status === "in_progress" ? "soft" : "outline"} icon={<Play />} disabled={busy} onClick={() => void status("in_progress")}>قيد التنفيذ</Button>
-            <Button variant={later ? "soft" : "outline"} icon={<CalendarClock />} disabled={busy} onClick={() => setLater((v) => !v)}>مؤجل</Button>
+            {row.status !== "in_progress" ? <Button variant="outline" icon={<Play />} disabled={busy} onClick={() => void status("in_progress")}>ابدأ التجهيز</Button> : null}
+            <Button variant={later ? "soft" : "outline"} icon={<CalendarClock />} disabled={busy} onClick={() => { setLater((v) => !v); setRefuse(null); }}>أجّل</Button>
+            {!row.lines.some(inTransit) ? <Button variant={refuse != null ? "soft" : "outline"} icon={<XCircle />} disabled={busy} onClick={() => { setRefuse((v) => (v == null ? "" : null)); setLater(false); }}>ارفض</Button> : null}
+            {refuse != null ? (
+              <>
+                <Input aria-label="سبب الرفض" wrapClassName="min-w-48 flex-1" placeholder="سبب الرفض (هيوصل للي طلب)" value={refuse} onChange={(e) => setRefuse(e.target.value)} />
+                <Button variant="danger" disabled={busy || !refuse.trim()} onClick={() => void status("rejected")}>تأكيد الرفض</Button>
+              </>
+            ) : null}
             {later ? (
               <>
                 <div className="w-44"><Input label="الموعد الجديد" type="date" dir="ltr" value={newDue} onChange={(e) => setNewDue(e.target.value)} /></div>
@@ -379,7 +430,7 @@ function HandleDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClose
             </tbody>
           </table>
         </div>
-        <p className="text-[13px] text-muted">اكتب 0 لو المنتج مش هيتبعت. الكمية مش بتتخصم من المخزن غير لما الفرع يأكد الاستلام بالمسح الضوئي.{mine.some((l) => lineKind(l, cc.itemById) === "raw") ? " بعد الإرسال هيظهر لك ملصق الخامات للطباعة، الزقه على الخامات قبل التوريد." : ""}</p>
+        <p className="text-[13px] text-muted">اكتب 0 لو المنتج مش هيتبعت. أول ما تدوس «اتبعت» الكمية بتخرج من مخزنك وتبقى «في الطريق»، فمتتبعتش مرتين، وبتدخل مخزن الفرع لما يأكد الاستلام.{mine.some((l) => lineKind(l, cc.itemById) === "raw") ? " بعد الإرسال هيظهر لك ملصق الخامات للطباعة، الزقه على الخامات قبل التوريد." : ""}</p>
       </div>
     </Dialog>
   );
@@ -465,7 +516,11 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
     if (firstScan && parseSticker(firstScan)) onScan(firstScan);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const qtyOf = (itemId: string) => (typed[itemId] != null ? Number(typed[itemId] || 0) : got[itemId] ?? 0);
-  const isRaw = (itemId: string) => { const l = lines.find((x) => x.itemId === itemId); return !!l && lineKind(l, cc.itemById) === "raw"; };
+  // مسح الملصقات اختياري (إعدادات التوريد): every line may be typed like a raw material
+  const typedOk = cc.lists.supplyScan === "optional";
+  const isRaw = (itemId: string) => { const l = lines.find((x) => x.itemId === itemId); return !!l && (typedOk || lineKind(l, cc.itemById) === "raw"); };
+  /** استلمت كله: every line that may be typed gets the quantity sent */
+  const allIn = () => setTyped((p) => ({ ...p, ...Object.fromEntries(lines.filter((l) => isRaw(l.itemId) && !(scans[l.itemId]?.length)).map((l) => [l.itemId, String(l.sentQty ?? 0)])) }));
   // a raw material counts once its quantity is typed by hand, or its supply sticker is scanned
   const ready = lines.filter((l) => (scans[l.itemId]?.length ?? 0) > 0 || ((isRaw(l.itemId) || !!noSt[l.itemId]) && Number(typed[l.itemId] || 0) > 0));
   const problem = !ready.length ? "امسح الملصقات، أو اكتب كمية الخامات المستلمة" : ready.map((l) => {
@@ -478,7 +533,7 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
   const save = async () => {
     setBusy(true);
     try {
-      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "", noSticker: noSt[l.itemId] ?? null }])));
+      const next = await receiveLines(db, row.id, cc.staff, Object.fromEntries(ready.map((l) => [l.itemId, { qty: qtyOf(l.itemId), toLocationId: to[l.itemId], scans: scans[l.itemId] ?? [], shortBy: shortBy[l.itemId] ?? "store", shortNote: shortNote[l.itemId] ?? "", noSticker: noSt[l.itemId] ?? null }])), { typed: typedOk });
       toast({ tone: "success", title: "تم توثيق الاستلام", description: next.receivedAt ? "اتنقلت الكميات لمخازن الفرع" : "اتنقل اللي اتمسح. الباقي مستني الاستلام" });
       // a new expiry sticker for what came without one
       const again = [...new Set(ready.filter((l) => noSt[l.itemId] && !(scans[l.itemId]?.length)).map((l) => noSt[l.itemId].batch))].map((n) => batches.find((b) => b.number === n)).filter(Boolean) as MfgBatch[];
@@ -495,7 +550,10 @@ function ReceiveDialog({ cc, row, firstScan, onClose }: { cc: Cc; row: StockRequ
     <Dialog open onClose={onClose} size="xl" title={`استلام طلب التوريد رقم ${row.number}`} description="المنتجات المصنعة: امسح ملصق الصلاحية. مواد الخام: امسح ملصق التوريد بالكاميرا أو اكتب الكمية بإيدك. وبعدها اختار المخزن"
       footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] text-danger">{problem}</span> : null}<Button variant="ghost" onClick={onClose}>إغلاق</Button><Button loading={busy} disabled={!!problem} icon={<CheckCircle2 />} onClick={save}>تأكيد الاستلام</Button></div>}>
       <div className="grid gap-4">
-        <Scanner onScan={onScan} />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1"><Scanner onScan={onScan} /></div>
+          {lines.some((l) => isRaw(l.itemId)) ? <Button variant="secondary" icon={<CheckCheck />} onClick={allIn}>{typedOk ? "استلمت كله" : "استلمت كل الخامات"}</Button> : null}
+        </div>
         {log.length ? (
           <ul className="grid gap-1 text-[13.5px]">{log.map((x, i) => <li key={i} className={cn("rounded-lg px-3 py-1.5", x.ok ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger", i > 0 && "opacity-70")}>{x.text}</li>)}</ul>
         ) : null}
@@ -584,13 +642,14 @@ function AutoSupplyDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const [cfg, setCfg] = useState<Record<string, { on: boolean; time: string }>>(() => ({ ...(cc.lists.autoSupply ?? {}) }));
+  const [scan, setScan] = useState(cc.lists.supplyScan !== "optional");
   const [busy, setBusy] = useState(false);
   const branches = cc.branches.filter((b) => !b.isCentral);
   const save = async () => {
     if (!cc.prod.settings) return;
     setBusy(true);
     try {
-      await db.update("mfgSettings", cc.prod.settings.id, { lists: { ...cc.lists, autoSupply: cfg } });
+      await db.update("mfgSettings", cc.prod.settings.id, { lists: { ...cc.lists, autoSupply: cfg, supplyScan: scan ? "required" : "optional" } });
       toast({ tone: "success", title: "اتحفظ التوريد التلقائي" });
       onClose();
     } catch (e) {
@@ -600,8 +659,12 @@ function AutoSupplyDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
     }
   };
   return (
-    <Dialog open onClose={onClose} size="md" title="طلب التوريد التلقائي" description="كل يوم من الساعة اللي تحددها، النظام بيجهز لمدير الفرع مسودة طلب توريد من حدود المخزون (يكمّل كل صنف للكمية المثالية). المدير يراجع ويبعت بضغطة."
+    <Dialog open onClose={onClose} size="md" title="إعدادات التوريد" description="كل يوم من الساعة اللي تحددها، النظام بيجهز لمدير الفرع مسودة طلب توريد من حدود المخزون (يكمّل كل صنف للكمية المثالية). المدير يراجع ويبعت بضغطة."
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!cc.prod.settings} onClick={save}>حفظ</Button></div>}>
+      <div className="mb-3 rounded-2xl border border-line px-3 py-2.5">
+        <Switch checked={scan} onChange={setScan} label="مسح ملصقات المنتجات المصنعة إجباري وقت الاستلام" />
+        <p className="mt-1 text-[12.5px] text-muted">{scan ? "الفرع لازم يمسح ستيكر كل منتج مصنع." : "الفرع يقدر يكتب الكميات بإيده أو يدوس «استلمت كله»."}</p>
+      </div>
       <ul className="grid gap-2">
         {(branches.length ? branches : cc.branches).map((b) => {
           const c = cfg[b.id] ?? { on: false, time: "09:00" };

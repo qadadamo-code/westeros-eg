@@ -100,11 +100,15 @@ describe("a supply request from asking to receiving", async () => {
     expect(pendingFor(sender, null, [later], st, "2026-11-23T08:00:00Z").count).toBe(1);
   });
 
-  it("sending records the quantities and moves nothing", async () => {
+  it("sending records the quantities and takes them out of the sending warehouse (in transit)", async () => {
     const sent = await sendLines(db, req.id, sender, { [T.mayo]: { qty: 2.5, locationId: T.fridge }, [T.sauceStock]: { qty: 3, locationId: T.fridge } });
     expect(sent.status).toBe("sent");
     expect(sent.lines.map((l) => l.sentQty)).toEqual([2.5, 3]);
-    expect(await qty(T.fridge, T.mayo)).toBe(5000);
+    expect(sent.lines.every((l) => !!l.outAt)).toBe(true);
+    expect(await qty(T.fridge, T.mayo)).toBe(2500);
+    expect(await qty(T.fridge, T.sauceStock)).toBe(1000);
+    // sending twice is refused: the line is already on its way
+    await expect(sendLines(db, req.id, sender, { [T.mayo]: { qty: 1, locationId: T.fridge } })).rejects.toThrow();
     expect(pendingFor(keeper, null, [sent], st).toReceive).toHaveLength(1);
   });
 
@@ -137,7 +141,7 @@ describe("a supply request from asking to receiving", async () => {
     expect(done.receivedAt).toBeTruthy();
     expect(await qty(T.fridge, T.mayo)).toBe(2500);
     expect(await qty(branchStore.id, T.mayo)).toBe(2500);
-    // 3 kg sent, 2 kg received: only the 2 kg move
+    // 3 kg sent, 2 kg received: the missing kilo goes back to the sending warehouse («ما اتبعتش»)
     expect(await qty(T.fridge, T.sauceStock)).toBe(2000);
     expect(await qty(branchStore.id, T.sauceStock)).toBe(2000);
     await expect(receiveLines(db, req.id, keeper, { [T.mayo]: { qty: 1, toLocationId: branchStore.id, scans: ["x"] } })).rejects.toThrow();

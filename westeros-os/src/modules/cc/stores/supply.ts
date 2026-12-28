@@ -84,16 +84,53 @@ export function pendingFor(member: Actor, lists: MfgLists | null | undefined, re
 
 const event = (actor: Actor, action: string, note?: string): StockRequestEvent => ({ at: nowIso(), by: actor?.id ?? null, name: actor?.name ?? "", action, ...(note ? { note } : {}) });
 
-/** قيد التنفيذ، or مؤجل to another date (the new date becomes موعد التوريد) */
-export async function setRequestStatus(db: Db, req: StockRequest, actor: Actor, status: "in_progress" | "postponed" | "rejected", newDue?: string) {
+/** in transit: a line whose stock already left the sending warehouse and was not received */
+export const inTransit = (l: StockRequestLine) => !!l.outAt && (l.sentQty ?? 0) > 0 && l.receivedQty == null;
+
+/** ابدأ التجهيز، or مؤجل to another date (the new date becomes موعد التوريد), or مرفوض with a reason */
+export async function setRequestStatus(db: Db, req: StockRequest, actor: Actor, status: "in_progress" | "postponed" | "rejected", newDue?: string, reason?: string) {
   if (!requestOpen(req)) throw new SupplyError("الطلب ده اتقفل");
   if (status === "postponed" && !newDue) throw new SupplyError("حدد الموعد الجديد");
+  if (status === "rejected" && !reason?.trim()) throw new SupplyError("اكتب سبب الرفض");
+  if (status === "rejected" && req.lines.some(inTransit)) throw new SupplyError("فيه كميات في الطريق: استلمها الأول");
   return db.update("stockRequests", req.id, {
     status,
     ...(status === "postponed" ? { dueDate: newDue } : {}),
-    history: [...(req.history ?? []), event(actor, status, status === "postponed" ? `الموعد الجديد ${newDue}` : undefined)],
+    history: [...(req.history ?? []), event(actor, status, status === "postponed" ? `الموعد الجديد ${newDue}` : status === "rejected" ? reason!.trim() : undefined)],
   });
 }
+
+/** إلغاء الطلب: the employee who asked, while nothing was sent */
+export async function cancelRequest(db: Db, req: StockRequest, actor: Actor, reason?: string) {
+  if (!requestOpen(req)) throw new SupplyError("الطلب ده اتقفل");
+  if (req.lines.some((l) => !waitingToSend(l))) throw new SupplyError("فيه كميات اتبعتت خلاص، مينفعش يتلغي");
+  return db.update("stockRequests", req.id, { status: "rejected", history: [...(req.history ?? []), event(actor, "cancelled", reason?.trim() || undefined)] });
+}
+
+const ddmm = (d: string) => d.slice(5).split("-").reverse().join("/");
+export type Tone = "neutral" | "info" | "warn" | "brass" | "ok" | "danger";
+/** حالة طلب التوريد كما بتبان: the stage, with partial sends and receipts and a postponement that came back on its day */
+export function supplyStatus(r: StockRequest, today = day(nowIso())): { ar: string; tone: Tone } {
+  if (r.status === "rejected") return r.history?.at(-1)?.action === "cancelled" ? { ar: "ملغي", tone: "neutral" } : { ar: "مرفوض", tone: "danger" };
+  if (r.status === "done" || r.receivedAt) return r.lines.some((l) => l.shortQty) ? { ar: "اتستلم بفرق", tone: "warn" } : { ar: "تم الاستلام", tone: "ok" };
+  if (r.status === "postponed") return r.dueDate && r.dueDate > today ? { ar: `مؤجل لـ ${ddmm(r.dueDate)}`, tone: "warn" } : { ar: "رجع من التأجيل", tone: "info" };
+  const sent = r.lines.filter((l) => !waitingToSend(l)).length, got = r.lines.filter((l) => l.receivedQty != null).length;
+  if (got) return { ar: "اتستلم جزء", tone: "brass" };
+  if (r.status === "sent" || (sent && sent === r.lines.length)) return { ar: "في الطريق", tone: "brass" };
+  if (sent) return { ar: "اتبعت جزء", tone: "brass" };
+  if (r.status === "in_progress") return { ar: "قيد التجهيز", tone: "info" };
+  return { ar: "جديد", tone: "neutral" };
+}
+/** مستني مين: who has to act next */
+export function waitingOn(r: StockRequest, today = day(nowIso())): string {
+  if (!requestOpen(r)) return "";
+  if (r.status === "postponed" && r.dueDate && r.dueDate > today) return `مستني يوم ${ddmm(r.dueDate)}`;
+  if (r.lines.some(waitingToSend)) return "المخزن يجهّز ويبعت";
+  if (r.lines.some(waitingToReceive)) return "الفرع يستلم";
+  return "";
+}
+/** كام سطر اتبعت / اتستلم */
+export const progressOf = (r: StockRequest) => ({ lines: r.lines.length, sent: r.lines.filter((l) => !waitingToSend(l)).length, got: r.lines.filter((l) => l.receivedQty != null || (l.sentQty != null && !l.sentQty)).length });
 
 /**
  * الكمية اللي اتبعتت: per line, the quantity and the warehouse it leaves from. Nothing moves yet.
@@ -118,6 +155,24 @@ export async function sendLines(db: Db, reqId: string, actor: Actor, sent: Recor
   });
   const changed = lines.filter((l, i) => l !== req.lines[i]);
   if (!changed.length) throw new SupplyError("اكتب الكمية اللي اتبعتت");
+  // في الطريق (Saqr 2026-12-28): the quantity leaves the sending warehouse now, so it can't be sent twice
+  const going = changed.filter((l) => (l.sentQty ?? 0) > 0);
+  const at = nowIso();
+  if (going.length) {
+    const base = going.map((l) => ({ l, item: items.get(l.itemId)!, loc: locs.get(l.locationId!)! }));
+    for (const g of base) {
+      if (!g.item) throw new SupplyError(`الصنف ${g.l.name.ar} غير موجود`);
+      const have = (await db.get("stockLevels", levelId(db.restaurantId, g.loc.id, g.item.id)))?.qty ?? 0;
+      if (toBaseQty(g.l.sentQty!, g.item) > have + 1e-6) throw new SupplyError(`الرصيد في ${g.loc.name.ar} من ${g.l.name.ar} أقل من الكمية المرسلة`);
+    }
+    const out = await applyMoves(db, base.map((g) => ({ itemId: g.item.id, locationId: g.loc.id, branchId: g.loc.branchId, kind: "transfer_out" as const, qty: -toBaseQty(g.l.sentQty!, g.item), refType: "stock_request", refId: req.id, groupId: req.id })), { items });
+    const value = new Map<string, number>();
+    for (const m of out) value.set(m.itemId, (value.get(m.itemId) ?? 0) + Math.abs(m.value ?? 0));
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (going.includes(l)) lines[i] = { ...l, outAt: at, outValue: Math.round((value.get(l.itemId) ?? 0) * 100) / 100 };
+    }
+  }
   const all = lines.every((l) => !waitingToSend(l));
   const nothing = all && lines.every((l) => !l.sentQty);
   return db.update("stockRequests", req.id, {
@@ -209,7 +264,7 @@ export function matchScan(req: StockRequest, scanned: Record<string, string[]>, 
  */
 export const SHORT_BY: Record<"driver" | "store" | "back", string> = { driver: "على السواق", store: "على المخزن اللي بعت", back: "ما اتبعتش (فاضل في المخزن)" };
 
-export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[]; /** فرق الاستلام: who carries sent − received */ shortBy?: "driver" | "store" | "back"; shortNote?: string; noSticker?: { batch: string; by: string; name: string } | null }>) {
+export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Record<string, { qty: number; toLocationId: string; scans: string[]; /** فرق الاستلام: who carries sent − received */ shortBy?: "driver" | "store" | "back"; shortNote?: string; noSticker?: { batch: string; by: string; name: string } | null }>, opts?: { /** «مسح الملصقات اختياري»: a manufactured product may be typed */ typed?: boolean }) {
   const req = await db.get("stockRequests", reqId);
   if (!req) throw new SupplyError("الطلب غير موجود");
   if (req.receivedAt) throw new SupplyError("الطلب اتستلم قبل كده");
@@ -222,7 +277,7 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
     const item = items.get(l.itemId);
     if (!item) throw new SupplyError(`الصنف ${l.name.ar} غير موجود`);
     // مواد الخام: the quantity may be typed by hand (صقر 18-12-2026); a manufactured product is still received by its sticker
-    if (!g.scans.length && lineKind(l, items) !== "raw" && !g.noSticker?.batch) throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
+    if (!opts?.typed && !g.scans.length && lineKind(l, items) !== "raw" && !g.noSticker?.batch) throw new SupplyError(`امسح ملصق ${l.name.ar} الأول`);
     const qty = Math.round(g.qty * 1000) / 1000;
     if (!(qty > 0)) throw new SupplyError(`اكتب الكمية المستلمة من ${l.name.ar}`);
     if (qty > (l.sentQty ?? 0) + 1e-6) throw new SupplyError(`الكمية المستلمة من ${l.name.ar} أكبر من اللي اتبعت`);
@@ -234,13 +289,25 @@ export async function receiveLines(db: Db, reqId: string, actor: Actor, got: Rec
     if (to.id === from.id) throw new SupplyError(`${l.name.ar}: مخزن الخروج ومخزن الاستلام واحد`);
     return { line: l, item, from, to, qty, base: toBaseQty(qty, item), scans: g.scans, noSticker: g.scans.length ? null : g.noSticker ?? null };
   });
-  for (const m of moves) {
+  // lines sent before 2026-12-28 still leave the sending warehouse now; newer ones left it when they were sent
+  const legacy = moves.filter((m) => !m.line.outAt), transit = moves.filter((m) => m.line.outAt);
+  for (const m of legacy) {
     const have = (await db.get("stockLevels", levelId(db.restaurantId, m.from.id, m.item.id)))?.qty ?? 0;
     if (m.base > have + 1e-6) throw new SupplyError(`الرصيد في ${m.from.name.ar} من ${m.item.name.ar} أقل من الكمية المستلمة`);
   }
   const ref = { refType: "stock_request", refId: req.id, groupId: req.id };
-  const out = await applyMoves(db, moves.map((m) => ({ itemId: m.item.id, locationId: m.from.id, branchId: m.from.branchId, kind: "transfer_out" as const, qty: -m.base, ...ref })), { items });
-  await applyMoves(db, moves.map((m, i) => ({ itemId: m.item.id, locationId: m.to.id, branchId: m.to.branchId, kind: "transfer_in" as const, qty: m.base, value: Math.abs(out[i]?.value ?? 0), ...ref })), { items });
+  const out = legacy.length ? await applyMoves(db, legacy.map((m) => ({ itemId: m.item.id, locationId: m.from.id, branchId: m.from.branchId, kind: "transfer_out" as const, qty: -m.base, ...ref })), { items }) : [];
+  const outValue = new Map<string, number>();
+  for (const m of out) outValue.set(m.itemId, (outValue.get(m.itemId) ?? 0) + Math.abs(m.value ?? 0));
+  const share = (m: (typeof moves)[number], qty: number) => (m.line.sentQty ? Math.round(((m.line.outValue ?? 0) * qty) / m.line.sentQty * 100) / 100 : 0);
+  await applyMoves(db, [
+    ...legacy.map((m) => ({ itemId: m.item.id, locationId: m.to.id, branchId: m.to.branchId, kind: "transfer_in" as const, qty: m.base, value: outValue.get(m.item.id) ?? 0, ...ref })),
+    ...transit.map((m) => ({ itemId: m.item.id, locationId: m.to.id, branchId: m.to.branchId, kind: "transfer_in" as const, qty: m.base, value: share(m, m.qty), ...ref })),
+  ], { items });
+  // what left in transit and didn't arrive goes back to the sending warehouse first; a loss on the driver or that
+  // warehouse then leaves it as waste (below), «ما اتبعتش» stays there
+  const back = transit.map((m) => ({ m, q: Math.round(((m.line.sentQty ?? 0) - m.qty) * 1000) / 1000 })).filter((x) => x.q > 1e-6);
+  if (back.length) await applyMoves(db, back.map((x) => ({ itemId: x.m.item.id, locationId: x.m.from.id, branchId: x.m.from.branchId, kind: "transfer_in" as const, qty: toBaseQty(x.q, x.m.item), value: share(x.m, x.q), ...ref })), { items });
   // فرق الاستلام (Saqr 2026-12-12): what was sent and never arrived leaves the sending warehouse as a loss on the driver
   // or on that warehouse; «ما اتبعتش» leaves it where it is
   const shorts = moves.map((m) => {

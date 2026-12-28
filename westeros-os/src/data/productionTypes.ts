@@ -443,6 +443,8 @@ export interface MfgLists {
   quickCount?: string[];
   /** طلب التوريد التلقائي لكل فرع: من الساعة دي النظام بيجهز مسودة من حدود المخزون، ومدير الفرع يراجع ويبعت */
   autoSupply?: Record<string, { on: boolean; time: string }>;
+  /** استلام التوريد (Saqr 2026-12-28): the branch scans the stickers (required, the default) or may type the quantities (optional) */
+  supplyScan?: "required" | "optional";
   /** سجل حرارة الثلاجات والفريزرات: الحدود لكل مخزن (درجة مئوية) ومعاد القرايتين في اليوم */
   tempRanges?: Record<string, { min: number; max: number }>;
   tempTimes?: [string, string];
