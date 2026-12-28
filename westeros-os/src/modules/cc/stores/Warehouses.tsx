@@ -9,6 +9,7 @@ import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, ChevronLeft, ExternalL
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
+import { useDialogChanges } from "../Drafts";
 import type { Branch, StorageLocation } from "@/data/types";
 import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, Textarea, useToast, type Column } from "@/ui";
 import { fmtAt, lineUnit, num, storeTypeOptions, storeTemp, storeType, storeTypeName, toLine } from "../lib";
@@ -154,9 +155,10 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
       setBusy(false);
     }
   };
+  const ask = useDialogChanges({ "اسم المخزن": d.name, الفرع: d.branchId, "نوع المخزن": d.type, العنوان: d.address, "اللوكيشن": d.mapUrl, "امين المخزن": d.keeperId, الوصف: note }, () => (d.name.trim() && d.type && d.branchId ? save() : undefined), onClose);
   return (
-    <Dialog open onClose={onClose} size="lg" title={row ? "تعديل مخزن" : "انشاء مخزن"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim() || !d.type || !d.branchId} onClick={save}>حفظ</Button></div>}>
+    <Dialog open onClose={ask.close} size="lg" title={row ? "تعديل مخزن" : "انشاء مخزن"}
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={ask.close}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim() || !d.type || !d.branchId} onClick={save}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم المخزن" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود المخزن (ترقيم تلقائي)"><span className="num">{fmtCode("warehouse", code)}</span></ReadOnly>
@@ -167,6 +169,7 @@ function WarehouseDialog({ row, code, cc, onClose }: { row: StorageLocation | nu
         <div className="sm:col-span-2"><Textarea label="وصف المخزن (بيظهر تحت اسمه في الشجرة والكرت)" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <Select label="امين المخزن" value={d.keeperId} onChange={(e) => setD({ ...d, keeperId: e.target.value })} options={[{ value: "", label: "اختر من المستخدمين" }, ...cc.members.map((m) => ({ value: m.id, label: m.name }))]} />
       </div>
+      {ask.el}
     </Dialog>
   );
 }

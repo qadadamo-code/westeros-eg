@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, FolderPlus, MoveRight, Pencil, Plus, Store, Trash2 } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb } from "@/data/hooks";
+import { useDialogChanges } from "../Drafts";
 import type { Branch, BranchPause } from "@/data/types";
 import { PAUSE_REASONS, pauseOf, pauseText } from "@/lib/branchPause";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Table, useToast, type Column } from "@/ui";
@@ -142,9 +143,10 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
       setBusy(false);
     }
   };
+  const ask = useDialogChanges({ "اسم الفرع": d.name, "تابع لـ": d.parent, العنوان: d.address, "اللوكيشن": d.mapUrl, "مدير الفرع": d.managerId, "مطبخ مركزي": d.isCentral, "مواعيد العمل": hours, "إغلاق مؤقت": pause }, () => (d.name.trim() ? (row ? save() : setConfirm(true)) : undefined), onClose);
   return (
-    <Dialog open onClose={onClose} size="lg" title={row ? "تعديل فرع" : "اضافة فرع"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim()} onClick={() => (row ? void save() : setConfirm(true))}>حفظ</Button></div>}>
+    <Dialog open onClose={ask.close} size="lg" title={row ? "تعديل فرع" : "اضافة فرع"}
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={ask.close}>إلغاء</Button><Button loading={busy} disabled={!d.name.trim()} onClick={() => (row ? void save() : setConfirm(true))}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="اسم الفرع" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
         <ReadOnly label="كود الفرع (تلقائي)"><span className="num">{fmtCode("branch", code)}</span></ReadOnly>
@@ -176,6 +178,7 @@ function BranchDialog({ row, code, cc, onClose }: { row: Branch | null; code: nu
           <p className="text-[12.5px] text-muted">الإيرادات والمصروفات بتفضل حسابات واحدة لكل الفروع، وكل قيد بيتسجل عليه الفرع، فالتقارير بتطلع لكل فرع لوحده.</p>
         </div>
       </Dialog>
+      {ask.el}
     </Dialog>
   );
 }

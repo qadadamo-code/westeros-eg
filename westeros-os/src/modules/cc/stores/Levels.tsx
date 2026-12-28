@@ -2,7 +2,7 @@
  * المخازن ← حدود المخزون (Saqr 2026-12-12, suggestion 4): الحد الأدنى والكمية المثالية لكل صنف في كل فرع, with the
  * branch's stock against them in colour. Under the minimum = red alert; the auto supply request fills up to the ideal.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { itemCode, itemHit } from "@/lib/codes";
 import { AlertTriangle, CheckCircle2, Gauge, PackageMinus, Search, Target } from "lucide-react";
 import { useDb } from "@/data/hooks";
@@ -12,6 +12,7 @@ import { Badge, Card, CardHeader, EmptyState, Input, Segmented, Select, StatTile
 import { lineUnit, num, toBaseQty, toLine } from "../lib";
 import { useArea } from "../useAccess";
 import { useCc, type Cc } from "../useCc";
+import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
 import { branchQty, levelsFor, levelState, type LevelState } from "./levels";
 
 export const LEVEL_STATE: Record<LevelState, { label: string; tone: "danger" | "warn" | "ok" | "neutral"; color: string }> = {
@@ -25,11 +26,18 @@ export const LEVEL_STATE: Record<LevelState, { label: string; tone: "danger" | "
 type Kind = "all" | "raw" | "prep";
 type Show = "all" | "low" | "unset";
 
+/** الحدود بتتحفظ بـ«حفظ التعديلات» زي اعدادات التشغيل (Saqr 2026-12-28) */
 export default function Levels() {
+  return <DraftScope tables={["stockItems"]}><Body /></DraftScope>;
+}
+
+function Body() {
   const cc = useCc();
   const area = useArea();
   const branches = cc.branches.filter((b) => cc.inView(b.id));
-  const [branchId, setBranch] = useState(() => (branches.find((b) => b.id === cc.branchId) ?? branches[0])?.id ?? "");
+  const guard = useDraftGuard();
+  const [branchId, setBranchNow] = useState(() => (branches.find((b) => b.id === cc.branchId) ?? branches[0])?.id ?? "");
+  const setBranch = (b: string) => guard(() => setBranchNow(b));
   const [kind, setKind] = useState<Kind>("all");
   const [show, setShow] = useState<Show>("all");
   const [q, setQ] = useState("");
@@ -62,7 +70,7 @@ export default function Levels() {
           </div>
           {shown.length ? (
             <ul className="grid gap-1.5">
-              {shown.slice(0, 300).map((r) => <LevelRow key={r.item.id} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} />)}
+              {shown.slice(0, 300).map((r) => <LevelRow key={`${branchId}:${r.item.id}`} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} />)}
             </ul>
           ) : <EmptyState compact icon={<CheckCircle2 />} title="مفيش أصناف هنا" />}
         </div>
@@ -78,12 +86,18 @@ function LevelRow({ cc, item, branchId, have, state, editable }: { cc: Cc; item:
   const lv = levelsFor(item, branchId);
   const [min, setMin] = useState(lv.min ? String(toLine(lv.min, item)) : "");
   const [par, setPar] = useState(lv.par ? String(toLine(lv.par, item)) : "");
+  // بعد «حفظ التعديلات» أو «إلغاء» الخانات بترجع للمحفوظ
+  const dirty = !!useDrafts()?.dirty;
+  useEffect(() => {
+    if (dirty) return;
+    setMin(lv.min ? String(toLine(lv.min, item)) : "");
+    setPar(lv.par ? String(toLine(lv.par, item)) : "");
+  }, [dirty, lv.min, lv.par]); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = lineUnit(item).label;
   const top = Math.max(lv.par, lv.min, have, 1);
   const save = async () => {
     const nMin = toBaseQty(Number(min) || 0, item);
     const nPar = toBaseQty(Number(par) || 0, item);
-    if (nMin === lv.min && nPar === lv.par) return;
     if (nPar > 0 && nMin > nPar) { toast({ tone: "error", title: "الحد الأدنى لازم يبقى أقل من الكمية المثالية" }); return; }
     try {
       await db.update("stockItems", item.id, { branchLevels: { ...(item.branchLevels ?? {}), [branchId]: { min: nMin, par: nPar, max: lv.max ?? 0 } } });
