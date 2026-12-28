@@ -1,9 +1,9 @@
 /**
  * المخازن ← مواد الخام ← الخامات الأساسية (Saqr 2026-12-28): the base materials, each with the raw materials under it,
- * the stock of each, which one is used next, and the suggested groups built from the raw materials already defined.
+ * the stock of each, which one is used next.
  */
 import { useMemo, useState } from "react";
-import { ArrowDownToLine, Layers, Lightbulb, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, Layers, Plus, Search, Trash2, X } from "lucide-react";
 import { codeHit, fmtCode } from "@/lib/codes";
 import { searchHit } from "@/lib/search";
 import { useSession } from "@/auth/session";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { mfgUnitPrice, num, specOf, toLine, lineUnit } from "../lib";
 import { useArea } from "../useAccess";
 import type { Cc } from "../useCc";
-import { baseRow, nextBaseCode, removeBase, setBaseOf, suggestBases, type BaseSuggestion } from "./baseOps";
+import { baseRow, nextBaseCode, removeBase, setBaseOf } from "./baseOps";
 import { CellInput, EditModeButton } from "./tableTools";
 
 const money = (u: number) => formatMoney(u, { lang: "ar" });
@@ -39,7 +39,6 @@ export default function BaseMaterials({ cc, onOpenRaw }: { cc: Cc; onOpenRaw: (i
   const manage = can("inventory.manage");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<StockItem | "new" | null>(null);
-  const [suggest, setSuggest] = useState(false);
   const [editing, setEditing] = useState(false);
   const live = editing && manage && area.edit;
   const membersOf = useMembers(cc);
@@ -55,7 +54,6 @@ export default function BaseMaterials({ cc, onOpenRaw }: { cc: Cc; onOpenRaw: (i
     { key: "price", header: "سعر وحدة التصنيع", align: "end" as const, cell: (b: StockItem) => { const s = specOf(b, cc.lists); return <span className="num font-semibold">{money(mfgUnitPrice(s.lastPrice, s.perStorage))} / {s.mfgUnit}</span>; } },
   ];
   const free = cc.raws.filter((i) => !i.spec?.baseId && i.active);
-  const ideas = useMemo(() => suggestBases(cc.raws, cc.lists), [cc.raws, cc.lists]);
   return (
     <div className="grid gap-4">
       <Card className="flex items-start gap-3 border-brass/40 bg-brass/5 p-4">
@@ -64,16 +62,14 @@ export default function BaseMaterials({ cc, onOpenRaw }: { cc: Cc; onOpenRaw: (i
       </Card>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <Input icon={<Search />} placeholder="ابحث باسم الخامة الأساسية أو مادة خام تحتها" value={q} onChange={(e) => setQ(e.target.value)} />
-        {manage && area.add ? <Button variant="secondary" icon={<Lightbulb />} onClick={() => setSuggest(true)}>اقتراحات التجميع{ideas.length ? ` (${ideas.length})` : ""}</Button> : null}
         {manage && area.edit ? <EditModeButton on={editing} onChange={setEditing} /> : null}
         {manage && area.add ? <Button icon={<Plus />} onClick={() => setOpen("new")}>اضافة خامة أساسية</Button> : null}
       </div>
       <Card className="overflow-hidden">
         <Table columns={columns} rows={rows} rowKey={(b) => b.id} dense onRowClick={live ? undefined : (b) => setOpen(b)}
-          empty={<EmptyState compact icon={<Layers />} title="لا توجد خامات أساسية" body={ideas.length ? `في ${ideas.length} اقتراح تجميع من مواد الخام الموجودة: اضغط «اقتراحات التجميع».` : "اضغط «اضافة خامة أساسية» واختار مواد الخام اللي تحتها."} />} />
+          empty={<EmptyState compact icon={<Layers />} title="لا توجد خامات أساسية" body="اضغط «اضافة خامة أساسية» واختار مواد الخام اللي تحتها." />} />
       </Card>
       {open ? <BaseDialog key={open === "new" ? "new" : open.id} cc={cc} base={open === "new" ? null : cc.itemById.get(open.id) ?? open} members={open === "new" ? [] : membersOf(open.id)} free={free} readOnly={!manage || (open === "new" ? !area.add : !area.edit)} onClose={() => setOpen(null)} onOpenRaw={onOpenRaw} onCreated={setOpen} /> : null}
-      {suggest ? <Suggestions cc={cc} ideas={ideas} onClose={() => setSuggest(false)} /> : null}
     </div>
   );
 }
@@ -186,66 +182,5 @@ export function BaseDialog({ cc, base, members, free, readOnly, onClose, onOpenR
       <p className="text-[14px]">تحفظ التعديلات قبل ما تقفل؟</p>
     </Dialog>
     </>
-  );
-}
-
-/** اقتراحات التجميع: groups built from the raw materials defined now; each one is checked and named before saving */
-function Suggestions({ cc, ideas, onClose }: { cc: Cc; ideas: BaseSuggestion[]; onClose: () => void }) {
-  const db = useDb();
-  const { toast } = useToast();
-  const recipes = useLive("recipes").data;
-  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(ideas.map((s) => [s.key, s.name])));
-  const [off, setOff] = useState<Set<string>>(new Set());
-  const [skip, setSkip] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const chosen = ideas.filter((s) => !skip.has(s.key)).map((s) => ({ ...s, items: s.items.filter((i) => !off.has(i.id)) })).filter((s) => s.items.length >= 1 && (names[s.key] ?? "").trim());
-  const save = async () => {
-    setBusy(true);
-    try {
-      let made = 0;
-      const bases = [...cc.bases];
-      for (const s of chosen) {
-        const base = await db.insert("stockItems", baseRow(names[s.key].trim(), nextBaseCode(bases), s.items[0], cc.lists));
-        bases.push(base);
-        await setBaseOf(db, s.items, base, { lists: cc.lists, recipes, products: cc.prod.products });
-        made++;
-      }
-      toast({ tone: "success", title: `اتعملت ${made} خامة أساسية` });
-      onClose();
-    } catch (e) {
-      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open onClose={onClose} size="xl" title="اقتراحات التجميع"
-      footer={<div className="flex w-full items-center justify-between gap-2"><span className="text-[13px] text-muted">هيتعمل {chosen.length} خامة أساسية</span><div className="flex gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!chosen.length} onClick={save}>اعتمد المختار</Button></div></div>}>
-      <div className="grid gap-3">
-        <p className="text-[13px] text-muted">مواد خام من نفس الفئة والوحدة وبداية اسمها واحدة. عدّل اسم الخامة الأساسية، وشيل أي مادة خام مش تابعة، أو شيل الاقتراح كله. الوصفات اللي فيها هالخامات بتتحول للخامة الأساسية.</p>
-        {ideas.length ? ideas.map((s) => {
-          const skipped = skip.has(s.key);
-          return (
-            <div key={s.key} className={cn("grid gap-2 rounded-2xl border p-3", skipped ? "border-line opacity-50" : "border-brass/50")}>
-              <div className="flex items-end gap-2">
-                <Input label="اسم الخامة الأساسية" value={names[s.key] ?? ""} onChange={(e) => setNames((n) => ({ ...n, [s.key]: e.target.value }))} wrapClassName="flex-1" disabled={skipped} />
-                <Button variant={skipped ? "secondary" : "ghost"} onClick={() => setSkip((x) => { const n = new Set(x); if (n.has(s.key)) n.delete(s.key); else n.add(s.key); return n; })}>{skipped ? "رجّعه" : "شيل الاقتراح"}</Button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {s.items.map((i) => {
-                  const on = !off.has(i.id);
-                  return (
-                    <button key={i.id} type="button" disabled={skipped} aria-pressed={on} onClick={() => setOff((x) => { const n = new Set(x); if (n.has(i.id)) n.delete(i.id); else n.add(i.id); return n; })}
-                      className={cn("min-h-9 rounded-xl border px-3 text-[13px] font-semibold", on ? "border-brass bg-brass/10" : "border-line bg-surface text-muted line-through")}>
-                      {i.name.ar} <span className="num text-[11.5px] text-muted" dir="ltr">{fmtCode("raw", i.sku)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        }) : <EmptyState compact icon={<Lightbulb />} title="مفيش اقتراحات" body="ما لقيت مواد خام شبه بعض. تقدر تعمل الخامة الأساسية بإيدك." />}
-      </div>
-    </Dialog>
   );
 }

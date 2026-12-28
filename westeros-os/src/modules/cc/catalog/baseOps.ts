@@ -80,39 +80,3 @@ export async function removeBase(db: Db, base: StockItem, members: StockItem[], 
   await Promise.all(members.map((m) => db.update("stockItems", m.id, { spec: { ...specOf(m, ctx.lists), baseId: null } })));
   await db.remove("stockItems", base.id);
 }
-
-/* ───────── suggestions from what is defined now ───────── */
-
-const norm = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[()\-_/.,«»"']/g, " ").replace(/\s+/g, " ").trim();
-const words = (s: string) => norm(s).split(" ").filter(Boolean);
-
-export interface BaseSuggestion { key: string; name: string; items: StockItem[] }
-
-/**
- * Raw materials that look like the same thing from different makers: same category and unit, and the same first two
- * words of the name («بطاطس مجمده ماكين» + «بطاطس مجمده فارم فريتس»). The base name is the words they all share.
- */
-export function suggestBases(raws: StockItem[], lists: MfgLists): BaseSuggestion[] {
-  const groups = new Map<string, StockItem[]>();
-  for (const i of raws) {
-    if (i.spec?.baseId || i.spec?.base || !i.active) continue;
-    const w = words(i.name.ar);
-    if (w.length < 2) continue;
-    // sizes in the name (4", 2 اونز, 9 مم) must match: a 2-ounce box is not a 1-ounce box
-    const sizes = (norm(i.name.ar).match(/\d+(?:\.\d+)?/g) ?? []).join(",");
-    const key = `${specOf(i, lists).category}|${i.baseUnit}|${w.slice(0, 2).join(" ")}|${sizes}`;
-    groups.set(key, [...(groups.get(key) ?? []), i]);
-  }
-  const out: BaseSuggestion[] = [];
-  for (const [key, items] of groups) {
-    if (items.length < 2) continue;
-    const ws = items.map((i) => words(i.name.ar));
-    const common: string[] = [];
-    for (let k = 0; k < Math.min(...ws.map((w) => w.length)); k++) {
-      if (ws.every((w) => w[k] === ws[0][k])) common.push(items[0].name.ar.split(/\s+/)[k] ?? ws[0][k]);
-      else break;
-    }
-    out.push({ key, name: common.join(" "), items });
-  }
-  return out.sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, "ar"));
-}

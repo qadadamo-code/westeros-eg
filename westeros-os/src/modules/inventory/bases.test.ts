@@ -4,8 +4,6 @@ import { T } from "@/modules/production/testKitchen";
 import { WESTEROS_BRANCH_ID as B } from "@/data/westeros/seed";
 import { financeDb } from "@/modules/cc/finance/testDb";
 import { splitOverMembers, syncBaseCosts } from "./bases";
-import { suggestBases } from "@/modules/cc/catalog/baseOps";
-import { DEFAULT_LISTS } from "@/modules/cc/lib";
 import type { StockItem } from "@/data/types";
 
 describe("الخامات الأساسية", () => {
@@ -34,11 +32,4 @@ describe("الخامات الأساسية", () => {
     expect((await db.list("stockLevels", { where: { itemId: base.id } })).length).toBe(0);
   });
 
-  it("suggests groups from the names", () => {
-    const mk = (id: string, ar: string) => ({ id, name: { ar, en: ar }, active: true, baseUnit: "g", spec: { category: "خضار" } } as unknown as StockItem);
-    const s = suggestBases([mk("1", "بطاطس مجمدة ماكين 9مم"), mk("2", "بطاطس مجمده فارم فريتس 9 مم"), mk("4", "بطاطس مجمدة 7مم"), mk("3", "جبنة شيدر")], DEFAULT_LISTS);
-    expect(s).toHaveLength(1);
-    expect(s[0].items.map((i) => i.id)).toEqual(["1", "2"]);
-    expect(s[0].name).toBe("بطاطس مجمدة");
-  });
 });
