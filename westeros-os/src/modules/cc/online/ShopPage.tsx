@@ -39,6 +39,8 @@ import { isVideo } from "../hall/media";
 import { fixGroup, groupNeed } from "@/modules/pos/requiredOptions";
 import { mainBranchOf } from "../menu/menuBranch";
 import { useDigits } from "./digits";
+import { RateSheet } from "./RateForm";
+import { rateSetupOf } from "../ratings/model";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineFlow, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
@@ -243,12 +245,23 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const needsOptions = (item: MenuItem) => item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g));
   const [sheet, setSheet] = useState<MenuItem | null>(null);
   const [byoItem, setByoItem] = useState<MenuItem | null>(null);
+  const [added, setAdded] = useState(0);
+  /** زرار +: الصنف اللي من غير خيارات بيتضاف على طول (إضافة سريعة) */
   const pick = (item: MenuItem) => {
     if (!item.available) return;
     if (needsOptions(item) && isByo(shop?.online.byo, item.id)) setByoItem(item);
     else if (needsOptions(item)) setSheet(item);
-    else add(item, [], 1, "");
+    else { add(item, [], 1, ""); setAdded(Date.now()); }
   };
+  /** الضغط على الكارت: بيفتح الصنف (صورة ووصف وملاحظة وكمية)، والـ BYO بيفتح التركيب */
+  const open = (item: MenuItem) => {
+    if (!item.available) return;
+    if (needsOptions(item) && isByo(shop?.online.byo, item.id)) setByoItem(item);
+    else setSheet(item);
+  };
+  // صورة الخيار (Saqr 2026-12-28): الصنف اللي الخيار بيمثله، وإلا صورة باسمه
+  const modPhoto = (m: Modifier) => { const it = m.menuItemId ? shop.items.find((i) => i.id === m.menuItemId) : null; return (it && photoOf(it)) || menuPhoto(m.name.ar) || null; };
+  useEffect(() => { if (!added) return; const id = setTimeout(() => setAdded(0), 1600); return () => clearTimeout(id); }, [added]);
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
   const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add });
@@ -256,6 +269,24 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const fav = useMemo(() => ({ favs: new Set(favIds), toggle: (id: string) => setFavIds((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f].slice(0, 60); saveJSON(favKey(slug), n); return n; }) }), [favIds, slug]);
   const favItems = useMemo(() => favIds.flatMap((id) => menu.items.find((i) => i.id === id) ?? []), [favIds, menu.items]);
   const lastOrder = useMemo(() => (dine ? null : loadJSON<Hist[]>(histKey(slug), [])[0] ?? null), [slug, dine, tab]);
+  // تقييم آخر طلب أول ما الموقع يفتح (Saqr 2026-12-28) بدل شاشة العناوين: لو الطلب اتسلّم ولسه ماتقيّمش
+  const [rateNow, setRateNow] = useState<{ id: string; mode: "delivery" | "pickup" } | null>(null);
+  const [rateChecked, setRateChecked] = useState(!!dine);
+  useEffect(() => {
+    if (dine) return;
+    const h = loadJSON<Hist[]>(histKey(slug), [])[0];
+    const age = h ? Date.now() - new Date(h.at).getTime() : 0;
+    const seen = (k: string) => loadJSON<unknown>(`westeros.online.${k}.${h?.id}`, null) != null;
+    if (!h || age < 15 * 60_000 || age > 3 * 86_400_000 || seen("rated") || seen("rated2") || seen("rateSkip")) { setRateChecked(true); return; }
+    let on = true;
+    const stop = setTimeout(() => on && setRateChecked(true), 4000);
+    onlineStatus(repo, slug, h.id).then((x) => {
+      if (!on || !x) return;
+      const delivery = x.mode === "delivery";
+      if (x.status === "accepted" && (x.stage === "done" || (!delivery && x.stage === "ready"))) setRateNow({ id: h.id, mode: delivery ? "delivery" : "pickup" });
+    }).catch(() => undefined).finally(() => { clearTimeout(stop); if (on) setRateChecked(true); });
+    return () => { on = false; clearTimeout(stop); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [popup, setPopup] = useState<ShopAd | null>(null);
   const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
   // البوب أب: أول إعلان شغّال وجه وقته، بعد الثواني المحددة، وبيتسجل إنه اتعرض على الجهاز
@@ -269,6 +300,27 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const [st, setSt] = useState<MenuStats | null>(null);
   useEffect(() => { let off = false; menuStats(repo, slug).then((x) => { if (!off) setSt(x); }); return () => { off = true; }; }, [repo, slug]);
   const stats = useMemo(() => { const top = topItems(st, menu.items); return { top, trend: trendItems(st, top), st }; }, [st, menu.items]);
+  // «بيتطلب معاه» في شاشة الصنف: اللي الزباين بيطلبوه معاه (من المبيعات)، وإلا «ضيف معاها» بتاعة المطعم، وإلا أصناف رخيصة من فئات تانية؛ من غير خيارات بس
+  const together = useMemo(() => {
+    if (!sheet) return [] as MenuItem[];
+    const ok = menu.items.filter((i) => i.available && i.id !== sheet.id && !needsOptions(i));
+    const byId = new Map(ok.map((i) => [i.id, i]));
+    const usual = usuallyWith(st, [sheet.id]).flatMap((id) => byId.get(id) ?? []);
+    const rest = o.upsellIds?.length ? ok.filter((i) => o.upsellIds!.includes(i.id)) : ok.filter((i) => i.categoryId !== sheet.categoryId && photoOf(i)).sort((a, b) => a.price - b.price);
+    const seen = new Set(usual.map((i) => i.id));
+    return [...usual, ...rest.filter((i) => !seen.has(i.id))].slice(0, 8);
+  }, [sheet, menu, st, o.upsellIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // «اختيارات على ذوقك» (Saqr 2026-12-28): اللي المطعم اختاره، وإلا الأكثر طلباً آخر 30 يوم، وإلا أول صنف بصورة من كل فئة
+  const picks = useMemo(() => {
+    const ok = menu.items.filter((i) => i.available);
+    if (o.picks?.length) return o.picks.flatMap((id) => ok.find((i) => i.id === id) ?? []).slice(0, 10);
+    const pop = st?.pop ?? {};
+    const sold = ok.filter((i) => (pop[i.id] ?? 0) > 0).sort((a, b) => (pop[b.id] ?? 0) - (pop[a.id] ?? 0));
+    if (sold.length >= 4) return sold.slice(0, 6);
+    const seen = new Set<string>(), out = [...sold];
+    for (const i of ok) if (out.length < 6 && photoOf(i) && !seen.has(i.categoryId) && !out.includes(i)) { seen.add(i.categoryId); out.push(i); }
+    return out.slice(0, 6);
+  }, [menu.items, o.picks, st]);
   const look = o.look ?? {};
   useMenuFont(look.font);
   const season = useMemo(() => seasonNow(look.season), [look.season]);
@@ -369,6 +421,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     if (sheet) { setSheet(null); return true; }
     if (byoItem) { setByoItem(null); return true; }
     if (whereOpen) { setWhereOpen(false); return true; }
+    if (rateNow) { setRateNow(null); return true; }
     if (firstPick) { donePick(null); return true; }
     if (step === "confirm") { setStep(dine ? "cart" : "where"); return true; }
     if (step === "where") { setStep("cart"); return true; }
@@ -448,6 +501,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     <ByoCtx.Provider value={o.byo?.items ?? NO_BYO}>
     <FavCtx.Provider value={fav}>
     <LookCtx.Provider value={look}>
+    <CustomCtx.Provider value={needsOptions}>
+    <QuickCtx.Provider value={pick}>
     <div className="min-h-dvh bg-bg text-ink" dir={dir} lang={lang} style={{ paddingBottom: count ? 160 : 88, ...fontStyle(look), ...seasonBg(season) }}>
       {/* شريط حالة الفرع (Saqr 2026-12-26): أحمر رفيع في أعلى الشاشة تماماً */}
       {closedBar ? (
@@ -490,7 +545,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </div>
 
       {tab === "home" ? (
-        <MenuView design={o.design ?? "list"} top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={pick}
+        <MenuView design={o.design ?? "list"} top={redH + barH} shop={shop} branch={branch} menu={menu} lines={lines} t={t} lang={lang} money={money} onPick={open} picks={picks}
           jump={jump}
           banner={<>
             {banners.length ? <AdStrip ads={banners} onGo={adGo} /> : null}
@@ -506,7 +561,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
                 <Button size="sm" onClick={() => reorder(lastOrder)}>{t("اطلبها تاني", "Order again")}</Button>
               </div>
             ) : null}
-            {lastOrder && loadJSON<number | null>(`westeros.online.rated.${lastOrder.id}`, null) == null && Date.now() - new Date(lastOrder.at).getTime() > 40 * 60_000 && Date.now() - new Date(lastOrder.at).getTime() < 3 * 86_400_000 ? (
+            {lastOrder && loadJSON<number | null>(`westeros.online.rated.${lastOrder.id}`, null) == null && loadJSON<unknown>(`westeros.online.rated2.${lastOrder.id}`, null) == null && Date.now() - new Date(lastOrder.at).getTime() > 40 * 60_000 && Date.now() - new Date(lastOrder.at).getTime() < 3 * 86_400_000 ? (
               <button type="button" onClick={() => onDone(lastOrder.id)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start">
                 <Star className="size-5 shrink-0 fill-brass text-brass" />
                 <span className="flex-1 text-[13.5px] font-semibold">{t("قيّم طلبك الأخير بنجوم وكلمة، وخد نقاط", "Rate your last order and earn points")}</span>
@@ -569,6 +624,11 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         </div>
       </nav>
 
+      {added && !exitHint ? (
+        <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ bottom: `calc(env(safe-area-inset-bottom) + ${count ? 144 : 84}px)` }} role="status">
+          <span className="flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-[13.5px] font-bold text-bg shadow-sf-lg"><Check className="size-4" />{t("اتضاف للسلة", "Added to cart")}</span>
+        </div>
+      ) : null}
       {exitHint ? (
         <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }} role="status">
           <span className="rounded-full bg-ink px-4 py-2 text-[13.5px] font-bold text-bg shadow-sf-lg">{t("اضغط رجوع كمان مرة عشان تخرج", "Press back again to exit")}</span>
@@ -589,9 +649,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         onClose={() => setByoItem(null)} onAdd={(mods, qty, notes) => { if (byoItem) add(byoItem, mods, qty, notes); }} onCart={() => { setByoItem(null); setStep("cart"); }} />
 
       <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} hidden={hiddenMods(shop.lists, menu.mods, "customer")} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
-        onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
+        photoFor={modPhoto} together={together} onQuick={(i) => add(i, [], 1, "")}
+        onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); setAdded(Date.now()); }} />
 
-      <Dialog open={firstPick} onClose={() => donePick(null)} size="md" title={t("هتطلب على أنهي عنوان؟", "Deliver to which address?")}
+      {rateNow ? (
+        <RateSheet slug={slug} setup={rateSetupOf(o.ratings)} mode={rateNow.mode} onlineId={rateNow.id} points={o.ratePoints ?? 10} lang={lang}
+          photos={(lastOrder?.id === rateNow.id ? lastOrder.lines : []).flatMap((l) => { const it = shop.items.find((i) => i.id === l.itemId); const ph = it ? photoOf(it) : null; return ph ? [ph] : []; })}
+          onClose={() => { setRateNow(null); if (firstPick) donePick(null); }} />
+      ) : null}
+
+      <Dialog open={firstPick && rateChecked && !rateNow} onClose={() => donePick(null)} size="md" title={t("هتطلب على أنهي عنوان؟", "Deliver to which address?")}
         footer={<div className="grid w-full grid-cols-2 gap-2"><Button size="lg" icon={<Plus />} onClick={() => { donePick(null); setWhereOpen(true); }}>{t("عنوان جديد", "New address")}</Button><Button variant="secondary" size="lg" onClick={() => donePick(null)}>{t("تخطي", "Skip")}</Button></div>}>
         <div dir={dir} className="grid gap-2">
           {addrs.map((a) => {
@@ -620,6 +687,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account} group={group}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
     </div>
+    </QuickCtx.Provider>
+    </CustomCtx.Provider>
     </LookCtx.Provider>
     </FavCtx.Provider>
     </ByoCtx.Provider>
@@ -729,172 +798,205 @@ type Menu = ReturnType<typeof shopMenu>;
 
 /** المنيو: بحث + أقسام ثابتة بتتعلم وانت نازل (scroll-spy) + الأصناف */
 /** المنيو: فئة واحدة في المرة، والتنقل بين الفئات بالسوايب يمين وشمال أو من الشريط (Saqr 2026-12-26) */
-const ALL = "__all";
-function MenuView({ top, shop, branch, menu, lines, t, lang, money, onPick, banner, jump, design = "list" }: { design?: MenuDesign; jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode }) {
+const PICKS = "__picks", OFFERS = "__offers";
+/** يعرف إذا الصنف بيتخصّص (فيه خيارات) عشان الزرار يبقى سهم مش + (Saqr 2026-12-28) */
+const CustomCtx = createContext<(i: MenuItem) => boolean>(() => false);
+/** الإضافة السريعة من زرار + على الكارت؛ مش موجود = نفس فتح الصنف */
+const QuickCtx = createContext<((i: MenuItem) => void) | null>(null);
+
+/** المنيو كله صفحة وحدة بتنزل لتحت (Saqr 2026-12-28، زي الصور): شريط الفئات ثابت فوق وبيمشي مع النزول،
+ *  «اختيارات على ذوقك» شبكة، «العروض» شريط بالعرض، وبعدين كل فئة بأصنافها */
+function MenuView({ top, menu, lines, t, lang, money, onPick, banner, jump, picks, design = "list" }: { design?: MenuDesign; jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode; picks: MenuItem[] }) {
   const nm = (n: unknown) => nmL(n, lang);
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
   const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
-  // «الكل» الأول وبعدين كل فئة لوحدها (Saqr 2026-12-26)
-  const pages = useMemo(() => [{ id: ALL, name: { ar: "الكل", en: "All" } as unknown }, ...cats.map((c) => ({ id: c.id, name: c.name as unknown }))], [cats]);
-  const [cat, setCatS] = useState<string>(ALL);
-  const at = Math.max(0, pages.findIndex((c) => c.id === cat));
-  const cur = pages[at];
+  const offers = useMemo(() => menu.items.filter((i) => i.available && (i.discount ?? 0) > 0).slice(0, 12), [menu.items]);
+  const secs = useMemo(() => [
+    ...(picks.length ? [{ id: PICKS, name: t("اختيارات على ذوقك", "Picked for you"), fire: true }] : []),
+    ...(offers.length ? [{ id: OFFERS, name: t("العروض", "Offers"), fire: false }] : []),
+    ...cats.map((c) => ({ id: c.id, name: nm(c.name), fire: false })),
+  ], [picks.length, offers.length, cats, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [cur, setCur] = useState<string>("");
   const chips = useRef<HTMLDivElement>(null);
-  const pane = useRef<HTMLDivElement>(null);
-  const anchor = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; t: number; dx: number; lock: "x" | "y" | null } | null>(null);
-  const busy = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
   const rtl = lang !== "en";
   const query = q.trim().toLowerCase();
   const hits = query ? menu.items.filter((i) => [nmL(i.name, "ar"), nmL(i.name, "en"), nmL(i.description, "ar")].some((s) => s.toLowerCase().includes(query))) : [];
   const qtyOf = (id: string) => lines.filter((l) => l.item.id === id).reduce((a, l) => a + l.qty, 0);
-  // forward (next category) moves the page toward the reading end: right in Arabic, left in English
-  const fwdSign = rtl ? 1 : -1;
-
-  useEffect(() => { chips.current?.querySelector(`[data-chip="${cur.id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); }, [cur.id]);
-  const toTop = () => {
-    const el = anchor.current;
-    if (el && el.getBoundingClientRect().top < top) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - top - 4 });
-  };
-  /** the page leaves toward the swipe and the next one comes in behind it, like turning pages */
-  const go = (id: string, dir: 1 | -1, fromX = 0) => {
-    const el = pane.current;
-    if (id === cur.id || busy.current) return;
-    const out = dir * fwdSign * 100;
-    if (!el?.animate) { setCatS(id); toTop(); return; }
-    busy.current = true;
-    const w = el.getBoundingClientRect().width || 1;
-    el.animate([{ transform: `translateX(${(fromX / w) * 100}%)`, opacity: 1 - Math.min(0.5, Math.abs(fromX) / w) }, { transform: `translateX(${out}%)`, opacity: 0.2 }], { duration: 170, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).onfinish = () => {
-      setCatS(id);
-      toTop();
-      requestAnimationFrame(() => {
-        const n = pane.current;
-        n?.getAnimations?.().forEach((x) => x.cancel());
-        n?.style.removeProperty("transform"); n?.style.removeProperty("opacity");
-        n?.animate?.([{ transform: `translateX(${-out}%)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.16,1,.3,1)" });
-        busy.current = false;
-      });
+  const off = () => top + (bar.current?.getBoundingClientRect().height ?? 96) + 6;
+  // الفئة اللي قدامك بتنوّر في الشريط وهو بيتحرك لحاله
+  useEffect(() => {
+    let raf = 0;
+    const spy = () => {
+      raf = 0;
+      const y = off() + 4;
+      let id = secs[0]?.id ?? "";
+      for (const s of secs) { const el = document.getElementById(`sec-${s.id}`); if (el && el.getBoundingClientRect().top <= y) id = s.id; }
+      setCur((c) => (c === id ? c : id));
     };
+    const on = () => { if (!raf) raf = requestAnimationFrame(spy); };
+    spy();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => { window.removeEventListener("scroll", on); if (raf) cancelAnimationFrame(raf); };
+  }, [secs, top]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const box = chips.current, el = box?.querySelector<HTMLElement>(`[data-chip="${cur}"]`);
+    if (!box || !el) return;
+    const want = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2;
+    box.scrollTo({ left: want, behavior: "smooth" });
+  }, [cur]);
+  const goTo = (id: string) => {
+    setOpen(false);
+    if (query) setQ("");
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`sec-${id}`);
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off() + 2, behavior: "smooth" });
+    });
   };
-  const step = (d: 1 | -1, fromX = 0) => { const n = pages[at + d]; if (n) go(n.id, d, fromX); else snap(); };
-  const snap = () => { const el = pane.current; if (!el) return; el.animate?.([{ transform: el.style.transform || "none", opacity: el.style.opacity || "1" }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.16,1,.3,1)" }); el.style.removeProperty("transform"); el.style.removeProperty("opacity"); };
-  const onStart = (e: React.TouchEvent) => { if (query || busy.current) return; const p = e.touches[0]; drag.current = { x: p.clientX, y: p.clientY, t: Date.now(), dx: 0, lock: null }; };
-  const onMove = (e: React.TouchEvent) => {
-    const d = drag.current, el = pane.current;
-    if (!d || !el) return;
-    const p = e.touches[0];
-    const dx = p.clientX - d.x, dy = p.clientY - d.y;
-    if (!d.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; d.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y"; }
-    if (d.lock !== "x") return;
-    const w = el.getBoundingClientRect().width || 1;
-    // the page follows the finger; past the first/last category it only gives a little
-    const dirOf = dx * fwdSign > 0 ? 1 : -1;
-    const edge = !pages[at + dirOf];
-    d.dx = edge ? dx * 0.25 : dx;
-    el.style.transform = `translateX(${d.dx}px)`;
-    el.style.opacity = String(1 - Math.min(0.45, Math.abs(d.dx) / w * 0.6));
-  };
-  const onEnd = () => {
-    const d = drag.current; drag.current = null;
-    if (!d || d.lock !== "x") return;
-    const w = pane.current?.getBoundingClientRect().width || 1;
-    const fast = Math.abs(d.dx) / Math.max(1, Date.now() - d.t) > 0.45;
-    if (Math.abs(d.dx) > w * 0.22 || (fast && Math.abs(d.dx) > 30)) step(d.dx * fwdSign > 0 ? 1 : -1, d.dx);
-    else snap();
-  };
-  useEffect(() => { if (jump && cats.some((c) => c.id === jump.id)) { setQ(""); go(jump.id, 1); } }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  // التصميم من إعدادات الموقع (Saqr 2026-12-26): قائمة / شبكة / صور كبيرة
+  useEffect(() => { if (jump && cats.some((c) => c.id === jump.id)) goTo(jump.id); }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = (xs: MenuItem[]) => {
     const cards = xs.map((i) => <ItemCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} design={design} />);
     if (design === "grid") return <div className="grid grid-cols-2 gap-3 px-4">{cards}</div>;
     if (design === "big") return <div className="grid gap-4 px-4">{cards}</div>;
-    return <div className="divide-y divide-line border-y border-line bg-surface">{cards}</div>;
+    return <div className="divide-y divide-line">{cards}</div>;
   };
-  const catPhoto = (id: string) => { for (const i of menu.items) if (i.categoryId === id) { const ph = photoOf(i); if (ph) return ph; } return null; };
-  const items = cur.id === ALL ? menu.items : menu.items.filter((i) => i.categoryId === cur.id);
+  const head = (s: { name: string; fire?: boolean }, sub?: string) => (
+    <div className="px-4 pb-3">
+      <h2 className="flex items-center gap-1.5 text-[21px] font-black leading-tight">{s.name}{s.fire ? <Flame className="size-5 fill-[#ff7a1a] text-[#ff7a1a]" /> : null}</h2>
+      {sub ? <p className="mt-0.5 text-[13px] text-muted">{sub}</p> : null}
+    </div>
+  );
 
   return (
     <>
-      <div className="sticky z-10 border-b border-line bg-surface" style={{ top: top - 1 }}>
-        <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
+      <div ref={bar} className="sticky z-10 border-b border-line bg-surface" style={{ top: top - 1 }}>
+        <div className="mx-auto grid max-w-3xl gap-1 px-4 pt-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("دوّر على صنف…", "Search the menu…")} icon={<Search className="size-4" />}
             end={q ? <button type="button" aria-label={t("امسح", "Clear")} onClick={() => setQ("")}><X className="size-4" /></button> : undefined} />
-          {!query ? (
-            <div ref={chips} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist">
-              {pages.map((c, i) => {
-                const on = cur.id === c.id;
-                const click = () => go(c.id, i > at ? 1 : -1);
-                if (design === "grid") return (
-                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click}
-                    className={cn("relative h-10 shrink-0 px-2 text-[14.5px] font-bold transition-colors duration-300", on ? "text-ink" : "text-muted")}>
-                    {nm(c.name)}<span className={cn("absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-brass transition-transform duration-300", on ? "scale-x-100" : "scale-x-0")} />
-                  </button>
-                );
-                if (design === "big") {
-                  const ph = c.id === ALL ? null : catPhoto(c.id);
+          {!query && secs.length ? (
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => setOpen(true)} aria-label={t("كل الفئات", "All categories")} className="grid size-10 shrink-0 place-items-center text-ink-2"><Menu3 /></button>
+              <div ref={chips} className="no-scrollbar relative flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist">
+                {secs.map((c) => {
+                  const on = cur === c.id;
                   return (
-                    <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click} className="flex w-[68px] shrink-0 flex-col items-center gap-1">
-                      <span className={cn("grid size-14 place-items-center overflow-hidden rounded-full border-2 bg-surface-2 transition-all duration-300", on ? "border-brass shadow-sf" : "border-transparent opacity-80")}>
-                        {ph ? <img src={ph} alt="" className="size-full object-cover" /> : <UtensilsCrossed className="size-5 text-brass-text" />}
-                      </span>
-                      <span className={cn("line-clamp-1 text-[11.5px] font-bold", on ? "text-ink" : "text-muted")}>{nm(c.name)}</span>
+                    <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={() => goTo(c.id)}
+                      className={cn("relative flex h-11 shrink-0 items-center gap-1 px-3 text-[14.5px] font-bold transition-colors duration-200", on ? "text-ink" : "text-muted")}>
+                      {c.name}{c.fire ? <Flame className="size-4 fill-[#ff7a1a] text-[#ff7a1a]" /> : null}
+                      <span className={cn("absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-ink transition-transform duration-300", on ? "scale-x-100" : "scale-x-0")} />
                     </button>
                   );
-                }
-                return (
-                  <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={click}
-                    className={cn("h-9 shrink-0 rounded-full border px-4 text-[14px] font-bold transition-all duration-300", on ? "border-brass bg-brass text-brass-ink shadow-sf" : "border-line bg-surface-2 text-ink-2")}>
-                    {nm(c.name)}
-                  </button>
-                );
-              })}
+                })}
+              </div>
             </div>
-          ) : null}
+          ) : <div className="h-1" />}
         </div>
       </div>
 
-      <main className="mx-auto grid max-w-3xl gap-4 overflow-x-hidden pt-4" style={{ touchAction: "pan-y" }} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
-        {banner ? <div className="grid gap-3 px-4">{banner}</div> : null}
-        <div ref={anchor} />
+      <main className="mx-auto grid max-w-3xl gap-6 overflow-x-hidden pt-4">
+        {banner && !query ? <div className="grid gap-3 px-4">{banner}</div> : null}
         {!menu.items.length ? <EmptyState icon={<ShoppingBag />} title={t("مفيش أصناف متاحة دلوقتي", "Nothing available right now")} body={t("جرّب تاني بعد شوية", "Please try again later")} /> : null}
         {query ? (
           hits.length ? list(hits)
             : <EmptyState icon={<Search />} title={t("مفيش نتايج", "No results")} body={t("جرّب كلمة تانية", "Try another word")} />
-        ) : menu.items.length ? (
-          <section ref={pane} data-cat={cur.id} className="will-change-transform">
-            {cur.id === ALL ? (
-              <div className="grid gap-5">
-                {cats.map((c, i) => (
-                  <div key={c.id}>
-                    <button type="button" onClick={() => go(c.id, 1)} className="flex w-full items-baseline justify-between px-4 pb-2 text-start">
-                      <h2 className="text-[20px] font-black">{nm(c.name)}</h2>
-                      <span className="inline-flex items-center gap-0.5 text-[12.5px] font-bold text-brass-text">{t("عرض الفئة", "Open")}{rtl ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</span>
-                    </button>
-                    {list(menu.items.filter((x) => x.categoryId === c.id))}
-                    {i === 0 && cats.length > 1 ? <p className="px-4 pt-2 text-center text-[12px] text-muted">{t("اسحب يمين وشمال تنقّل بين الفئات", "Swipe sideways to move between categories")}</p> : null}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <>
-                <div className="flex items-baseline justify-between px-4 pb-2">
-                  <h2 className="text-[20px] font-black">{nm(cur.name)}</h2>
-                  <span className="text-[12px] text-muted"><span className="num">{items.length}</span> {t("صنف", "items")}</span>
-                </div>
-                {list(items)}
-              </>
-            )}
-            {pages.length > 1 ? (
-              // الأسهم وأسماء الفئات تحت القائمة اتشالت (Saqr 2026-12-26 21:49)، النقط بس والتنقل بالسوايب أو شريط الفئات
-              <div className="flex justify-center px-4 pt-3">
-                <span className="flex gap-1" aria-hidden>{pages.map((c) => <span key={c.id} className={cn("h-1.5 rounded-full transition-all duration-300", c.id === cur.id ? "w-5 bg-brass" : "w-1.5 bg-line")} />)}</span>
-              </div>
+        ) : (
+          <>
+            {picks.length ? (
+              <section id={`sec-${PICKS}`} className="scroll-mt-4">
+                {head(secs.find((x) => x.id === PICKS)!, t("أصناف بيحبها الزباين وهتعجبك", "Customer favourites you'll love"))}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-5 px-4">{picks.map((i) => <PickCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+              </section>
             ) : null}
-          </section>
-        ) : null}
+            {offers.length ? (
+              <section id={`sec-${OFFERS}`} className="bg-surface-2/70 py-4">
+                {head({ name: t("العروض", "Offers") })}
+                <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 pb-1">{offers.map((i) => <OfferCard key={i.id} i={i} n={qtyOf(i.id)} t={t} lang={lang} money={money} onPick={onPick} />)}</div>
+              </section>
+            ) : null}
+            {cats.map((c) => (
+              <section key={c.id} id={`sec-${c.id}`}>
+                {head({ name: nm(c.name) })}
+                {list(menu.items.filter((x) => x.categoryId === c.id))}
+              </section>
+            ))}
+          </>
+        )}
         <ShopFooter />
       </main>
+
+      <Dialog open={open} onClose={() => setOpen(false)} size="md" title={t("الفئات", "Categories")}>
+        <div className="grid" dir={rtl ? "rtl" : "ltr"}>
+          {secs.map((c) => {
+            const n = c.id === PICKS ? picks.length : c.id === OFFERS ? offers.length : menu.items.filter((i) => i.categoryId === c.id).length;
+            return (
+              <button key={c.id} type="button" onClick={() => goTo(c.id)} className={cn("flex min-h-12 items-center justify-between gap-3 border-b border-line px-1 text-start text-[15px] font-bold last:border-0", cur === c.id && "text-brass-text")}>
+                <span className="flex items-center gap-1.5">{c.name}{c.fire ? <Flame className="size-4 fill-[#ff7a1a] text-[#ff7a1a]" /> : null}</span>
+                <span className="num text-[13px] font-semibold text-muted">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Dialog>
     </>
+  );
+}
+const Menu3 = () => <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
+
+/** زرار الكارت (زي الصور): + للصنف اللي بيتضاف على طول، وسهم للصنف اللي بيتخصّص، والعدد لو في السلة */
+function CardBtn({ i, n, onPick, className }: { i: MenuItem; n: number; onPick: (i: MenuItem) => void; className?: string }) {
+  const custom = useContext(CustomCtx)(i);
+  const quick = useContext(QuickCtx);
+  const rtl = typeof document !== "undefined" && document.documentElement.dir !== "ltr";
+  return (
+    <button type="button" aria-label={custom ? "اختار" : "ضيف"} onClick={(e) => { e.stopPropagation(); (custom || !quick ? onPick : quick)(i); }}
+      className={cn("grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-[0_2px_8px_rgba(0,0,0,.18)] transition-transform active:scale-90", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text", className)}>
+      {n ? <span className="num">{n}</span> : custom ? (rtl ? <ChevronLeft className="size-5" strokeWidth={2.6} /> : <ChevronRight className="size-5" strokeWidth={2.6} />) : <Plus className="size-5" strokeWidth={2.6} />}
+    </button>
+  );
+}
+const tapProps = (go: () => void, off?: boolean) => ({
+  role: "button" as const, tabIndex: off ? -1 : 0, "aria-disabled": off || undefined,
+  onClick: () => { if (!off) go(); },
+  onKeyDown: (e: React.KeyboardEvent) => { if (!off && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); } },
+});
+function Prices({ i, money, big }: { i: MenuItem; money: (u: number) => string; big?: boolean }) {
+  const k = useContext(LookCtx);
+  if (k.price === false) return null;
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span className={cn("num font-black", big ? "text-[15.5px]" : "text-[14.5px]", i.discount ? "bg-[linear-gradient(transparent_55%,color-mix(in_srgb,var(--sf-brass)_45%,transparent)_55%)]" : "")}>{money(i.price - (i.discount ?? 0))}</span>
+      {i.discount && offKind(k, "pct") !== "none" ? <s className="num text-[12.5px] text-faint">{money(i.price)}</s> : null}
+    </span>
+  );
+}
+/** «اختيارات على ذوقك»: صورة كبيرة والزرار عليها، الاسم والسعر تحت */
+function PickCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const photo = photoOf(i), off = !i.available;
+  return (
+    <div {...tapProps(() => onPick(i), off)} data-item={i.id} className={cn("flex cursor-pointer flex-col gap-2 text-start", off && "cursor-not-allowed opacity-55")}>
+      <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-2">
+        {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
+        {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
+      </span>
+      <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nmL(i.name, lang)}</span>
+      <Prices i={i} money={money} />
+    </div>
+  );
+}
+/** «العروض»: كارت صغير في شريط بالعرض وعليه «وفّر» */
+function OfferCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
+  const photo = photoOf(i);
+  return (
+    <div {...tapProps(() => onPick(i))} data-item={i.id} className="flex w-[132px] shrink-0 cursor-pointer flex-col gap-1.5 text-start">
+      <span className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-surface">
+        {photo ? <img src={photo} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-7 text-faint" /></span>}
+        <span className="absolute end-1.5 top-1.5 rounded-md bg-[#d7f53b] px-1.5 py-0.5 text-[11px] font-black text-[#111]">{t("وفّر", "Save")} <span className="num">{money(i.discount ?? 0)}</span></span>
+        <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-1.5 start-1.5 h-8 min-w-8" />
+      </span>
+      <span className="line-clamp-1 text-[13.5px] font-bold">{nmL(i.name, lang)}</span>
+      <Prices i={i} money={money} />
+    </div>
   );
 }
 
@@ -997,40 +1099,40 @@ function Badges({ i, t }: { i: MenuItem; t: T }) {
     </span>
   );
 }
-const AddBtn = ({ n, className }: { n: number; className?: string }) => (
-  <span className={cn("grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text", className)}>{n ? <span className="num">{n}</span> : <Plus className="size-5" strokeWidth={2.6} />}</span>
-);
 const photoOf = (i: MenuItem) => i.imageUrl ?? menuPhoto(i.name.ar);
 
-/** تصميم 1 «قائمة»: صورة جنب الاسم، وصف سطرين، الخصم نسبة */
+/** تصميم 1 «قائمة» (زي الصور، Saqr 2026-12-28): الاسم والوصف والسعر جنب الصورة، الزرار على الصورة، و«يمكن تخصيصه» تحتها */
 function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
   const nm = (x: unknown) => nmL(x, lang);
-  const photo = i.imageUrl ?? menuPhoto(i.name.ar);
+  const photo = photoOf(i);
   const off = !i.available;
   const k = useContext(LookCtx);
+  const custom = useContext(CustomCtx)(i);
   return (
-    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
-      className={cn("flex w-full items-stretch gap-3 px-4 py-3.5 text-start transition-colors", off ? "cursor-not-allowed" : "active:bg-surface-2")}>
+    <div {...tapProps(() => onPick(i), off)} data-item={i.id} aria-label={off ? `${nm(i.name)} · ${t("خلص", "Sold out")}` : undefined}
+      className={cn("flex w-full items-stretch gap-3 px-4 py-4 text-start transition-colors", off ? "cursor-not-allowed" : "cursor-pointer active:bg-surface-2")}>
       <span className={cn("flex min-w-0 flex-1 flex-col", off && "opacity-55")}>
         <span className="flex items-center gap-2">
-          <span className="text-[16px] font-bold leading-snug">{nm(i.name)}</span>
+          <span className="text-[15.5px] font-bold leading-snug">{nm(i.name)}</span>
           <OffTag i={i} def="pct" money={money} t={t} className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" />
         </span>
         <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span>
-        {k.desc !== false && nm(i.description) ? <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
+        {k.desc !== false && nm(i.description) ? <span className="mt-1 line-clamp-3 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
         <span className="mt-auto flex items-center gap-2 pt-2">
-          {k.price !== false ? <span className={cn("num text-[16px] font-black", off ? "text-muted" : "text-ink")}>{money(i.price - (i.discount ?? 0))}</span> : null}
-          {k.price !== false && i.discount && offKind(k, "pct") !== "none" ? <s className="num text-[13px] text-faint">{money(i.price)}</s> : null}
+          <Prices i={i} money={money} />
           {off ? <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11.5px] font-bold text-muted">{t("خلص", "Sold out")}</span> : null}
         </span>
       </span>
-      <span className={cn("relative shrink-0", k.photos === false && "self-end")}>
-        {k.photos === false ? null : photo ? <img src={photo} alt="" loading="lazy" className={cn("size-[104px] bg-surface-2 object-cover", k.imgShape === "circle" ? "rounded-full" : k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off && "opacity-50 grayscale")} /> : <span className="grid size-[104px] place-items-center rounded-2xl bg-surface-2"><ShoppingBag className="size-7 text-faint" /></span>}
-        {off ? null : (
-          <span className={cn("absolute -bottom-2 start-[-8px] grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text")}>{n ? <span className="num">{n}</span> : <Plus className="size-5" strokeWidth={2.6} />}</span>
-        )}
-      </span>
-    </button>
+      {k.photos === false ? (off ? null : <span className="self-end"><CardBtn i={i} n={n} onPick={onPick} /></span>) : (
+        <span className="flex shrink-0 flex-col items-center gap-1.5">
+          <span className="relative">
+            {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-[112px] bg-surface-2 object-cover", k.imgShape === "circle" ? "rounded-full" : k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off && "opacity-50 grayscale")} /> : <span className="grid size-[112px] place-items-center rounded-2xl bg-surface-2"><ShoppingBag className="size-7 text-faint" /></span>}
+            {off ? null : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
+          </span>
+          {custom && !off ? <span className="text-[11.5px] text-muted">{t("يمكن تخصيصه", "Customisable")}</span> : null}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -1041,12 +1143,12 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
   const off = !i.available;
   const k = useContext(LookCtx);
   return (
-    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
-      className={cn("flex flex-col overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off ? "cursor-not-allowed" : "active:scale-[.98]")}>
+    <div {...tapProps(() => onPick(i), off)} data-item={i.id}
+      className={cn("flex flex-col overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off ? "cursor-not-allowed" : "cursor-pointer active:scale-[.98]")}>
       <span className={cn("relative block aspect-square w-full", k.imgShape === "circle" ? "p-3" : "bg-surface-2")}>
         {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", k.imgShape === "circle" && "rounded-full bg-surface-2", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
         <OffTag i={i} def="amount" money={money} t={t} className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white" />
-        {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="absolute bottom-2 end-2" />}
+        {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
       </span>
       <span className={cn("flex flex-1 flex-col gap-1 p-2.5", off && "opacity-55")}>
         <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}</span>
@@ -1059,7 +1161,7 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           </span>
         ) : null}
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -1073,8 +1175,8 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
   const desc = k.desc !== false ? nm(i.description) : "";
   const badges = k.badges !== false && (isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id));
   return (
-    <button type="button" onClick={() => onPick(i)} disabled={off} data-item={i.id}
-      className={cn("block w-full overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-3xl", off ? "cursor-not-allowed" : "active:scale-[.99]")}>
+    <div {...tapProps(() => onPick(i), off)} data-item={i.id}
+      className={cn("block w-full overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-3xl", off ? "cursor-not-allowed" : "cursor-pointer active:scale-[.99]")}>
       <span className="relative block aspect-[16/10] w-full bg-surface-2">
         {photo ? <img src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-10 text-faint" /></span>}
         <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 to-transparent" />
@@ -1089,7 +1191,7 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
               </span>
             ) : null}
           </span>
-          {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <AddBtn n={n} className="size-11 shrink-0" />}
+          {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="size-11 shrink-0" />}
         </span>
       </span>
       {desc || badges ? (
@@ -1098,14 +1200,17 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
           {desc ? <span className="text-[13.5px] leading-relaxed text-muted">{desc}</span> : null}
         </span>
       ) : null}
-    </button>
+    </div>
   );
 }
 
-/** the item's option groups: required / pick one / up to N, options with a counter where they can be picked more than once */
-function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, money, onClose, onAdd }: {
+/** the item's option groups: required / pick one / up to N, options with a counter where they can be picked more than once.
+ *  شكل الصور (Saqr 2026-12-28): صورة كبيرة فوق، مجموعة الخيارات اللي ليها صور مربعات بالصور، الباقي سطور بدايرة/مربع/+،
+ *  «تم» لما المجموعة تكمل وبينزل للي بعدها، تنبيه لما يعدّي الحد، والزرار مستني لحد ما تكمل، و«بيتطلب معاه» تحت */
+function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, money, onClose, onAdd, photoFor, together, onQuick }: {
   item: MenuItem | null; groups: ModifierGroup[]; mods: Modifier[]; offMods?: string[]; hidden?: Set<string>; t: T; lang: Lang; money: (u: number) => string;
   onClose: () => void; onAdd: (mods: { m: Modifier; qty: number }[], qty: number, notes: string) => void;
+  photoFor?: (m: Modifier) => string | null; together?: MenuItem[]; onQuick?: (i: MenuItem) => void;
 }) {
   const nm = (n: unknown) => nmL(n, lang);
   const mods = useMemo(() => { const off = new Set(offMods ?? []); return modsIn.filter((m) => !off.has(m.id)); }, [modsIn, offMods]);
@@ -1113,7 +1218,12 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, mon
   const [picked, setPicked] = useState<Record<string, Record<string, number>>>({});
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
   const [tried, setTried] = useState(false);
+  const [warn, setWarn] = useState("");
+  const [last, setLast] = useState<{ g: string; n: number } | null>(null);
+  const [extra, setExtra] = useState<Record<string, number>>({});
+  const refs = useRef<Record<string, HTMLFieldSetElement | null>>({});
   useEffect(() => {
     if (!item) return;
     const init: Record<string, Record<string, number>> = {};
@@ -1126,21 +1236,29 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, mon
     setPicked(init);
     setQty(1);
     setNotes("");
+    setNoteOpen(false);
     setTried(false);
+    setWarn("");
+    setLast(null);
+    setExtra({});
   }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!warn) return; const id = setTimeout(() => setWarn(""), 2200); return () => clearTimeout(id); }, [warn]);
   const total = (gid: string) => Object.values(picked[gid] ?? {}).reduce((a, b) => a + b, 0);
   const limitOf = (m: Modifier) => m.maxQty ?? 1;
-  const tap = (g: ModifierGroup, m: Modifier) => setPicked((p) => {
-    const cur = { ...(p[g.id] ?? {}) };
+  const tooMany = (g: ModifierGroup) => setWarn(g.max === 2 ? t("تقدر تختار اتنين بس كحد أقصى", "You can pick up to 2") : `${t("تقدر تختار", "You can pick up to")} ${g.max} ${t("بس كحد أقصى", "")}`.trim());
+  const tap = (g: ModifierGroup, m: Modifier) => {
+    const cur = { ...(picked[g.id] ?? {}) };
     const n = cur[m.id] ?? 0;
     const lim = limitOf(m);
-    if (g.max === 1 && lim === 1) return { ...p, [g.id]: n && !groupNeed(g) ? {} : { [m.id]: 1 } };
-    if (lim === 1 && n) { delete cur[m.id]; return { ...p, [g.id]: cur }; }
-    if (lim !== 0 && n >= lim) return p;
-    if (g.max > 0 && total(g.id) >= g.max) return g.max === 1 ? { ...p, [g.id]: { [m.id]: 1 } } : p;
-    cur[m.id] = n + 1;
-    return { ...p, [g.id]: cur };
-  });
+    let next: Record<string, number> | null = null;
+    if (g.max === 1 && lim === 1) next = n && !groupNeed(g) ? {} : { [m.id]: 1 };
+    else if (lim === 1 && n) { delete cur[m.id]; next = cur; }
+    else if (lim !== 0 && n >= lim) return setWarn(`${t("أقصى عدد من", "Max for")} ${nm(m.name)}: ${lim}`);
+    else if (g.max > 0 && total(g.id) >= g.max) { if (g.max === 1) next = { [m.id]: 1 }; else return tooMany(g); }
+    else { cur[m.id] = n + 1; next = cur; }
+    setPicked((p) => ({ ...p, [g.id]: next! }));
+    setLast({ g: g.id, n: Date.now() });
+  };
   const less = (g: ModifierGroup, m: Modifier) => setPicked((p) => {
     const cur = { ...(p[g.id] ?? {}) };
     if ((cur[m.id] ?? 0) <= 1) delete cur[m.id]; else cur[m.id] -= 1;
@@ -1149,59 +1267,159 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, mon
   const chosen = itemGroups.flatMap((g) => Object.entries(picked[g.id] ?? {}).map(([id, q]) => ({ m: mods.find((x) => x.id === id)!, qty: q })).filter((x) => x.m));
   // الحد الأدنى (Saqr 2026-12-27): للمجموعة، ولكل خيار اتختار مهما كان نوعه (زي الكاشير)
   const short = (g: ModifierGroup) => total(g.id) < groupNeed(g) || Object.entries(picked[g.id] ?? {}).some(([id, q]) => q > 0 && q < (mods.find((m) => m.id === id)?.minQty ?? 0));
+  const full = (g: ModifierGroup) => !short(g) && groupNeed(g) > 0 && (g.max > 0 ? total(g.id) >= g.max : true);
+  const shown = (g: ModifierGroup) => mods.some((m) => m.groupId === g.id && !hidden?.has(m.id));
   const missing = itemGroups.filter(short);
+  // لما مجموعة مطلوبة تكمل بينزل للمجموعة اللي لسه ناقصة بعدها
+  useEffect(() => {
+    if (!last) return;
+    const k = itemGroups.findIndex((g) => g.id === last.g);
+    const g = itemGroups[k];
+    if (!g || !full(g)) return;
+    const next = itemGroups.slice(k + 1).find((x) => shown(x) && short(x));
+    const el = next ? refs.current[next.id] : null;
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 220);
+  }, [last?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = item ? unitPrice(item, chosen) : 0;
+  const before = item && item.discount ? unitPrice({ ...item, discount: 0 }, chosen) : 0;
   const submit = () => {
     setTried(true);
-    if (missing.length) return;
+    if (missing.length) { refs.current[missing[0].id]?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     onAdd(chosen, qty, notes.trim());
+    for (const [id, n] of Object.entries(extra)) { const it = together?.find((x) => x.id === id); if (it && n > 0) for (let k = 0; k < n; k++) onQuick?.(it); }
   };
   const dir = lang === "en" ? "ltr" : "rtl";
+  const photo = item ? photoOf(item) : null;
+  const tog = (together ?? []).filter((x) => x.id !== item?.id).slice(0, 8);
   return (
-    <Dialog open={!!item} onClose={onClose} size="lg" title={item ? nm(item.name) : ""} description={item ? nm(item.description) || undefined : undefined}
+    <Dialog open={!!item} onClose={onClose} size="lg" title={item ? nm(item.name) : ""}
       footer={
-        <div className="flex w-full items-center gap-3" dir={dir}>
-          <Stepper qty={qty} onMinus={() => setQty((q) => Math.max(1, q - 1))} onPlus={() => setQty((q) => Math.min(50, q + 1))} t={t} />
-          <Button size="lg" className="flex-1" onClick={submit}>{t("ضيف للسلة", "Add to cart")} · <span className="num">{money(unit * qty)}</span></Button>
+        <div className="grid w-full gap-2" dir={dir}>
+          {missing.length ? <p className="text-center text-[12.5px] font-semibold text-muted">{t("كمّل باقي الاختيارات عشان تضيفه للسلة", "Complete the choices to add it to your cart")}</p> : null}
+          <div className="flex w-full items-center gap-3">
+            <Stepper qty={qty} onMinus={() => setQty((q) => Math.max(1, q - 1))} onPlus={() => setQty((q) => Math.min(50, q + 1))} t={t} />
+            <button type="button" onClick={submit} className={cn("flex h-12 flex-1 items-center justify-between gap-2 rounded-2xl px-4 font-black transition-colors", missing.length ? "bg-surface-3 text-muted" : "bg-brass text-brass-ink shadow-sf")}>
+              <span>{t("ضيف للسلة", "Add to cart")}</span>
+              <span className="grid text-end leading-tight">
+                {before ? <s className="num text-[11.5px] font-semibold opacity-70">{money(before * qty)}</s> : null}
+                <span className="num text-[15px]">{money(unit * qty)}</span>
+              </span>
+            </button>
+          </div>
         </div>
       }>
-      <div className="grid gap-5" dir={dir}>
-        {item && (item.imageUrl ?? menuPhoto(item.name.ar)) ? <img src={item.imageUrl ?? menuPhoto(item.name.ar) ?? undefined} alt="" className="h-44 w-full rounded-2xl object-cover" /> : null}
+      <div className="relative grid gap-5" dir={dir}>
+        {warn ? <div className="sticky top-0 z-10 -mb-3 flex items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-[13.5px] font-bold text-bg shadow-sf-lg" role="alert">⚠️ {warn}</div> : null}
+        {photo ? <img src={photo} alt="" className="-mx-1 h-52 w-[calc(100%+8px)] max-w-none rounded-2xl object-cover" /> : null}
+        {item && nm(item.description) ? <p className="-mt-2 text-[13.5px] leading-relaxed text-muted">{nm(item.description)}</p> : null}
         {itemGroups.map((g) => {
           const bad = tried && short(g);
-          if (!mods.some((m) => m.groupId === g.id && !hidden?.has(m.id))) return null;
+          if (!shown(g)) return null;
+          const list = mods.filter((m) => m.groupId === g.id && !hidden?.has(m.id));
+          const pics = photoFor ? list.map((m) => photoFor(m)) : [];
+          const tiles = pics.filter(Boolean).length >= Math.max(2, Math.ceil(list.length / 2));
+          const need = groupNeed(g);
+          const done = full(g);
+          const sub = need && g.max > 1 && need === g.max ? `${t("اختار", "Pick")} ${g.max}` : g.max === 1 ? t("اختار 1", "Pick 1") : g.max > 1 ? `${t("اختار لحد", "Pick up to")} ${g.max}` : t("اختار من القائمة", "Choose from the list");
           return (
-            <fieldset key={g.id} className={cn("-mx-2 rounded-2xl p-2", bad && "bg-danger-soft/50 ring-2 ring-danger/40")}>
-              <legend className="flex w-full items-center gap-2 text-[15px] font-bold">
-                {nm(g.name)}
-                <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-bold", groupNeed(g) ? "bg-brass/20 text-ink" : "bg-surface-2 text-muted")}>{groupNeed(g) ? t("مطلوب", "Required") : t("اختياري", "Optional")}</span>
-                <span className="text-[12px] font-medium text-muted">{g.max === 1 ? t("اختار واحد", "Pick one") : g.max > 1 ? `${t("لحد", "Up to")} ${g.max}` : ""}</span>
+            <fieldset key={g.id} ref={(el) => { refs.current[g.id] = el; }} className={cn("-mx-2 scroll-mt-2 rounded-2xl p-2", bad && "bg-danger-soft/50 ring-2 ring-danger/40")}>
+              <legend className="flex w-full items-start justify-between gap-2">
+                <span className="grid">
+                  <span className="text-[16px] font-black">{nm(g.name)}</span>
+                  <span className={cn("text-[12.5px]", done ? "font-bold text-ok" : "text-muted")}>{done ? <span className="inline-flex items-center gap-1"><Check className="size-3.5" strokeWidth={3} />{t("تم", "Done")}</span> : sub}</span>
+                </span>
+                <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-[11.5px] font-bold", need ? (done ? "bg-ok/15 text-ok" : "bg-ink text-bg") : "bg-surface-2 text-muted")}>{need ? t("مطلوب", "Required") : t("اختياري", "Optional")}</span>
               </legend>
-              <div className="mt-2 grid gap-2">
-                {mods.filter((m) => m.groupId === g.id && !hidden?.has(m.id)).map((m) => {
-                  const n = picked[g.id]?.[m.id] ?? 0;
-                  const counter = limitOf(m) !== 1;
-                  const p = m.price - (m.discount ?? 0);
-                  return (
-                    <div key={m.id} className="relative">
-                      <button type="button" disabled={!m.available} onClick={() => tap(g, m)} aria-pressed={n > 0}
-                        className={cn("flex min-h-[52px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start disabled:opacity-40", n ? "border-brass bg-brass/10" : "border-line bg-surface")}>
-                        <span className={cn("num grid size-6 shrink-0 place-items-center border-2 text-[12px] font-black", g.max === 1 && !counter ? "rounded-full" : "rounded-md", n ? "border-brass bg-brass text-brass-ink" : "border-line-strong")}>
-                          {n ? (counter ? n : <Check className="size-4" strokeWidth={3} />) : null}
-                        </span>
-                        <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
-                        {p ? <span className="num text-[13px] text-muted">+{money(p * Math.max(n, 1))}</span> : null}
-                        {counter && n ? <span className="w-9" /> : null}
-                      </button>
-                      {counter && n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg border border-line bg-surface text-[18px] font-bold">−</button> : null}
-                    </div>
-                  );
-                })}
-              </div>
+              {tiles ? (
+                <div className="mt-3 grid grid-cols-3 gap-2.5">
+                  {list.map((m, k) => {
+                    const n = picked[g.id]?.[m.id] ?? 0;
+                    const counter = limitOf(m) !== 1;
+                    const p = m.price - (m.discount ?? 0);
+                    const ph = pics[k];
+                    return (
+                      <div key={m.id} className="relative">
+                        <button type="button" disabled={!m.available} onClick={() => tap(g, m)} aria-pressed={n > 0} className="grid w-full gap-1 text-start disabled:opacity-40">
+                          <span className={cn("relative block aspect-square overflow-hidden rounded-2xl border-2 bg-surface-2 transition-colors", n ? "border-ink" : "border-transparent")}>
+                            {ph ? <img src={ph} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center"><UtensilsCrossed className="size-6 text-faint" /></span>}
+                            <span className={cn("num absolute start-1.5 top-1.5 grid size-5 place-items-center border-2 text-[11px] font-black", g.max === 1 && !counter ? "rounded-full" : "rounded-md", n ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface")}>
+                              {n ? (counter ? n : <Check className="size-3.5" strokeWidth={3} />) : null}
+                            </span>
+                          </span>
+                          <span className="line-clamp-2 text-[12.5px] font-semibold leading-snug">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
+                          {p ? <span className="num text-[11.5px] text-muted">+{money(p * Math.max(n, 1))}</span> : null}
+                        </button>
+                        {counter && n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-surface text-[16px] font-bold shadow-sf">−</button> : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mt-2 divide-y divide-line">
+                  {list.map((m) => {
+                    const n = picked[g.id]?.[m.id] ?? 0;
+                    const counter = limitOf(m) !== 1;
+                    const p = m.price - (m.discount ?? 0);
+                    const round = g.max === 1 && !counter;
+                    return (
+                      <div key={m.id} className="flex min-h-[54px] items-center gap-3 py-1.5">
+                        <button type="button" disabled={!m.available} onClick={() => tap(g, m)} aria-pressed={n > 0} className="flex min-h-11 flex-1 items-center gap-3 text-start disabled:opacity-40">
+                          <span className="flex-1 text-[14.5px] font-semibold">{nm(m.name)}{!m.available ? ` (${t("خلص", "sold out")})` : ""}</span>
+                          {p ? <span className="num text-[13px] text-muted">+{money(p * Math.max(n, 1))}</span> : null}
+                          {counter ? null : (
+                            <span className={cn("grid size-6 shrink-0 place-items-center border-2", round ? "rounded-full" : "rounded-md", n ? "border-ink bg-ink text-bg" : "border-line-strong")}>
+                              {n ? (round ? <span className="size-2.5 rounded-full bg-bg" /> : <Check className="size-4" strokeWidth={3} />) : null}
+                            </span>
+                          )}
+                        </button>
+                        {counter ? (
+                          n ? (
+                            <span className="flex shrink-0 items-center gap-1 rounded-full border border-line p-0.5">
+                              <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => less(g, m)} className="grid size-8 place-items-center rounded-full"><Minus className="size-4" /></button>
+                              <span className="num w-5 text-center text-[14px] font-black">{n}</span>
+                              <button type="button" aria-label={t("زوّد", "More")} onClick={() => tap(g, m)} className="grid size-8 place-items-center rounded-full"><Plus className="size-4" /></button>
+                            </span>
+                          ) : <button type="button" disabled={!m.available} aria-label={t("ضيف", "Add")} onClick={() => tap(g, m)} className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-brass-text disabled:opacity-40"><Plus className="size-4" strokeWidth={2.6} /></button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </fieldset>
           );
         })}
-        <Textarea label={t("ملاحظة على الصنف (اختياري)", "Note for this item (optional)")} value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 200))} className="min-h-16" />
+        {tog.length && onQuick ? (
+          <section className="-mx-5 grid gap-2 bg-surface-2/80 px-5 py-4">
+            <span className="grid"><span className="text-[16px] font-black">{t("بيتطلب معاه", "Often ordered together")}</span><span className="text-[12.5px] text-muted">{t("عادةً الزباين بيطلبوا الأصناف دي كمان", "Customers usually add these too")}</span></span>
+            <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5">
+              {tog.map((x) => {
+                const n = extra[x.id] ?? 0;
+                const ph = photoOf(x);
+                return (
+                  <div key={x.id} className="grid w-24 shrink-0 gap-1">
+                    <span className="relative block aspect-square overflow-hidden rounded-2xl bg-surface">
+                      {ph ? <img src={ph} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-6 text-faint" /></span>}
+                      <button type="button" aria-label={t("ضيف", "Add")} onClick={() => setExtra((e) => ({ ...e, [x.id]: Math.min(20, (e[x.id] ?? 0) + 1) }))}
+                        className={cn("num absolute bottom-1.5 end-1.5 grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[13px] font-black shadow-sf", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text")}>{n || <Plus className="size-4" strokeWidth={2.6} />}</button>
+                      {n ? <button type="button" aria-label={t("شيل واحد", "Remove one")} onClick={() => setExtra((e) => ({ ...e, [x.id]: Math.max(0, (e[x.id] ?? 0) - 1) }))} className="absolute start-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-surface text-[16px] font-bold shadow-sf">−</button> : null}
+                    </span>
+                    <span className="line-clamp-1 text-[12px] font-bold">{nm(x.name)}</span>
+                    <span className="num text-[11.5px] text-muted">{money(x.price - (x.discount ?? 0))}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+        {noteOpen || notes ? (
+          <Textarea label={t("ملاحظة على الصنف (اختياري)", "Note for this item (optional)")} value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 200))} className="min-h-16" autoFocus={noteOpen && !notes} />
+        ) : (
+          <button type="button" onClick={() => setNoteOpen(true)} className="flex min-h-11 items-center justify-between gap-2 border-y border-line text-start">
+            <span className="flex items-center gap-2 text-[14px] font-semibold"><MessageCircle className="size-4 text-muted" />{t("عندك طلبات خاصة؟", "Any special requests?")}</span>
+            <span className="text-[13px] font-bold text-brass-text underline underline-offset-4">{t("ضيف ملاحظة", "Add a note")}</span>
+          </button>
+        )}
       </div>
     </Dialog>
   );

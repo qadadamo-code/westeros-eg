@@ -1,6 +1,6 @@
 /** التسويق > الطلب أونلاين: تشغيل اللينك، التوصيل والاستلام، الفرع وقنوات البيع، أقل طلب، الفئات، الدفع، وخصم أول طلب. */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Globe, Share2, UserRound, LayoutGrid } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Globe, Share2, UserRound, LayoutGrid, Flame, Search, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useDbNow, useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -189,6 +189,7 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
         <DesignEditor design={editDesign} onClose={() => setEditDesign(null)} current={o.design ?? "list"} look={look} setLook={setLook} readOnly={readOnly} items={menu.items}
           brand={o.brand?.color ?? null} onUse={(d) => void put({ design: d })} />
       </Card>
+      <PicksCard ids={o.picks ?? []} items={menu.items} readOnly={readOnly} onChange={(picks) => void put({ picks })} />
       <SeasonCard look={look} setLook={setLook} readOnly={readOnly} cover={o.cover ?? null} />
       <Card className="grid gap-3 p-4">
         <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. لو ولا فئة ظاهرة بالعين، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
@@ -413,6 +414,50 @@ function SeasonCard({ look, setLook, readOnly, cover }: { look: MenuLook; setLoo
             <span className="relative mt-2 size-14 shrink-0 rounded-full bg-line"><span className="absolute inset-[3px] rounded-full border-2 border-surface bg-surface-3" /><SeasonHat k={shown.key} w={56} shape="circle" /></span>
           </div>
           <div className="grid gap-2 p-3">{[0, 1].map((i) => <div key={i} className="h-16 rounded-2xl bg-surface shadow-sf" />)}</div>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/** «اختيارات على ذوقك» أول المنيو (Saqr 2026-12-28): تلقائي = الأكثر طلباً آخر 30 يوم، أو المطعم يختار الأصناف ويرتّبها */
+function PicksCard({ ids, items, readOnly, onChange }: { ids: string[]; items: { id: string; name: { ar: string; en?: string }; available: boolean }[]; readOnly: boolean; onChange: (ids: string[]) => void }) {
+  const [manual, setManual] = useState(ids.length > 0);
+  const [q, setQ] = useState("");
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const chosen = ids.filter((id) => byId.has(id));
+  const hits = q.trim() ? items.filter((i) => !chosen.includes(i.id) && (i.name.ar.includes(q.trim()) || (i.name.en ?? "").toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 12) : [];
+  const move = (k: number, d: number) => { const n = [...chosen]; [n[k], n[k + d]] = [n[k + d], n[k]]; onChange(n); };
+  return (
+    <Card className="grid gap-3 p-4">
+      <Head icon={<Flame />} title="اختيارات على ذوقك 🔥" help="أول قسم في المنيو على الموقع: صنفين جنب بعض بصور كبيرة. تلقائي = أكتر 6 أصناف اتطلبت آخر 30 يوم (ولو السيستم لسه جديد: أول صنف بصورة من كل فئة). أو اختار الأصناف بنفسك ورتّبها (لحد 10)." />
+      <div className="grid gap-2 sm:grid-cols-2">
+        {([[false, "تلقائي", "الأكثر طلباً آخر 30 يوم، بيتغير لحاله"], [true, "أنا أختار", "الأصناف اللي تختارها بالترتيب اللي بدك إياه"]] as const).map(([m, title, body]) => (
+          <button key={title} type="button" disabled={readOnly} onClick={() => { setManual(m); if (!m && ids.length) onChange([]); }}
+            className={cn("grid gap-0.5 rounded-2xl border p-3 text-start", manual === m ? "border-primary bg-primary/10" : "border-line bg-surface-2")}>
+            <span className="flex items-center gap-1.5 text-[14px] font-black">{manual === m ? <Check className="size-4 text-primary" /> : null}{title}</span>
+            <span className="text-[12px] text-muted">{body}</span>
+          </button>
+        ))}
+      </div>
+      {manual ? (
+        <div className="grid gap-2">
+          {chosen.map((id, k) => (
+            <div key={id} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
+              <span className="num w-6 text-center text-[12px] font-bold text-muted">{k + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{byId.get(id)?.name.ar}{byId.get(id)?.available === false ? <span className="ms-1 text-[11.5px] text-danger">(مقفول)</span> : null}</span>
+              <button type="button" aria-label="لفوق" disabled={readOnly || k === 0} onClick={() => move(k, -1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronUp className="size-4" /></button>
+              <button type="button" aria-label="لتحت" disabled={readOnly || k === chosen.length - 1} onClick={() => move(k, 1)} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30"><ChevronDown className="size-4" /></button>
+              <button type="button" aria-label="شيل" disabled={readOnly} onClick={() => onChange(chosen.filter((x) => x !== id))} className="grid size-9 place-items-center rounded-lg border border-line text-danger"><X className="size-4" /></button>
+            </div>
+          ))}
+          {chosen.length < 10 && !readOnly ? (
+            <>
+              <Input icon={<Search />} placeholder="ابحث عن صنف تضيفه" value={q} onChange={(e) => setQ(e.target.value)} />
+              {hits.length ? <div className="flex flex-wrap gap-1.5">{hits.map((i) => <button key={i.id} type="button" onClick={() => { onChange([...chosen, i.id]); setQ(""); }} className="min-h-9 rounded-xl border border-line bg-surface px-3 text-[13px] font-semibold hover:border-primary">+ {i.name.ar}</button>)}</div> : null}
+            </>
+          ) : null}
+          {!chosen.length ? <p className="text-[12.5px] text-muted">لحد ما تختار، الموقع بيعرض التلقائي.</p> : null}
         </div>
       ) : null}
     </Card>
