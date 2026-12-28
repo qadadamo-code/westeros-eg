@@ -3,13 +3,15 @@
  * days, worked out from the batch dates; the lot to take first is marked «اصرف الأول».
  */
 import { useMemo, useState } from "react";
-import { AlarmClock, ArrowDownToLine, CalendarX2, CheckCircle2, Clock, Hourglass, Warehouse as WarehouseIcon } from "lucide-react";
+import { AlarmClock, ArrowDownToLine, CalendarX2, Trash2, CheckCircle2, Clock, Hourglass, Warehouse as WarehouseIcon } from "lucide-react";
 import { useLive } from "@/data/hooks";
-import { Badge, Card, CardHeader, EmptyState, Select, Skeleton } from "@/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, Select, Skeleton } from "@/ui";
 import { cn } from "@/lib/cn";
 import { fmtDay, lineUnit, num, toLine } from "../lib";
 import { useCc, type Cc } from "../useCc";
 import { whName } from "./Moves";
+import { WasteDialog } from "./Waste";
+import { useArea } from "../useAccess";
 import { addDays, daysLeft, EXPIRY_STATE, expiryState, firstOut, lotsLeft, lotsOf, type ExpiryState, type Lot } from "./expiry";
 
 export const todayCairo = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
@@ -31,6 +33,8 @@ export default function Expiry() {
   const today = todayCairo();
   const [wh, setWh] = useState("");
   const [only, setOnly] = useState<ExpiryState | "">("");
+  const area = useArea();
+  const [waste, setWaste] = useState<Lot | null>(null);
   const rows = useMemo(() => {
     const view = new Set(cc.viewWarehouses.map((l) => l.id));
     return lots
@@ -72,7 +76,7 @@ export default function Expiry() {
               <section key={locId} className="grid gap-2">
                 <h4 className="flex items-center gap-2 text-[14px] font-bold"><WarehouseIcon className="size-4 text-brass-text" />{loc ? whName(cc, loc) : "—"}<span className="num text-[12.5px] font-normal text-muted">· {list.length}</span></h4>
                 <ul className="grid gap-2">
-                  {list.map((r) => <LotRow key={r.key} cc={cc} lot={r} state={r.state} today={today} first={firstOut(lots, r.itemId, r.locationId)?.key === r.key} />)}
+                  {list.map((r) => <LotRow key={r.key} cc={cc} lot={r} state={r.state} today={today} first={firstOut(lots, r.itemId, r.locationId)?.key === r.key} onWaste={area.add && r.state === "expired" ? () => setWaste(r) : undefined} />)}
                 </ul>
               </section>
             );
@@ -81,11 +85,16 @@ export default function Expiry() {
           )}
         </div>
       </Card>
+      {/* «سجّل هالك» على الصنف المنتهي (Saqr 2026-12-28): الهالك بيفتح جاهز بالصنف والكمية والسبب */}
+      {waste ? (() => {
+        const item = cc.itemById.get(waste.itemId);
+        return <WasteDialog cc={cc} locationId={waste.locationId} onClose={() => setWaste(null)} preset={{ itemId: waste.itemId, qty: item ? toLine(waste.left, item) : waste.left, reason: "expired" }} />;
+      })() : null}
     </div>
   );
 }
 
-function LotRow({ cc, lot, state, today, first }: { cc: Cc; lot: Lot; state: ExpiryState; today: string; first: boolean }) {
+function LotRow({ cc, lot, state, today, first, onWaste }: { cc: Cc; lot: Lot; state: ExpiryState; today: string; first: boolean; onWaste?: () => void }) {
   const item = cc.itemById.get(lot.itemId);
   const d = lot.expires ? daysLeft(lot.expires, today) : null;
   const left = d == null ? "" : d < 0 ? `انتهى من ${-d} يوم` : d === 0 ? "آخر يوم النهارده" : d === 1 ? "باقي يوم" : `باقي ${d} أيام`;
@@ -110,6 +119,7 @@ function LotRow({ cc, lot, state, today, first }: { cc: Cc; lot: Lot; state: Exp
           <span className="block text-[12px] text-muted">{left}</span>
         </span>
       </span>
+      {onWaste ? <Button size="sm" variant="danger-soft" className="justify-self-start" icon={<Trash2 />} onClick={onWaste}>سجّل هالك</Button> : null}
     </li>
   );
 }

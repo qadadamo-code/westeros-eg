@@ -98,14 +98,14 @@ export default function Waste() {
 }
 
 /** سجّل هالك: the item, how much, why (big coloured buttons) and a photo if wanted */
-export function WasteDialog({ cc, onClose, locationId }: { cc: Cc; onClose: () => void; locationId?: string }) {
+export function WasteDialog({ cc, onClose, locationId, preset }: { cc: Cc; onClose: () => void; locationId?: string; preset?: { itemId: string; qty: number; reason: WasteReason } }) {
   const db = useDb();
   const { toast } = useToast();
   const [where, setWhere] = useState(locationId ?? cc.viewWarehouses[0]?.id ?? "");
-  const [itemId, setItemId] = useState("");
+  const [itemId, setItemId] = useState(preset?.itemId ?? "");
   const [q, setQ] = useState("");
-  const [qty, setQty] = useState("");
-  const [reason, setReason] = useState<WasteReason | "">("");
+  const [qty, setQty] = useState(preset ? String(Math.round(preset.qty * 1000) / 1000) : "");
+  const [reason, setReason] = useState<WasteReason | "">(preset?.reason ?? "");
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
