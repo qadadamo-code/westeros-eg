@@ -31,7 +31,7 @@ export function TopBar({ title }: { title?: string }) {
   const atHome = loc2.pathname === "/home" || loc2.pathname === "/";
   const back = () => (loc2.key !== "default" && window.history.length > 1 ? nav(-1) : nav("/home"));
   return (
-    <header className="sticky top-0 z-40 px-3 pt-3 md:px-5">
+    <header className="sticky top-0 z-40 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:px-5">
       <div className="sf-glass flex h-[60px] items-center gap-2 rounded-[22px] px-3 md:px-5">
         {/* phone: brand + branch */}
         <div className="flex min-w-0 items-center gap-2.5 md:hidden">

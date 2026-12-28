@@ -120,7 +120,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
       {open ? (
         <HotkeyScope>
           <EscToClose onClose={dismissible ? onClose : () => {}} />
-          <div className={cn("fixed inset-0 z-[80] flex", mode === "center" ? "items-center justify-center p-4" : mode === "bottom" ? "items-end" : "justify-end")}>
+          <div className={cn("fixed inset-0 z-[80] flex", mode === "center" ? "items-center justify-center p-4" : mode === "bottom" ? "items-end pt-[env(safe-area-inset-top)]" : "justify-end pt-[env(safe-area-inset-top)]")}>
             <motion.div
               className="absolute inset-0 bg-[var(--sf-overlay)] backdrop-blur-[2px]"
               initial={{ opacity: 0 }}

@@ -59,7 +59,7 @@ export function LockOverlay() {
   };
 
   return createPortal(
-    <div data-lock-cover role="dialog" aria-modal="true" aria-label={t("toast.locked")} className="fixed inset-0 z-[2147483000] flex flex-col items-center overflow-y-auto bg-bg px-4 py-8">
+    <div data-lock-cover role="dialog" aria-modal="true" aria-label={t("toast.locked")} className="fixed inset-0 z-[2147483000] flex flex-col items-center overflow-y-auto bg-bg px-4 py-8 pt-[calc(env(safe-area-inset-top)+2rem)]">
       <HotkeyScope>
         <div className="my-auto flex w-full max-w-sm flex-col items-center">
           <Mark className="mb-6 size-10" />

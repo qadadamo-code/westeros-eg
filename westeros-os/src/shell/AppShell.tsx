@@ -151,7 +151,7 @@ function MainShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {wide ? null : <TopBar title={title} />}
         <PlanetPageArea>
-        <main id="main" tabIndex={-1} className={wide ? "flex-1 px-1.5 pt-1.5 pb-2 outline-none" : "flex-1 px-4 pt-5 pb-10 outline-none md:px-6 md:pt-6 md:pb-10 xl:px-8"}>
+        <main id="main" tabIndex={-1} className={wide ? "flex-1 px-1.5 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2 outline-none" : "flex-1 px-4 pt-5 pb-10 outline-none md:px-6 md:pt-6 md:pb-10 xl:px-8"}>
           {/* keyed entrance only: an exit animation would re-render the NEW route inside the old wrapper */}
           <motion.div key={loc.pathname.split("/")[1]} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 34 }}>
               <ErrorBoundary lang={lang} resetKey={loc.pathname}>
