@@ -19,6 +19,7 @@ import { kpis } from "./statements";
 import { Tiles, useFilter } from "./Summaries";
 import { fmt, GroupTitle } from "./ui";
 import { useFinance } from "./useFinance";
+import { flatLines } from "@/modules/inventory/saleLines";
 
 const pc = (bp: number | null) => (bp == null ? "—" : `${(bp / 100).toFixed(1)}%`);
 const CLASS_TONE: Record<MenuClass, "ok" | "warn" | "primary" | "danger"> = { star: "ok", plowhorse: "warn", puzzle: "primary", dog: "danger" };
@@ -50,7 +51,7 @@ export default function MenuAnalysis() {
     const unitCost = (itemId: string, name: string) => {
       const item = byId.get(itemId) ?? menu.find((m) => m.name.ar === name);
       const r = recipeFor(item);
-      return r ? Math.round(r.lines.reduce((s, l) => s + l.qty * prod.unitCost(l.itemId), 0) / (r.yieldQty || 1)) : null;
+      return r ? Math.round(flatLines(r.lines, (id) => recipeOf.get(id), new Set([r.ownerId])).reduce((s, l) => s + l.qty * prod.unitCost(l.itemId), 0) / (r.yieldQty || 1)) : null;
     };
     return itemSales(receipts, unitCost);
   }, [receiptsLive, recipes, menu, prod, f]);

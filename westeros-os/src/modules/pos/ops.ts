@@ -14,6 +14,7 @@ import { deductForItems, onLineVoided } from "@/modules/inventory/deduct";
 import { channelOf, priceFor } from "@/modules/menu/rules";
 import { comboMods } from "@/modules/menu/sold";
 import { listsOf } from "@/modules/cc/lib";
+import { stampHide } from "@/modules/cc/menu/optShow";
 import { thisDeviceName } from "@/modules/cc/devices/model";
 import { printOf } from "@/modules/cc/print/setup";
 import { kitchenTimeOf, orderMinutes, orderBase } from "@/modules/kitchen/autoTime";
@@ -95,10 +96,18 @@ export interface LineInput {
   separate?: boolean;
 }
 
+/** the chosen options of a line, stamped with where each is hidden (وين يظهر الخيار، Saqr 2026-12-28) */
+async function lineMods(db: Db, chosen: Modifier[]): Promise<OrderItemModifier[]> {
+  const mods = chosen.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) }));
+  if (!chosen.some((m) => m.sideOptionId)) return mods;
+  const lists = listsOf((await listSoon(db, "mfgSettings").catch(() => []))[0]);
+  return stampHide(lists, chosen, mods);
+}
+
 /** Adds a line (or bumps the qty of an identical unsent one). */
 export async function addLine(db: Db, t: { orderId: string; checkId: string; items: OrderItem[]; tableId: string | null }, x: LineInput, cats: MenuCategory[], menu: MenuItem[] = []) {
   // the parts of a box first, then the chosen options; a part or an option that is a menu item carries its id (printed under the item, counted in its sales)
-  const mods: OrderItemModifier[] = [...comboMods(x.item, menu), ...x.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) }))];
+  const mods: OrderItemModifier[] = [...comboMods(x.item, menu), ...(await lineMods(db, x.modifiers))];
   const probe = { itemId: x.item.id, modifiers: mods, notes: x.notes.trim(), seat: x.seat, course: x.course, status: "new" as const, discount: 0 };
   const same = x.separate ? undefined : t.items.find((i) => sameLine(i, probe));
   let row: OrderItem;
@@ -129,7 +138,7 @@ export async function setLineQty(db: Db, checkId: string, it: OrderItem, qty: nu
 /** A line not sent yet, edited from the options sheet: its options, qty, notes, seat and course change in place. */
 export async function replaceLine(db: Db, checkId: string, it: OrderItem, x: Omit<LineInput, "item"> & { item: MenuItem }, menu: MenuItem[] = []) {
   if (it.status !== "new") throw new Error("sent lines change through void");
-  const mods: OrderItemModifier[] = [...comboMods(x.item, menu), ...x.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) }))];
+  const mods: OrderItemModifier[] = [...comboMods(x.item, menu), ...(await lineMods(db, x.modifiers))];
   const unit = it.unitPrice + mods.reduce((a, m) => a + m.price, 0);
   await db.update("orderItems", it.id, { modifiers: mods, qty: x.qty, notes: x.notes.trim(), seat: x.seat, course: x.course, discount: Math.min(it.discount, unit * x.qty) });
   await recomputeCheck(db, checkId);

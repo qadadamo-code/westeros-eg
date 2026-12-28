@@ -10,6 +10,8 @@ import { uuid } from "@/lib/id";
 import { Button, Dialog, Input, Money, Switch, Textarea, useToast } from "@/ui";
 import { wdict } from "./dict";
 import { lineTotal, sendRound, type CartLine } from "./orderOps";
+import { listsOf } from "@/modules/cc/lib";
+import { hiddenMods } from "@/modules/cc/menu/optShow";
 
 export function MenuSheet({ open, onClose, table, guests }: { open: boolean; onClose: () => void; table: DiningTable; guests: number }) {
   const w = useDict(wdict);
@@ -187,7 +189,9 @@ function Picker({ label, value, options, onChange }: { label: string; value: num
 function ItemConfig({ item, groups, mods, guests, onBack, onAdd, backIcon }: { item: MenuItem; groups: { id: string; name: { ar: string; en: string }; min: number; max: number }[]; mods: Modifier[]; guests: number; onBack: () => void; onAdd: (l: CartLine) => void; backIcon: React.ReactNode }) {
   const w = useDict(wdict);
   const { loc } = useT();
-  const [picked, setPicked] = useState<Record<string, string[]>>(() => Object.fromEntries(groups.map((g) => [g.id, mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).map((m) => m.id).slice(0, g.max)])));
+  // وين يظهر الخيار (Saqr 2026-12-28): options hidden from the cashier aren't listed here either; picked by themselves when default or required
+  const hidden = hiddenMods(listsOf(useLive("mfgSettings").data[0]), mods, "cashier");
+  const [picked, setPicked] = useState<Record<string, string[]>>(() => Object.fromEntries(groups.map((g) => [g.id, mods.filter((m) => m.groupId === g.id && m.available && (hidden.has(m.id) ? m.isDefault || g.min > 0 : m.isDefault)).map((m) => m.id).slice(0, Math.max(g.max, 1))])));
   const [qty, setQty] = useState(1);
   const [seat, setSeat] = useState<number | null>(null);
   const [course, setCourse] = useState<number | null>(1);
@@ -206,7 +210,7 @@ function ItemConfig({ item, groups, mods, guests, onBack, onAdd, backIcon }: { i
       <button type="button" onClick={onBack} className="inline-flex w-fit items-center gap-1 text-[14px] font-semibold text-primary">
         {backIcon} {w("w.menu")}
       </button>
-      {groups.map((g) => (
+      {groups.filter((g) => mods.some((m) => m.groupId === g.id && !hidden.has(m.id))).map((g) => (
         <fieldset key={g.id}>
           <legend className="mb-1.5 flex items-center gap-2 text-[14.5px] font-bold">
             {loc(g.name)}
@@ -214,7 +218,7 @@ function ItemConfig({ item, groups, mods, guests, onBack, onAdd, backIcon }: { i
           </legend>
           <div className="flex flex-wrap gap-2">
             {mods
-              .filter((m) => m.groupId === g.id)
+              .filter((m) => m.groupId === g.id && !hidden.has(m.id))
               .map((m) => {
                 const on = picked[g.id]?.includes(m.id);
                 return (

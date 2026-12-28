@@ -11,6 +11,7 @@ import { guestBase, isOrderSite } from "@/lib/site";
 import { useTrimmed } from "@/lib/trimImage";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { offModsOf } from "@/data/channels";
+import { hiddenMods } from "../menu/optShow";
 import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -584,10 +585,10 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         ) : null}
       </Dialog>
 
-      <ByoSheet item={byoItem} groups={menu.groups} mods={menu.mods} offMods={byoItem ? [...offModsOf(shop.lists.itemOffMods, byoItem.id, menu.channel?.id)] : undefined} byo={o.byo} t={t} lang={lang} money={money} count={count}
+      <ByoSheet item={byoItem} groups={menu.groups} mods={menu.mods} offMods={byoItem ? [...offModsOf(shop.lists.itemOffMods, byoItem.id, menu.channel?.id), ...hiddenMods(shop.lists, menu.mods, "customer")] : undefined} byo={o.byo} t={t} lang={lang} money={money} count={count}
         onClose={() => setByoItem(null)} onAdd={(mods, qty, notes) => { if (byoItem) add(byoItem, mods, qty, notes); }} onCart={() => { setByoItem(null); setStep("cart"); }} />
 
-      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
+      <OptionSheet item={sheet} groups={menu.groups} mods={menu.mods} hidden={hiddenMods(shop.lists, menu.mods, "customer")} offMods={sheet ? [...offModsOf(shop.lists.itemOffMods, sheet.id, menu.channel?.id)] : undefined} t={t} lang={lang} money={money} onClose={() => setSheet(null)}
         onAdd={(mods, qty, notes) => { if (sheet) add(sheet, mods, qty, notes); setSheet(null); }} />
 
       <Dialog open={firstPick} onClose={() => donePick(null)} size="md" title={t("هتطلب على أنهي عنوان؟", "Deliver to which address?")}
@@ -1102,8 +1103,8 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
 }
 
 /** the item's option groups: required / pick one / up to N, options with a counter where they can be picked more than once */
-function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onClose, onAdd }: {
-  item: MenuItem | null; groups: ModifierGroup[]; mods: Modifier[]; offMods?: string[]; t: T; lang: Lang; money: (u: number) => string;
+function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, money, onClose, onAdd }: {
+  item: MenuItem | null; groups: ModifierGroup[]; mods: Modifier[]; offMods?: string[]; hidden?: Set<string>; t: T; lang: Lang; money: (u: number) => string;
   onClose: () => void; onAdd: (mods: { m: Modifier; qty: number }[], qty: number, notes: string) => void;
 }) {
   const nm = (n: unknown) => nmL(n, lang);
@@ -1116,7 +1117,12 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
   useEffect(() => {
     if (!item) return;
     const init: Record<string, Record<string, number>> = {};
-    for (const g of itemGroups) init[g.id] = Object.fromEntries(mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).slice(0, Math.max(1, g.max || 1)).map((m) => [m.id, 1]));
+    // وين يظهر الخيار (Saqr 2026-12-28): an option hidden from the customer isn't listed; it goes with the item by itself
+    // when it is a default or its group is required
+    for (const g of itemGroups) {
+      const auto = mods.filter((m) => m.groupId === g.id && hidden?.has(m.id) && m.available && (m.isDefault || groupNeed(g) > 0)).map((m) => [m.id, Math.max(1, m.minQty ?? 0)] as const);
+      init[g.id] = Object.fromEntries([...auto, ...mods.filter((m) => m.groupId === g.id && m.isDefault && m.available && !hidden?.has(m.id)).slice(0, Math.max(1, g.max || 1) - auto.length).map((m) => [m.id, 1] as const)]);
+    }
     setPicked(init);
     setQty(1);
     setNotes("");
@@ -1163,6 +1169,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
         {item && (item.imageUrl ?? menuPhoto(item.name.ar)) ? <img src={item.imageUrl ?? menuPhoto(item.name.ar) ?? undefined} alt="" className="h-44 w-full rounded-2xl object-cover" /> : null}
         {itemGroups.map((g) => {
           const bad = tried && short(g);
+          if (!mods.some((m) => m.groupId === g.id && !hidden?.has(m.id))) return null;
           return (
             <fieldset key={g.id} className={cn("-mx-2 rounded-2xl p-2", bad && "bg-danger-soft/50 ring-2 ring-danger/40")}>
               <legend className="flex w-full items-center gap-2 text-[15px] font-bold">
@@ -1171,7 +1178,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, t, lang, money, onCl
                 <span className="text-[12px] font-medium text-muted">{g.max === 1 ? t("اختار واحد", "Pick one") : g.max > 1 ? `${t("لحد", "Up to")} ${g.max}` : ""}</span>
               </legend>
               <div className="mt-2 grid gap-2">
-                {mods.filter((m) => m.groupId === g.id).map((m) => {
+                {mods.filter((m) => m.groupId === g.id && !hidden?.has(m.id)).map((m) => {
                   const n = picked[g.id]?.[m.id] ?? 0;
                   const counter = limitOf(m) !== 1;
                   const p = m.price - (m.discount ?? 0);

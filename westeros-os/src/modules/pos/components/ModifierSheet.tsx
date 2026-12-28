@@ -13,6 +13,7 @@ import { Stepper } from "./bits";
 import { useLive } from "@/data/hooks";
 import { listsOf } from "@/modules/cc/lib";
 import { allSideOptions } from "@/modules/cc/menu/sideOptions";
+import { hiddenMods } from "@/modules/cc/menu/optShow";
 
 export interface ModifierChoice {
   modifiers: Modifier[];
@@ -46,6 +47,10 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
   const offList = mfgLists.itemOffMods;
   const mods = useMemo(() => { const off = offModsOf(offList, item?.id, channelId); return off.size ? modsIn.filter((m) => !off.has(m.id)) : modsIn; }, [modsIn, offList, item?.id, channelId]);
   const itemGroups = useMemo(() => (item ? item.modifierGroupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is ModifierGroup => !!g && (mods.some((m) => m.groupId === g.id) || !modsIn.some((m) => m.groupId === g.id))).map((g) => fixGroup(g, modsIn)) : []), [item, groups, mods, modsIn]);
+  // وين يظهر الخيار (Saqr 2026-12-28): an option hidden from the cashier isn't listed; it is picked by itself when it is a
+  // default or its group is required, so it still reaches the kitchen, the stock and the price
+  const hidden = useMemo(() => hiddenMods(mfgLists, mods, "cashier"), [mfgLists, mods]);
+  const autoOf = (g: ModifierGroup) => mods.filter((m) => m.groupId === g.id && hidden.has(m.id) && m.available && (m.isDefault || g.min > 0)).flatMap((m) => Array<string>(Math.max(1, m.minQty ?? 0)).fill(m.id));
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");
@@ -69,7 +74,9 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
     for (const g of itemGroups)
       init[g.id] = edit
         ? edit.modifiers.filter((m) => m.groupId === g.id && mods.some((x) => x.id === m.modifierId)).map((m) => m.modifierId)
-        : mods.filter((m) => m.groupId === g.id && m.isDefault && m.available).map((m) => m.id).slice(0, g.max);
+        : [...autoOf(g), ...mods.filter((m) => m.groupId === g.id && m.isDefault && m.available && !hidden.has(m.id)).map((m) => m.id)].slice(0, Math.max(g.max, autoOf(g).length));
+    // an edited line keeps its hidden options, and gets any it lacks
+    if (edit) for (const g of itemGroups) { const auto = autoOf(g); if (auto.length && !init[g.id].some((id) => hidden.has(id))) init[g.id] = [...auto, ...init[g.id]]; }
     setPicked(init);
     setQty(edit?.qty ?? 1);
     setNotes(edit?.notes ?? "");
@@ -130,7 +137,8 @@ export function ModifierSheet({ item, groups, mods: modsIn, guests: _guests, sea
     >
       <div className="grid gap-5">
         {itemGroups.map((g) => {
-          const opts = mods.filter((m) => m.groupId === g.id);
+          const opts = mods.filter((m) => m.groupId === g.id && !hidden.has(m.id));
+          if (!opts.length && mods.some((m) => m.groupId === g.id)) return null;
           const n = picked[g.id]?.length ?? 0;
           const bad = tried && n < g.min;
           return (

@@ -193,8 +193,8 @@ export function buildReceiptModel(src: ReceiptSource): ReceiptModel {
     qty: l.qty,
     unitPrice: l.unitPrice,
     amount: l.gross,
-    modifiers: f.modifiers ? l.modifiers : [],
-    modPrices: f.modifiers ? l.modPrices : undefined,
+    modifiers: f.modifiers ? l.modifiers.filter((_, j) => !l.modHide?.[j]) : [],
+    modPrices: f.modifiers ? l.modPrices?.filter((_, j) => !l.modHide?.[j]) : undefined,
     notes: f.itemNotes ? l.notes : "",
     discount: l.discountTotal,
   }));

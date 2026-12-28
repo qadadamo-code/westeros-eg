@@ -10,6 +10,7 @@
 import type { MenuItem, Modifier, OrderItem, OrderMode, Recipe, StockItem } from "@/data/types";
 import { grossQty } from "./costing";
 import { q3 } from "./units";
+import { flatLines } from "./saleLines";
 import { COMBO_GROUP } from "@/modules/menu/sold";
 
 export interface ExplodeContext {
@@ -47,7 +48,9 @@ export const lineApplies = (l: { use?: "dine" | "pickup" }, mode?: OrderMode | n
 function addRecipe(out: Map<string, number>, r: Recipe | undefined, portions: number, ctx: ExplodeContext, mode?: OrderMode | null) {
   if (!r) return;
   const per = portions / Math.max(1, r.yieldQty || 1);
-  for (const l of r.lines) if (lineApplies(l, mode)) out.set(l.itemId, q3((out.get(l.itemId) ?? 0) + grossQty(l, ctx.stockItems.get(l.itemId)) * per));
+  // صنف بيع جوه صنف بيع (Saqr 2026-12-28): a sale line stands for that menu item's own components
+  const lines = flatLines(r.lines, (id) => ctx.recipes.get(recipeKey("menu_item", id)), r.ownerType === "menu_item" ? new Set([r.ownerId]) : undefined);
+  for (const l of lines) if (lineApplies(l, mode)) out.set(l.itemId, q3((out.get(l.itemId) ?? 0) + grossQty(l, ctx.stockItems.get(l.itemId)) * per));
 }
 
 /** Stock items one order line consumes. Totals ≤ 0 (a "no X" on an item without X) are dropped. */

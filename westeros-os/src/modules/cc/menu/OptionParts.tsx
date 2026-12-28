@@ -11,6 +11,7 @@ import { formatMoney, moneyHidden } from "@/lib/money";
 import { Button, Dialog, IconButton, Input, Select } from "@/ui";
 import { useCc } from "../useCc";
 import type { OptPart } from "./sideOptions";
+import { flatLines } from "@/modules/inventory/saleLines";
 
 const money = (u: number) => formatMoney(Math.round(u), { lang: "ar" });
 
@@ -66,7 +67,7 @@ function PartsCost({ parts, items }: { parts: OptPart[]; items: MenuItem[] }) {
     const r = recipeOf(id);
     if (!r) return null;
     const per = 1 / Math.max(1, r.yieldQty || 1);
-    return r.lines.reduce((a, l) => (l.use && l.use !== kind ? a : a + l.qty * cc.prod.unitCost(l.itemId)), 0) * per;
+    return flatLines(r.lines, (x) => recipeOf(x), new Set([id])).reduce((a, l) => (l.use && l.use !== kind ? a : a + l.qty * cc.prod.unitCost(l.itemId)), 0) * per;
   };
   const rows = parts.map((p) => ({ ...p, name: items.find((i) => i.id === p.itemId)?.name.ar ?? "—", dine: cost(p.itemId, "dine"), pickup: cost(p.itemId, "pickup") }));
   const total = (k: "dine" | "pickup") => rows.reduce((a, r) => a + (r[k] ?? 0) * r.qty, 0);

@@ -414,6 +414,8 @@ export interface OrderItemModifier {
   price: Units;
   /** a menu item sold inside this line (an option that is a menu item, or a part of a box): counted in its sales */
   itemId?: string | null;
+  /** وين الخيار مخفي (Saqr 2026-12-28): off the kitchen screens/tickets or off the customer's site/receipt; still priced and deducted */
+  hide?: ("kitchen" | "customer")[];
 }
 
 export interface OrderItem extends TenantRow {
@@ -772,6 +774,8 @@ export interface ReceiptBillLine {
   modifiers: Localized[];
   /** سعر كل إضافة (Saqr 2026-12-10); missing on older receipts */
   modPrices?: Units[];
+  /** وين يظهر الخيار (Saqr 2026-12-28): true = the option at that position is hidden from the customer (not printed) */
+  modHide?: boolean[];
   notes: string;
   qty: number;
   unitPrice: Units;

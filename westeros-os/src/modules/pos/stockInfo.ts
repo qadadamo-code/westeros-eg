@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { useLive } from "@/data/hooks";
 import type { MenuItem, Recipe, StockItem } from "@/data/types";
 import { sameItem } from "@/modules/cc/menu/menuBranch";
+import { flatLines } from "@/modules/inventory/saleLines";
 
 export interface StockLine { itemId: string; name: string; unit: StockItem["baseUnit"]; need: number; have: number }
 export interface StockInfo { lines: StockLine[]; portions: number; short: boolean; noRecipe?: boolean }
@@ -58,7 +59,7 @@ export function useBranchStock(branchId: string | null | undefined, menu: MenuIt
         const twin = menu.find((m) => m.id !== item.id && recipeOf.has(m.id) && sameItem(m, item));
         r = twin ? recipeOf.get(twin.id)! : null;
       }
-      const info = stockInfoOf(r, onHand, items);
+      const info = stockInfoOf(r ? { ...r, lines: flatLines(r.lines, (id) => recipeOf.get(id), new Set([r.ownerId])) } : r, onHand, items);
       cache.set(item.id, info);
       return info;
     };

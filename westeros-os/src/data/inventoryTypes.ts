@@ -248,6 +248,8 @@ export interface RecipeLine {
   note?: string;
   /** "dine" = dine-in orders only, "pickup" = takeaway/delivery only, missing = both (sale item packaging) */
   use?: "dine" | "pickup";
+  /** صنف بيع جوه صنف بيع (Saqr 2026-12-28): itemId is a menu item; its own components × qty are used (cost and stock) */
+  sale?: boolean;
 }
 export interface Recipe extends Row {
   ownerType: "menu_item" | "modifier" | "prep";

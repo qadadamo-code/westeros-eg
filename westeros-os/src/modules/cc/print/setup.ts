@@ -140,7 +140,7 @@ export function printersFor(p: PrintSetup, categoryId: string | null | undefined
  * to a menu item (extra fries on a burger) also prints on that item's category printers, as its own line «مع البرجر»;
  * it stays under the burger on the burger's printer too.
  */
-export function kitchenRoutes<T extends { id: string; itemId: string; name: { ar: string; en: string }; modifiers: { modifierId: string; name: { ar: string; en: string }; itemId?: string | null }[]; notes?: string | null }>(
+export function kitchenRoutes<T extends { id: string; itemId: string; name: { ar: string; en: string }; modifiers: { modifierId: string; name: { ar: string; en: string }; itemId?: string | null; hide?: string[] | null }[]; notes?: string | null }>(
   p: PrintSetup,
   catOf: Map<string, string | null | undefined>,
   line: T,
@@ -148,7 +148,7 @@ export function kitchenRoutes<T extends { id: string; itemId: string; name: { ar
   const own = printersFor(p, catOf.get(line.itemId));
   const out = own.map((pid) => ({ pid, line }));
   line.modifiers.forEach((m, i) => {
-    if (!m.itemId) return;
+    if (!m.itemId || m.hide?.includes("kitchen")) return;
     const extra = printersFor(p, catOf.get(m.itemId)).filter((pid) => !own.includes(pid));
     if (!extra.length) return;
     const parent = line.name.ar || line.name.en;

@@ -8,13 +8,16 @@ import { deductForItems } from "@/modules/inventory/deduct";
 import { activeOrderFor, recomputeCheck, resolveServiceCall } from "@/data/ops";
 import type { Check, DiningTable, MenuCategory, MenuItem, Modifier, Order, OrderItem } from "@/data/types";
 import { nowIso } from "@/lib/time";
+import { listSoon } from "@/data/quick";
+import { listsOf } from "@/modules/cc/lib";
+import { stampHide } from "@/modules/cc/menu/optShow";
 import { syncOrders } from "@/modules/kitchen/ops";
 
 export interface CartLine {
   key: string;
   item: Pick<MenuItem, "id" | "name" | "price" | "stationId" | "categoryId">;
   qty: number;
-  modifiers: (Pick<Modifier, "id" | "groupId" | "name" | "price"> & { menuItemId?: string | null })[];
+  modifiers: (Pick<Modifier, "id" | "groupId" | "name" | "price"> & { menuItemId?: string | null; sideOptionId?: string | null })[];
   notes: string;
   seat: number | null;
   course: number;
@@ -55,11 +58,13 @@ export async function sendRound(
   const existing = order;
   const stationOfCat = new Map(categories.map((c) => [c.id, c.stationId]));
   const firstCourse = Math.min(...lines.map((l) => l.course));
+  // وين يظهر الخيار (Saqr 2026-12-28): the options hidden from the kitchen or the customer carry the mark on the line
+  const lists = lines.some((l) => l.modifiers.some((m) => m.sideOptionId)) ? listsOf((await listSoon(db, "mfgSettings").catch(() => []))[0]) : null;
   const rows: Omit<OrderItem, "id" | "createdAt" | "updatedAt" | "restaurantId">[] = lines.map((l) => {
     const fire = !holdLater || l.course <= firstCourse;
     return {
       orderId: order.id, itemId: l.item.id, name: l.item.name, qty: l.qty, unitPrice: l.item.price,
-      modifiers: l.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) })),
+      modifiers: stampHide(lists, l.modifiers, l.modifiers.map((m) => ({ groupId: m.groupId, modifierId: m.id, name: m.name, price: m.price, ...(m.menuItemId ? { itemId: m.menuItemId } : {}) }))),
       notes: l.notes.trim(), seat: l.seat, course: l.course, status: fire ? "sent" : "new",
       stationId: l.item.stationId ?? stationOfCat.get(l.item.categoryId) ?? null, originTableId: table.id, discount: 0,
       firedAt: fire ? t : null, readyAt: null, servedAt: null, voidReason: null, voidedBy: null, createdBy: db.actorId,

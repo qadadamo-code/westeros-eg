@@ -14,6 +14,7 @@ import { memberCan } from "@/modules/cc/perms";
 import { Badge, Button, Card, EmptyState, Input, Segmented, useToast } from "@/ui";
 import { dayRange, hm, REVIEW_RESULT, inReview, resolveReview, todayCairo, type ReviewResult } from "./review";
 import { useChannelName } from "../pos/channelName";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 interface Props {
   orders: Order[];
@@ -129,7 +130,7 @@ function ReviewCard({ g, now, staffName, tableLabel, can, busy, onDecide }: { g:
             <b className="num min-w-6">{i.qty}×</b>
             <span className="min-w-0 flex-1">
               {i.name.ar || i.name.en}
-              {i.modifiers.length ? <span className="block text-[12.5px] text-muted">{modText(i.modifiers, i.qty, (m) => m.name.ar || m.name.en).join(" · ")}</span> : null}
+              {shownMods(i.modifiers, "kitchen").length ? <span className="block text-[12.5px] text-muted">{modText(shownMods(i.modifiers, "kitchen"), i.qty, (m) => m.name.ar || m.name.en).join(" · ")}</span> : null}
             </span>
             {i.reviewResult ? <Badge size="sm" tone={REVIEW_RESULT[i.reviewResult].tone}>{REVIEW_RESULT[i.reviewResult].ar}</Badge> : null}
           </li>

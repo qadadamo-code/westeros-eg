@@ -19,6 +19,8 @@ export function freezeBill(bill: Bill, items: (Pick<OrderItem, "id" | "name" | "
         name: it?.name ?? { ar: l.id, en: l.id },
         modifiers: it?.modifiers.map((m) => m.name) ?? [],
         modPrices: it?.modifiers.map((m) => m.price ?? 0) ?? [],
+        // وين يظهر الخيار (Saqr 2026-12-28): options hidden from the customer stay on the line (returns count by position) but don't print
+        ...(it?.modifiers.some((m) => m.hide?.includes("customer")) ? { modHide: it.modifiers.map((m) => !!m.hide?.includes("customer")) } : {}),
         // "سفري" on a dine-in bill prints with the line
         notes: [it?.toGo ? "T.W" : "", it?.notes ?? ""].filter(Boolean).join(" · "),
         qty: l.qty,

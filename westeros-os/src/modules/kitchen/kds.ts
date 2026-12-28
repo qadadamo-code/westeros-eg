@@ -8,6 +8,7 @@
  *  - prep stats: average fired → ready minutes per menu item
  */
 import type { Order, OrderItem, OrderItemStatus, Settings } from "@/data/types";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 /* ───────── settings ───────── */
 
@@ -264,7 +265,7 @@ export function allDay(items: OrderItem[], opts: { stationId?: string | null; la
     else r.preparing += i.qty;
     r._orders.add(i.orderId);
     if (i.firedAt && (!r.oldestFiredAt || i.firedAt < r.oldestFiredAt)) r.oldestFiredAt = i.firedAt;
-    const label = i.modifiers.map((m) => m.name[lang] || m.name.ar);
+    const label = shownMods(i.modifiers, "kitchen").map((m) => m.name[lang] || m.name.ar);
     const key = label.join("|");
     const v = r._v.get(key) ?? { label, qty: 0 };
     v.qty += i.qty;

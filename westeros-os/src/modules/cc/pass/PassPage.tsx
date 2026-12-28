@@ -26,6 +26,7 @@ import { useCallWaiter } from "../hall/staffUi";
 import { DRIVER, driverOf } from "../finance/delivery";
 import { assignDriver, callDriverAt, pickUp, undoPickUp } from "../dispatch/ops";
 import { notifyMembers } from "../hall/staffPush";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 
 export default function PassPage() {
@@ -108,7 +109,7 @@ export default function PassPage() {
           <b className="num min-w-[2ch] text-ink" dir="ltr">{i.qty}×</b>
           <span className="min-w-0 flex-1">
             <span className={cn("font-semibold", i.status === "ready" ? "text-ok" : "text-ink")}>{nm(i.name)}</span>
-            {i.modifiers?.length ? <span className="block text-[12.5px] text-ink-2">{i.modifiers.map((m) => nm(m.name)).join("، ")}</span> : null}
+            {i.modifiers?.length && shownMods(i.modifiers, "kitchen").length ? <span className="block text-[12.5px] text-ink-2">{shownMods(i.modifiers, "kitchen").map((m) => nm(m.name)).join("، ")}</span> : null}
             {i.notes ? <span className="block text-[12.5px] font-semibold text-warn">{i.notes}</span> : null}
           </span>
           {i.status === "ready" ? <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-label={L("جاهز", "Ready")} /> : null}

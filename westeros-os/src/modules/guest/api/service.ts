@@ -22,6 +22,7 @@ import { driverView, intakeDispatch, venueZones, type DriverView } from "@/modul
 import { zoneFee } from "@/modules/delivery/geo";
 import { recordGuestConsent, type GuestConsentInput } from "@/lib/notify/guestConsent";
 import { deductForItems } from "@/modules/inventory/deduct";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 /* ───────── shapes ───────── */
 
@@ -263,7 +264,7 @@ export class GuestService {
       pickupAt: o.pickupAt ?? null,
       promisedAt: o.dispatch?.promisedAt ?? null,
       note: o.note,
-      items: items.map((i) => ({ name: i.name, qty: i.qty, status: i.status, unit: lineUnitPrice(i), modifiers: i.modifiers.map((m) => m.name) })),
+      items: items.map((i) => ({ name: i.name, qty: i.qty, status: i.status, unit: lineUnitPrice(i), modifiers: shownMods(i.modifiers, "customer").map((m) => m.name) })),
       checkId: o.checkId,
       totals: { subtotal: check?.subtotal ?? 0, service: check?.service ?? 0, vat: check?.vat ?? 0, deliveryFee: o.deliveryFee, total: check?.total ?? 0, paid: check?.paid ?? 0 },
       customer: cust ? { name: cust.name, phone: cust.phone } : null,
@@ -298,7 +299,7 @@ export class GuestService {
       status: check.status,
       lines: items
         .filter((i) => i.status !== "void")
-        .map((i) => ({ id: i.id, orderId: i.orderId, name: i.name, qty: i.qty, unit: lineUnitPrice(i), gross: lineUnitPrice(i) * i.qty - (i.discount || 0), modifiers: i.modifiers.map((m) => m.name), notes: i.notes, status: i.status })),
+        .map((i) => ({ id: i.id, orderId: i.orderId, name: i.name, qty: i.qty, unit: lineUnitPrice(i), gross: lineUnitPrice(i) * i.qty - (i.discount || 0), modifiers: shownMods(i.modifiers, "customer").map((m) => m.name), notes: i.notes, status: i.status })),
       totals: { subtotal: check.subtotal, discountTotal: check.discountTotal, service: check.service, vat: check.vat, total: check.total, paid: check.paid },
       payments: pays.map((p) => ({ id: p.id, method: p.method, amount: p.amount, tip: p.tip, splitLabel: p.splitLabel, at: p.createdAt })),
       orders: orders.map((o) => {

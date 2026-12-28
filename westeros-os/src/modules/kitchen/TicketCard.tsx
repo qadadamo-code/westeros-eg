@@ -10,6 +10,7 @@ import { Button, Kbd, Popover, useReduced } from "@/ui";
 import { kdict } from "./dict";
 import { useChannelName } from "../pos/channelName";
 import { ageLevel, ageMinutes, fmtTimer, isAllergy, type Age, type KdsSettings, type Ticket } from "./kds";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 export const AGE_BORDER: Record<Age, string> = {
   ok: "border-ok/55",
@@ -250,9 +251,9 @@ function ItemRow({ item: i, added, now, lang, onClick }: { item: OrderItem; adde
         </span>
         <span className="min-w-0 flex-1">
           <span className={cn("block text-[17px] font-bold leading-snug", ready && "line-through decoration-2")}>{name}{added ? <span className="ms-2 inline-flex rounded-md bg-info px-1.5 py-0.5 align-middle text-[12.5px] font-bold text-white no-underline">ملحق{i.firedAt && i.status !== "ready" ? <span className="ms-1 font-mono" dir="ltr">{fmtTimer(now - Date.parse(i.firedAt))}</span> : null}</span> : null}</span>
-          {i.modifiers.length ? (
+          {shownMods(i.modifiers, "kitchen").length ? (
             <span className="mt-0.5 flex flex-wrap gap-1">
-              {modText(i.modifiers, i.qty, (m) => m.name[lang] || m.name.ar).map((t) => (
+              {modText(shownMods(i.modifiers, "kitchen"), i.qty, (m) => m.name[lang] || m.name.ar).map((t) => (
                 <span key={t} className="rounded-md bg-brass-soft px-1.5 text-[13.5px] font-semibold text-brass-text">
                   {t}
                 </span>

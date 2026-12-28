@@ -13,6 +13,7 @@ import { categoryRank, kitchenRoutes, printOf } from "./setup";
 import type { KitchenTicketData } from "./KitchenTicket";
 import { clientOf, drawJob, drawsHere, printLocal, probeDraw } from "./station";
 import { lineOf, needsVoidSlip, sendAlert, stamp, voidAlert } from "./alerts";
+import { shownMods } from "@/modules/cc/menu/optShow";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
 const SETTLE_MS = 3000;
@@ -107,7 +108,7 @@ export function usePrintRenderer() {
         printer: p.name,
         note: o.note || null,
         appCode: o.externalRef ?? null,
-        lines: fresh.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
+        lines: fresh.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: shownMods(l.modifiers, "kitchen").map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
       };
       void (async () => {
         const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe }).then((x) => x, () => ({ data: null }));
@@ -137,7 +138,7 @@ export function usePrintRenderer() {
         const alert = sendAlert(all, lines, firedAt, (i) => kitchenRoutes(setup, catOf, i).some((r) => r.pid === pid));
         const data: KitchenTicketData = {
           ...base,
-          lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: l.modifiers.map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
+          lines: lines.map((l) => ({ qty: l.qty, name: l.name.ar || l.name.en, modifiers: shownMods(l.modifiers, "kitchen").map((m) => m.name.ar || m.name.en), notes: l.notes, toGo: l.toGo })),
           alert,
           pager: o.pager ?? null,
           table: o.tableIds.length ? tbls.map((t) => t?.label ?? "?").join("+") : null,

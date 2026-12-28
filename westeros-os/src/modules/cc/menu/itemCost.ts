@@ -12,6 +12,7 @@ import { listsOf } from "../lib";
 import { useCc } from "../useCc";
 import { groupsOf } from "./bonbell";
 import { allSideOptions, partsOf } from "./sideOptions";
+import { flatLines } from "@/modules/inventory/saleLines";
 
 type Line = { itemId: string; qty: number; use?: "dine" | "pickup" };
 const linesCost = (lines: Line[], unitCost: (id: string) => number) => lines.reduce((a, l) => (l.use && l.use !== "dine" ? a : a + l.qty * unitCost(l.itemId)), 0);
@@ -39,11 +40,11 @@ export function useItemCost(groups: ModifierGroup[], mods: Modifier[]) {
     const off = lists.itemOffMods ?? {};
     const recipeCost = (itemId: string): number | null => {
       const r = itemRecipe.get(itemId);
-      return r?.lines.length ? linesCost(r.lines as Line[], unitCost) / Math.max(1, r.yieldQty || 1) : null;
+      return r?.lines.length ? linesCost(flatLines(r.lines as Line[], (id) => itemRecipe.get(id) as never, new Set([itemId])), unitCost) / Math.max(1, r.yieldQty || 1) : null;
     };
     const modCost = (m: Modifier): number => {
       const sr = m.sideOptionId ? sideRecipe.get(m.sideOptionId) : undefined;
-      if (sr?.lines.length) return linesCost(sr.lines as Line[], unitCost) / Math.max(1, sr.yieldQty || 1);
+      if (sr?.lines.length) return linesCost(flatLines(sr.lines as Line[], (id) => itemRecipe.get(id) as never), unitCost) / Math.max(1, sr.yieldQty || 1);
       const so = m.sideOptionId ? sides.get(m.sideOptionId) : undefined;
       const parts = so ? partsOf(so) : m.menuItemId ? [{ itemId: m.menuItemId, qty: 1 }] : [];
       return parts.reduce((a, p) => a + (recipeCost(p.itemId) ?? 0) * p.qty, 0);
