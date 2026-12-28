@@ -41,10 +41,20 @@ export function useStockSync() {
   const accounts = useLive("finAccounts").data.length;
   useEffect(() => {
     if (!on || !start || !moves || !accounts) return;
-    const t = setTimeout(() => void runSync(db), 1200);
-    return () => clearTimeout(t);
+    // كل بيعة بتعمل حركة مخزون، والتشغيل بيقرا كل الحركات: كان بيشتغل مع كل حركة على كل جهاز مدير مفتوح
+    // وده كان ٥٨٪ من وقت الداتابيز (وقعة 2026-12-28). دلوقتي مرة كل ١٠ دقايق بالكتير، والجهاز في الخلفية مبيشغّلوش
+    const wait = Math.max(1200, autoAt + AUTO_EVERY - Date.now());
+    const t = setTimeout(function go() {
+      if (typeof document !== "undefined" && document.hidden) { tHidden = setTimeout(go, 60_000); return; }
+      autoAt = Date.now();
+      void runSync(db);
+    }, wait);
+    let tHidden: ReturnType<typeof setTimeout> | undefined;
+    return () => { clearTimeout(t); clearTimeout(tHidden); };
   }, [on, start, moves, accounts, db]);
 }
+const AUTO_EVERY = 10 * 60_000;
+let autoAt = 0;
 
 /* ───────── ورديات الكاشير ───────── */
 let lastShifts: PosSyncResult & { at: string | null } = { posted: 0, problems: [], at: null };
