@@ -1,8 +1,13 @@
 /** إعدادات الموارد البشرية: every list the HR screens choose from, editable (add, rename, stop, reorder, delete). */
-import { useState, type ReactNode } from "react";
-import { Award, CalendarDays, Clock4, FileSignature, Gift, Plus, ShieldAlert, SlidersHorizontal, Trash2, UserPlus, Users } from "lucide-react";
-import { useDb } from "@/data/hooks";
-import { Button, Card, CardHeader, IconButton, Input, Switch, useToast } from "@/ui";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Award, CalendarDays, ClipboardCheck, Clock4, FileSignature, Gift, Plus, ShieldAlert, SlidersHorizontal, Trash2, UserPlus, Users } from "lucide-react";
+import { useDb, useLive } from "@/data/hooks";
+import { useSession } from "@/auth/session";
+import type { PrintSetup } from "@/data/types";
+import { hallOf } from "../hall/setup";
+import { listsOf } from "../lib";
+import { withPrintAll } from "../print/setup";
+import { Button, Card, CardHeader, IconButton, Input, Skeleton, Switch, useToast } from "@/ui";
 import { useArea } from "../useAccess";
 import { TabBar } from "./look";
 import { ACTION_LABEL, type Checklist, type Criterion, type LeaveType, type Opt, type Penalty, type RequestType, type TaskTpl, type Violation, type HrSettings, newId, STEP_LABEL, type Approver } from "./model";
@@ -12,6 +17,8 @@ import { useHrx } from "./useHrx";
 import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
 import { ContractRules } from "./ContractRules";
 import { err, ListEditor, ReadOnlyNote, Sel } from "./ui";
+
+const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 
 const WHO = [{ value: "hr", label: "الموارد البشرية" }, { value: "direct", label: "المدير المباشر" }, { value: "employee", label: "الموظف نفسه" }];
 
@@ -88,11 +95,25 @@ function Body() {
           </Card>
         </div>
       </div> : null}
+      {tab === "tasks" ? <StaffTasks readOnly={readOnly} /> : null}
     </div>
   );
 }
 
-type Tab = "general" | "contracts" | "leave" | "hiring" | "review" | "exit";
+/** مهام الموظفين (قوالب المهام اليومية بالصور) اتنقلت من اعدادات التشغيل للموارد البشرية (Saqr 2026-12-29) */
+function StaffTasks({ readOnly }: { readOnly: boolean }) {
+  const db = useDb();
+  const row = useLive("mfgSettings").data[0];
+  const { branches, branchId } = useSession();
+  if (!row) return <Skeleton className="h-40" />;
+  const lists = listsOf(row);
+  const ids = branches.map((b) => b.id);
+  const ref = branchId && ids.includes(branchId) ? branchId : ids[0] ?? "";
+  const save = (p: Partial<PrintSetup>) => db.update("mfgSettings", row.id, { lists: withPrintAll(lists, ids.length ? ids : [ref], p) });
+  return <Suspense fallback={<Skeleton className="h-40" />}><TasksSettings hall={hallOf(lists, ref)} save={save} readOnly={readOnly} branchId={ref} /></Suspense>;
+}
+
+type Tab = "general" | "contracts" | "leave" | "hiring" | "review" | "exit" | "tasks";
 const TAB_KEY = "westeros.hrSettingsTab";
 const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
   { value: "general", label: "عام", icon: <SlidersHorizontal /> },
@@ -101,6 +122,7 @@ const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
   { value: "hiring", label: "التوظيف", icon: <UserPlus /> },
   { value: "review", label: "التقييم والتدريب", icon: <Award /> },
   { value: "exit", label: "الجزاءات ونهاية الخدمة", icon: <ShieldAlert /> },
+  { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> },
 ];
 
 function General({ readOnly }: { readOnly: boolean }) {

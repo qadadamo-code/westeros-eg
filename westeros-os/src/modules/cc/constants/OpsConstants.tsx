@@ -6,7 +6,7 @@
  */
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bike, Globe, ChefHat, Factory, ClipboardCheck, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils, Warehouse } from "lucide-react";
+import { ArrowDown, ArrowUp, Bike, Globe, ChefHat, Factory, Headset, MonitorSmartphone, Plus, Printer, Receipt, Trash2, Utensils, Warehouse } from "lucide-react";
 import { hallOf } from "../hall/setup";
 import { driverRulesOf } from "../dispatch/rules";
 const HallSettings = lazy(() => import("../hall/HallSettings"));
@@ -43,7 +43,7 @@ import { cn } from "@/lib/cn";
 const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDesigner"));
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg" | "online" | "stores";
-const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "tasks", "kiosk", "mfg", "online", "stores"];
+const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "kiosk", "mfg", "online", "stores"];
 type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers" | "site" | "design" | "ads" | "local" | "pay" | "otp" | "byo" | "transport";
 
 /**
@@ -90,7 +90,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
   const P = { setup, save, readOnly };
   return (
     <div className="grid gap-5">
-      <Segmented label="التشغيل" value={part} onChange={go} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "tasks", label: "مهام الموظفين", icon: <ClipboardCheck /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }, { value: "mfg", label: "التصنيع", icon: <Factory /> }, { value: "online", label: "الطلب أونلاين", icon: <Globe /> }, { value: "stores", label: "المخازن", icon: <Warehouse /> }]} />
+      <Segmented label="التشغيل" value={part} onChange={go} options={[{ value: "cashier", label: "الكاشير", icon: <Receipt /> }, { value: "callcenter", label: "الكول سنتر", icon: <Headset /> }, { value: "kitchen", label: "المطبخ", icon: <ChefHat /> }, { value: "hall", label: "الصالة", icon: <Utensils /> }, { value: "delivery", label: "التوصيل", icon: <Bike /> }, { value: "kiosk", label: "الكشك", icon: <MonitorSmartphone /> }, { value: "mfg", label: "التصنيع", icon: <Factory /> }, { value: "online", label: "الطلب أونلاين", icon: <Globe /> }, { value: "stores", label: "المخازن", icon: <Warehouse /> }]} />
       {subs.length > 1 ? <div><Segmented size="sm" label="القائمة" value={s} onChange={(v) => guard(() => setSub(v))} options={subs} /></div> : null}
       {part === "cashier" ? (s === "devices"
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={CASHIER_KINDS} report title="أجهزة الكاشير" help="كل جهاز ليه اسم وفرع ونوع (كاشير رئيسي أو مساعد إدخال طلبات) وطابعة فواتير بتاعته. اسم الجهاز بيتسجل على كل طلب. تسجيل جهاز الكاشير إجباري: الجهاز الجديد بيختار نفسه من القائمة أو بيطلب التسجيل ويستنى موافقة الإدارة." />

@@ -71,6 +71,8 @@ export interface DeviceData {
   bindTo?: string;
   /** approved: the machine takes this device's id */
   boundTo?: string;
+  /** the machine that asked (stays the same when its device id is renewed) */
+  machine?: string;
 }
 export const deviceOf = (r: StaffRequest): DeviceData => {
   const d = r.data as Partial<DeviceData>;
@@ -130,6 +132,17 @@ export function nextCode(rows: StaffRequest[], wanted?: string | null, self?: st
 }
 
 /** a fresh id for this device (its old row was deleted, or only a manager could change it) */
+/** a key that never changes on this machine, even when its device id is renewed: one waiting request per machine (Saqr 2026-12-29) */
+const MACHINE_KEY = "westeros.pos.machine";
+export const thisMachine = () => {
+  let m = loadRaw(MACHINE_KEY);
+  if (!m) {
+    m = loadRaw(ID_KEY) || uuid();
+    saveRaw(MACHINE_KEY, m);
+  }
+  return m;
+};
+
 export function renewDeviceId(): string {
   const id = uuid();
   saveRaw(ID_KEY, id);
@@ -144,9 +157,18 @@ export function renewDeviceId(): string {
  */
 export async function askRegister(db: Db, x: { id: string; name: string; kind: DeviceKind; branchId: string | null; who: string; approve: boolean; rows: StaffRequest[]; currentCode: string; old?: StaffRequest | null; extra?: Partial<DeviceData> }) {
   const old = x.old ?? x.rows.find((r) => r.id === x.id) ?? (await db.get("staffRequests", x.id).catch(() => null)) ?? null;
-  const id = old && !x.approve ? renewDeviceId() : x.id;
+  const machine = thisMachine();
+  // one waiting request per machine (Saqr 2026-12-29 «طلب الموافقة واحد من كل جهاز بدون تكرار»): asking again updates it
+  const waiting = old?.status === "pending" && !x.approve ? old : null;
+  const id = old && !x.approve && !waiting ? renewDeviceId() : x.id;
   const code = x.kind === "main" ? nextCode(x.rows, x.currentCode, id) : null;
-  const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code, askedBy: x.who, currentCode: x.currentCode, ...(x.approve ? { approvedBy: x.who, approvedAt: nowIso() } : {}), ...(x.extra ?? {}) };
+  const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code, askedBy: x.who, currentCode: x.currentCode, machine, ...(x.approve ? { approvedBy: x.who, approvedAt: nowIso() } : {}), ...(x.extra ?? {}) };
+  const stale = x.rows.filter((r) => r.status === "pending" && r.id !== id && (r.data as Partial<DeviceData>).machine === machine);
+  for (const r of stale) await db.update("staffRequests", r.id, { status: "cancelled" }).catch(() => undefined);
+  if (waiting) {
+    await db.update("staffRequests", id, { branchId: x.branchId, data: data as unknown as Record<string, unknown> });
+    return { renewed: false };
+  }
   if (old && x.approve) {
     await db.update("staffRequests", id, { status: "active", branchId: x.branchId, data: data as unknown as Record<string, unknown> });
     return { renewed: false };
