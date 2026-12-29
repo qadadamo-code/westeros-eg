@@ -4,6 +4,8 @@
  * a dashed average line, and a real empty state instead of a row of flat zeros. Time runs LTR.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useAnyLoading } from "@/lib/loading";
+import { Loading } from "./EmptyState";
 import { motion } from "motion/react";
 import { BarChart3 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -22,6 +24,8 @@ const fillY = (v: number, max: number) => (1 - Math.min(1, Math.max(0, v) / (max
 
 /** a calm "nothing here yet" panel for charts and lists */
 export function ChartEmpty({ text = "لا توجد بيانات في الفترة دي.", icon, className }: { text?: ReactNode; icon?: ReactNode; className?: string }) {
+  const busy = useAnyLoading();
+  if (busy) return <Loading compact className={cn("rounded-2xl border border-dashed border-line", className)} />;
   return (
     <div className={cn("grid place-items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[13px] text-muted", className)}>
       <span className="grid size-10 place-items-center rounded-full bg-surface-3 text-faint [&_svg]:size-[18px]">{icon ?? <BarChart3 />}</span>

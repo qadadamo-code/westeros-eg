@@ -7,6 +7,7 @@
  *   await db.update("serviceCalls", id, { status: "ack" });  // every useLive watching it updates (this tab + other tabs/devices)
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { startLoading } from "@/lib/loading";
 import type { ChangeEvent, Insertable, Patch, Query, Repo, SyncStatus } from "./repo";
 import type { CollectionName, Membership, RowOf } from "./types";
 import { applyChange } from "./query";
@@ -213,7 +214,9 @@ export function useLive<C extends CollectionName>(c: C, q?: Query<RowOf<C>>, opt
     // employees show by their two names everywhere; the full name stays in `fullName` for the employee file
     return c === "memberships" ? (rows as unknown as Membership[]).map((m) => ({ ...m, fullName: m.fullName ?? m.name, name: shortName(m.fullName ?? m.name) })) as unknown as RowOf<C>[] : rows;
   }, [state.data, drafted, drafted?.version]);
-  return { data: enabled ? data : EMPTY, loading: enabled && state.loading, error: state.error, refresh: fetchNow };
+  const busy = enabled && state.loading;
+  useEffect(() => (busy ? startLoading() : undefined), [busy]);
+  return { data: enabled ? data : EMPTY, loading: busy, error: state.error, refresh: fetchNow };
 }
 const EMPTY: never[] = [];
 

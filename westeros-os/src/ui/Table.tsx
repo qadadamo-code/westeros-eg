@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "./Skeleton";
+import { useAnyLoading } from "@/lib/loading";
+import { Loading } from "./EmptyState";
 
 export interface Column<T> {
   key: string;
@@ -27,6 +29,7 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, empty, loading, de
   /** extra classes for a row (e.g. a cancelled order in red) */
   rowClassName?: (r: T) => string | false | null | undefined;
 }) {
+  const busy = useAnyLoading();
   const al = (a?: Column<T>["align"]) => (a === "end" ? "text-end" : a === "center" ? "text-center" : "text-start");
   return (
     <div className={cn("overflow-x-auto thin-scrollbar", className)}>
@@ -78,7 +81,7 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, empty, loading, de
               })}
         </tbody>
       </table>
-      {!loading && !rows.length ? (typeof empty === "string" ? <p className="m-3 rounded-xl border border-dashed border-line px-3 py-6 text-center text-[13.5px] text-muted">{empty}</p> : empty) : null}
+      {!loading && !rows.length && busy ? <Loading compact /> : !loading && !rows.length ? (typeof empty === "string" ? <p className="m-3 rounded-xl border border-dashed border-line px-3 py-6 text-center text-[13.5px] text-muted">{empty}</p> : empty) : null}
     </div>
   );
 }
