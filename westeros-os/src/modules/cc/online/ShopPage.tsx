@@ -62,13 +62,17 @@ export default function ShopPage() {
   const { restaurantSlug: slug = "" } = useParams();
   const repo = useRepo();
   const nav = useNavigate();
-  const [shop, setShop] = useState<Shop | null | undefined>(undefined);
+  // الموقع بيفتح على طول (Saqr 2026-12-29): آخر نسخة من المنيو محفوظة على الجهاز بتظهر فوراً، والجديدة بتتجاب من ورا
+  const SHOP_KEY = `westeros.online.shop.${slug}`;
+  const [shop, setShop] = useState<Shop | null | undefined>(() => loadJSON<Shop | null>(SHOP_KEY, null) ?? undefined);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let on = true;
-    fetchShop(repo, slug).then((s) => on && setShop(s)).catch((e) => on && (setErr(String(e?.message ?? e)), setShop(null)));
+    fetchShop(repo, slug)
+      .then((s) => { if (!on) return; setShop(s); try { if (s) localStorage.setItem(SHOP_KEY, JSON.stringify(s)); else localStorage.removeItem(SHOP_KEY); } catch { /* full or private */ } })
+      .catch((e) => on && (setErr(String(e?.message ?? e)), setShop((cur) => cur ?? null)));
     return () => { on = false; };
-  }, [repo, slug]);
+  }, [repo, slug]); // eslint-disable-line react-hooks/exhaustive-deps
   // لون العلامة من ملف الشركة (Saqr 2026-12-25)، وإلا لون المطعم
   const color = shop?.online.look?.color || shop?.online.brand?.color || shop?.restaurant.brandColor;
   useShopTheme(color);
@@ -209,12 +213,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   useEffect(() => {
     if (dine) return;
     if (!o.delivery && tills.length < 2) return;
-    locate((p) => {
+    // بعد ما الصفحة تفتح وتترسم (Saqr 2026-12-29): طلب الموقع ما يأخّرش الدخول
+    let off = false;
+    const id = window.setTimeout(() => locate((p) => {
+      if (off) return;
       if (!p) return;
       found(p);
       // pickup only: the nearest branch's menu
       if (!o.delivery) { const near = byDistance(shop, tills, p)[0]; if (near?.km != null) setPickBranch(near.id); }
-    });
+    }), 1500);
+    return () => { off = true; window.clearTimeout(id); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const found = (p: LatLng) => {
     setHere(p);
