@@ -50,7 +50,6 @@ export function SideList({ rows, items, cc, recipes, costOf, canEdit, onOpen }: 
   const live = editing && canEdit;
   const recipeOf = (id: string) => recipes.find((r) => r.ownerType === "modifier" && r.ownerId === id && !r.scopeItemId) ?? null;
   const name = (id: string) => items.find((i) => i.id === id)?.name.ar ?? "—";
-  const cost = (o: SideOpt, kind: "dine" | "pickup") => optCost(o, recipeOf(o.id), cc, costOf, kind);
   const put = async (o: SideOpt, patch: Partial<SideOpt>) => {
     try {
       await patchSideOption(db, settings, o.id, patch);
@@ -71,8 +70,6 @@ export function SideList({ rows, items, cc, recipes, costOf, canEdit, onOpen }: 
       ) : <span className={parts.length ? "" : "text-faint"}>{label}</span>;
     } },
     { key: "comp", header: "المكونات", hideOnMobile: true, cell: (o) => { const n = recipeOf(o.id)?.lines.length ?? 0; return n ? <span className="num">{n} مكون</span> : partsOf(o).length ? <span className="text-muted">من الصنف</span> : <span className="text-faint">—</span>; } },
-    { key: "cost", header: "تكلفة محلي", align: "end", cell: (o) => { const c = cost(o, "dine"); return c == null ? <span className="text-faint">—</span> : <span className="num font-semibold">{money(c)}</span>; } },
-    { key: "costOut", header: "تكلفة استلام", align: "end", hideOnMobile: true, cell: (o) => { const c = cost(o, "pickup"); return c == null ? <span className="text-faint">—</span> : <span className="num font-semibold">{money(c)}</span>; } },
     { key: "show", header: "بتظهر في", cell: (o) => (
       <span className="flex flex-wrap gap-1">
         {SHOW_TO.map(({ key, label }) => {

@@ -129,18 +129,15 @@ export default function SaleItems() {
     { key: "price", off: true, header: "سعر البيع", align: "end", cell: (i) => <span className="num">{money(i.price)}</span> },
     { key: "act", off: true, header: "ظاهر في المنيو", hideOnMobile: true, cell: (i) => (i.active ? "نعم" : "لا") },
     { key: "comp", header: "مكونات الصنف", hideOnMobile: true, cell: (i) => { const n = recipeOf(i.id)?.lines.length ?? 0; return n ? <span className="num">{n} مكون</span> : <span className="text-faint">—</span>; } },
-    { key: "cost", header: "تكلفة محلي", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length ? <span className="num font-semibold">{money(costOf(i.id, "dine"))}</span> : <span className="text-faint">—</span>) },
-    { key: "costOut", header: "تكلفة استلام", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length ? <span className="num font-semibold">{money(costOf(i.id, "pickup"))}</span> : <span className="text-faint">—</span>) },
-    { key: "pct", off: true, header: "نسبة التكلفة", align: "end", cell: (i) => (recipeOf(i.id)?.lines.length && i.price > 0 ? <span className="num">{Math.round((costOf(i.id, "dine") / i.price) * 100)}%</span> : <span className="text-faint">—</span>) },
   ];
   const { columns, picker } = useColumnPicker("saleItems", cols, live);
   return (
     <div className="grid gap-4">
-      <p className="text-[13px] text-muted">أصناف البيع وفئاتها بتتضاف وتتعدل من المنيو بس. هنا بتحدد مكونات كل صنف وتكلفته.</p>
+      <p className="text-[13px] text-muted">أصناف البيع وفئاتها بتتضاف وتتعدل من المنيو بس. هنا بتحدد مكونات كل صنف. التكاليف وتقاريرها في الحسابات ← تكلفة الأكل وهندسة المنيو.</p>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
         <Input icon={<Search />} placeholder="ابحث باسم الصنف أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar })), ...(sides.length ? [{ value: SIDES, label: "الإضافات" }] : [])]} />
-        <ExportButton file="أصناف البيع" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات", "تكلفة محلي", "تكلفة استلام"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0, costOf(i.id, "dine") / 100_000, costOf(i.id, "pickup") / 100_000])} />
+        <ExportButton file="أصناف البيع" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0])} />
       </div>
       <div className="flex flex-wrap justify-end gap-2">{picker}{canEdit ? <EditModeButton on={editing} onChange={setEditing} /> : null}</div>
       {manage ? <BulkBar count={sel.rows.length} noun="صنف" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}

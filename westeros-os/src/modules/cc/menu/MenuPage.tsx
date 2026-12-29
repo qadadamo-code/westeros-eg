@@ -6,13 +6,12 @@
 import { inChunks } from "@/lib/batch";
 import { codeHit, fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Eye, EyeOff, Flame, Pencil, Plus, Search, Settings2, Star, Trash2, TrendingUp } from "lucide-react";
+import { BookOpen, Eye, EyeOff, Flame, Pencil, Plus, Search, Star, Trash2, TrendingUp } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { MenuCategory, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { cn } from "@/lib/cn";
-import { moneyHidden, UNITS_PER_MAJOR } from "@/lib/money";
-import { costText, useItemCost } from "./itemCost";
+import { UNITS_PER_MAJOR } from "@/lib/money";
 import { PageHeader } from "@/shell/PageHeader";
 import { useViewBranch } from "@/auth/viewBranch";
 import { branchMenu, syncMenu, mainBranchOf, MenuBranchCtx, useMenuBranch } from "./menuBranch";
@@ -54,7 +53,7 @@ type View = "menu" | "prices" | "recommended" | "discount" | "off" | "side" | "s
 
 function Body() {
   const area = useArea();
-  const { can, role } = useSession();
+  const { can } = useSession();
   const manage = can("menu.edit") && area.edit;
   const db = useDb();
   const channels = channelsOf(useLive("settings").data[0]);
@@ -108,12 +107,7 @@ function Body() {
   const [detail, setDetail] = useState<string | null>(null);
   const settings = useLive("mfgSettings").data[0];
   const { fame } = useFame();
-  // تكلفة الصنف شامل الخيارات الإجبارية، بصلاحية رؤية التكاليف (Saqr 2026-12-06)
-  const showCost = !moneyHidden();
-  const costOf = useItemCost(groups, mods);
-  const isAdmin = role === "owner" || role === "admin";
-  const warnPct = listsOf(settings).menuCostWarnPct ?? 40;
-  const [costSet, setCostSet] = useState(false);
+  // التكاليف كلها انتقلت لـ الحسابات ← تكلفة الأكل وهندسة المنيو (Saqr 2026-12-29)
   // every option on the menu is tied to the side options list (the one place its name and price change), once per visit
   const linked = useRef(false);
   useEffect(() => {
@@ -238,7 +232,7 @@ function Body() {
         { value: "side", label: "خيارات إضافية" },
         ...(canSale ? [{ value: "sale" as const, label: "أصناف البيع" }] : []),
       ]} />
-      {view === "sale" && canSale ? <AreaGate id="catalog.sale"><SaleItems /></AreaGate> : view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} costOf={showCost ? (i) => costOf(i).total : undefined} warnPct={warnPct} /> : view === "side" ? (
+      {view === "sale" && canSale ? <AreaGate id="catalog.sale"><SaleItems /></AreaGate> : view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} /> : view === "side" ? (
         <div className="grid gap-3">
           <Segmented size="sm" label="الخيارات الإضافية" value={sideTab} onChange={setSideTab} options={[{ value: "options", label: "الخيارات" }, { value: "groups", label: "مجموعة خيارات" }]} />
           {sideTab === "groups" ? <OptionGroups readOnly={!manage} groups={groups} mods={mods} items={items} cats={cats} /> : <SideOptions readOnly={!manage} mods={mods} items={items} branchId={mb} main={main} />}
@@ -298,14 +292,11 @@ function Body() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 text-[15px] font-semibold">{view === "menu" ? (q.trim() ? "نتيجة البحث" : current ? `أصناف ${current.name.ar}` : "الأصناف") : view === "recommended" ? "الأصناف المميزة" : view === "discount" ? "الأصناف اللي عليها خصم" : "الأصناف المخفية أو الخلصانة"}</span>
               <Input icon={<Search />} wrapClassName="w-full sm:w-56" placeholder="ابحث باسم الصنف" value={q} onChange={(e) => setQ(e.target.value)} />
-              {showCost && isAdmin && view === "menu" ? <Button size="sm" variant="outline" icon={<Settings2 />} onClick={() => setCostSet(true)}>إعدادات التكلفة</Button> : null}
               {manage && area.add && view === "menu" ? <Button size="sm" icon={<Plus />} disabled={!cats.length} onClick={() => setItem("new")}>إضافة صنف</Button> : null}
             </div>
             {/* الجوال (Saqr 2026-12-07): كارت لكل صنف، كل خاناته واضحة والتعديل بلمسة */}
             <div className="grid gap-2 md:hidden">
               {rows.map((i, ri) => {
-                const c = showCost ? costOf(i).total : null;
-                const pct = c != null && i.price > 0 ? Math.round((c / i.price) * 100) : null;
                 return (
                   <div key={i.id} className="rounded-2xl border border-line bg-surface p-2.5" onClick={() => setDetail(i.id)}>
                     <div className="flex gap-2.5">
@@ -316,7 +307,6 @@ function Body() {
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px]">
                           <span className="num font-semibold">{egp(i.price)}</span>
                           {i.discount ? <span className="num text-success">بعد الخصم {egp(i.price - i.discount)} ({pctOf(i)}%)</span> : null}
-                          {showCost ? (c == null ? <span className="text-faint">تكلفة —</span> : <span className={cn("num", pct != null && pct > warnPct ? "text-danger" : "text-muted")}>تكلفة {costText(c)}{pct != null ? ` · ${pct}%` : ""}</span>) : null}
                         </div>
                       </div>
                     </div>
@@ -350,7 +340,6 @@ function Body() {
                     <th className="p-2 text-start font-semibold">ظاهر</th>
                     <th className="p-2 text-start font-semibold">مميز</th>
                     <th className="p-2 text-start font-semibold">القنوات</th>
-                    {showCost ? <CostHead admin={isAdmin} warn={warnPct} /> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -374,7 +363,6 @@ function Body() {
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={i.active} disabled={!manage} label="ظاهر" onChange={(v) => flip(i, { active: v })} /></td>
                         <td className="p-2" onClick={(e) => e.stopPropagation()}><Toggle on={!!i.recommended} disabled={!manage} label="مميز" onChange={(v) => flip(i, { recommended: v })} /></td>
                         <td className="p-2"><div className="flex flex-wrap gap-1">{channels.filter((c) => soldOn(i, c)).map((c) => <Badge key={c.id} size="sm">{c.name}</Badge>)}</div></td>
-                        {showCost ? <td className="num p-2">{(() => { const c = costOf(i).total; if (c == null) return <span className="text-faint">—</span>; const pct = i.price > 0 ? Math.round((c / i.price) * 100) : null; return <span className="font-semibold">{costText(c)}{pct != null ? <span className={cn("block text-[11.5px]", pct > warnPct ? "text-danger" : "text-muted")}>{pct}% من السعر</span> : null}</span>; })()}</td> : null}
                       </tr>
                     );
                   })}
@@ -385,7 +373,6 @@ function Body() {
           </Card>
         </div>
       )}
-      {costSet ? <CostSettings warn={warnPct} onClose={() => setCostSet(false)} /> : null}
       {cat ? <CategoryDialog key={cat === "new" ? "new" : cat.id} cat={cat === "new" ? null : cat} cats={cats} sort={cats.length + 1} count={cat === "new" ? 0 : items.filter((i) => i.categoryId === cat.id).length} onClose={() => setCat(null)} /> : null}
       {item ? <ItemDialog key={item === "new" ? "edit:new" : `edit:${item.id}`} item={item === "new" ? null : item} cats={cats} items={items} defaultCat={current?.id ?? ""} sort={items.length + 1} onClose={() => setItem(null)} onSaved={(id) => setDetail(id)} /> : null}
       {open ? <ItemDetail key={`detail:${open.id}`} item={open} cats={cats} groups={groups} mods={mods} manage={manage} canDelete={area.delete} onEdit={() => setItem(open)} onClose={() => setDetail(null)}
@@ -415,48 +402,6 @@ function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: 
 }
 
 /** تفاصيل الصنف: بياناته ومجموعات الخيارات بأسعارها للعرض بس (التعريف من «مجموعة خيارات»، Saqr 2026-12-04 23:05)، ومنه يتخفى خيار عن الصنف ده */
-/** التكلفة جنب السعر في كرت الصنف (Saqr 2026-12-06 09:47) */
-function CostInfo({ item, groups, mods }: { item: MenuItem; groups: ModifierGroup[]; mods: Modifier[] }) {
-  const c = useItemCost(groups, mods)(item).total;
-  return <Info label="التكلفة">{c == null ? "—" : `${costText(c)} ج${item.price > 0 ? ` · ${Math.round((c / item.price) * 100)}%` : ""}`}</Info>;
-}
-
-/** إعدادات تكلفة المنيو للأدمن (Saqr 2026-12-06) */
-function CostSettings({ warn, onClose }: { warn: number; onClose: () => void }) {
-  const db = useDb();
-  const { toast } = useToast();
-  const row = useLive("mfgSettings").data[0];
-  const [v, setV] = useState(String(warn));
-  const n = Number(v);
-  const ok = Number.isFinite(n) && n > 0 && n <= 100;
-  const save = async () => {
-    if (!row || !ok) return;
-    await db.update("mfgSettings", row.id, { lists: { ...listsOf(row), menuCostWarnPct: n } });
-    toast({ tone: "success", title: "اتحفظت إعدادات التكلفة" });
-    onClose();
-  };
-  return (
-    <Dialog open onClose={onClose} size="sm" title="إعدادات التكلفة" description="بتظهر للأدمن بس."
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button disabled={!ok} onClick={() => void save()}>حفظ</Button></div>}>
-      <Input label="نسبة التكلفة من السعر اللي فوقها تتلون بالأحمر (%)" inputMode="decimal" dir="ltr" className="num" value={v} onChange={(e) => setV(e.target.value)} hint="مثلاً 35: أي صنف تكلفته أكتر من 35% من سعره بيظهر بالأحمر" />
-    </Dialog>
-  );
-}
-
-/** شرح مبسط لحساب التكلفة، للأدمن بالضغط أو الوقوف على عمود التكلفة */
-const COST_HELP = "التكلفة = مكونات الصنف (من أصناف البيع) + لكل مجموعة خيارات إجبارية متوسط تكلفة خياراتها. مثال: خيارات تكلفتها 10 و14 و18 ← يتضاف 14. الخيار المخفي عن الصنف ما بيدخلش، والإضافات الاختيارية بتتحسب لما الزبون يختارها. النسبة = التكلفة ÷ السعر.";
-function CostHead({ admin, warn }: { admin: boolean; warn: number }) {
-  const help = `${COST_HELP} النسبة بتتلون بالأحمر لما تعدي ${warn}% (من إعدادات التكلفة).`;
-  const [open, setOpen] = useState(false);
-  if (!admin) return <th className="p-2 text-start font-semibold">التكلفة</th>;
-  return (
-    <th className="relative p-2 text-start font-semibold">
-      <button type="button" title={help} onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1 underline decoration-dotted underline-offset-4">التكلفة <span aria-hidden className="grid size-4 place-items-center rounded-full border border-line-strong text-[10px]">؟</span></button>
-      {open ? <div className="absolute end-0 top-full z-20 mt-1 w-72 rounded-xl border border-line bg-surface p-3 text-[12.5px] font-normal leading-relaxed text-ink shadow-sf-lg" onClick={() => setOpen(false)}>{help}</div> : null}
-    </th>
-  );
-}
-
 function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClose, nav }: { item: MenuItem; cats: MenuCategory[]; groups: ModifierGroup[]; mods: Modifier[]; manage: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void; nav?: ReactNode }) {
   const db = useDb();
   const { toast } = useToast();
@@ -556,7 +501,6 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
           <div className="grid content-start gap-2 text-[14px]">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               <Info label="السعر">{egp(item.price)} ج</Info>
-              {!moneyHidden() ? <CostInfo item={item} groups={groups} mods={mods} /> : null}
               <Info label="الخصم">{pctOf(item) ? `${pctOf(item)}% (${egp(item.price - (item.discount ?? 0))} ج)` : "—"}</Info>
               <Info label="وقت التحضير">{item.prepMinutes} دقيقة{item.calories ? ` · ${item.calories} سعر` : ""}</Info>
               <Info label="الفئة">{cats.find((c) => c.id === item.categoryId)?.name.ar ?? "—"}</Info>
