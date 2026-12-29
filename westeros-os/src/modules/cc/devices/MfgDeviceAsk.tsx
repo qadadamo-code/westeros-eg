@@ -66,7 +66,7 @@ export function MfgDeviceBar() {
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
         {pending ? <Hourglass className="size-5 shrink-0 text-warn" /> : <ShieldCheck className="size-5 shrink-0 text-muted" />}
-        <span className="min-w-0 flex-1 text-[14px] font-semibold">{pending ? `طلب تسجيل «${me.data?.name}» جهاز مطبخ مركزي مستني موافقة الإدارة` : "الجهاز ده مش متسجل جهاز مطبخ مركزي"}</span>
+        <span className="min-w-0 flex-1 text-[14px] font-semibold">{pending ? `طلب تسجيل «${me.data?.name}» جهاز مطبخ مركزي مستني موافقة الإدارة` : "لسه مفيش جهاز مطبخ مركزي متعرّف، فأي جهاز بيصنّع. أول ما الإدارة توافق على جهاز، هو بس اللي بيصنّع"}</span>
         {pending ? null : <Button size="sm" onClick={() => setOpen(true)}>اطلب تسجيله</Button>}
       </div>
       <Dialog open={open} onClose={() => setOpen(false)} size="sm" title="تسجيل جهاز المطبخ المركزي">
