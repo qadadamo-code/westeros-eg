@@ -2,18 +2,19 @@
  * المخازن ← حدود المخزون (Saqr 2026-12-12, suggestion 4): الحد الأدنى والكمية المثالية لكل صنف في كل فرع, with the
  * branch's stock against them in colour. Under the minimum = red alert; the auto supply request fills up to the ideal.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { itemCode, itemHit } from "@/lib/codes";
 import { AlertTriangle, CheckCircle2, Gauge, PackageMinus, Search, Target } from "lucide-react";
 import { useDb } from "@/data/hooks";
-import type { StockItem } from "@/data/types";
+import type { StockItem, StockLevels } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { Badge, Card, CardHeader, EmptyState, Input, Segmented, Select, StatTile, useToast } from "@/ui";
 import { lineUnit, num, toBaseQty, toLine } from "../lib";
 import { useArea } from "../useAccess";
 import { useCc, type Cc } from "../useCc";
 import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
-import { branchQty, levelsFor, levelState, type LevelState } from "./levels";
+import { branchQty, levelsFor, levelState, rollUp, tracked, type LevelState } from "./levels";
+import { baseIdOf, isBase } from "@/modules/inventory/bases";
 
 export const LEVEL_STATE: Record<LevelState, { label: string; tone: "danger" | "warn" | "ok" | "neutral"; color: string }> = {
   empty: { label: "خلص", tone: "danger", color: "var(--sf-danger)" },
@@ -41,8 +42,35 @@ function Body() {
   const [kind, setKind] = useState<Kind>("all");
   const [show, setShow] = useState<Show>("all");
   const [q, setQ] = useState("");
-  const qty = useMemo(() => branchQty(cc.levels, cc.locations, branchId), [cc.levels, cc.locations, branchId]);
-  const rows = useMemo(() => cc.all.filter((i) => i.active && (kind === "all" || i.kind === kind)).map((i) => {
+  const raw = useMemo(() => branchQty(cc.levels, cc.locations, branchId), [cc.levels, cc.locations, branchId]);
+  const qty = useMemo(() => rollUp(raw, cc.all), [raw, cc.all]);
+  // الحدود القديمة على خامات صارت تحت أساسية بتتنقل للأساسية (أكبر رقم)، مسودة لحد «حفظ التعديلات» (Saqr 2026-12-29)
+  const db = useDb();
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current || !(area.edit || area.add) || !cc.bases.length) return;
+    moved.current = true;
+    for (const b of cc.bases) {
+      const mem = cc.all.filter((i) => baseIdOf(i) === b.id && i.baseUnit === b.baseUnit);
+      const pick = (f: (i: StockItem) => StockLevels | undefined) => {
+        const ls = mem.map(f).filter((l): l is StockLevels => !!l && (l.min > 0 || l.par > 0));
+        return ls.length ? { min: Math.max(...ls.map((l) => l.min || 0)), par: Math.max(...ls.map((l) => l.par || 0)), max: 0 } : null;
+      };
+      const patch: Partial<StockItem> = {};
+      const g = pick((i) => i.levels);
+      if (g && !(b.levels?.min > 0 || b.levels?.par > 0)) patch.levels = g;
+      const bl = { ...(b.branchLevels ?? {}) };
+      let any = false;
+      for (const br of cc.branches) {
+        const v = pick((i) => i.branchLevels?.[br.id]);
+        const cur = bl[br.id];
+        if (v && !(cur && (cur.min > 0 || cur.par > 0))) { bl[br.id] = v; any = true; }
+      }
+      if (any) patch.branchLevels = bl;
+      if (Object.keys(patch).length) void db.update("stockItems", b.id, patch).catch(() => undefined);
+    }
+  }, [cc.bases.length, cc.all.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => tracked(cc.all).filter((i) => i.active && (kind === "all" || i.kind === kind)).map((i) => {
     const lv = levelsFor(i, branchId);
     const have = qty.get(i.id) ?? 0;
     return { item: i, have, lv, state: levelState(have, lv) };
@@ -70,7 +98,7 @@ function Body() {
           </div>
           {shown.length ? (
             <ul className="grid gap-1.5">
-              {shown.slice(0, 300).map((r) => <LevelRow key={`${branchId}:${r.item.id}`} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} />)}
+              {shown.slice(0, 300).map((r) => <LevelRow key={`${branchId}:${r.item.id}`} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} types={isBase(r.item) ? cc.all.filter((i) => i.active && baseIdOf(i) === r.item.id).map((i) => ({ item: i, qty: raw.get(i.id) ?? 0 })) : undefined} />)}
             </ul>
           ) : <EmptyState compact icon={<CheckCircle2 />} title="مفيش أصناف هنا" />}
         </div>
@@ -80,7 +108,7 @@ function Body() {
 }
 const ORDER: LevelState[] = ["empty", "below_min", "below_par", "ok", "unset"];
 
-function LevelRow({ cc, item, branchId, have, state, editable }: { cc: Cc; item: StockItem; branchId: string; have: number; state: LevelState; editable: boolean }) {
+function LevelRow({ cc, item, branchId, have, state, editable, types }: { cc: Cc; item: StockItem; branchId: string; have: number; state: LevelState; editable: boolean; types?: { item: StockItem; qty: number }[] }) {
   const db = useDb();
   const { toast } = useToast();
   const lv = levelsFor(item, branchId);
@@ -110,7 +138,8 @@ function LevelRow({ cc, item, branchId, have, state, editable }: { cc: Cc; item:
       <span aria-hidden className="absolute inset-y-0 start-0 w-1.5" style={{ background: LEVEL_STATE[state].color }} />
       <span className="min-w-0">
         <span className="block truncate text-[14.5px] font-bold">{item.name.ar}</span>
-        <span className="num block text-[12px] text-muted">{itemCode(item)} · {item.kind === "raw" ? "خامة" : "مصنع"}</span>
+        <span className="num block text-[12px] text-muted">{itemCode(item)} · {types ? "خامة أساسية" : item.kind === "raw" ? "خامة" : "مصنع"}</span>
+        {types?.length ? <span className="mt-0.5 block text-[12px] text-ink-2">{types.map((t) => <span key={t.item.id} className="me-2 inline-block">{t.item.name.ar}: <b className="num">{num(toLine(t.qty, t.item))}</b> {lineUnit(t.item).label}{t.item.baseUnit !== item.baseUnit ? " ⚠️ وحدة مختلفة" : ""}</span>)}</span> : null}
       </span>
       <span className="grid gap-1">
         <span className="flex items-center justify-between text-[12.5px]"><span className="num font-bold">{num(toLine(have, item))} {unit}</span><Badge size="sm" tone={LEVEL_STATE[state].tone}>{LEVEL_STATE[state].label}</Badge></span>

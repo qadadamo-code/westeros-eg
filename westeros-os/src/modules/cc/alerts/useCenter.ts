@@ -10,7 +10,7 @@ import { useCc } from "../useCc";
 import { useMay } from "../useAccess";
 import { isManagement, memberCan } from "../perms";
 import { lotsLeft, lotsOf, expiryState } from "../stores/expiry";
-import { lowIn, branchQty, levelsFor, levelState } from "../stores/levels";
+import { lowIn, branchQty, levelsFor, levelState, rollUp } from "../stores/levels";
 import { pendingFor } from "../stores/supply";
 import { useTemps } from "../stores/Temps";
 import { tempState } from "../stores/temps";
@@ -118,7 +118,7 @@ export function useCenterAlerts(): CenterAlert[] {
       const branchIds = [...new Set(cc.viewWarehouses.map((l) => l.branchId))];
       const empty: string[] = [], low: string[] = [];
       for (const b of branchIds) {
-        const qty = branchQty(cc.levels, cc.locations, b);
+        const qty = rollUp(branchQty(cc.levels, cc.locations, b), cc.all);
         for (const { item } of lowIn(cc.all, cc.levels, cc.locations, b)) {
           const st = levelState(qty.get(item.id) ?? 0, levelsFor(item, b));
           (st === "empty" ? empty : low).push(`${item.name.ar}${branchIds.length > 1 ? ` (${cc.branchName(b)})` : ""}`);

@@ -32,3 +32,17 @@ describe("auto supply", () => {
     expect(suggestSupply([raw, made, none] as never, levels, [{ id: "L", branchId: "b" }], "b")).toEqual([{ itemId: "r", qty: 2 }, { itemId: "m", qty: 1.5 }]);
   });
 });
+
+describe("base materials carry the limits (Saqr 2026-12-29)", () => {
+  it("sums the raw materials into the base, no alert while a substitute has stock, supply on the last bought type", async () => {
+    const { suggestSupply } = await import("./levels");
+    const base = { id: "B", active: true, kind: "raw", baseUnit: "g", packs: [], spec: { base: true }, levels: { min: 0, par: 0, max: 0 }, branchLevels: { b: { min: 5000, par: 10000, max: 0 } } };
+    const a = { id: "A", active: true, kind: "raw", baseUnit: "g", packs: [], spec: { baseId: "B" }, levels: { min: 0, par: 0, max: 0 }, branchLevels: { b: { min: 9000, par: 0, max: 0 } } };
+    const c = { id: "C", active: true, kind: "raw", baseUnit: "g", packs: [], spec: { baseId: "B" }, levels: { min: 0, par: 0, max: 0 }, branchLevels: {} };
+    const locs = [{ id: "L", branchId: "b" }];
+    const lv = [{ locationId: "L", itemId: "A", qty: 0 }, { locationId: "L", itemId: "C", qty: 6000 }] as never;
+    const items = [base, a, c] as never[];
+    expect(lowIn(items, lv, locs, "b").length).toBe(0);
+    expect(suggestSupply(items, lv, locs, "b", () => "C")).toEqual([{ itemId: "C", qty: 4 }]);
+  });
+});

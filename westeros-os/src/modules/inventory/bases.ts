@@ -129,3 +129,18 @@ export const basesTouched = (itemIds: Iterable<string>, items: Map<string, Stock
   for (const id of itemIds) { const b = baseIdOf(items.get(id)); if (b) out.add(b); }
   return out;
 };
+
+/** آخر نوع انشرى من كل خامة أساسية (Saqr 2026-12-29): من آخر استلام شراء، وإلا آخر حركة دخول */
+export async function lastBoughtTypes(db: Db, items: StockItem[]): Promise<Map<string, string>> {
+  const members = items.filter((i) => i.active && baseIdOf(i));
+  const out = new Map<string, string>();
+  if (!members.length) return out;
+  const moves = await db.list("stockMoves", { where: { itemId: members.map((i) => i.id), kind: [...INBOUND] as StockMove["kind"][] }, orderBy: [{ field: "at", dir: "desc" }], limit: 500 }).catch(() => [] as StockMove[]);
+  const baseOf = new Map(members.map((i) => [i.id, baseIdOf(i)!]));
+  for (const kind of ["receive", null] as const)
+    for (const m of moves) {
+      const b = baseOf.get(m.itemId);
+      if (b && !out.has(b) && m.qty > 0 && (!kind || m.kind === kind)) out.set(b, m.itemId);
+    }
+  return out;
+}

@@ -23,7 +23,7 @@ import { Scanner } from "../Scanner";
 import { whName } from "./Moves";
 import { ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
-import { suggestSupply } from "./levels";
+import { suggestSupply, useLastBought } from "./levels";
 import { todayCairo } from "./Expiry";
 import { KIND_LABEL, SHORT_BY, cancelRequest, inTransit, lineKind, matchScan, mineLine, pendingFor, progressOf, sourcesOf, parseSticker, receiveLines, sendLines, setRequestStatus, supplyStatus, waitingOn, waitingToReceive, waitingToSend, type LineKind } from "./supply";
 import { printSupplyStickers, SupplyLabel, supplyStickers, type SupplySticker } from "./SupplyLabel";
@@ -74,15 +74,16 @@ export default function Requests() {
   const [autoSet, setAutoSet] = useState(false);
   const [show, setShow] = useState<string | null>(null);
   // طلب التوريد التلقائي: from its time, each branch of the employee with it on gets a ready draft (once a day: until a request is sent)
+  const lastType = useLastBought(cc.raws);
   const drafts = useMemo(() => {
     const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" });
     const today = todayCairo();
     const mineB = staff?.role === "owner" ? cc.branches.map((b) => b.id) : staff?.branchIds ?? [];
     return Object.entries(cc.lists.autoSupply ?? {}).filter(([b, a]) => a.on && a.time <= now && mineB.includes(b) && cc.inView(b)
       && !all.some((r) => r.kind === "supply" && r.branchId === b && new Date(r.at).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }) === today))
-      .map(([b]) => ({ branch: b, lines: suggestSupply([...cc.made, ...cc.raws], cc.levels, cc.locations, b).map((x) => ({ itemId: x.itemId, qty: x.qty })) }))
+      .map(([b]) => ({ branch: b, lines: suggestSupply([...cc.made, ...cc.raws, ...cc.bases], cc.levels, cc.locations, b, lastType).map((x) => ({ itemId: x.itemId, qty: x.qty })) }))
       .filter((d) => d.lines.length);
-  }, [cc, all, staff]);
+  }, [cc, all, staff, lastType]);
   const [act, setAct] = useState<{ id: string; mode: "handle" | "receive"; scan?: string } | null>(null);
   const [params, setParams] = useSearchParams();
   const { toast: newToast } = useToast();
@@ -177,8 +178,9 @@ function RequestDialog({ cc, number, initial, onClose }: { cc: Cc; number: numbe
   const [chosen, setChosen] = useState(initial?.branch ?? (own || ((cc.branches.find((b) => !b.isDefault) ?? cc.branches[0])?.id ?? "")));
   const branch = pick || initial?.branch ? chosen : own;
   const [lines, setLines] = useState<QtyLine[]>(initial?.lines ?? []);
+  const lastType = useLastBought(cc.raws);
   const suggest = () => {
-    const s = suggestSupply(items, cc.levels, cc.locations, branch);
+    const s = suggestSupply([...items, ...cc.bases], cc.levels, cc.locations, branch, lastType);
     if (!s.length) { toast({ tone: "warn", title: "كل الأصناف عند الكمية المثالية", description: "أو لسه ما اتحددتش حدود المخزون للفرع ده" }); return; }
     setLines(s.map((x) => ({ itemId: x.itemId, qty: x.qty })));
   };
