@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType } from "react";
-import { BadgePercent, Clock3, Copy, KeyRound, Pencil, Plus, Ticket, Zap } from "lucide-react";
+import { BadgePercent, BarChart3, Clock3, Copy, CopyPlus, KeyRound, Pencil, Plus, Ticket, Zap } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { Localized, Promotion } from "@/data/types";
@@ -46,6 +46,12 @@ export function describePromo(p: Pick<Promotion, "type" | "value" | "minSpend" |
   return [base, p.minSpend ? L(`فوق ${m(p.minSpend)}`, `over ${m(p.minSpend)}`) : null, p.maxDiscount ? L(`لحد ${m(p.maxDiscount)}`, `up to ${m(p.maxDiscount)}`) : null].filter(Boolean).join(" · ");
 }
 
+/** نسخ عرض (Saqr 2026-12-27): نفس الشروط باسم جديد، متوقف لحد ما تشغّله، من غير كود مشترك ولا استخدامات */
+const copyOf = (p: Promotion): Draft => {
+  const { id: _id, restaurantId: _r, createdAt: _c, updatedAt: _u, ...rest } = p;
+  return { ...rest, name: { ar: `${p.name.ar} (نسخة)`, en: `${p.name.en} (copy)` }, code: p.code ? "" : null, uses: 0, active: false, createdBy: null, campaignId: null };
+};
+
 export type PromoDraft = Draft;
 /**
  * `kind` keeps the page to one kind (العروض / الكوبونات in التسويق of the Cost Control app); `canEdit` replaces the
@@ -61,6 +67,7 @@ export default function PromotionsPage({ kind, canEdit, Extra }: { kind?: "auto"
   const [tab, setTab] = useState<"all" | "auto" | "coupon" | "off">("all");
   const [edit, setEdit] = useState<Draft | null>(null);
   const [gen, setGen] = useState<Promotion | null>(null);
+  const [report, setReport] = useState<Promotion | null>(null);
   const now = new Date();
 
   const rows = promos.filter((p) => (!kind || p.kind === kind) && (tab === "all" ? p.active : tab === "off" ? !p.active : p.active && p.kind === tab));
@@ -122,6 +129,12 @@ export default function PromotionsPage({ kind, canEdit, Extra }: { kind?: "auto"
                 {L("أكواد", "Codes")}
               </Button>
             ) : null}
+            <Button size="sm" variant="ghost" icon={<BarChart3 className="size-4" />} onClick={(e) => (e.stopPropagation(), setReport(p))}>
+              تقرير
+            </Button>
+            <Button size="sm" variant="ghost" icon={<CopyPlus className="size-4" />} onClick={(e) => (e.stopPropagation(), setEdit(copyOf(p)))}>
+              نسخ
+            </Button>
             <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={(e) => (e.stopPropagation(), setEdit({ ...p }))}>
               {L("تعديل", "Edit")}
             </Button>
@@ -156,6 +169,7 @@ export default function PromotionsPage({ kind, canEdit, Extra }: { kind?: "auto"
       </div>
       <PromoEditor draft={edit} onClose={() => setEdit(null)} Extra={Extra} />
       <CodesDialog promo={gen} onClose={() => setGen(null)} />
+      <OfferReport promo={report} onClose={() => setReport(null)} />
     </div>
   );
 }
@@ -248,6 +262,7 @@ function PromoEditor({ draft, onClose, Extra }: { draft: Draft | null; onClose: 
             {d.type === "percent" ? <MoneyInput label={hl(L("أقصى خصم", "Max discount"), L("أكبر خصم ممكن في المرة الواحدة، مفيد مع النسبة. صفر = من غير سقف.", "Cap per use. 0 = no cap."))} value={d.maxDiscount ?? 0} onChange={(u) => set({ maxDiscount: u || null })} /> : null}
             <NumberInput label={hl(L("حد الاستخدام الكلي", "Total uses limit"), L("بعد العدد ده من الاستخدامات العرض بيقف لوحده.", "The offer stops after this many uses."))} value={d.limits?.total ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, total: n ? Math.round(n) : null } })} />
             <NumberInput label={hl(L("لكل زبون", "Per customer"), L("كام مرة الزبون الواحد يستفيد. لازم الزبون يكون متسجل على الشيك.", "Uses per guest; the guest must be on the bill."))} value={d.limits?.perCustomer ?? 0} hint={L("٠ = مفتوح", "0 = unlimited")} onChange={(n) => set({ limits: { ...d.limits, perCustomer: n ? Math.round(n) : null } })} />
+            <MoneyInput label={hl("ميزانية الشهر", "أقصى خصومات للعرض ده في الشهر. لما خصومات الشهر توصلها العرض بيقف لوحده لحد أول الشهر الجاي. صفر = من غير ميزانية.")} value={d.limits?.monthBudget ?? 0} onChange={(u) => set({ limits: { ...d.limits, monthBudget: u || null } })} />
             <NumberInput label={hl(L("الأولوية", "Priority"), L("لو في أكتر من عرض على نفس الشيك، الرقم الأقل بيتطبق الأول.", "Lower numbers apply first."))} value={d.priority} hint={L("الأقل يتطبق الأول", "lower applies first")} onChange={(n) => set({ priority: Math.round(n) })} />
           </div>
           {Extra ? <Extra draft={{ ...d, target: target.itemIds.length || target.categoryIds.length ? target : null }} /> : null}
@@ -346,6 +361,69 @@ function CodesDialog({ promo, onClose }: { promo: Promotion | null; onClose: () 
             </li>
           ))}
         </ul>
+      </div>
+    </Dialog>
+  );
+}
+
+/** تقرير العرض (Saqr 2026-12-27): الاستخدام والخصومات والمبيعات والزباين، الشهر ده مقابل الميزانية، وحسب القناة والشهر */
+function OfferReport({ promo, onClose }: { promo: Promotion | null; onClose: () => void }) {
+  const { lang, loc } = useT();
+  const reds = useLive("promoRedemptions", { where: { promotionId: promo?.id ?? "-", status: "redeemed" } }).data;
+  const codes = useLive("couponCodes", { where: { promotionId: promo?.id ?? "-" } }).data;
+  if (!promo) return <Dialog open={false} onClose={onClose} />;
+  const m = (u: number) => formatMoney(u, { lang, whole: true });
+  const m0 = new Date();
+  m0.setDate(1);
+  m0.setHours(0, 0, 0, 0);
+  const disc = (r: (typeof reds)[number]) => r.discount + r.deliveryDiscount;
+  const sum = (xs: typeof reds, f: (r: (typeof reds)[number]) => number) => xs.reduce((a, r) => a + f(r), 0);
+  const month = reds.filter((r) => Date.parse(r.at) >= m0.getTime());
+  const budget = promo.limits?.monthBudget ?? 0;
+  const guests = new Set(reds.map((r) => r.customerId).filter(Boolean)).size;
+  const CH: Record<string, string> = { pos: "الكاشير", qr: "QR الترابيزة", online: "الموقع" };
+  const byCh = Object.entries(reds.reduce<Record<string, typeof reds>>((a, r) => ((a[r.channel] ??= []).push(r), a), {}));
+  const byMonth = Object.entries(reds.reduce<Record<string, typeof reds>>((a, r) => ((a[r.at.slice(0, 7)] ??= []).push(r), a), {})).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 6);
+  const tile = (label: string, value: string, sub?: string) => (
+    <div className="grid gap-0.5 rounded-2xl border border-line bg-surface-2/50 p-3">
+      <span className="text-[12.5px] text-muted">{label}</span>
+      <span className="num text-[18px] font-bold">{value}</span>
+      {sub ? <span className="text-[12px] text-muted">{sub}</span> : null}
+    </div>
+  );
+  return (
+    <Dialog open onClose={onClose} size="lg" title={`تقرير: ${loc(promo.name)}`} description={`${describePromo(promo, lang)} · ${OFFER_GROUP_LABEL[offerGroupOf(promo)]}${promo.active ? "" : " · متوقف"}`}>
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {tile("مرات الاستخدام", String(reds.length), promo.limits?.total ? `من ${promo.limits.total}` : undefined)}
+          {tile("إجمالي الخصومات", m(sum(reds, disc)))}
+          {tile("مبيعات الفواتير", m(sum(reds, (r) => r.revenue)), reds.length ? `متوسط الفاتورة ${m(sum(reds, (r) => r.revenue) / reds.length)}` : undefined)}
+          {tile("زباين استفادوا", String(guests), codes.length ? `${codes.filter((c) => c.usedAt).length} من ${codes.length} كود شخصي اتستخدم` : undefined)}
+        </div>
+        <div className="grid gap-2 rounded-2xl border border-line p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">الشهر ده</span>
+            <span className="num text-[13px] text-muted">{month.length} استخدام · خصومات {m(sum(month, disc))}{budget ? ` من ميزانية ${m(budget)}` : ""}</span>
+          </div>
+          {budget ? (
+            <div className="h-2.5 overflow-hidden rounded-full bg-surface-3">
+              <div className={`h-full rounded-full ${sum(month, disc) >= budget ? "bg-danger" : "bg-primary"}`} style={{ width: `${Math.min(100, (sum(month, disc) / budget) * 100)}%` }} />
+            </div>
+          ) : <span className="text-[12.5px] text-muted">مفيش ميزانية شهرية (تقدر تحطها من تعديل العرض)</span>}
+          {budget && sum(month, disc) >= budget ? <span className="text-[12.5px] font-semibold text-danger">الميزانية خلصت: العرض واقف لحد أول الشهر الجاي</span> : null}
+        </div>
+        {reds.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5 rounded-2xl border border-line p-3">
+              <span className="font-semibold">حسب القناة</span>
+              {byCh.map(([ch, xs]) => <div key={ch} className="flex justify-between text-[13px]"><span>{CH[ch] ?? ch}</span><span className="num text-muted">{xs.length} · {m(sum(xs, disc))}</span></div>)}
+            </div>
+            <div className="grid gap-1.5 rounded-2xl border border-line p-3">
+              <span className="font-semibold">آخر الشهور</span>
+              {byMonth.map(([k, xs]) => <div key={k} className="flex justify-between text-[13px]"><span className="num">{k}</span><span className="num text-muted">{xs.length} · {m(sum(xs, disc))} · مبيعات {m(sum(xs, (r) => r.revenue))}</span></div>)}
+            </div>
+          </div>
+        ) : <EmptyState compact icon={<BarChart3 />} title="العرض لسه ما اتستخدمش" />}
       </div>
     </Dialog>
   );

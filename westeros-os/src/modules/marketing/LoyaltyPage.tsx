@@ -11,7 +11,7 @@ import { channelsOf } from "@/data/channels";
 import { listsOf } from "@/modules/cc/lib";
 import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
 import { DEFAULT_RULES } from "./ops";
-import { offerGroupOf } from "@/lib/promo/types";
+import { OFFER_GROUP_LABEL, offerGroupOf } from "@/lib/promo/types";
 import { LocalizedInput, MoneyInput, NumberInput, Section, TierBadge } from "./ui";
 
 /** `canEdit` replaces the role check (التسويق in the Cost Control app); `noStamps` hides كروت الأختام (Saqr chose points) */
@@ -28,7 +28,10 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   const customers = useLive("customers").data;
   const menu = useLive("menuItems", { where: { active: true }, orderBy: [{ field: "sort" }] }).data;
   // مكافآت الولاء بتختار من عروض «ولاء» (كوبون من غير كود، عشان ما تنزلش تلقائي على الكل) — Saqr 2026-12-27
-  const loyaltyOffers = useLive("promotions").data.filter((o) => o.active && o.kind === "coupon" && !o.code && offerGroupOf(o) === "loyalty").map((o) => ({ value: o.id, label: loc(o.name) }));
+  const allOffers = useLive("promotions").data;
+  const loyaltyOffers = allOffers.filter((o) => o.active && o.kind === "coupon" && !o.code && offerGroupOf(o) === "loyalty").map((o) => ({ value: o.id, label: loc(o.name) }));
+  // هدية الترشيح: كوبون من غير كود مشترك، تصنيف ولاء أو تسويق (Saqr 2026-12-27)
+  const referralOffers = allOffers.filter((o) => (o.active || o.id === saved?.referralPromotionId) && o.kind === "coupon" && !o.code && ["loyalty", "marketing"].includes(offerGroupOf(o))).map((o) => ({ value: o.id, label: `${loc(o.name)} (${OFFER_GROUP_LABEL[offerGroupOf(o)]})` }));
   const cats = useLive("menuCategories", { orderBy: [{ field: "sort" }] }).data;
   const salesChannels = channelsOf(useLive("settings").data[0]);
   const [local, setP] = useState<Omit<LoyaltyProgram, "id" | "restaurantId" | "createdAt" | "updatedAt"> | null>(null);
@@ -91,7 +94,9 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
       </IconButton>
       <div className="grid gap-3 sm:col-span-5 sm:grid-cols-2 sm:items-end">
         <Switch checked={!!t.freeDelivery} onChange={(v) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, freeDelivery: v } : x)) })} label="توصيل مجاني" description="رسوم التوصيل بتتشال عن طلبات الزبون" />
-        <Select label="صنف مجاني كل شهر" value={t.monthlyItemId ?? ""} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, monthlyItemId: e.target.value || null } : x)) })} options={[{ value: "", label: "من غير" }, ...menu.map((m) => ({ value: m.id, label: loc(m.name) }))]} />
+        {t.monthlyOfferId ? <span /> : <Select label="صنف مجاني كل شهر" value={t.monthlyItemId ?? ""} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, monthlyItemId: e.target.value || null } : x)) })} options={[{ value: "", label: "من غير" }, ...menu.map((m) => ({ value: m.id, label: loc(m.name) }))]} />}
+        <Select label="عرض شغّال طول ما هو في المستوى (من العروض، تصنيف ولاء)" value={t.offerId ?? ""} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, offerId: e.target.value || null } : x)) })} options={[{ value: "", label: "من غير" }, ...loyaltyOffers]} />
+        <Select label="عرض مرة كل شهر (بيغلب الصنف المجاني)" value={t.monthlyOfferId ?? ""} onChange={(e) => set({ tiers: p.tiers.map((x, j) => (j === i ? { ...x, monthlyOfferId: e.target.value || null } : x)) })} options={[{ value: "", label: "من غير" }, ...loyaltyOffers]} />
       </div>
       <div className="sm:col-span-5">
         <LocalizedInput label={L("المميزات (سطر لكل ميزة)", "Perks (one per line)")} multiline value={{ ar: t.perks.map((x) => x.ar).join("\n"), en: t.perks.map((x) => x.en).join("\n") }} onChange={(v) => {
@@ -122,6 +127,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
               <NumberInput label={L("مكافأة ترشيح صاحب", "Referral reward")} value={p.referrerPoints} suffix={L("نقطة", "pts")} onChange={(n) => set({ referrerPoints: Math.round(n) })} />
               <NumberInput label={L("حد الترشيحات في الشهر", "Referrals per month")} value={p.referralMonthlyCap} onChange={(n) => set({ referralMonthlyCap: Math.round(n) })} />
             </div>
+            <Select label="هدية الصاحب المرشَّح (عرض من العروض والخصومات)" hint="الصاحب اللي بيسجّل بكود الترشيح بياخد كود شخصي على العرض ده صالح ٣٠ يوم" value={p.referralPromotionId ?? ""} onChange={(e) => set({ referralPromotionId: e.target.value || null })} options={[{ value: "", label: "من غير هدية" }, ...referralOffers]} />
             <div className="grid gap-2">
               <span className="text-[13px] font-semibold text-ink-2">{L("أقسام مابتكسبش نقاط", "Categories that don't earn")}</span>
               <div className="flex flex-wrap gap-1.5">
@@ -244,7 +250,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
         {noStamps ? null : <Section title={L("كروت الأختام", "Stamp cards")} icon={<Stamp />} action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ stampCards: [...p.stampCards, { id: `stamp${Date.now().toString(36)}`, name: { ar: "اشتري ٥ والسادس مجانًا", en: "Buy 5, the 6th free" }, itemIds: [], categoryIds: [], required: 6, rewardItemId: null, active: true }] })}>{L("كارت", "Card")}</Button> : null}>
           <ul className="grid gap-3">
             {p.stampCards.map((s, i) => (
-              <StampEditor key={s.id} s={s} menu={menu.map((m) => ({ value: m.id, label: loc(m.name) }))} onChange={(v) => set({ stampCards: p.stampCards.map((x, j) => (j === i ? v : x)) })} onRemove={() => set({ stampCards: p.stampCards.filter((_, j) => j !== i) })} />
+              <StampEditor key={s.id} s={s} offers={loyaltyOffers} menu={menu.map((m) => ({ value: m.id, label: loc(m.name) }))} onChange={(v) => set({ stampCards: p.stampCards.map((x, j) => (j === i ? v : x)) })} onRemove={() => set({ stampCards: p.stampCards.filter((_, j) => j !== i) })} />
             ))}
             {!p.stampCards.length ? <p className="text-[13.5px] text-muted">{L("مثلًا: اشرب ٩ قهوة والعاشرة علينا", "e.g. drink 9 coffees, the 10th is on us")}</p> : null}
           </ul>
@@ -261,7 +267,7 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
   );
 }
 
-function StampEditor({ s, menu, onChange, onRemove }: { s: StampCard; menu: { value: string; label: string }[]; onChange: (s: StampCard) => void; onRemove: () => void }) {
+function StampEditor({ s, offers, menu, onChange, onRemove }: { s: StampCard; offers: { value: string; label: string }[]; menu: { value: string; label: string }[]; onChange: (s: StampCard) => void; onRemove: () => void }) {
   const { L } = useT();
   return (
     <li className="grid gap-3 rounded-2xl border border-line p-3">
@@ -275,7 +281,8 @@ function StampEditor({ s, menu, onChange, onRemove }: { s: StampCard; menu: { va
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberInput label={L("عدد الأختام للمكافأة", "Stamps for the reward")} value={s.required} onChange={(n) => onChange({ ...s, required: Math.max(2, Math.round(n)) })} />
-        <Select label={L("المكافأة", "Reward item")} value={s.rewardItemId ?? ""} onChange={(e) => onChange({ ...s, rewardItemId: e.target.value || null })} options={[{ value: "", label: L("أي صنف من الكارت", "Any item on the card") }, ...menu]} />
+        <Select label="المكافأة: عرض (تصنيف ولاء)" value={s.offerId ?? ""} onChange={(e) => onChange({ ...s, offerId: e.target.value || null })} options={[{ value: "", label: "صنف مجاني من هنا" }, ...offers]} />
+        {s.offerId ? null : <Select label={L("الصنف المجاني", "Reward item")} value={s.rewardItemId ?? ""} onChange={(e) => onChange({ ...s, rewardItemId: e.target.value || null })} options={[{ value: "", label: L("أي صنف من الكارت", "Any item on the card") }, ...menu]} />}
       </div>
       <div className="flex flex-wrap gap-1.5">
         {menu.slice(0, 60).map((m) => {

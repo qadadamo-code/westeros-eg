@@ -25,7 +25,7 @@ import { normalizePhone } from "@/modules/guest/api/service";
 import {
   applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibility, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
   boostAt, nextTier, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
-  type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef,
+  type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef, type StampCard,
 } from "@/lib/promo";
 import { clickToChatUrl } from "@/lib/notify/core";
 import { messagingSettingsOf } from "@/lib/notify/settings";
@@ -148,18 +148,25 @@ export function isBirthdayWeek(birthday: string, now: Date): boolean {
 }
 
 /** the customer's tier perks as auto promos: "tier-delivery" (free delivery), "tier-monthly" (one free item a calendar month) */
-export async function tierPerkPromos(db: Pick<Db, "list">, customer: Customer, rules: LoyaltyRules, checkId?: string | null): Promise<Promo[]> {
+export async function tierPerkPromos(db: Pick<Db, "list">, customer: Customer, rules: LoyaltyRules, checkId?: string | null, offers: Promo[] = []): Promise<Promo[]> {
   const tier = customer.tierId ? rules.tiers.find((t) => t.id === customer.tierId) : tierFor(customer.lifetimePoints ?? 0, rules.tiers);
   if (!tier) return [];
   const base = { kind: "auto" as const, code: null, channels: [], stackable: true, priority: 900, active: true, uses: 0 };
+  // عرض المستوى من «العروض والخصومات» (Saqr 2026-12-27): شروطه وقيمته هو، بينزل كميزة مستوى
+  const asPerk = (o: Promo, id: string, name: Promo["name"]): Promo => ({ ...o, ...base, id, name, window: o.window ?? null, limits: o.limits?.deliveryBy ? { deliveryBy: o.limits.deliveryBy } : null });
+  const offer = (id?: string | null) => (id ? offers.find((o) => o.id === id && o.active) : undefined);
   const out: Promo[] = [];
   if (tier.freeDelivery) out.push({ ...base, id: "tier-delivery", name: { ar: `توصيل مجاني (${tier.name.ar})`, en: `Free delivery (${tier.name.en})` }, type: "free_delivery", value: 0 });
-  if (tier.monthlyItemId) {
+  const always = offer(tier.offerId);
+  if (always) out.push(asPerk(always, "tier-offer", { ar: `${always.name.ar} (${tier.name.ar})`, en: `${always.name.en} (${tier.name.en})` }));
+  const monthly = offer(tier.monthlyOfferId);
+  if (monthly || tier.monthlyItemId) {
     const m0 = new Date();
     m0.setDate(1);
     m0.setHours(0, 0, 0, 0);
     const used = (await db.list("promoRedemptions", { where: { customerId: customer.id, rewardId: "tier-monthly" } })).some((r) => r.status !== "voided" && r.checkId !== (checkId ?? "-") && Date.parse(r.at) >= m0.getTime());
-    if (!used)
+    if (!used && monthly) out.push(asPerk(monthly, "tier-monthly", { ar: `هدية الشهر: ${monthly.name.ar} (${tier.name.ar})`, en: `Monthly gift: ${monthly.name.en} (${tier.name.en})` }));
+    else if (!used && tier.monthlyItemId)
       out.push({ ...base, id: "tier-monthly", name: { ar: `هدية الشهر (${tier.name.ar})`, en: `Monthly gift (${tier.name.en})` }, type: "free_item", value: 1, target: { itemIds: [tier.monthlyItemId], categoryIds: [] } });
   }
   return out;
@@ -194,7 +201,7 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
 
   const extra: Promo[] = [];
   // مزايا المستوى (Saqr 2026-12-17): توصيل مجاني، وصنف هدية مرة في الشهر
-  if (customer && rules.enabled) extra.push(...(await tierPerkPromos(db, customer, rules, checkId)));
+  if (customer && rules.enabled) extra.push(...(await tierPerkPromos(db, customer, rules, checkId, promotions)));
   const ptRejected: PromoResult["rejected"] = [];
   const ptCodes = new Set<string>();
   for (const c of codes.filter(isPointsCode)) {
@@ -223,7 +230,8 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   } else if (pendingPoints > (customer?.loyaltyPoints ?? 0)) checkRedeem(pendingPoints, customer?.loyaltyPoints ?? 0, rules);
 
   const cart = cartOf(items, menu, applied, orders[0] ?? null, channel, at);
-  const result = evaluatePromotions(cart, [...promotions, ...extra], {
+  const budgeted = await withMonthSpent(db, promotions, at);
+  const result = evaluatePromotions(cart, [...budgeted, ...extra], {
     customer: ctxCustomer,
     codes: [...codes.filter((c) => !ptCodes.has(c)), ...extra.map((e) => e.code!)],
     uniqueCodes,
@@ -232,6 +240,24 @@ export async function evaluateCheck(db: Db, checkId: string, input: CheckPromoIn
   if (expiredCodes.length)
     result.rejected = result.rejected.map((r) => (r.reason === "unknown_code" && expiredCodes.some((c) => normalizeCode(c.code) === r.code) ? { ...r, reason: "expired" as const } : r));
   return { result, applied, promotions, program, pointsValue: input.points > 0 ? roundMinor(input.points * rules.pointValue) : 0, pendingPoints };
+}
+
+/** ميزانية العرض الشهرية (Saqr 2026-12-27): خصومات الشهر ده (الشيكات المدفوعة) لكل عرض عليه ميزانية */
+export async function monthSpentOf(db: Pick<Db, "list">, promotionIds: string[], at = new Date()): Promise<Record<string, number>> {
+  if (!promotionIds.length) return {};
+  const m0 = new Date(at);
+  m0.setDate(1);
+  m0.setHours(0, 0, 0, 0);
+  const rows = await db.list("promoRedemptions", { where: { promotionId: promotionIds, status: "redeemed" } });
+  const out: Record<string, number> = {};
+  for (const r of rows) if (r.promotionId && Date.parse(r.at) >= m0.getTime()) out[r.promotionId] = (out[r.promotionId] ?? 0) + r.discount + r.deliveryDiscount;
+  return out;
+}
+async function withMonthSpent<T extends Promotion>(db: Pick<Db, "list">, promotions: T[], at: Date): Promise<T[]> {
+  const ids = promotions.filter((p) => p.active && p.limits?.monthBudget).map((p) => p.id);
+  if (!ids.length) return promotions;
+  const spent = await monthSpentOf(db, ids, at);
+  return promotions.map((p) => (ids.includes(p.id) ? { ...p, monthSpent: spent[p.id] ?? 0 } : p));
 }
 
 /** one automatic offer whose conditions hold now: already on the bill, ready, or waiting for its items */
@@ -503,7 +529,7 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
       stamps[card.id] = r.stamps;
       stampAdds[card.id] = r.added;
       // a completed card issues a one-time reward code (free item)
-      for (let k = 0; k < r.rewards; k++) await issueStampReward(db, customer, card.id, card.rewardItemId);
+      for (let k = 0; k < r.rewards; k++) await issueStampReward(db, customer, card);
     }
   }
   const itemsMap: Record<string, number> = {};
@@ -595,7 +621,16 @@ export async function pointsCodeInfo(db: Pick<Db, "list">, rawCode: string, chec
   return { code, row, state, uses };
 }
 
-async function issueStampReward(db: Db, customer: Customer, cardId: string, itemId: string | null) {
+async function issueStampReward(db: Db, customer: Customer, card: StampCard) {
+  const cardId = card.id;
+  const itemId = card.rewardItemId;
+  // المكافأة عرض من «العروض والخصومات» (Saqr 2026-12-27): كود شخصي على العرض نفسه
+  const offer = card.offerId ? await db.get("promotions", card.offerId) : null;
+  if (offer?.active && offer.kind === "coupon") {
+    await db.insert("couponCodes", { promotionId: offer.id, code: `ST-${uuid().slice(0, 6).toUpperCase()}`, customerId: customer.id, campaignId: null, usedAt: null, checkId: null, expiresAt: null });
+    await db.audit("loyalty.stamp_reward", "customers", customer.id, { card: cardId, offer: offer.id });
+    return;
+  }
   let [p] = await db.list("promotions", { where: { code: null, kind: "coupon", type: "free_item" }, limit: 50 }).then((xs) => xs.filter((x) => x.name.en.startsWith("Stamp card")));
   if (!p)
     p = await db.insert("promotions", {

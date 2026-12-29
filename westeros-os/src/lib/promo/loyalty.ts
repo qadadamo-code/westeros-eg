@@ -22,6 +22,10 @@ export interface Tier {
   freeDelivery?: boolean;
   /** صنف مجاني مرة كل شهر (بيطلعله كود أول الشهر) */
   monthlyItemId?: string | null;
+  /** عرض من «العروض والخصومات» (تصنيف ولاء) شغّال طول ما الزبون في المستوى ده (Saqr 2026-12-27) */
+  offerId?: string | null;
+  /** عرض (تصنيف ولاء) مرة واحدة كل شهر؛ لو موجود بيغلب «صنف مجاني كل شهر» */
+  monthlyOfferId?: string | null;
 }
 
 /** طريقة حساب التصنيف (Saqr 2026-12-17): النقاط من أول ما اشترك، أو المصروف / عدد الزيارات في آخر كام شهر */
@@ -58,6 +62,8 @@ export interface StampCard {
   /** the free item (any unit of the card's items when null) */
   rewardItemId: string | null;
   active: boolean;
+  /** المكافأة عرض من «العروض والخصومات» (تصنيف ولاء): الزبون بياخد كود شخصي عليه (Saqr 2026-12-27) */
+  offerId?: string | null;
 }
 
 export interface Reward {

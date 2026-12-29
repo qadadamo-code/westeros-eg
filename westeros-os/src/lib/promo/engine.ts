@@ -198,6 +198,8 @@ export function eligibility(p: Promo, cart: PromoCart, ctx: PromoContext, base: 
   // الموقع والـ QR قنوات بيع معرّفة (Saqr 2026-12-22): معاينة صفحة الزبون مالهاش قناة، والكاشير بيطبّق القناة لما الطلب يتقبل
   if (sc.length && (cart.channel === "pos" || cart.salesChannelId) && !sc.includes(cart.salesChannelId ?? cart.mode)) return "channel";
   if (p.limits?.total != null && p.uses >= p.limits.total) return "limit_total";
+  // ميزانية شهرية (Saqr 2026-12-27): العرض بيقف لوحده لما خصوماته الشهر ده توصل للميزانية
+  if (p.limits?.monthBudget && (p.monthSpent ?? 0) >= p.limits.monthBudget) return "budget";
   const needsCustomer = !!(p.firstOrderOnly || p.limits?.perCustomer != null || p.segmentIds?.length || p.tierIds?.length);
   if (needsCustomer && !ctx.customer) return "needs_customer";
   if (p.firstOrderOnly && ctx.customer && ctx.customer.orders > 0) return "first_order";
@@ -322,5 +324,6 @@ export const REJECT_LABEL: Record<RejectReason, Localized> = {
   code_used: { ar: "الكود اتستخدم قبل كده", en: "This code was already used" },
   code_owner: { ar: "الكود ده لعميل تاني", en: "This code belongs to another customer" },
   no_delivery: { ar: "للتوصيل بس", en: "Delivery orders only" },
+  budget: { ar: "ميزانية العرض للشهر ده خلصت", en: "This offer's monthly budget is used up" },
 };
 

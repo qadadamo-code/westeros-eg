@@ -68,7 +68,7 @@ export interface PromotionRule {
   modes?: OrderMode[];
   firstOrderOnly?: boolean;
   /** salesChannels (Saqr 2026-12-22): ids of the sales channels (الحسابات > قنوات البيع) plus "qr" / "online"; empty = everywhere (kept in the limits json, no column) */
-  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null; deliveryBy?: DeliveryBearer | null; group?: OfferGroup | null } | null;
+  limits?: { total?: number | null; perCustomer?: number | null; salesChannels?: string[] | null; deliveryBy?: DeliveryBearer | null; group?: OfferGroup | null; monthBudget?: Units | null } | null;
   /** may combine with other stackable promotions */
   stackable: boolean;
   /** lower runs first */
@@ -79,6 +79,8 @@ export interface PromotionRule {
   tierIds?: string[];
   /** cached count of redemptions */
   uses: number;
+  /** خصومات العرض الشهر ده (بيحسبها اللي بينادي المحرك لو العرض عليه ميزانية شهرية) */
+  monthSpent?: Units;
 }
 
 export interface PromoLine {
@@ -149,7 +151,8 @@ export type RejectReason =
   | "unknown_code"
   | "code_used"
   | "code_owner"
-  | "no_delivery";
+  | "no_delivery"
+  | "budget";
 
 export interface AppliedPromo {
   promotionId: string;
