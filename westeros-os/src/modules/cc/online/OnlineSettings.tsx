@@ -337,6 +337,13 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
               <Segmented label="حجم الخط" value={look.size ?? "m"} onChange={(size) => void setLook({ size })} options={[{ value: "s", label: "صغير" }, { value: "m", label: "عادي" }, { value: "l", label: "كبير" }]} />
               <Select label="عرض الخصم" value={look.discount ?? "auto"} disabled={readOnly} onChange={(e) => void setLook({ discount: e.target.value as MenuLook["discount"] })}
                 options={[{ value: "auto", label: "حسب التصميم" }, { value: "pct", label: "نسبة ٪" }, { value: "amount", label: "بالمبلغ «وفّر»" }, { value: "none", label: "مخفي (السعر بعد الخصم بس)" }]} />
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
+                <span className="text-[13px] font-bold">لون خلفية «وفّر» والخصم</span>
+                <span className="flex items-center gap-2">
+                  {look.saveBg ? <button type="button" disabled={readOnly} onClick={() => void setLook({ saveBg: undefined })} className="text-[12px] font-bold text-muted">الافتراضي</button> : null}
+                  <input type="color" aria-label="لون خلفية وفّر" disabled={readOnly} value={look.saveBg ?? "#d7f53b"} onChange={(e) => void setLook({ saveBg: e.target.value })} className="size-9 cursor-pointer rounded-full border border-line bg-transparent" />
+                </span>
+              </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <Switch boxed label="عرض الوصف" checked={look.desc !== false} disabled={readOnly} onChange={(desc) => void setLook({ desc })} />
