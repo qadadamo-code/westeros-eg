@@ -537,7 +537,8 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           <div className="flex items-center gap-3">
             <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="box" /> : null}</span>
-            <span className="min-w-0 flex-1 self-center truncate text-[17px] font-black leading-[64px]">{nm(shop.restaurant.name)}</span>
+            {/* اسم النشاط كبير وواضح (Saqr 2026-12-29) */}
+            <span className="line-clamp-2 min-w-0 flex-1 self-center break-words text-[25px] font-black leading-[1.15] tracking-tight sm:text-[28px]">{nm(shop.restaurant.name)}</span>
             <MeChip hat={season ? <SeasonHat k={season.key} w={56} shape="circle" /> : null} hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
           </div>
           {/* شريط الفرع (Saqr 2026-12-26): سطرين، الفرع بخط صغير وتحته العنوان وقيمة التوصيل بخط عريض */}
