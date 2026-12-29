@@ -137,7 +137,9 @@ function MembersPick({ hrx, members, value, info, onClose, onSave }: { hrx: Hrx;
 }
 
 function ProductsPick({ name, value, products, cats, onClose, onSave }: { name: string; value: string[]; products: { id: string; name: { ar: string }; code: string; category: string }[]; cats: { id: string; name: { ar: string } }[]; onClose: () => void; onSave: (ids: string[]) => void }) {
-  const [sel, setSel] = useState(() => new Set(value));
+  // «كل المنتجات» (Saqr 2026-12-29 «مش شغال»): بيعلّم كل المنتجات قدامك، وكلهم متعلمين بيتحفظ «كل المنتجات»
+  const [sel, setSel] = useState(() => new Set(value.length ? value : products.map((p) => p.id)));
+  const everyOn = products.length > 0 && products.every((p) => sel.has(p.id));
   const [q, setQ] = useState("");
   const n = q.trim().toLowerCase();
   const groups = cats.map((c) => ({ c, list: products.filter((p) => p.category === c.id && searchHit(n, p.name.ar, p.code)) })).filter((g) => g.list.length);
@@ -145,8 +147,8 @@ function ProductsPick({ name, value, products, cats, onClose, onSave }: { name: 
   if (other.length) groups.push({ c: { id: "_", name: { ar: "بدون فئة" } }, list: other });
   const flip = (ids: string[], v: boolean) => setSel((s) => { const x = new Set(s); ids.forEach((id) => (v ? x.add(id) : x.delete(id))); return x; });
   return (
-    <Dialog open onClose={onClose} size="lg" title={`المنتجات المسموحة لـ ${name}`} description="ما تختارش ولا منتج = كل المنتجات"
-      footer={<div className="flex flex-wrap items-center justify-end gap-2"><span className="me-auto text-[13px] text-muted">{sel.size ? `${sel.size} منتج` : "كل المنتجات"}</span><Button variant="ghost" onClick={() => setSel(new Set())}>كل المنتجات</Button><Button onClick={() => onSave([...sel])}>تمام</Button></div>}>
+    <Dialog open onClose={onClose} size="lg" title={`المنتجات المسموحة لـ ${name}`} description="علّم المنتجات اللي يقدر يصنّعها، أو «كل المنتجات»"
+      footer={<div className="flex flex-wrap items-center justify-end gap-2"><span className="me-auto text-[13px] text-muted">{everyOn ? "كل المنتجات" : `${sel.size} منتج`}</span><Button variant="outline" onClick={() => setSel(everyOn ? new Set() : new Set(products.map((p) => p.id)))}>{everyOn ? "شيل الكل" : "كل المنتجات"}</Button><Button disabled={!sel.size} onClick={() => onSave(everyOn ? [] : [...sel])}>تمام</Button></div>}>
       <div className="grid gap-3">
         <Input icon={<Search />} placeholder="ابحث باسم المنتج أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         {groups.map(({ c, list }) => {

@@ -20,35 +20,45 @@ export function inkOn(color: string): string {
 }
 export const brandOf = (c: string | null | undefined) => (c && hex(c) ? c : "#e0a100");
 
-export function shopVars(brandColor: string | null | undefined): Record<string, string> {
+/** الوضع الليلي (Saqr 2026-12-29): نفس لون العلامة على خلفية غامقة */
+const DARK: Record<string, string> = {
+  "--sf-bg": "#0f0f11", "--sf-bg-deep": "#09090a", "--sf-surface": "#1a1a1d", "--sf-surface-2": "#232327", "--sf-surface-3": "#2c2c31",
+  "--sf-ink": "#f4f4f5", "--sf-ink-2": "#d6d6da", "--sf-muted": "#a1a1aa", "--sf-faint": "#71717a", "--sf-line": "#2e2e33", "--sf-line-strong": "#45454c",
+  "--sf-danger-soft": "#3a1512", "--sf-ok-soft": "#0f2e1a", "--sf-warn-soft": "#36230f", "--sf-info-soft": "#132447", "--sf-overlay": "rgb(0 0 0 / 0.6)",
+  "color-scheme": "dark",
+};
+
+export function shopVars(brandColor: string | null | undefined, dark?: boolean): Record<string, string> {
   const c = brandOf(brandColor);
   const ink = inkOn(c);
-  const text = ink === "#ffffff" ? c : `color-mix(in srgb, ${c} 55%, #000)`;
-  return {
+  const text = dark ? (ink === "#ffffff" ? `color-mix(in srgb, ${c} 55%, #fff)` : c) : ink === "#ffffff" ? c : `color-mix(in srgb, ${c} 55%, #000)`;
+  const soft = dark ? `color-mix(in srgb, ${c} 20%, #1a1a1d)` : `color-mix(in srgb, ${c} 12%, #fff)`;
+  const light: Record<string, string> = {
     "--sf-bg": "#f4f4f5", "--sf-bg-deep": "#ebebed", "--sf-surface": "#ffffff", "--sf-surface-2": "#f4f4f5", "--sf-surface-3": "#e9e9ec",
     "--sf-ink": "#111114", "--sf-ink-2": "#2b2b30", "--sf-muted": "#6b6b73", "--sf-faint": "#9a9aa2", "--sf-line": "#e6e6ea", "--sf-line-strong": "#cfcfd6",
-    "--sf-primary": c, "--sf-primary-hover": `color-mix(in srgb, ${c} 86%, #000)`, "--sf-primary-ink": ink, "--sf-primary-soft": `color-mix(in srgb, ${c} 12%, #fff)`,
-    "--sf-brass": c, "--sf-brass-ink": ink, "--sf-brass-soft": `color-mix(in srgb, ${c} 12%, #fff)`, "--sf-brass-text": text,
+    "--sf-primary": c, "--sf-primary-hover": `color-mix(in srgb, ${c} 86%, #000)`, "--sf-primary-ink": ink, "--sf-primary-soft": soft,
+    "--sf-brass": c, "--sf-brass-ink": ink, "--sf-brass-soft": soft, "--sf-brass-text": text,
     "--sf-danger": "#d92d20", "--sf-danger-soft": "#fde7e4", "--sf-ok": "#16a34a", "--sf-ok-soft": "#dcfce7", "--sf-warn": "#c46a12", "--sf-warn-soft": "#f8e4cd",
     "--sf-info": "#2563eb", "--sf-info-soft": "#dbeafe", "--sf-overlay": "rgb(0 0 0 / 0.45)",
     "--sf-shadow-sm": "0 1px 2px rgb(0 0 0 / 0.06)", "--sf-shadow": "0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -18px rgb(0 0 0 / 0.3)",
     "--sf-shadow-lg": "0 2px 6px rgb(0 0 0 / 0.06), 0 30px 70px -24px rgb(0 0 0 / 0.4)", "color-scheme": "light",
   };
+  return dark ? { ...light, ...DARK } : light;
 }
 
 /** بيلبّس الصفحة شكل الموقع طول ما هي مفتوحة، وبيرجّع ألوان النظام لما تتقفل */
-export function useShopTheme(brandColor: string | null | undefined) {
+export function useShopTheme(brandColor: string | null | undefined, dark?: boolean) {
   useEffect(() => {
     const el = document.documentElement;
-    const vars = shopVars(brandColor);
+    const vars = shopVars(brandColor, dark);
     const prev = Object.keys(vars).map((k) => [k, el.style.getPropertyValue(k)] as const);
     for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
     const meta = document.querySelector('meta[name="theme-color"]');
     const oldMeta = meta?.getAttribute("content") ?? null;
-    meta?.setAttribute("content", "#ffffff");
+    meta?.setAttribute("content", dark ? "#1a1a1d" : "#ffffff");
     return () => {
       for (const [k, v] of prev) { if (v) el.style.setProperty(k, v); else el.style.removeProperty(k); }
       if (meta && oldMeta != null) meta.setAttribute("content", oldMeta);
     };
-  }, [brandColor]);
+  }, [brandColor, dark]);
 }

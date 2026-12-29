@@ -20,7 +20,10 @@ export const setShiftVisit = (v: ShiftVisit | null) => saveJSON(VISIT_KEY, v);
 
 /** who may sign in on this device now; offline or unreadable = no lock (the cashier must not be stuck) */
 export async function shiftGate(repo: Repo, restaurantId: string, m: Membership): Promise<ShiftGate> {
-  const device = loadRaw(DEVICE_KEY) || "POS1";
+  // جهاز من غير كود كاشير محفوظ = مش جهاز كاشير (Saqr 2026-12-29: «اي جهاز كاشير ناقص اعداداته معتبر معطل»)،
+  // فما بيتربطش بوردية الكاشير الرئيسي ولا بيدخل «زيارة مدير» عليها
+  const device = loadRaw(DEVICE_KEY);
+  if (!device) return null;
   let open: { id: string; openedBy: string | null }[] = [];
   try {
     open = await repo.list("shifts", { where: { restaurantId, device, status: "open" } });

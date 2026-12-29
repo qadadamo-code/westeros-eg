@@ -15,6 +15,8 @@ export interface MakeAccess {
   /** false = the makers list is on and this user isn't on it */
   userOk: boolean;
   allows: (p: Pick<MfgProduct, "id" | "category">) => boolean;
+  /** this machine is an approved central kitchen device */
+  thisIsMfg?: boolean;
 }
 
 /** pure, for tests */
@@ -37,5 +39,5 @@ export function useMakeAccess(): MakeAccess {
   const mfg = devices.filter((r) => r.status === "active" && deviceOf(r).deviceKind === "mfg");
   const thisIsMfg = me.active && me.data?.deviceKind === "mfg";
   const key = `${mfg.length}|${thisIsMfg}|${(me.data?.mfgCats ?? []).join(",")}|${staff?.id}|${staff?.role}|${JSON.stringify(makers ?? null)}`;
-  return useMemo(() => ({ loading: me.loading, ...makeAccess({ mfgDeviceCount: mfg.length, thisIsMfg, cats: me.data?.mfgCats, staffId: staff?.id ?? null, owner: staff?.role === "owner", makers }) }), [key, me.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => ({ loading: me.loading, thisIsMfg, ...makeAccess({ mfgDeviceCount: mfg.length, thisIsMfg, cats: me.data?.mfgCats, staffId: staff?.id ?? null, owner: staff?.role === "owner", makers }) }), [key, me.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 }

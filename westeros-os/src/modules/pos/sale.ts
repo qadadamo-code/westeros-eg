@@ -43,6 +43,8 @@ import { remaining, toPiastre } from "./math";
 const DEVICE_KEY = "sufra-os.pos.device";
 /** This tablet's POS code (receipt prefix, shift owner). Set once per device. */
 export const deviceCode = () => loadRaw(DEVICE_KEY) || "POS1";
+/** جهاز اتلغى أو إعداداته ناقصة (Saqr 2026-12-29): ما يفضلش شايل كود كاشير */
+export const clearDeviceCode = () => saveRaw(DEVICE_KEY, "");
 export const setDeviceCode = (c: string) => saveRaw(DEVICE_KEY, c.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8) || "POS1");
 export const receiptNumber = (device: string, seq: number) => `${device}-${String(seq).padStart(6, "0")}`;
 

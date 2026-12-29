@@ -8,7 +8,8 @@ import { Ban, Hourglass, MonitorSmartphone } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { Button, Card, Dialog, Input, Segmented, Select, Skeleton, useToast } from "@/ui";
-import { deviceCode, setDeviceCode } from "@/modules/pos/sale";
+import { clearDeviceCode, deviceCode, setDeviceCode } from "@/modules/pos/sale";
+import { savedDeviceCode } from "@/modules/pos/workDays";
 import { listsOf } from "../lib";
 import { printOf } from "../print/setup";
 import { askBind, askRegister, DEVICE_KINDS, deviceOf, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
@@ -33,6 +34,10 @@ export function DeviceGate({ where, children }: { where: Where; children: ReactN
   useEffect(() => {
     if (devBranch && devBranch !== branchId && branches.some((b) => b.id === devBranch)) switchBranch(devBranch);
   }, [devBranch]); // eslint-disable-line react-hooks/exhaustive-deps
+  // جهاز اتلغى (اتوقف): بيسيب كود الكاشير، عشان ما يفضلش شايف وردية الكاشير الرئيسي (Saqr 2026-12-29)
+  useEffect(() => {
+    if (me.row?.status === "off" && savedDeviceCode()) clearDeviceCode();
+  }, [me.row?.status]);
   // the main cashier takes its receipt and shift code
   useEffect(() => {
     if (d?.deviceKind === "main" && d.code && d.code !== deviceCode()) setDeviceCode(d.code);

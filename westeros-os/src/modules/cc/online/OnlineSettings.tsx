@@ -187,7 +187,8 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
           })}
         </div>
         <DesignEditor design={editDesign} onClose={() => setEditDesign(null)} current={o.design ?? "list"} look={look} setLook={setLook} readOnly={readOnly} items={menu.items}
-          brand={o.brand?.color ?? null} onUse={(d) => void put({ design: d })} />
+          brand={o.brand?.color ?? null} onUse={(d) => void put({ design: d })}
+          name={(restaurant?.name as { ar?: string } | undefined)?.ar ?? undefined} cats={siteCats.slice(0, 5).map((c) => c.name.ar)} />
       </Card>
       <PicksCard ids={o.picks ?? []} items={menu.items} readOnly={readOnly} onChange={(picks) => void put({ picks })} />
       <SeasonCard look={look} setLook={setLook} readOnly={readOnly} cover={o.cover ?? null} />
@@ -305,9 +306,9 @@ const DESIGN_NAME = { list: "قائمة", grid: "شبكة", big: "صور كبي�
 const COLORS = ["#e0a100", "#F8BB18", "#d62828", "#1d7a46", "#1f4fd1", "#7b2cbf", "#111111"];
 
 /** شاشة معاينة وتعديل التصميم (Saqr 12-27): معاينة حيّة كبيرة بأصناف المنيو وجنبها كل خيارات الشكل */
-function DesignEditor({ design, onClose, current, look, setLook, readOnly, items, brand, onUse }: {
+function DesignEditor({ design, onClose, current, look, setLook, readOnly, items, brand, onUse, name, cats }: {
   design: "list" | "grid" | "big" | null; onClose: () => void; current: string; look: MenuLook; setLook: (p: Partial<MenuLook>) => void; readOnly: boolean;
-  items: MenuItem[]; brand: string | null; onUse: (d: "list" | "grid" | "big") => void;
+  items: MenuItem[]; brand: string | null; onUse: (d: "list" | "grid" | "big") => void; name?: string; cats?: string[];
 }) {
   const [wide, setWide] = useState(false);
   const color = look.color || brand || "#e0a100";
@@ -357,21 +358,36 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
               <div className="grid gap-1.5"><span className="text-[13px] font-bold">الأرقام على الموقع</span><Segmented label="الأرقام" value={look.digits ?? "en"} onChange={(digits) => !readOnly && setLook({ digits })} options={[{ value: "en", label: "123" }, { value: "ar", label: "١٢٣" }]} /></div>
               {design === "list" ? <Switch boxed label="صور الأصناف" checked={look.photos !== false} disabled={readOnly} onChange={(photos) => setLook({ photos })} /> : null}
             </div>
+            <div className="grid gap-3 rounded-2xl border border-line p-3">
+              <p className="text-[14px] font-black">شكل الصفحة</p>
+              <div className="grid gap-1.5"><span className="text-[13px] font-bold">الهيدر (صورة الغلاف)</span>
+                <Segmented label="الهيدر" value={look.header ?? "big"} onChange={(header) => !readOnly && setLook({ header })} options={[{ value: "big", label: "كبير" }, { value: "small", label: "صغير" }, { value: "none", label: "من غير صورة" }]} /></div>
+              <div className="grid gap-1.5"><span className="text-[13px] font-bold">شريط الفئات</span>
+                <Segmented label="شريط الفئات" value={look.catBar ?? "line"} onChange={(catBar) => !readOnly && setLook({ catBar })} options={[{ value: "line", label: "خط تحت" }, { value: "pills", label: "كبسولات" }, { value: "boxes", label: "مربعات" }]} /></div>
+              <div className="grid gap-1.5"><span className="text-[13px] font-bold">زر الإضافة</span>
+                <Segmented label="زر الإضافة" value={look.addBtn ?? "round"} onChange={(addBtn) => !readOnly && setLook({ addBtn })} options={[{ value: "round", label: "دايرة +" }, { value: "square", label: "مربع +" }, { value: "text", label: "كلمة «أضف»" }]} /></div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Switch boxed label="الوضع الليلي" checked={!!look.dark} disabled={readOnly} onChange={(dark) => setLook({ dark: dark || undefined })} />
+                <Switch boxed label="حركة طيران الصنف للسلة" checked={!!look.fly} disabled={readOnly} onChange={(fly) => setLook({ fly: fly || undefined })} />
+              </div>
+              <Switch boxed label="شريط إعلان متحرك فوق الصفحة" checked={!!look.ticker?.on} disabled={readOnly} onChange={(on) => setLook({ ticker: { ...look.ticker, on } })} />
+              {look.ticker?.on ? <Input label="نص الإعلان" value={look.ticker?.text ?? ""} disabled={readOnly} maxLength={140} placeholder="مثلاً: توصيل مجاني فوق ٣٠٠ ج.م لحد آخر الشهر" onChange={(e) => setLook({ ticker: { ...look.ticker, text: e.target.value } })} /> : null}
+            </div>
             {design !== "list" || look.photos !== false ? (
               <div className="grid gap-1.5"><span className="text-[13px] font-bold">{design === "list" ? "شكل الصورة" : design === "grid" ? "شكل الكارت والصورة" : "حواف الكارت"}</span>
               <Segmented label={design === "list" ? "شكل الصورة" : design === "grid" ? "شكل الكارت والصورة" : "حواف الكارت"} value={design === "big" && look.imgShape === "circle" ? "rounded" : look.imgShape ?? "rounded"} onChange={(imgShape) => !readOnly && setLook({ imgShape })}
                 options={[{ value: "rounded", label: "حواف دايرية" }, { value: "square", label: "مربعة" }, ...(design === "big" ? [] : [{ value: "circle" as const, label: design === "grid" ? "صورة دايرة" : "دايرة" }])]} /></div>
             ) : null}
           </div>
-          <div className="grid content-start gap-2">
+          <div className="grid content-start gap-2 self-start lg:sticky lg:top-0">
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-bold">المعاينة</span>
               <Segmented size="sm" label="الجهاز" value={wide ? "pc" : "phone"} onChange={(v) => setWide(v === "pc")} options={[{ value: "phone", label: "موبايل" }, { value: "pc", label: "كمبيوتر" }]} />
             </div>
-            <div className="max-h-[70vh] overflow-y-auto rounded-2xl bg-surface-3 p-3" style={shopVars(color) as React.CSSProperties}>
+            <div className="max-h-[70vh] overflow-y-auto rounded-2xl bg-surface-3 p-3" style={shopVars(color, look.dark) as React.CSSProperties}>
               <div className={cn("mx-auto", wide ? "max-w-none" : "max-w-[390px]")}>
                 <Suspense fallback={<span className="block h-80 animate-pulse rounded-xl bg-surface-2" />}>
-                  <MenuPreview items={items} design={design} look={look} count={wide ? 8 : 6} />
+                  <MenuPreview items={items} design={design} look={look} count={wide ? 8 : 6} chrome name={name} cats={cats} />
                 </Suspense>
               </div>
             </div>

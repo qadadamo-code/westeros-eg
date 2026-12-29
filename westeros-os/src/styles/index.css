@@ -337,3 +337,10 @@ tr.sf-flash > td { background-color: color-mix(in srgb, var(--sf-brass) 14%, tra
   --sf-surface: #1e1e1e; --sf-surface-2: #282828; --sf-surface-3: #333333;
   --sf-line: #474747; --sf-line-strong: #636363; --sf-muted: #b5b3ad; --sf-faint: #8f8d88;
 }
+
+/* شريط إعلان متحرك على موقع الطلب (Saqr 2026-12-29) */
+@keyframes sf-ticker { from { transform: translateX(0); } to { transform: translateX(50%); } }
+.sf-ticker-track { display: inline-flex; gap: 3rem; white-space: nowrap; animation: sf-ticker 18s linear infinite; }
+@keyframes sf-ticker-ltr { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+[dir="ltr"] .sf-ticker-track { animation-name: sf-ticker-ltr; }
+@media (prefers-reduced-motion: reduce) { .sf-ticker-track { animation: none; } }

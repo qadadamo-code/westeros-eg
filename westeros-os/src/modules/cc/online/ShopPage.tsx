@@ -75,7 +75,7 @@ export default function ShopPage() {
   }, [repo, slug]); // eslint-disable-line react-hooks/exhaustive-deps
   // لون العلامة من ملف الشركة (Saqr 2026-12-25)، وإلا لون المطعم
   const color = shop?.online.look?.color || shop?.online.brand?.color || shop?.restaurant.brandColor;
-  useShopTheme(color);
+  useShopTheme(color, !!shop?.online.look?.dark);
   // موقع الطلب تطبيق لوحده (Saqr 2026-12-25): اسمه وأيقونته وتثبيته منفصلين عن السيستم
   useEffect(() => {
     if (!shop || !isOrderSite()) return;
@@ -520,8 +520,16 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       ) : null}
 
       {/* الغلاف كامل أول ما الصفحة تفتح، وبالسحب لفوق بيختفي ويفضل اللوجو في الشريط */}
-      {tab === "home" ? (
-        <header className="relative aspect-[16/9] max-h-[56vh] w-full overflow-hidden bg-surface-3">
+      {look.ticker?.on && look.ticker.text?.trim() && !dine ? <Ticker text={look.ticker.text.trim()} /> : null}
+
+      {tab === "home" && look.header === "none" ? (
+        <div className="mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 pt-[calc(env(safe-area-inset-top)+10px)] pb-1">
+          {install ? <IconBtn label={t("ثبّت التطبيق", "Install app")} onClick={install}><Download className="size-[18px]" /></IconBtn> : null}
+          <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex h-10 items-center gap-1 rounded-full bg-surface-2 px-3 text-[13px] font-bold"><Globe className="size-4" />{lang === "ar" ? "EN" : "ع"}</button>
+          {callNo ? <a href={`tel:${callNo}`} aria-label={t("اتصل بالمطعم", "Call us")} className="grid size-10 place-items-center rounded-full bg-surface-2"><Phone className="size-[18px]" /></a> : null}
+        </div>
+      ) : tab === "home" ? (
+        <header className={cn("relative w-full overflow-hidden bg-surface-3", look.header === "small" ? "aspect-[3/1] max-h-[30vh]" : "aspect-[16/9] max-h-[56vh]")}>
           {cover ? <img src={cover} alt="" className="size-full object-cover" /> : <div className="size-full" style={{ background: "linear-gradient(135deg, var(--sf-brass), color-mix(in srgb, var(--sf-brass) 55%, #000))" }} />}
           {season ? <><SeasonArt art={season.art} /><SeasonGreet s={season} /></> : null}
           <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
@@ -817,6 +825,7 @@ const QuickCtx = createContext<((i: MenuItem) => void) | null>(null);
  *  «اختيارات على ذوقك» و«العروض %» شبكة كروت، وبعدين كل فئة بأصنافها */
 function MenuView({ top, menu, lines, t, lang, money, onPick, banner, jump, picks, design = "list" }: { design?: MenuDesign; jump?: { id: string; n: number } | null; top: number; shop: Shop; branch: ShopBranch | null | undefined; menu: Menu; lines: LiveLine[]; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void; banner: ReactNode; picks: MenuItem[] }) {
   const nm = (n: unknown) => nmL(n, lang);
+  const look = useContext(LookCtx);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const cats = useMemo(() => menu.cats.filter((c) => menu.items.some((i) => i.categoryId === c.id)), [menu]);
@@ -888,16 +897,7 @@ function MenuView({ top, menu, lines, t, lang, money, onPick, banner, jump, pick
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => setOpen(true)} aria-label={t("كل الفئات", "All categories")} className="grid size-10 shrink-0 place-items-center text-ink-2"><Menu3 /></button>
               <div ref={chips} className="no-scrollbar relative flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist">
-                {secs.map((c) => {
-                  const on = cur === c.id;
-                  return (
-                    <button key={c.id} type="button" data-chip={c.id} role="tab" aria-selected={on} onClick={() => goTo(c.id)}
-                      className={cn("relative flex h-11 shrink-0 items-center gap-1 px-3 text-[14.5px] font-bold transition-colors duration-200", on ? "text-ink" : "text-muted")}>
-                      {c.name}{c.fire ? <Flame className="size-4 fill-[#ff7a1a] text-[#ff7a1a]" /> : null}
-                      <span className={cn("absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-ink transition-transform duration-300", on ? "scale-x-100" : "scale-x-0")} />
-                    </button>
-                  );
-                })}
+                {secs.map((c) => <CatChip key={c.id} id={c.id} name={c.name} fire={c.fire} on={cur === c.id} style={look.catBar} onGo={goTo} />)}
               </div>
             </div>
           ) : <div className="h-1" />}
@@ -951,17 +951,61 @@ function MenuView({ top, menu, lines, t, lang, money, onPick, banner, jump, pick
     </>
   );
 }
+/** شريط إعلان متحرك (Saqr 2026-12-29): النص بيلف بشكل متواصل، وبيقف لمين مفعّل تقليل الحركة */
+export function Ticker({ text }: { text: string }) {
+  const chunk = <span className="inline-flex gap-12">{[0, 1, 2].map((k) => <span key={k}>📣 {text}</span>)}</span>;
+  return (
+    <div className="overflow-hidden bg-brass py-1.5 text-[13px] font-bold text-brass-ink" role="marquee" aria-label={text}>
+      <div className="sf-ticker-track" aria-hidden>{chunk}{chunk}</div>
+    </div>
+  );
+}
+
+/** حركة طيران الصنف للسلة: نقطة بلون العلامة بتطير من الزرار لزرار السلة */
+function flyToCart(from: HTMLElement) {
+  if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const a = from.getBoundingClientRect();
+  const cart = document.querySelector<HTMLElement>("[data-cart]");
+  const b = cart?.getBoundingClientRect();
+  const tx = b ? b.left + b.width / 2 : window.innerWidth / 2, ty = b ? b.top + b.height / 2 : window.innerHeight - 100;
+  const dot = document.createElement("span");
+  dot.style.cssText = `position:fixed;z-index:90;left:${a.left + a.width / 2 - 14}px;top:${a.top + a.height / 2 - 14}px;width:28px;height:28px;border-radius:9999px;background:var(--sf-brass);box-shadow:0 4px 14px rgb(0 0 0/.3);pointer-events:none`;
+  document.body.appendChild(dot);
+  const dx = tx - (a.left + a.width / 2), dy = ty - (a.top + a.height / 2);
+  const anim = dot.animate([
+    { transform: "translate(0,0) scale(1)", opacity: 1 },
+    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 120}px) scale(.9)`, opacity: 1, offset: 0.5 },
+    { transform: `translate(${dx}px,${dy}px) scale(.35)`, opacity: 0.6 },
+  ], { duration: 650, easing: "cubic-bezier(.5,0,.6,1)" });
+  anim.onfinish = () => { dot.remove(); cart?.animate([{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 260 }); };
+}
+
+/** زرار فئة في الشريط (Saqr 2026-12-29): خط تحت (الأساسي)، كبسولات، أو مربعات */
+export function CatChip({ id, name, fire, on, style, onGo }: { id: string; name: string; fire?: boolean; on: boolean; style?: MenuLook["catBar"]; onGo: (id: string) => void }) {
+  const box = style === "pills" || style === "boxes";
+  return (
+    <button type="button" data-chip={id} role="tab" aria-selected={on} onClick={() => onGo(id)}
+      className={cn("relative flex shrink-0 items-center gap-1 px-3 text-[14.5px] font-bold transition-colors duration-200",
+        box ? cn("my-1.5 h-9", style === "pills" ? "rounded-full" : "rounded-lg", on ? "bg-brass text-brass-ink" : "bg-surface-2 text-ink-2") : cn("h-11", on ? "text-ink" : "text-muted"))}>
+      {name}{fire ? <Flame className={cn("size-4", box && on ? "fill-current" : "fill-[#ff7a1a] text-[#ff7a1a]")} /> : null}
+      {box ? null : <span className={cn("absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-ink transition-transform duration-300", on ? "scale-x-100" : "scale-x-0")} />}
+    </button>
+  );
+}
+
 const Menu3 = () => <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
 
 /** زرار الكارت (زي الصور): + للصنف اللي بيتضاف على طول، وسهم للصنف اللي بيتخصّص، والعدد لو في السلة */
 function CardBtn({ i, n, onPick, className }: { i: MenuItem; n: number; onPick: (i: MenuItem) => void; className?: string }) {
   const custom = useContext(CustomCtx)(i);
   const quick = useContext(QuickCtx);
+  const k = useContext(LookCtx);
   const rtl = typeof document !== "undefined" && document.documentElement.dir !== "ltr";
+  const text = k.addBtn === "text" && !n;
   return (
-    <button type="button" aria-label={custom ? "اختار" : "ضيف"} onClick={(e) => { e.stopPropagation(); (custom || !quick ? onPick : quick)(i); }}
-      className={cn("grid h-9 min-w-9 place-items-center rounded-full px-2 text-[14px] font-black shadow-[0_2px_8px_rgba(0,0,0,.18)] transition-transform active:scale-90", n ? "bg-brass text-brass-ink" : "bg-surface text-brass-text", className)}>
-      {n ? <span className="num">{n}</span> : custom ? (rtl ? <ChevronLeft className="size-5" strokeWidth={2.6} /> : <ChevronRight className="size-5" strokeWidth={2.6} />) : <Plus className="size-5" strokeWidth={2.6} />}
+    <button type="button" aria-label={custom ? "اختار" : "ضيف"} onClick={(e) => { e.stopPropagation(); const el = e.currentTarget; if (!custom && quick) { quick(i); if (k.fly) flyToCart(el); } else onPick(i); }}
+      className={cn("grid h-9 min-w-9 place-items-center px-2 text-[14px] font-black shadow-[0_2px_8px_rgba(0,0,0,.18)] transition-transform active:scale-90", k.addBtn === "square" ? "rounded-lg" : "rounded-full", n || k.addBtn === "text" ? "bg-brass text-brass-ink" : "bg-surface text-brass-text", className, text && "w-auto min-w-[64px] px-3 text-[13px]")}>
+      {n ? <span className="num">{n}</span> : text ? (custom ? "اختار" : "أضف") : custom ? (rtl ? <ChevronLeft className="size-5" strokeWidth={2.6} /> : <ChevronRight className="size-5" strokeWidth={2.6} />) : <Plus className="size-5" strokeWidth={2.6} />}
     </button>
   );
 }

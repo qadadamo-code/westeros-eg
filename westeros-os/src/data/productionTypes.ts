@@ -879,4 +879,16 @@ export interface MenuLook {
   digits?: "en" | "ar";
   /** ثيم المناسبة (Saqr 2026-12-27): رمضان/كريسماس وراس السنة/هجرية/صيف/شتاء، بتاريخ بداية ونهاية وجملة ترحيب */
   season?: { key: string; from?: string; to?: string; greet?: string; sub?: string };
+  /** إعدادات تصميم إضافية (Saqr 2026-12-29 «نفذ»): شكل الهيدر */
+  header?: "big" | "small" | "none";
+  /** شكل شريط الفئات */
+  catBar?: "line" | "pills" | "boxes";
+  /** الوضع الليلي */
+  dark?: boolean;
+  /** شكل زر الإضافة */
+  addBtn?: "round" | "square" | "text";
+  /** حركة طيران الصنف للسلة */
+  fly?: boolean;
+  /** شريط إعلان متحرك فوق الصفحة */
+  ticker?: { on?: boolean; text?: string };
 }

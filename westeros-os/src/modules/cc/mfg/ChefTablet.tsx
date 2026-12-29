@@ -22,6 +22,7 @@ import { useProduction } from "@/modules/production/useProduction";
 import type { MfgProduct, RecipeCard } from "@/data/types";
 import { cardOf } from "./RecipeCard";
 import { useMakeAccess, type MakeAccess } from "./makeAccess";
+import { MfgDeviceAsk, MfgDeviceBar } from "../devices/MfgDeviceAsk";
 
 const MakeForm = lazy(() => import("@/modules/production/NewBatchPage").then((m) => ({ default: m.MakeForm })));
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -84,10 +85,11 @@ export default function ChefTablet() {
       <main className="mx-auto max-w-6xl p-4 sm:p-6">
         {!can("production.run") ? <EmptyState icon={<ShieldCheck />} title="تسجيل التشغيلات للشيف وفريق المطبخ" />
           : prod.loading || access.loading ? <Skeleton className="h-96" rounded="rounded-[24px]" />
-          : !access.deviceOk ? <EmptyState icon={<ShieldCheck />} title="تصنيع الأصناف من جهاز المطبخ المركزي بس" body="افتح «تصنيع صنف» من التابلت المتعرف كجهاز المطبخ المركزي (إعدادات التشغيل ← التصنيع ← الأجهزة)." />
+          : !access.deviceOk ? <MfgDeviceAsk />
           : !access.userOk ? <EmptyState icon={<ShieldCheck />} title="مش مسموحلك تصنّع" body="الإدارة بتحدد مين بيصنّع من إعدادات التشغيل ← التصنيع ← مين بيصنّع." />
           : prod.loading ? <Skeleton className="h-96" rounded="rounded-[24px]" /> : (
           <>
+            {stage === "plan" && !access.thisIsMfg ? <MfgDeviceBar /> : null}
             {stage === "plan" ? <PlanStage prod={prod} access={access} onPick={start} /> : null}
             {stage === "steps" ? (
               <StepsStage products={withSteps} ticks={ticks} setTicks={setTicks} onDone={() => go("out")} />
