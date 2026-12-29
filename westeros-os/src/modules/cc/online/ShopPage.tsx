@@ -28,7 +28,6 @@ import type { LatLng, MenuItem, Modifier, ModifierGroup } from "@/data/types";
 import { zoneFor } from "@/modules/delivery/geo";
 import { formatMoney, major, setMoneyPlaces, type Units } from "@/lib/money";
 import { loadJSON, saveJSON } from "@/lib/storage";
-import { useCutout } from "@/lib/cutout";
 import { cn } from "@/lib/cn";
 import { Button, Dialog, EmptyState, Input, Spinner, Textarea } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
@@ -1101,28 +1100,32 @@ function ByoCard({ items, t, lang, money, onGo }: { items: MenuItem[]; t: T; lan
   );
 }
 
-function Badges({ i, t }: { i: MenuItem; t: T }) {
+/** الشارات على صورة الصنف (Saqr 2026-12-29): ألوان مليانة عشان تبان على الصورة وما تكبّرش الكارت */
+const SOLID = { byo: "bg-brass text-brass-ink", hot: "bg-[#ff7a1a] text-white", trend: "bg-[#7c3aed] text-white", isNew: "bg-ok text-white" };
+const SOFT = { byo: "bg-brass/15 text-brass-text", hot: "bg-[#ff7a1a]/15 text-[#d65a00]", trend: "bg-[#7c3aed]/12 text-[#6d28d9]", isNew: "bg-ok/15 text-ok" };
+function Badges({ i, t, onImage, className }: { i: MenuItem; t: T; onImage?: boolean; className?: string }) {
+  const c = onImage ? SOLID : SOFT;
+  const pill = cn("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-black", onImage ? "text-[10.5px] shadow-[0_1px_4px_rgba(0,0,0,.25)]" : "text-[11px]");
   const st = useContext(StatsCtx);
   const byo = useContext(ByoCtx).includes(i.id);
-  if (useContext(LookCtx).badges === false) return byo ? <span className="inline-flex items-center gap-0.5 rounded-md bg-brass/15 px-1.5 py-0.5 text-[11px] font-black text-brass-text">🧩 {t("ركّبه بنفسك", "Build it")}</span> : null;
+  if (useContext(LookCtx).badges === false) return byo ? <span className={cn(pill, c.byo, className)}>🧩 {t("ركّبه بنفسك", "Build it")}</span> : null;
   const isNew = isNewItem(i);
   const hot = st.top.has(i.id) || !!i.tags?.includes("popular");
   const trend = !hot && st.trend.has(i.id);
   if (!isNew && !hot && !trend && !byo) return null;
   return (
-    <span className="flex flex-wrap gap-1">
-      {byo ? <span className="inline-flex items-center gap-0.5 rounded-md bg-brass/15 px-1.5 py-0.5 text-[11px] font-black text-brass-text">🧩 {t("ركّبه بنفسك", "Build it")}</span> : null}
-      {hot ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ff7a1a]/15 px-1.5 py-0.5 text-[11px] font-black text-[#d65a00]"><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
-      {trend ? <span className="inline-flex items-center gap-0.5 rounded-md bg-[#7c3aed]/12 px-1.5 py-0.5 text-[11px] font-black text-[#6d28d9]"><TrendingUp className="size-3" />{t("ترند", "Trending")}</span> : null}
-      {isNew ? <span className="inline-flex items-center gap-0.5 rounded-md bg-ok/15 px-1.5 py-0.5 text-[11px] font-black text-ok"><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
+    <span className={cn("flex gap-1", onImage ? "flex-col items-start" : "flex-wrap", className)}>
+      {byo ? <span className={cn(pill, c.byo)}>🧩 {t("ركّبه بنفسك", "Build it")}</span> : null}
+      {hot ? <span className={cn(pill, c.hot)}><Flame className="size-3" />{t("الأكثر طلباً", "Most ordered")}</span> : null}
+      {trend ? <span className={cn(pill, c.trend)}><TrendingUp className="size-3" />{t("ترند", "Trending")}</span> : null}
+      {isNew ? <span className={cn(pill, c.isNew)}><Sparkles className="size-3" />{t("جديد", "New")}</span> : null}
     </span>
   );
 }
 const photoOf = (i: MenuItem) => i.imageUrl ?? menuPhoto(i.name.ar);
-/** صورة الصنف كاملة من غير قص، ولو خلفيتها سادة بتتشال والصنف بيظهر لوحده (Saqr 2026-12-29) */
-function ItemImg({ src, className, ...rest }: React.ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
-  const c = useCutout(src);
-  return <img {...rest} src={c?.src ?? src} className={cn(String(className ?? "").replace(/\bobject-cover\b/g, "object-contain"), c?.cut && "p-1 drop-shadow-[0_6px_10px_rgba(0,0,0,.16)]")} />;
+/** صورة الصنف (Saqr 2026-12-29: زي ما كانت، مقصوصة على الكارت ومن غير تفريغ) */
+function ItemImg({ src, ...rest }: React.ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
+  return <img {...rest} src={src} />;
 }
 
 /** تصميم 1 «قائمة» (زي الصور، Saqr 2026-12-28): الاسم والوصف والسعر جنب الصورة، الزرار على الصورة، و«يمكن تخصيصه» تحتها */
@@ -1140,7 +1143,7 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
           <span className="text-[15.5px] font-bold leading-snug">{nm(i.name)}</span>
           <OffTag i={i} def="pct" money={money} t={t} className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" />
         </span>
-        <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span>
+        {k.photos === false ? <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span> : null}
         {k.desc !== false && nm(i.description) ? <span className="mt-1 line-clamp-3 text-[13px] leading-relaxed text-muted">{nm(i.description)}</span> : null}
         <span className="mt-auto flex items-center gap-2 pt-2">
           <Prices i={i} money={money} />
@@ -1151,6 +1154,7 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
         <span className="flex shrink-0 flex-col items-center gap-1.5">
           <span className="relative">
             {photo ? <ItemImg src={photo} alt="" loading="lazy" className={cn("size-[112px] bg-surface-2 object-cover", k.imgShape === "circle" ? "rounded-full" : k.imgShape === "square" ? "rounded-md" : "rounded-2xl", off && "opacity-50 grayscale")} /> : <span className="grid size-[112px] place-items-center rounded-2xl bg-surface-2"><ShoppingBag className="size-7 text-faint" /></span>}
+            <Badges i={i} t={t} onImage className="absolute start-1.5 top-1.5" />
             {off ? null : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
           </span>
           {custom && !off ? <span className="text-[11.5px] text-muted">{t("يمكن تخصيصه", "Customisable")}</span> : null}
@@ -1172,11 +1176,11 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
       <span className={cn("relative block aspect-square w-full", k.imgShape === "circle" ? "p-3" : "bg-surface-2")}>
         {photo ? <ItemImg src={photo} alt="" loading="lazy" className={cn("size-full object-cover", k.imgShape === "circle" && "rounded-full bg-surface-2", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
         <OffTag i={i} def="amount" money={money} t={t} className="absolute start-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11.5px] font-black text-white" />
+        <Badges i={i} t={t} onImage className="absolute bottom-2 start-2 flex-col-reverse" />
         {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
       </span>
       <span className={cn("flex flex-1 flex-col gap-1 p-2.5", off && "opacity-55")}>
         <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}</span>
-        <Badges i={i} t={t} />
         {k.desc !== false && nm(i.description) ? <span className="line-clamp-1 text-[12px] text-muted">{nm(i.description)}</span> : null}
         {k.price !== false ? (
           <span className="mt-auto flex flex-wrap items-baseline gap-1.5 pt-1">
@@ -1191,13 +1195,11 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
 
 /** تصميم 3 «صور كبيرة»: صورة عرض الشاشة والاسم عليها، وصف كامل، السعر كبير، الخصم نسبة في شريط على الصورة */
 function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
-  const stats = useContext(StatsCtx);
   const nm = (x: unknown) => nmL(x, lang);
   const photo = photoOf(i);
   const off = !i.available;
   const k = useContext(LookCtx);
   const desc = k.desc !== false ? nm(i.description) : "";
-  const badges = k.badges !== false && (isNewItem(i) || i.tags?.includes("popular") || stats.top.has(i.id) || stats.trend.has(i.id));
   return (
     <div {...tapProps(() => onPick(i), off)} data-item={i.id}
       className={cn("block w-full overflow-hidden border border-line bg-surface text-start shadow-sf transition-transform", k.imgShape === "square" ? "rounded-md" : "rounded-3xl", off ? "cursor-not-allowed" : "cursor-pointer active:scale-[.99]")}>
@@ -1205,6 +1207,7 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
         {photo ? <ItemImg src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "opacity-50 grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-10 text-faint" /></span>}
         <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 to-transparent" />
         <OffTag i={i} def="pct" money={money} t={t} className="absolute end-0 top-4 rounded-s-full bg-danger py-1 pe-3 ps-3 text-[13px] font-black text-white" />
+        <Badges i={i} t={t} onImage className="absolute start-3 top-3" />
         <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5">
           <span className="min-w-0">
             <span className="block text-[19px] font-black leading-tight text-white drop-shadow">{nm(i.name)}</span>
@@ -1218,9 +1221,8 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
           {off ? <span className="rounded-full bg-white/90 px-3 py-1 text-[12.5px] font-bold text-[#111]">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="size-11 shrink-0" />}
         </span>
       </span>
-      {desc || badges ? (
+      {desc ? (
         <span className={cn("grid gap-1.5 px-3.5 py-3", off && "opacity-55")}>
-          <Badges i={i} t={t} />
           {desc ? <span className="text-[13.5px] leading-relaxed text-muted">{desc}</span> : null}
         </span>
       ) : null}
