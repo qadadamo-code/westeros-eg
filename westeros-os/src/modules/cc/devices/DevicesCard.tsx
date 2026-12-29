@@ -84,7 +84,7 @@ export function DevicesCard({ settings, readOnly, kinds = CASHIER_KINDS, title =
     if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
     setBusy(true);
     try {
-      await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows: all, currentCode: deviceCode() });
+      await askRegister(db, { id: me, name, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: false, rows: all, currentCode: deviceCode() });
       setName("");
       toast({ tone: "success", title: "الجهاز ده اتسجل" });
       if (kind === "main") { const row = await db.get("staffRequests", me).catch(() => null); if (row) offerBox(row); }

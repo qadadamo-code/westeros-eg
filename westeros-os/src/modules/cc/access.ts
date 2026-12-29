@@ -113,6 +113,12 @@ const LISTED: Area[] = [
   { id: "pos.resend", screen: "cc-pos", label: "إعادة الإرسال للمطبخ", acts: ["view"], note: "الكاشير يقدر يبعت نفس الطلب للمطبخ أكتر من مرة من زرار ابعت، فتتطبع طلبية المطبخ تاني." },
   { id: "orders", screen: "cc-orders", label: "الطلبات", acts: ["view"] },
   { id: "kitchen", screen: "cc-kitchen", label: "شاشة المطبخ", acts: ["view"] },
+  { id: "devices.approve.cashier", screen: "cc-opsset", label: "اعتماد أجهزة الكاشير", acts: ["view"], note: "يوافق على تسجيل أجهزة الكاشير (رئيسي ومساعد إدخال). أي جهاز جديد بيستنى الموافقة حتى لو المالك سجّله." },
+  { id: "devices.approve.callcenter", screen: "cc-opsset", label: "اعتماد أجهزة الكول سنتر", acts: ["view"] },
+  { id: "devices.approve.kitchen", screen: "cc-opsset", label: "اعتماد شاشات المطبخ", acts: ["view"] },
+  { id: "devices.approve.hall", screen: "cc-opsset", label: "اعتماد أجهزة الصالة (كابتن، هوست، خدمات)", acts: ["view"] },
+  { id: "devices.approve.kiosk", screen: "cc-opsset", label: "اعتماد أجهزة الكشك", acts: ["view"] },
+  { id: "devices.approve.mfg", screen: "cc-opsset", label: "اعتماد أجهزة المطبخ المركزي", acts: ["view"] },
   { id: "ops.settings", screen: "cc-opsset", label: "اعدادات التشغيل", acts: ["view", "edit"], note: "الطابعات وشكل فاتورة الكاشير وطلبية المطبخ وطابعة الستيكرات، لكل فرع." },
 
   { id: "waiter", screen: "cc-waiter", label: "شاشة الويتر", acts: ["view"], note: "في الخدمة شبه الذاتية والكاملة: مكان الزبون على شكل الصالة، نداءات الباس، شيك كل ترابيزة ووقت التجهيز، ونداء الخدمات." },

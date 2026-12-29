@@ -9,7 +9,6 @@ import { useSession } from "@/auth/session";
 import { useDbNow, useLive } from "@/data/hooks";
 import type { MfgSettings, PrinterDef, StaffRequest } from "@/data/types";
 import { uuid } from "@/lib/id";
-import { nowIso } from "@/lib/time";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Table, useToast, type Column } from "@/ui";
 import { deviceCode } from "@/modules/pos/sale";
 import { Confirm } from "../finance/ui";
@@ -25,7 +24,8 @@ import { AskBoxAccount, BoxSettingsRow } from "./BoxSettings";
 import { MembersPick } from "./MembersPick";
 import { StationPanel } from "../print/StationPanel";
 import { DeviceReport } from "./DevicesCard";
-import { askRegister, bindDevice, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, branchesFor, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
+import { useMay } from "../useAccess";
+import { APPROVE_AREA, approveDevice, askBind, askRegister, defineDevice, DEVICE_KINDS, deviceOf, kindLabel, nextCode, PRINTS_RECEIPTS, branchesFor, setDevice, thisDeviceId, useDevices, type DeviceKind } from "./model";
 
 /** الإعدادات المطلوبة عشان الجهاز يشتغل صح (Saqr 2026-12-08: علامة حمرا مع السبب) */
 function deviceIssues(x: { kind: DeviceKind; branchId: string | null; code: string | null; printer: { ip?: string } | null; stationOn: boolean; hasBox: boolean | null }): string[] {
@@ -83,10 +83,17 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
     if (readOnly || deviceOf(r).deviceKind !== "main" || finAccounts.some((a) => a.linkType === BOX_LINK && a.linkId === r.id)) return;
     setAskBox(r);
   };
-  const approve = (r: StaffRequest) => {
-    const d = deviceOf(r);
-    void setDevice(db, r, { approvedBy: staff?.name ?? "", approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(all, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
-    offerBox(r);
+  const may = useMay();
+  const canApprove = (r: StaffRequest) => may(APPROVE_AREA[deviceOf(r).deviceKind], "view");
+  const approve = async (r: StaffRequest) => {
+    if (!canApprove(r)) return toast({ tone: "warn", title: "مش معاك صلاحية اعتماد النوع ده" });
+    try {
+      const done = await approveDevice(db, r, staff?.name ?? "", all);
+      toast({ tone: "success", title: `اتعتمد «${deviceOf(done).name}»` });
+      offerBox(done);
+    } catch (e) {
+      toast({ tone: "error", title: "تعذر الاعتماد", description: e instanceof Error ? e.message : String(e) });
+    }
   };
   const setLock = async (on: boolean) => {
     if (!lock) return;
@@ -94,15 +101,17 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
     if (drafts?.dirty && !(await drafts.save())) return;
     await db.update("mfgSettings", settings.id, { lists: { ...lists, [lock.key]: on } });
   };
+  // حتى المالك: الجهاز اللي فاتح منه بيطلب وبيستنى الاعتماد من القائمة (Saqr 2026-12-29)
   const bindHere = async (r: StaffRequest) => {
-    await bindDevice(db, r, staff?.name ?? "");
-    toast({ tone: "success", title: `الجهاز ده بقى «${deviceOf(r).name}»` });
-    setTimeout(() => location.reload(), 700);
+    const res = await askBind(db, { id: me, target: r, who: staff?.name ?? "", rows: all, currentCode: deviceCode(), old: mine ?? null });
+    toast({ tone: "success", title: `اتبعت طلب إن الجهاز ده يبقى «${deviceOf(r).name}»`, description: "اعتمده من «طلبات التسجيل» هنا." });
+    if (res.renewed) setTimeout(() => location.reload(), 900);
   };
   const registerHere = async () => {
     const kind = kinds[0];
-    await askRegister(db, { id: me, name: `${kindLabel(kind)} ${mineRows.length + 1}`, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: true, rows: all, currentCode: deviceCode() });
-    toast({ tone: "success", title: "الجهاز ده اتسجل", description: "دوس عليه في القائمة وغيّر اسمه وإعداداته." });
+    const res = await askRegister(db, { id: me, name: `${kindLabel(kind)} ${mineRows.length + 1}`, kind, branchId: tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? null, who: staff?.name ?? "", approve: false, rows: all, currentCode: deviceCode(), old: mine ?? null });
+    toast({ tone: "success", title: "اتبعت طلب تسجيل الجهاز ده", description: "اعتمده من «طلبات التسجيل» هنا." });
+    if (res.renewed) setTimeout(() => location.reload(), 900);
   };
 
   const cols: Column<StaffRequest>[] = [
@@ -152,9 +161,9 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
             const d = deviceOf(r);
             return (
               <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface px-3 py-2 text-[14px]">
-                <b>{d.name}</b><Badge>{kindLabel(d.deviceKind)}</Badge><span className="text-muted">{bName(r.branchId)}{d.askedBy ? ` · طلبه ${d.askedBy}` : ""}{d.approvedBy ? ` · اعتمده ${d.approvedBy}${d.approvedBy === d.askedBy ? " (سجّله بنفسه)" : ""}` : ""}</span>
+                <b>{d.bindTo ? `جهاز عايز يبقى «${d.name}»` : d.name}</b><Badge>{kindLabel(d.deviceKind)}</Badge><span className="text-muted">{bName(r.branchId)}{d.askedBy ? ` · طلبه ${d.askedBy}` : ""}{d.approvedBy ? ` · اعتمده ${d.approvedBy}${d.approvedBy === d.askedBy ? " (سجّله بنفسه)" : ""}` : ""}</span>
                 <span className="flex-1" />
-                {!readOnly ? <><Button size="sm" icon={<Check />} onClick={() => approve(r)}>موافقة</Button><Button size="sm" variant="ghost" icon={<X />} onClick={() => setDel(r)}>رفض</Button></> : null}
+                {readOnly ? null : canApprove(r) ? <><Button size="sm" icon={<Check />} onClick={() => void approve(r)}>موافقة</Button><Button size="sm" variant="ghost" icon={<X />} onClick={() => setDel(r)}>رفض</Button></> : <span className="text-[12.5px] text-muted">مستني حد معاه صلاحية «اعتماد {kindLabel(d.deviceKind)}»</span>}
               </div>
             );
           })}

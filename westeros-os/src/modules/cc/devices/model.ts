@@ -25,6 +25,11 @@ export const DEVICE_KINDS: { value: DeviceKind; label: string; note: string }[] 
   // جهاز المطبخ المركزي (Saqr 2026-12-22): بيفتح على التصنيع على فرع المطبخ المركزي
   { value: "mfg", label: "جهاز المطبخ المركزي", note: "بيفتح على التصنيع (تصنيع صنف، التشغيلات، الستيكرات) على فرع المطبخ المركزي" },
 ];
+/** the permission that approves each kind (Saqr 2026-12-29): only from the approval list, never by registering oneself */
+export const APPROVE_AREA: Record<DeviceKind, string> = {
+  main: "devices.approve.cashier", entry: "devices.approve.cashier", callcenter: "devices.approve.callcenter", kitchen: "devices.approve.kitchen",
+  captain: "devices.approve.hall", host: "devices.approve.hall", services: "devices.approve.hall", kiosk: "devices.approve.kiosk", mfg: "devices.approve.mfg",
+};
 /** where a registered device opens (the phone home never opens on it) */
 export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/manufacturing" };
 /** the branches a device of these kinds can belong to: the central kitchen for manufacturing devices, the selling branches for the rest */
@@ -62,6 +67,10 @@ export interface DeviceData {
   unbound?: boolean;
   boundAt?: string;
   boundBy?: string;
+  /** the machine asks to become this defined device (waits for approval) */
+  bindTo?: string;
+  /** approved: the machine takes this device's id */
+  boundTo?: string;
 }
 export const deviceOf = (r: StaffRequest): DeviceData => {
   const d = r.data as Partial<DeviceData>;
@@ -98,6 +107,13 @@ export function useThisDevice() {
   useEffect(() => {
     if (!live.loading) keepReceiptPrinter(printer);
   }, [printer, live.loading]);
+  // a bind request was approved: this machine becomes the defined device
+  const boundTo = row ? (row.data as Partial<DeviceData>).boundTo : undefined;
+  useEffect(() => {
+    if (!boundTo || boundTo === id) return;
+    saveRaw(ID_KEY, boundTo);
+    setTimeout(() => location.reload(), 300);
+  }, [boundTo, id]);
   return { id, row, data: row ? deviceOf(row) : null, active, loading: live.loading };
 }
 
@@ -126,11 +142,11 @@ export function renewDeviceId(): string {
  * anyone else asks again under a new id (Saqr 2026-12-06: re-registering a deleted device failed).
  * Returns renewed = true when the device got a new id (the screen reloads to pick it up).
  */
-export async function askRegister(db: Db, x: { id: string; name: string; kind: DeviceKind; branchId: string | null; who: string; approve: boolean; rows: StaffRequest[]; currentCode: string; old?: StaffRequest | null }) {
+export async function askRegister(db: Db, x: { id: string; name: string; kind: DeviceKind; branchId: string | null; who: string; approve: boolean; rows: StaffRequest[]; currentCode: string; old?: StaffRequest | null; extra?: Partial<DeviceData> }) {
   const old = x.old ?? x.rows.find((r) => r.id === x.id) ?? (await db.get("staffRequests", x.id).catch(() => null)) ?? null;
   const id = old && !x.approve ? renewDeviceId() : x.id;
   const code = x.kind === "main" ? nextCode(x.rows, x.currentCode, id) : null;
-  const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code, askedBy: x.who, currentCode: x.currentCode, ...(x.approve ? { approvedBy: x.who, approvedAt: nowIso() } : {}) };
+  const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code, askedBy: x.who, currentCode: x.currentCode, ...(x.approve ? { approvedBy: x.who, approvedAt: nowIso() } : {}), ...(x.extra ?? {}) };
   if (old && x.approve) {
     await db.update("staffRequests", id, { status: "active", branchId: x.branchId, data: data as unknown as Record<string, unknown> });
     return { renewed: false };
@@ -149,6 +165,26 @@ export const setDevice = async (db: Db, r: StaffRequest, patch: Partial<DeviceDa
 export async function defineDevice(db: Db, x: { name: string; kind: DeviceKind; branchId: string | null; who: string; rows: StaffRequest[]; extra?: Partial<DeviceData> }) {
   const data: DeviceData = { name: x.name.trim(), deviceKind: x.kind, code: x.kind === "main" ? nextCode(x.rows) : null, askedBy: x.who, approvedBy: x.who, approvedAt: nowIso(), unbound: true, ...(x.extra ?? {}) };
   return db.insert("staffRequests", { id: uuid(), kind: "device", memberId: null, checkId: null, branchId: x.branchId, status: "active", amount: 0, data: data as unknown as Record<string, unknown>, createdBy: db.actorId });
+}
+
+/** the machine asks to become a device defined in the settings; it waits like a new device (Saqr 2026-12-29) */
+export async function askBind(db: Db, x: { id: string; target: StaffRequest; who: string; rows: StaffRequest[]; currentCode: string; old?: StaffRequest | null }) {
+  const t = deviceOf(x.target);
+  return askRegister(db, { id: x.id, name: t.name, kind: t.deviceKind, branchId: x.target.branchId, who: x.who, approve: false, rows: x.rows, currentCode: x.currentCode, old: x.old, extra: { bindTo: x.target.id, code: t.code ?? null } });
+}
+
+/** approves a waiting device: a new one goes live, a bind request hands the defined device to that machine */
+export async function approveDevice(db: Db, r: StaffRequest, who: string, rows: StaffRequest[]) {
+  const d = deviceOf(r);
+  if (d.bindTo) {
+    const t = rows.find((x) => x.id === d.bindTo) ?? (await db.get("staffRequests", d.bindTo).catch(() => null));
+    if (!t || t.status === "cancelled") throw new Error("الجهاز المعرّف ده اتمسح");
+    await setDevice(db, t, { unbound: false, boundAt: nowIso(), boundBy: who, approvedBy: who, approvedAt: nowIso() });
+    await setDevice(db, r, { boundTo: t.id, approvedBy: who, approvedAt: nowIso() }, { status: "cancelled" });
+    return t;
+  }
+  await setDevice(db, r, { approvedBy: who, approvedAt: nowIso(), ...(d.deviceKind === "main" ? { code: nextCode(rows, d.code ?? d.currentCode, r.id) } : {}) }, { status: "active" });
+  return r;
 }
 
 /** this machine becomes a device defined in the settings (it takes the device's id) */

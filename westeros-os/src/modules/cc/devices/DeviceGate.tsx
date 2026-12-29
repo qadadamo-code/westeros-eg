@@ -11,14 +11,12 @@ import { Button, Card, Dialog, Input, Segmented, Select, Skeleton, useToast } fr
 import { deviceCode, setDeviceCode } from "@/modules/pos/sale";
 import { listsOf } from "../lib";
 import { printOf } from "../print/setup";
-import { askRegister, bindDevice, DEVICE_KINDS, deviceOf, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
-import { useApproval } from "@/auth/approval";
+import { askBind, askRegister, DEVICE_KINDS, deviceOf, kindLabel, useDevices, useThisDevice, type DeviceKind } from "./model";
 
 type Where = "pos" | "callcenter" | "kitchen" | "kiosk";
 const HOME: Partial<Record<DeviceKind, string>> = { callcenter: "/callcenter", kitchen: "/kitchen", kiosk: "/kiosk" };
 
 // الإدارة بس (المالك والأدمن) تسجيلها بيتوافق عليه على طول؛ أي حد تاني طلبه بيستنى الموافقة (Saqr 2026-12-04 19:23)
-const isManager = (role: string | null | undefined) => role === "owner" || role === "admin";
 
 /** where: the screen being opened (the cashier, or the call center) */
 export function DeviceGate({ where, children }: { where: Where; children: ReactNode }) {
@@ -110,8 +108,6 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
   const tills = branches.filter((b) => !b.isCentral);
   const [branch, setBranch] = useState(branchId && tills.some((b) => b.id === branchId) ? branchId : tills[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
-  const boss = isManager(staff?.role);
-  const approve = useApproval();
   // الأجهزة المعرّفة من اعدادات التشغيل ولسه ما اتربطتش (Saqr 2026-12-08): الجهاز يختار نفسه منها
   const defined = rows.filter((r) => r.status === "active" && deviceOf(r).unbound && kinds.includes(deviceOf(r).deviceKind));
   const [pick, setPick] = useState("");
@@ -119,14 +115,14 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
   const choose = async () => {
     const r = defined.find((x) => x.id === pick);
     if (!r) return;
-    // اختيار الجهاز للإدارة: أي حد تاني محتاج رقم المدير
-    const who = boss ? { name: staff?.name ?? "" } : await approve({ kind: "shift.other" }, `الجهاز ده هو «${deviceOf(r).name}»`);
-    if (!who) return;
+    // حتى المالك (Saqr 2026-12-29): الاختيار طلب بيستنى الاعتماد من اعدادات التشغيل
     setBusy(true);
     try {
-      await bindDevice(db, r, who.name);
-      toast({ tone: "success", title: `الجهاز ده بقى «${deviceOf(r).name}»` });
-      setTimeout(() => location.reload(), 700);
+      const res = await askBind(db, { id: me.id, target: r, who: staff?.name ?? "", rows, currentCode: deviceCode(), old: me.row });
+      toast({ tone: "success", title: `اتبعت طلب إن الجهاز ده يبقى «${deviceOf(r).name}»`, description: "لازم يتعتمد من اعدادات التشغيل." });
+      onDone?.();
+      if (res.renewed) setTimeout(() => location.reload(), 900);
+      else setBusy(false);
     } catch (e) {
       toast({ tone: "error", title: "تعذر اختيار الجهاز", description: e instanceof Error ? e.message : String(e) });
       setBusy(false);
@@ -154,8 +150,8 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
     if (!name.trim()) return toast({ tone: "warn", title: "اكتب اسم الجهاز" });
     setBusy(true);
     try {
-      const r = await askRegister(db, { id: me.id, name, kind, branchId: branch || null, who: staff?.name ?? "", approve: boss, rows, currentCode: deviceCode(), old: me.row });
-      toast({ tone: "success", title: boss ? "الجهاز اتسجل" : "طلب التسجيل اتبعت للمدير" });
+      const r = await askRegister(db, { id: me.id, name, kind, branchId: branch || null, who: staff?.name ?? "", approve: false, rows, currentCode: deviceCode(), old: me.row });
+      toast({ tone: "success", title: "طلب التسجيل اتبعت", description: "لازم يتعتمد من اعدادات التشغيل من حد معاه صلاحية اعتماد الأجهزة." });
       onDone?.();
       if (r.renewed) setTimeout(() => location.reload(), 900);
     } catch (e) {
@@ -171,14 +167,14 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
         <MonitorSmartphone className="size-9 text-primary" />
         <div>
           <h2 className="text-[18px] font-bold">الجهاز ده مش متسجل</h2>
-          <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : where === "kiosk" ? "الكشك" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز{boss ? "" : " والمدير يوافق"}.</p>
+          <p className="text-[13.5px] text-muted">{where === "callcenter" ? "شاشة الكول سنتر" : where === "kitchen" ? "شاشة المطبخ" : where === "kiosk" ? "الكشك" : "الكاشير"} بيفتح على الأجهزة المسجلة بس. سجّل الجهاز، وبيشتغل بعد ما يتعتمد من اعدادات التشغيل.</p>
         </div>
       </div>}
       {defined.length ? (
         <div className="grid gap-2 rounded-2xl border border-primary/40 bg-primary-soft/30 p-3">
           <p className="text-[14px] font-bold">الجهاز ده معرّف في اعدادات التشغيل؟ اختاره</p>
           <Select aria-label="الجهاز ده هو" value={pick} onChange={(e) => setPick(e.target.value)} options={[{ value: "", label: "اختار الجهاز…" }, ...defined.map((r) => ({ value: r.id, label: `${deviceOf(r).name} · ${kindLabel(deviceOf(r).deviceKind)}${bName(r.branchId) ? ` · ${bName(r.branchId)}` : ""}` }))]} />
-          <Button block loading={busy} disabled={!pick} onClick={() => void choose()}>{boss ? "الجهاز ده هو ده" : "الجهاز ده هو ده (برقم المدير)"}</Button>
+          <Button block loading={busy} disabled={!pick} onClick={() => void choose()}>اطلب إن الجهاز ده يبقى هو</Button>
           <p className="text-center text-[12.5px] text-muted">أو سجّله كجهاز جديد تحت</p>
         </div>
       ) : null}
@@ -186,7 +182,7 @@ function Register({ where, inline = false, onDone }: { where: Where; inline?: bo
       {kinds.length > 1 ? <Segmented label="نوع الجهاز" value={kind} onChange={setKind} options={DEVICE_KINDS.filter((k) => kinds.includes(k.value)).map((k) => ({ value: k.value, label: k.label }))} /> : null}
       <p className="-mt-2 text-[12.5px] text-muted">{DEVICE_KINDS.find((k) => k.value === kind)?.note}</p>
       {tills.length > 1 ? <Select label="الفرع" value={branch} onChange={(e) => setBranch(e.target.value)} options={tills.map((b) => ({ value: b.id, label: b.name.ar || b.name.en }))} /> : null}
-      <Button block size="lg" loading={busy} onClick={() => void send()}>{boss ? "سجّل الجهاز" : "ابعت طلب التسجيل"}</Button>
+      <Button block size="lg" loading={busy} onClick={() => void send()}>ابعت طلب التسجيل</Button>
     </>
   );
   return inline ? <div className="grid gap-4">{body}</div> : <Card className="mx-auto mt-10 grid max-w-lg gap-4 p-6">{body}</Card>;
