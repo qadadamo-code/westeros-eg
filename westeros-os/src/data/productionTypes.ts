@@ -279,6 +279,8 @@ export interface OnlineSetup {
   welcome: string;
   /** categories shown; empty = all */
   catIds: string[];
+  /** الفئات المخفية على الموقع (Saqr 2026-12-29): زر العين بيخفي الفئة فعلاً؛ لو موجودة بتحل محل catIds */
+  hiddenCatIds?: string[];
   /** ترتيب الفئات على الموقع (Saqr 12-27); missing ids follow in the menu order */
   catOrder?: string[];
   payCard: boolean;

@@ -320,13 +320,17 @@ export function shopChannel(shop: Pick<Shop, "settings" | "online">, mode: "deli
   return list.find((c) => c.id === id) ?? list.find((c) => c.kind === mode && c.visible) ?? list.find((c) => c.kind === mode) ?? null;
 }
 
+/** الفئة ظاهرة على الموقع: القائمة الجديدة للمخفي، وإلا القديمة (فاضية = الكل) */
+export const catShown = (o: Pick<OnlineSetup, "catIds" | "hiddenCatIds">, id: string) =>
+  o.hiddenCatIds ? !o.hiddenCatIds.includes(id) : !o.catIds.length || o.catIds.includes(id);
+
 export function shopMenu(shop: Shop, mode: "delivery" | "takeaway", branchId: string | null) {
   const main = mainBranchOf(shop.branches);
   const on = onMenuOf(branchId, main);
   const channel = shopChannel(shop, mode);
   const lv = channel?.level ?? 1;
   const off = new Set(shop.lists.offGroups ?? []);
-  const cats = shop.cats.filter((c) => on(c) && (!shop.online.catIds.length || shop.online.catIds.includes(c.id)));
+  const cats = shop.cats.filter((c) => on(c) && catShown(shop.online, c.id));
   const shown = new Set(cats.map((c) => c.id));
   const items = shop.items
     .filter((i) => on(i) && shown.has(i.categoryId) && soldOn(i, channel) && !(branchId && (i.offBranches ?? []).includes(branchId)))

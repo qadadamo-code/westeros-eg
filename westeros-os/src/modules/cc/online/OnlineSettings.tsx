@@ -13,7 +13,7 @@ import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { useMenu } from "@/modules/pos/usePos";
 import { Head } from "../Help";
 import { listsOf } from "../lib";
-import { isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from "./setup";
+import { catShown, isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrder } from "./setup";
 import { itemChKey } from "@/data/channels";
 import { PAY_METHODS, payMOf } from "./shopKit";
 import { shopVars } from "./shopTheme";
@@ -192,15 +192,17 @@ export default function OnlineSettings({ readOnly, section = "site" }: { readOnl
       <PicksCard ids={o.picks ?? []} items={menu.items} readOnly={readOnly} onChange={(picks) => void put({ picks })} />
       <SeasonCard look={look} setLook={setLook} readOnly={readOnly} cover={o.cover ?? null} />
       <Card className="grid gap-3 p-4">
-        <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. لو ولا فئة ظاهرة بالعين، كل الفئات بتظهر. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
+        <Head title="المنيو على اللينك" help="رتّب الفئات زي ما بدك تظهر على الموقع بالأسهم، وبزر العين بتخفي أو بتظهر الفئة. الفئة المخفية ما بتظهر على الموقع خالص. الأصناف بتظهر بأسعار قناة البيع، والأصناف الخلصانة بتبان «خلص»." />
         <div className="grid gap-1.5">
           {siteCats.map((c, i) => {
-            const on = o.catIds.includes(c.id);
+            const on = catShown(o, c.id);
+            // first tap moves the old «shown» list into a «hidden» list, so hiding every category really hides them
+            const hidden = o.hiddenCatIds ?? siteCats.filter((x) => !catShown(o, x.id)).map((x) => x.id);
             const move = (d: number) => { const ids = siteCats.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; void put({ catOrder: ids }); };
             return (
               <div key={c.id} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2 py-1.5">
                 <span className="num w-6 text-center text-[12px] font-bold text-muted">{i + 1}</span>
-                <button type="button" disabled={readOnly} onClick={() => void put({ catIds: on ? o.catIds.filter((x) => x !== c.id) : [...o.catIds, c.id] })}
+                <button type="button" disabled={readOnly} onClick={() => void put({ hiddenCatIds: on ? [...hidden, c.id] : hidden.filter((x) => x !== c.id) })}
                   className={cn("inline-flex h-9 flex-1 items-center gap-2 rounded-lg px-2 text-start text-[13.5px] font-semibold", on ? "text-primary" : "")}>
                   {on ? <Eye className="size-5" /> : <EyeOff className="size-5 text-muted" />}
                   {c.name.ar || c.name.en}
@@ -380,33 +382,58 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
   );
 }
 
-/** ثيم المناسبة (Saqr 2026-12-27): بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ومعاينة حية بالطاقية على اللوجو وصورة الزبون */
+/** ثيم المناسبة (Saqr 2026-12-27): بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ومعاينة حية بالطاقية على اللوجو وصورة الزبون.
+ *  Saqr 2026-12-29: فوق الثيم الفعال؛ الضغط على ثيم بيفتح تبويبه، واللي بتكتبه مسودة ما بتشتغلش على الموقع لحد «اعتمد الثيم» */
 function SeasonCard({ look, setLook, readOnly, cover }: { look: MenuLook; setLook: (p: Partial<MenuLook>) => void; readOnly: boolean; cover: string | null }) {
-  const cur = look.season ?? { key: "" };
-  const set = (p: Partial<NonNullable<MenuLook["season"]>>) => !readOnly && setLook({ season: { ...cur, ...p } });
-  const [peek, setPeek] = useState<string>(cur.key || "ramadan");
-  const shown = seasonNow({ ...cur, key: cur.key || peek, from: undefined, to: undefined });
-  const live = seasonNow(cur);
-  const def = cur.key && cur.key in SEASONS ? SEASONS[cur.key as keyof typeof SEASONS] : null;
+  type S = NonNullable<MenuLook["season"]>;
+  const saved: S | null = look.season?.key ? look.season : null;
+  const [draft, setDraft] = useState<S | null>(null);
+  const open = (k: string) => setDraft(saved?.key === k ? { ...saved } : { key: k });
+  const set = (p: Partial<S>) => setDraft((d) => (d ? { ...d, ...p } : d));
+  const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved?.key === draft.key ? saved : null);
+  const apply = () => { if (readOnly || !draft) return; setLook({ season: draft }); };
+  const stop = () => { if (readOnly) return; setLook({ season: { key: "" } }); setDraft(null); };
+  const shown = draft ? seasonNow({ ...draft, from: undefined, to: undefined }) : saved ? seasonNow({ ...saved, from: undefined, to: undefined }) : null;
+  const live = seasonNow(saved);
+  const def = draft && draft.key in SEASONS ? SEASONS[draft.key as keyof typeof SEASONS] : null;
+  const savedName = saved && saved.key in SEASONS ? SEASONS[saved.key as keyof typeof SEASONS].name : "";
+  const dates = (x: S) => (x.from || x.to ? `${x.from ?? "…"} ← ${x.to ?? "…"}` : "من غير تاريخ نهاية");
   return (
     <Card className="grid gap-3 p-4">
-      <Head title="ثيم المناسبة" help="رسومات خفيفة متحركة فوق صورة الغلاف (الغلاف بيفضل باين)، نقشة ورا الأصناف، طاقية على اللوجو وصورة الزبون من غير ما تغطيهم، وجملة ترحيب بتعدّلها. بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ولو سبت التواريخ فاضية بيفضل شغال لحد ما تشيله. الحركة بتقف لوحدها على الأجهزة اللي طالبة تقليل الحركة." />
+      <Head title="ثيم المناسبة" help="رسومات خفيفة متحركة فوق صورة الغلاف (الغلاف بيفضل باين)، نقشة ورا الأصناف، طاقية على اللوجو وصورة الزبون من غير ما تغطيهم، وجملة ترحيب بتعدّلها. اختار الثيم واكتب بياناته، وما بيشتغل على الموقع غير لما تدوس «اعتمد الثيم». بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ولو سبت التواريخ فاضية بيفضل شغال لحد ما توقفه." />
+      <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl border p-3", live ? "border-ok/40 bg-ok/10" : "border-line bg-surface-2")}>
+        <span className={cn("size-2.5 shrink-0 rounded-full", live ? "bg-ok" : saved ? "bg-warn" : "bg-faint")} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] text-muted">الثيم الفعال</span>
+          <span className="block text-[15px] font-black">{saved ? savedName : "مافي ثيم"}</span>
+          {saved ? <span className="block text-[12.5px] text-muted">{dates(saved)} · {live ? "شغال على الموقع دلوقتي" : "مش شغال النهارده (برا التواريخ)"}</span> : null}
+        </span>
+        {saved && !readOnly ? <Button size="sm" variant="secondary" onClick={() => open(saved.key)}>تعديل</Button> : null}
+        {saved && !readOnly ? <Button size="sm" variant="ghost" onClick={stop}>إيقاف الثيم</Button> : null}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={readOnly} onClick={() => set({ key: "" })} className={cn("h-9 rounded-full border px-3 text-[13px] font-bold", !cur.key ? "border-primary bg-primary-soft text-primary" : "border-line")}>بدون ثيم</button>
         {SEASON_KEYS.map((k) => (
-          <button key={k} type="button" disabled={readOnly} onClick={() => { setPeek(k); set({ key: k, greet: "", sub: undefined }); }} className={cn("h-9 rounded-full border px-3 text-[13px] font-bold", cur.key === k ? "border-primary bg-primary-soft text-primary" : "border-line")}>{SEASONS[k].name}</button>
+          <button key={k} type="button" disabled={readOnly} onClick={() => open(k)}
+            className={cn("h-9 rounded-full border px-3 text-[13px] font-bold", draft?.key === k ? "border-primary bg-primary-soft text-primary" : "border-line")}>
+            {SEASONS[k].name}{saved?.key === k ? " ✓" : ""}
+          </button>
         ))}
       </div>
-      {cur.key ? (
-        <>
+      {draft ? (
+        <div className="grid gap-3 rounded-2xl border border-line p-3">
+          <p className="text-[14px] font-black">{def?.name}</p>
           <div className="grid gap-2 sm:grid-cols-2">
-            <Input type="date" label="من يوم" value={cur.from ?? ""} disabled={readOnly} onChange={(e) => set({ from: e.target.value || undefined })} />
-            <Input type="date" label="لحد يوم" value={cur.to ?? ""} disabled={readOnly} onChange={(e) => set({ to: e.target.value || undefined })} />
-            <Input label="جملة الترحيب" value={cur.greet ?? ""} placeholder={def?.greet} disabled={readOnly} onChange={(e) => set({ greet: e.target.value })} />
-            <Input label="السطر الصغير جنبها" value={cur.sub ?? def?.sub ?? ""} disabled={readOnly} onChange={(e) => set({ sub: e.target.value })} />
+            <Input type="date" label="من يوم" value={draft.from ?? ""} disabled={readOnly} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <Input type="date" label="لحد يوم" value={draft.to ?? ""} disabled={readOnly} onChange={(e) => set({ to: e.target.value || undefined })} />
+            <Input label="جملة الترحيب" value={draft.greet ?? ""} placeholder={def?.greet} disabled={readOnly} onChange={(e) => set({ greet: e.target.value })} />
+            <Input label="السطر الصغير جنبها" value={draft.sub ?? def?.sub ?? ""} disabled={readOnly} onChange={(e) => set({ sub: e.target.value })} />
           </div>
-          <p className={cn("text-[12.5px] font-bold", live ? "text-ok" : "text-warn")}>{live ? "شغال على الموقع دلوقتي" : "مش شغال النهارده (برا التواريخ)"}</p>
-        </>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="me-auto text-[12.5px] text-muted">{changed ? "مسودة: مش ظاهرة على الموقع لحد ما تعتمدها" : saved?.key === draft.key ? "ده الثيم المعتمد" : ""}</span>
+            <Button variant="ghost" onClick={() => setDraft(null)}>إغلاق</Button>
+            <Button disabled={readOnly || !changed} onClick={apply}>اعتمد الثيم</Button>
+          </div>
+        </div>
       ) : null}
       {shown ? (
         <div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-2xl border border-line" style={seasonBg(shown)}>
