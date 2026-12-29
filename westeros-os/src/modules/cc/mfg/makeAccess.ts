@@ -26,7 +26,8 @@ export function makeAccess(x: { mfgDeviceCount: number; thisIsMfg: boolean; cats
   const mine = x.staffId ? x.makers?.by?.[x.staffId] : undefined;
   const userOk = !on || mine !== undefined;
   const cats = x.thisIsMfg && x.cats?.length ? new Set(x.cats) : null;
-  const prods = on && mine?.length ? new Set(mine) : null;
+  // [] أو ["*"] = كل المنتجات
+  const prods = on && mine?.length && !mine.includes("*") ? new Set(mine) : null;
   return { deviceOk, userOk, allows: (p) => deviceOk && userOk && (!cats || cats.has(p.category)) && (!prods || prods.has(p.id)) };
 }
 

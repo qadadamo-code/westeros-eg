@@ -26,3 +26,11 @@ describe("makeAccess", () => {
     expect(makeAccess({ mfgDeviceCount: 0, thisIsMfg: false, cats: undefined, staffId: "o", owner: true, makers: m }).userOk).toBe(true);
   });
 });
+
+describe("makers «all products» marker (Saqr 2026-12-29)", () => {
+  it("[\"*\"] allows every product like []", () => {
+    const a = makeAccess({ mfgDeviceCount: 0, thisIsMfg: false, cats: undefined, staffId: "u1", owner: false, makers: { on: true, by: { u1: ["*"] } } });
+    expect(a.userOk).toBe(true);
+    expect(a.allows({ id: "p9", category: "c1" })).toBe(true);
+  });
+});

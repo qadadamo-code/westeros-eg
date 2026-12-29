@@ -19,6 +19,10 @@ import type { JobShift } from "../hr/rota";
 const jobShifts = (j: HrDoc | null | undefined): JobShift[] => ((j?.data as { shifts?: JobShift[] } | undefined)?.shifts ?? []);
 
 type By = Record<string, string[]>;
+/** «كل المنتجات» (Saqr 2026-12-29: الموظف الرابع بيظهر ثانية وبيختفي): قائمة فاضية كانت بتتشال من المسودة كأنها مش تعديل،
+ *  فالموظف الجديد بكل المنتجات بيتسجل ["*"] */
+export const ALL_PRODUCTS = "*";
+const allOf = (ids: string[] | undefined) => !ids?.length || ids.includes(ALL_PRODUCTS);
 
 export function MakersSettings({ settings, readOnly }: { settings: MfgSettings; readOnly: boolean }) {
   const db = useDb();
@@ -49,7 +53,7 @@ export function MakersSettings({ settings, readOnly }: { settings: MfgSettings; 
     { key: "dept", header: "قسم العمل", cell: (m) => info(m).dept },
     { key: "mgr", header: "المدير المباشر", cell: (m) => info(m).manager, hideOnMobile: true },
     { key: "shift", header: "الشيفت", cell: (m) => info(m).shift, hideOnMobile: true },
-    { key: "prod", header: "المنتجات المسموحة", cell: (m) => { const mine = by[m.id] ?? []; return <span className="line-clamp-2 text-[13px]">{!mine.length ? "كل المنتجات" : mine.map((id) => nameOf.get(id) ?? "").filter(Boolean).join("، ")}</span>; } },
+    { key: "prod", header: "المنتجات المسموحة", cell: (m) => { const mine = by[m.id] ?? []; return <span className="line-clamp-2 text-[13px]">{allOf(mine) ? "كل المنتجات" : mine.map((id) => nameOf.get(id) ?? "").filter(Boolean).join("، ")}</span>; } },
     { key: "act", header: "", align: "end", cell: (m) => readOnly ? null : (
       <div className="flex justify-end gap-1">
         <Button size="sm" variant="secondary" onClick={() => setPick(m.id)}>المنتجات</Button>
@@ -71,8 +75,8 @@ export function MakersSettings({ settings, readOnly }: { settings: MfgSettings; 
         </>
       ) : null}
       {adding ? <MembersPick hrx={hrx} members={members} value={chosen.map((m) => m.id)} info={info} onClose={() => setAdding(false)}
-        onSave={(ids) => { setBy((b) => { const n: By = {}; for (const id of ids) n[id] = b[id] ?? []; return n; }); setAdding(false); }} /> : null}
-      {picked ? <ProductsPick name={picked.name} value={by[picked.id] ?? []} products={products} cats={cats} onClose={() => setPick(null)} onSave={(ids) => { setBy((b) => ({ ...b, [picked.id]: ids })); setPick(null); }} /> : null}
+        onSave={(ids) => { setBy((b) => { const n: By = {}; for (const id of ids) n[id] = b[id]?.length ? b[id] : [ALL_PRODUCTS]; return n; }); setAdding(false); }} /> : null}
+      {picked ? <ProductsPick name={picked.name} value={allOf(by[picked.id]) ? [] : by[picked.id]} products={products} cats={cats} onClose={() => setPick(null)} onSave={(ids) => { setBy((b) => ({ ...b, [picked.id]: ids })); setPick(null); }} /> : null}
     </Card>
   );
 }
@@ -148,7 +152,7 @@ function ProductsPick({ name, value, products, cats, onClose, onSave }: { name: 
   const flip = (ids: string[], v: boolean) => setSel((s) => { const x = new Set(s); ids.forEach((id) => (v ? x.add(id) : x.delete(id))); return x; });
   return (
     <Dialog open onClose={onClose} size="lg" title={`المنتجات المسموحة لـ ${name}`} description="علّم المنتجات اللي يقدر يصنّعها، أو «كل المنتجات»"
-      footer={<div className="flex flex-wrap items-center justify-end gap-2"><span className="me-auto text-[13px] text-muted">{everyOn ? "كل المنتجات" : `${sel.size} منتج`}</span><Button variant="outline" onClick={() => setSel(everyOn ? new Set() : new Set(products.map((p) => p.id)))}>{everyOn ? "شيل الكل" : "كل المنتجات"}</Button><Button disabled={!sel.size} onClick={() => onSave(everyOn ? [] : [...sel])}>تمام</Button></div>}>
+      footer={<div className="flex flex-wrap items-center justify-end gap-2"><span className="me-auto text-[13px] text-muted">{everyOn ? "كل المنتجات" : `${sel.size} منتج`}</span><Button variant="outline" onClick={() => setSel(everyOn ? new Set() : new Set(products.map((p) => p.id)))}>{everyOn ? "شيل الكل" : "كل المنتجات"}</Button><Button disabled={!sel.size} onClick={() => onSave(everyOn ? [ALL_PRODUCTS] : [...sel])}>تمام</Button></div>}>
       <div className="grid gap-3">
         <Input icon={<Search />} placeholder="ابحث باسم المنتج أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         {groups.map(({ c, list }) => {
