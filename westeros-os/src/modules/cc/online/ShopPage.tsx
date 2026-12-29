@@ -1123,9 +1123,9 @@ function Badges({ i, t, onImage, className }: { i: MenuItem; t: T; onImage?: boo
   );
 }
 const photoOf = (i: MenuItem) => i.imageUrl ?? menuPhoto(i.name.ar);
-/** صورة الصنف (Saqr 2026-12-29: زي ما كانت، مقصوصة على الكارت ومن غير تفريغ) */
-function ItemImg({ src, ...rest }: React.ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
-  return <img {...rest} src={src} />;
+/** صورة الصنف كاملة من غير قص ومن غير تفريغ الخلفية (Saqr 2026-12-29) */
+function ItemImg({ src, className, ...rest }: React.ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
+  return <img {...rest} src={src} className={String(className ?? "").replace(/\bobject-cover\b/g, "object-contain")} />;
 }
 
 /** تصميم 1 «قائمة» (زي الصور، Saqr 2026-12-28): الاسم والوصف والسعر جنب الصورة، الزرار على الصورة، و«يمكن تخصيصه» تحتها */
