@@ -43,6 +43,14 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
   const pk = q.get("pk") === "1";
   const toPickup = svc === "self" && pk && !!s?.orderId && s.stage !== "new" && s.status === "accepted";
   useEffect(() => { if (toPickup && s?.orderId) location.replace(pickupUrl(s.orderId)); }, [toPickup, s?.orderId]);
+  // الزبون اللي سمح بالإشعارات قبل كده (Saqr 2026-12-29): بيتسجل لوحده على الطلب ده من غير ما يدوس، عشان يوصله «طلبك جاهز» والشاشة مقفولة
+  const autoFollow = repo.kind !== "local" && !!s && s.id === orderId && ["new", "accepted", "preparing"].includes(s.stage) && typeof Notification !== "undefined" && Notification.permission === "granted";
+  useEffect(() => {
+    if (!autoFollow || notify) return;
+    let off = false;
+    followOnlineReady(repo, slug, orderId).then((ok) => { if (!off && ok) setNotify("on"); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [autoFollow]); // eslint-disable-line react-hooks/exhaustive-deps
   // رقم الطلب بيتحفظ مع موبايل الزبون، فصفحة «نقاطي» بتفتح الكارت لوحدها من غير ما يكتب رقم الطلب (Saqr 2026-12-19)
   useEffect(() => {
     const phone = loadJSON<{ phone?: string }>(ME_KEY, {}).phone;

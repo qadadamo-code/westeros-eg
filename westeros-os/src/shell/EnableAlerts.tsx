@@ -41,12 +41,16 @@ export function EnableAlerts() {
     const check = async () => {
       if (!pushSupported() || repo.kind === "local") return !off && setPush("no");
       if (Notification.permission === "denied") return !off && setPush("blocked");
-      const ok = Notification.permission === "granted" && (await staffSubscribed(repo, "radio").catch(() => false));
-      if (!off) setPush(ok ? "on" : "off");
+      if (Notification.permission === "default") return !off && setPush("off");
+      // الإذن موجود أصلاً (Saqr 2026-12-29): ما نسألش. الجهاز بيتسجل تاني بهدوء كل ما السيستم يفتح، عشان لو الاشتراك
+      // القديم انتهى أو اتمسح الإشعارات ترجع توصل والشاشة مقفولة
+      setPush("on");
+      if (s.restaurant && s.staff && !(await staffSubscribed(repo, "radio").catch(() => false)))
+        await subscribeStaff(repo, s.restaurant.id, s.branchId, s.staff.id, "radio").catch(() => false);
     };
     void check();
     return () => { off = true; };
-  }, [repo, s.staff?.id]);
+  }, [repo, s.staff?.id, s.restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tried, setTried] = useState(() => Number(loadRaw(triedKey(s.staff?.id)) ?? 0));
   const resting = Date.now() - tried < TRIED_FOR;
   const needed = !muted && !resting && !!s.staff && (push === "off" || push === "blocked");
