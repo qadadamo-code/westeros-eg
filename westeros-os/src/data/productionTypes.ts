@@ -477,7 +477,19 @@ export interface OnlineDine {
   /** الطلب المحلي (Saqr 12-27): زرار آخر خطوة عند الزبون. cashier = «ابعت الطلب للكاشير»، waiter = «نادي الجرسون» والجرسون يبعته، show = الزبون يجهز طلبه ويعرضه على الكاشير من غير ما يتبعت */
   flow?: "cashier" | "waiter" | "show";
   /** شكل كارت الـQR المطبوع والكلام اللي عليه (Saqr 2026-12-18) */
-  card?: { design: 1 | 2 | 3; texts?: { head?: string; sub?: string; steps?: string[]; foot?: string } };
+  card?: { design: 1 | 2 | 3; texts?: { head?: string; sub?: string; steps?: string[]; foot?: string }; lang?: "ar" | "en" | "both"; styles?: Partial<Record<1 | 2 | 3, CardStyle>> };
+}
+/** تعديل كامل لشكل كارت الـQR (Saqr 2026-12-29). كل المقاسات بالمللي؛ فاضي = شكل التصميم الأصلي */
+export type CardFont = "cairo" | "tajawal" | "almarai" | "kufi" | "plex" | "changa" | "messiri" | "lalezar";
+export type CardTextKey = "name" | "head" | "sub" | "steps" | "foot";
+export interface CardTextStyle { size?: number; color?: string; font?: CardFont; bold?: boolean; hide?: boolean }
+export interface CardStyle {
+  w?: number; h?: number; radius?: number; pad?: number;
+  bg?: string; bg2?: string; accent?: string;
+  border?: number; borderColor?: string;
+  qr?: number; qrColor?: string; logo?: number; hideLogo?: boolean;
+  font?: CardFont;
+  t?: Partial<Record<CardTextKey, CardTextStyle>>;
 }
 /** wallet = تحويل: رقم المحفظة، لينك إنستاباي، رقم/لينك فودافون كاش (Saqr 2026-12-18): الزبون لازم يرفق صورة الوصل قبل التأكيد */
 export type SitePayMethod = "cash" | "wallet" | "insta" | "gateway";

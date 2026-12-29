@@ -152,7 +152,7 @@ export function DeviceList({ settings, readOnly, kinds, title, help, lock, repor
             const d = deviceOf(r);
             return (
               <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface px-3 py-2 text-[14px]">
-                <b>{d.name}</b><Badge>{kindLabel(d.deviceKind)}</Badge><span className="text-muted">{bName(r.branchId)}{d.askedBy ? ` · طلبه ${d.askedBy}` : ""}</span>
+                <b>{d.name}</b><Badge>{kindLabel(d.deviceKind)}</Badge><span className="text-muted">{bName(r.branchId)}{d.askedBy ? ` · طلبه ${d.askedBy}` : ""}{d.approvedBy ? ` · اعتمده ${d.approvedBy}${d.approvedBy === d.askedBy ? " (سجّله بنفسه)" : ""}` : ""}</span>
                 <span className="flex-1" />
                 {!readOnly ? <><Button size="sm" icon={<Check />} onClick={() => approve(r)}>موافقة</Button><Button size="sm" variant="ghost" icon={<X />} onClick={() => setDel(r)}>رفض</Button></> : null}
               </div>

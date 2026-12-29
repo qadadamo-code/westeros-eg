@@ -6,7 +6,7 @@
  *   الدفع أونلاين إلا لما الربط يتأكد ويتفتح.
  */
 import { useEffect, useState } from "react";
-import { CreditCard, MessageSquareText, Printer, UtensilsCrossed } from "lucide-react";
+import { CreditCard, MessageSquareText, Pencil, Printer, UtensilsCrossed } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useLive } from "@/data/hooks";
 import { channelsOf } from "@/data/channels";
@@ -15,7 +15,8 @@ import { Badge, Button, Card, Input, Segmented, Select, Switch } from "@/ui";
 import { cn } from "@/lib/cn";
 import { useBrand } from "@/lib/brand";
 import type { HallSystem } from "@/data/productionTypes";
-import { CARD_CSS, DESIGN_LABEL, cardHtml, printPage, textsOf, type CardDesign, type CardTexts, type TableCardSetup } from "./tableCards";
+import { CARD_CSS, DESIGN_LABEL, cardHtml, printPage, type CardDesign, type TableCardSetup } from "./tableCards";
+import { CardEditor, CardPreview, useCardFonts } from "./CardEditor";
 import { Head } from "../Help";
 import { dineFlow, dineOf, dineUrl } from "./setup";
 import { listsOf } from "../lib";
@@ -83,65 +84,44 @@ export function DineCard({ o, readOnly, put }: { o: OnlineSetup; readOnly: boole
   );
 }
 
-/** كروت الـQR (Saqr 2026-12-18): 3 تصاميم، تختار واحد، تعدل الكلام المكتوب فيه، وتشوفه قدامك قبل ما تطبع */
+/** كروت الـQR (Saqr 2026-12-18): 3 تصاميم؛ تدوس على التصميم بيفتح محرر كامل (Saqr 2026-12-29) */
 function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: OnlineDine; system: HallSystem; readOnly: boolean; slug: string; branchId: string | null; onCard: (c: TableCardSetup) => void }) {
   const brand = useBrand();
   const b = { name: brand.nameAr || brand.nameEn, nameEn: brand.nameEn, logo: brand.logo };
   const full = system === "full";
-  const card: TableCardSetup = d.card ?? { design: 1 };
-  const saved = textsOf(card, system);
-  const [tx, setTx] = useState<CardTexts>(saved);
-  const savedKey = JSON.stringify(saved);
-  useEffect(() => setTx(JSON.parse(savedKey) as CardTexts), [savedKey]);
+  const card: TableCardSetup = (d.card as TableCardSetup | undefined) ?? { design: 1 };
   const [copies, setCopies] = useState("10");
-  const live: TableCardSetup = { design: card.design, texts: tx, lang: card.lang };
+  const [edit, setEdit] = useState<CardDesign | null>(null);
   const sample = full ? d.tables[0] ?? "1" : "";
   const url = dineUrl(slug, branchId, sample);
-  const save = () => { if (!readOnly && JSON.stringify(tx) !== savedKey) onCard({ design: card.design, texts: tx, lang: card.lang }); };
-  const pick = (design: CardDesign) => { if (!readOnly && design !== card.design) onCard({ design, lang: card.lang }); };
+  useCardFonts(card.styles?.[card.design]);
   const print = () => {
     const n = Math.max(1, Math.min(60, Number(copies) || 1));
-    const cards = full ? d.tables.map((t) => cardHtml(live, system, b, dineUrl(slug, branchId, t), t))
-      : Array.from({ length: n }, () => cardHtml(live, system, b, dineUrl(slug, branchId, ""), ""));
+    const cards = full ? d.tables.map((t) => cardHtml(card, system, b, dineUrl(slug, branchId, t), t))
+      : Array.from({ length: n }, () => cardHtml(card, system, b, dineUrl(slug, branchId, ""), ""));
     const w = window.open("", "_blank");
     if (!w) return;
-    w.document.write(printPage(cards));
+    w.document.write(printPage(cards, card));
     w.document.close();
   };
-  const field = (label: string, k: "head" | "sub" | "foot") => (
-    <Input label={label} value={tx[k]} disabled={readOnly} maxLength={80} onChange={(e) => setTx({ ...tx, [k]: e.target.value })} onBlur={save} />
-  );
   return (
     <div className="grid gap-3">
       <style>{CARD_CSS}</style>
       <span className="text-[13px] font-bold">شكل كارت الـQR</span>
-      <div><Segmented size="sm" label="لغة الطباعة" value={card.lang ?? "ar"} onChange={(lang) => !readOnly && onCard({ ...card, texts: tx, lang })} options={[{ value: "ar", label: "عربي" }, { value: "en", label: "إنجليزي" }, { value: "both", label: "الاتنين" }]} /></div>
+      <div><Segmented size="sm" label="لغة الطباعة" value={card.lang ?? "ar"} onChange={(lang) => !readOnly && onCard({ ...card, lang })} options={[{ value: "ar", label: "عربي" }, { value: "en", label: "إنجليزي" }, { value: "both", label: "الاتنين" }]} /></div>
+      <p className="text-[12px] text-muted">دوس على أي تصميم عشان تفتح شاشة التعديل: المقاس، الألوان، حجم الكود واللوجو، وكلام وحجم وخط ولون كل نص.</p>
       <div className="grid grid-cols-3 gap-2">
         {([1, 2, 3] as CardDesign[]).map((k) => (
-          <button key={k} type="button" disabled={readOnly} onClick={() => pick(k)}
+          <button key={k} type="button" disabled={readOnly} onClick={() => setEdit(k)}
             className={cn("grid justify-items-center gap-2 rounded-2xl border p-2 transition-colors", card.design === k ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-accent/50")}>
-            <div className="pointer-events-none h-[123px] w-[86px] overflow-hidden">
-              <div className="origin-top-right scale-[.24]" dangerouslySetInnerHTML={{ __html: cardHtml({ design: k }, system, b, url, sample) }} />
-            </div>
-            <span className="text-center text-[12px] font-bold leading-tight">{DESIGN_LABEL[k]}</span>
+            <CardPreview c={{ ...card, design: k, texts: k === card.design ? card.texts : undefined }} system={system} b={b} url={url} table={sample} width={86} className="pointer-events-none" />
+            <span className="text-center text-[12px] font-bold leading-tight">{DESIGN_LABEL[k]}{card.design === k ? " ✓" : ""}</span>
           </button>
         ))}
       </div>
       <div className="grid gap-4 md:grid-cols-[1fr_auto]">
         <div className="grid content-start gap-2">
-          {field("العنوان", "head")}
-          {field("سطر تحت العنوان", "sub")}
-          {!full ? field("السطر اللي تحت الكود", "foot") : null}
-          {card.design === 2 ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {tx.steps.map((s, i) => (
-                <Input key={i} label={`خطوة ${i + 1}`} value={s} disabled={readOnly} maxLength={40} onBlur={save}
-                  onChange={(e) => setTx({ ...tx, steps: tx.steps.map((x, j) => (j === i ? e.target.value : x)) })} />
-              ))}
-            </div>
-          ) : null}
-          <div className="flex flex-wrap items-end gap-2">
-          </div>
+          {readOnly ? null : <Button variant="ghost" icon={<Pencil />} onClick={() => setEdit(card.design)}>عدّل التصميم الحالي</Button>}
           <p className="text-[12px] text-muted">الاسم واللوجو بييجوا من ملف الشركة. {full ? "كل ترابيزة ليها كارت باسمها." : "كارت واحد لكل الترابيزات، اطبع منه العدد اللي محتاجه."}</p>
           <div className="mt-1 flex flex-wrap items-end gap-2 rounded-2xl bg-surface-2 p-3">
             {!full ? <Input className="w-24" label="عدد النسخ" inputMode="numeric" dir="ltr" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, "").slice(0, 2))} /> : null}
@@ -150,12 +130,11 @@ function CardDesigner({ d, system, readOnly, slug, branchId, onCard }: { d: Onli
           </div>
         </div>
         <div className="grid justify-items-center gap-1">
-          <div className="h-[316px] w-[222px] overflow-hidden rounded-[14px] shadow-lg">
-            <div className="origin-top-right scale-[.62]" dangerouslySetInnerHTML={{ __html: cardHtml(live, system, b, url, sample) }} />
-          </div>
+          <CardPreview c={card} system={system} b={b} url={url} table={sample} width={222} className="rounded-[14px] shadow-lg" />
           <span className="text-[11px] text-muted">معاينة{full ? ` (ترابيزة ${sample})` : ""}</span>
         </div>
       </div>
+      {edit ? <CardEditor card={card} design={edit} system={system} b={b} url={url} table={sample} full={full} onClose={() => setEdit(null)} onSave={(c) => { onCard(c); setEdit(null); }} /> : null}
     </div>
   );
 }
