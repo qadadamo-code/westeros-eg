@@ -104,6 +104,7 @@ const LISTED: Area[] = [
   { id: "marketing.loyalty", screen: "cc-marketing", label: "الولاء (النقاط والمستويات والمكافآت)", acts: ["view", "edit"] },
   { id: "marketing.customers", screen: "cc-marketing", label: "الزبائن والنقاط", acts: ["view"] },
   { id: "marketing.online", screen: "cc-marketing", label: "الطلب أونلاين (اللينك واعداداته)", acts: ["view", "edit"] },
+  { id: "marketing.ads", screen: "cc-marketing", label: "الإعلانات (الموقع وشاشات المطعم)", acts: ["view", "edit"] },
   { id: "marketing.ratings", screen: "cc-marketing", label: "تقييمات الزبائن", acts: ["view", "add", "edit"], note: "السجل والتواصل مع الزبون واختيار مين يتحمّل وطلب كوبون تعويض. التعديل = الأسئلة والأوزان." },
   { id: "marketing.ratingsApprove", screen: "cc-marketing", label: "موافقة مدير الفرع على التقييمات", acts: ["view"], note: "يوافق أو يرفض أو يعدّل نقاط تحميل المسؤولية، وكوبون التعويض للزبون." },
   { id: "marketing.staff", screen: "cc-marketing", label: "خصومات ووجبات الموظفين", acts: ["view"] },

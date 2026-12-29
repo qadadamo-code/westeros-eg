@@ -13,7 +13,6 @@ const HallSettings = lazy(() => import("../hall/HallSettings"));
 const TasksSettings = lazy(() => import("../tasks/TasksSettings"));
 const KioskSettings = lazy(() => import("../kiosk/KioskSettings"));
 const OnlineSettings = lazy(() => import("../online/OnlineSettings"));
-const AdsSettings = lazy(() => import("../online/AdsSettings"));
 const ByoSettings = lazy(() => import("../online/ByoSettings"));
 const PartnersPage = lazy(() => import("../partners/PartnersPage"));
 const TransportSettings = lazy(() => import("../stores/TransportSettings"));
@@ -85,7 +84,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
     : part === "stores" ? [{ value: "transport", label: "التوريد والنقل" }]
     // الموقع والطلب أونلاين (Saqr 12-27): باقي الخانات بتظهر بعد ما اللينك يشتغل
-    : part === "online" ? [{ value: "site", label: "إعدادات الموقع" }, ...(siteOn ? [{ value: "design", label: "تصميم الموقع" }, { value: "ads", label: "إعلانات الموقع" }, { value: "local", label: "الطلب المحلي" }, { value: "pay", label: "طرق الدفع والتحقق" }, { value: "otp", label: "كود التحقق OTP" }, { value: "byo", label: "صنفك بنفسك" }] as { value: Sub; label: string }[] : [])]
+    : part === "online" ? [{ value: "site", label: "إعدادات الموقع" }, ...(siteOn ? [{ value: "design", label: "تصميم الموقع" }, { value: "local", label: "الطلب المحلي" }, { value: "pay", label: "طرق الدفع والتحقق" }, { value: "otp", label: "كود التحقق OTP" }, { value: "byo", label: "صنفك بنفسك" }] as { value: Sub; label: string }[] : [])]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
   const s = subs.some((x) => x.value === sub) ? sub : subs[0].value;
   const P = { setup, save, readOnly };
@@ -116,7 +115,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         : s === "makers" ? <MakersSettings settings={settings} readOnly={readOnly} />
         : <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />)
         : part === "stores" ? <Suspense fallback={<Skeleton className="h-40" />}><TransportSettings settings={settings} readOnly={readOnly} /></Suspense>
-        : part === "online" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "ads" ? <AdsSettings readOnly={readOnly} /> : s === "byo" ? <ByoSettings readOnly={readOnly} /> : <OnlineSettings readOnly={readOnly} section={s === "design" || s === "local" || s === "pay" || s === "otp" ? s : "site"} />}</Suspense>
+        : part === "online" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "byo" ? <ByoSettings readOnly={readOnly} /> : <OnlineSettings readOnly={readOnly} section={s === "design" || s === "local" || s === "pay" || s === "otp" ? s : "site"} />}</Suspense>
         : s === "zones" ? <DeliverySection part="zones" />
         : s === "zonesmap" ? <Suspense fallback={<Skeleton className="h-40" />}><ZonesMap readOnly={readOnly} /></Suspense>
         : s === "drivers" ? <DeliverySection part="drivers" />

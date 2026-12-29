@@ -328,6 +328,8 @@ export interface OnlineSetup {
   gateway?: OnlineGateway;
   /** إعلانات الموقع (Saqr 2026-12-26) من التسويق ← إعلانات الموقع: بوب أب، بانر ثابت فوق المنيو، بانر في السلة */
   ads?: ShopAd[];
+  /** إعلانات الشاشات (Saqr 2026-12-29): شاشات سمارت في المطعم بتفتح لينك وبتعرض شرايح لوحدها */
+  screens?: AdScreen[];
   /** «ركّب صنفك بنفسك» (Saqr 2026-12-26): الأصناف اللي الزبون بيبنيها طبقة طبقة، وشكل كل إضافة كطبقة */
   byo?: OnlineByo;
 }
@@ -340,6 +342,53 @@ export interface OnlineByo {
   layers?: Record<string, { img?: string | null; kind?: ByoKind }>;
   /** أقصى عدد طبقات (من غير الخبز)؛ الافتراضي 12 */
   max?: number;
+}
+/** شريحة على شاشة العرض: صورة/فيديو، صنف من المنيو بسعره، أو نص */
+export interface ScreenSlide {
+  id: string;
+  type: "media" | "item" | "text";
+  on: boolean;
+  /** صورة أو فيديو (رابط) */
+  media?: string;
+  /** صنف من المنيو (type item) */
+  itemId?: string;
+  title?: string;
+  body?: string;
+  /** يظهر السعر على شريحة الصنف */
+  price?: boolean;
+  /** لون الخلفية */
+  color?: string;
+  /** مدة الشريحة بالثواني؛ فاضي = مدة الشاشة. الفيديو بيكمل لآخره لو المدة 0 */
+  secs?: number;
+  from?: string;
+  to?: string;
+  days?: number[];
+  start?: string;
+  end?: string;
+}
+export interface AdScreen {
+  id: string;
+  name: string;
+  on: boolean;
+  branchId: string | null;
+  /** عرضي ولا طولي */
+  orient: "h" | "v";
+  /** الشاشة مركّبة طولي بس التلفزيون مش بيلف الصورة: النظام يلفها 90° */
+  rotate?: boolean;
+  /** المدة الافتراضية لكل شريحة (ثواني) */
+  secs: number;
+  /** شكل الانتقال بين الشرايح */
+  fx?: "fade" | "slide" | "zoom";
+  /** لوجو المطعم في الركن */
+  logo?: boolean;
+  /** الساعة في الركن */
+  clock?: boolean;
+  /** شريط نص متحرك تحت */
+  ticker?: string;
+  /** أوقات تشغيل الشاشة؛ برا الوقت بتبقى سودا */
+  start?: string;
+  end?: string;
+  slides: ScreenSlide[];
 }
 export type ShopAdKind = "popup" | "banner" | "cart";
 export interface ShopAd {
