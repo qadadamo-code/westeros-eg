@@ -17,6 +17,7 @@ import { catShown, isOnlineCh, onlineChannelsPlan, onlineOf, shopUrl, siteCatOrd
 import { itemChKey } from "@/data/channels";
 import { PAY_METHODS, payMOf } from "./shopKit";
 import { shopVars } from "./shopTheme";
+import { useBrand } from "@/lib/brand";
 import { SEASONS, SEASON_KEYS, SeasonArt, SeasonGreet, SeasonHat, seasonBg, seasonNow } from "./seasons";
 
 const MenuPreview = lazy(() => import("./MenuPreview"));
@@ -408,6 +409,7 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
 /** ثيم المناسبة (Saqr 2026-12-27): بيشتغل لوحده من تاريخ البداية لتاريخ النهاية، ومعاينة حية بالطاقية على اللوجو وصورة الزبون.
  *  Saqr 2026-12-29: فوق الثيم الفعال؛ الضغط على ثيم بيفتح تبويبه، واللي بتكتبه مسودة ما بتشتغلش على الموقع لحد «اعتمد الثيم» */
 function SeasonCard({ look, setLook, readOnly, cover }: { look: MenuLook; setLook: (p: Partial<MenuLook>) => void; readOnly: boolean; cover: string | null }) {
+  const logo = useBrand().logo;
   type S = NonNullable<MenuLook["season"]>;
   const saved: S | null = look.season?.key ? look.season : null;
   const [draft, setDraft] = useState<S | null>(null);
@@ -466,7 +468,8 @@ function SeasonCard({ look, setLook, readOnly, cover }: { look: MenuLook; setLoo
             <SeasonGreet s={shown} />
           </div>
           <div className="flex items-center gap-3 bg-surface px-4 pb-3 pt-9">
-            <span className="relative grid size-16 shrink-0 place-items-center rounded-2xl border border-line bg-surface text-[22px] font-black text-brass-text shadow-sf">W<SeasonHat k={shown.key} w={64} shape="box" /></span>
+            {/* زي الموقع: اللوجو في دايرة سودا والطاقية على الدايرة (Saqr 2026-12-30) */}
+            <span className="relative grid size-16 shrink-0 place-items-center rounded-full bg-black p-1.5 text-[22px] font-black text-brass shadow-sf ring-1 ring-line">{logo ? <img src={logo} alt="" className="size-full rounded-full object-contain" /> : "W"}<SeasonHat k={shown.key} w={64} shape="circle" /></span>
             <span className="flex-1 text-[16px] font-black">اسم المطعم</span>
             <span className="relative mt-2 size-14 shrink-0 rounded-full bg-line"><span className="absolute inset-[3px] rounded-full border-2 border-surface bg-surface-3" /><SeasonHat k={shown.key} w={56} shape="circle" /></span>
           </div>
