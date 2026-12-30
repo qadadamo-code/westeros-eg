@@ -7,7 +7,8 @@
  *   // approver.id → store as discountApprovedBy; an audit_log row is already written
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { BellRing, Hourglass, ShieldCheck } from "lucide-react";
+import { BellRing, EyeOff, Hourglass, ShieldCheck } from "lucide-react";
+import { loadJSON, saveJSON } from "@/lib/storage";
 import { useRepo, useScope, makeDb, useLive } from "@/data/hooks";
 import type { Membership } from "@/data/types";
 import { useT } from "@/i18n/i18n";
@@ -28,6 +29,20 @@ export const approverIdsFor = (everyone: Membership[], lists: Parameters<typeof 
   const perm = permFor(action);
   return everyone.filter((x) => !except.includes(x.id) && x.active !== false && approversFor(action).includes(x.role) && (!perm || memberCan(x, lists, perm))).sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : 0)).map((x) => x.id);
 };
+
+/**
+ * إخفاء شاشة طلب الموافقة (Saqr 2026-12-30): الكاشير بيخفيها ويكمّل شغله، والطلب بيفضل مربوط بفاتورته.
+ * لما حد يرد بتطلع رسالة بالنتيجة وين ما كان الكاشير والموافقة بتتنفذ على الفاتورة اللي طلبتها،
+ * ولما يرجع يفتح الفاتورة بيشوف النتيجة (أو إن محدش رد لسه).
+ */
+let currentCheck: string | null = null;
+/** the open bill (Register sets it) so a hidden approval stays tied to it */
+export const setApprovalCheck = (id: string | null) => { currentCheck = id; };
+export type ApprovalMemo = { id: string; checkId: string; label: string; status: "pending" | "noanswer" | "approved" | "declined" | "cancelled"; by?: string; at: string };
+const MEMO_KEY = "westeros.approval.memo";
+export const approvalMemos = () => loadJSON<ApprovalMemo[]>(MEMO_KEY, []);
+const putMemo = (m: ApprovalMemo) => saveJSON(MEMO_KEY, [m, ...approvalMemos().filter((x) => x.id !== m.id)].filter((x) => Date.now() - Date.parse(x.at) < 2 * 86400_000).slice(0, 40));
+export const dropMemo = (id: string) => saveJSON(MEMO_KEY, approvalMemos().filter((x) => x.id !== id));
 
 type Request = { action: Action; label: string; why?: string; resolve: (m: Membership | null) => void };
 /** remote: the request goes to the approvers' phones right away; signal: the caller no longer needs it (the dialog closes) */
@@ -89,6 +104,23 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     },
     [repo, scope.restaurantId, session.staff, toast, t, lists],
   );
+
+  const [bg, setBg] = useState<{ id: string; r: Request; checkId: string | null }[]>([]);
+  /** «إخفاء»: الشاشة بتتقفل والطلب بيفضل شغال في الخلفية مربوط بالفاتورة */
+  const hide = () => {
+    const r = reqRef.current;
+    if (!r || !remote || remote.status !== "pending") return;
+    const checkId = currentCheck;
+    if (checkId) putMemo({ id: remote.id, checkId, label: r.label, status: "pending", at: new Date().toISOString() });
+    setBg((b) => [...b, { id: remote.id, r, checkId }]);
+    reqRef.current = null;
+    setReq(null);
+    setRemoteId(null);
+    setPicked(null);
+    setAutoRemote(false);
+    toast({ title: lang === "ar" ? "الطلب لسه مستني الرد" : "Still waiting for the answer", description: lang === "ar" ? "كمّل شغلك، وأول ما حد يرد هتطلعلك رسالة بالنتيجة." : "Carry on; you'll see the result as soon as someone answers." });
+  };
+  const bgDone = (id: string) => setBg((b) => b.filter((x) => x.id !== id));
 
   const [autoRemote, setAutoRemote] = useState(false);
   const finishRef = useRef<(m: Membership | null) => void>(() => undefined);
@@ -224,6 +256,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={request}>
       {children}
+      {bg.map((x) => <BgApproval key={x.id} id={x.id} req={x.r} checkId={x.checkId} everyone={everyone} targets={targets} onDone={() => bgDone(x.id)} />)}
       <Dialog open={!!req} onClose={() => finish(null)} size="sm" title={t("approval.title")} description={req ? t("approval.body", { action: req.label }) : undefined}>
         <div className="grid gap-5 pt-2">
           {/* الـ PIN بس، من غير اختيار اسم المدير (Saqr 2026-12-07): the PIN says who approves */}
@@ -242,6 +275,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
                     <Hourglass className="size-4 shrink-0 animate-pulse" />
                     {lang === "ar" ? `مستني ${approvalOf(remote).escalated ? "المالك" : "المدير"} يوافق من موبايله…` : "Waiting for the manager's phone…"}
                   </p>
+                  <Button variant="secondary" size="sm" icon={<EyeOff />} onClick={hide}>{lang === "ar" ? "إخفاء وكمّل شغلك (الرد هيوصلك)" : "Hide and keep working"}</Button>
                   <Button variant="ghost" size="sm" onClick={() => { void db().update("staffRequests", remote.id, { status: "cancelled" }); closeRing({ ...remote, status: "cancelled" }); setRemoteId(null); }}>{lang === "ar" ? "إلغاء الطلب" : "Cancel the request"}</Button>
                 </>
               ) : (
@@ -264,4 +298,59 @@ export function useApproval() {
   const c = useContext(Ctx);
   if (!c) throw new Error("useApproval outside ApprovalProvider");
   return c;
+}
+
+/** طلب موافقة مخفي: بيتابع الرد لحظياً (live + كل ثانيتين) وبيطلع رسالة بالنتيجة وين ما كان الكاشير */
+function BgApproval({ id, req, checkId, everyone, onDone }: { id: string; req: Request; checkId: string | null; everyone: Membership[]; targets: string[]; onDone: () => void }) {
+  const repo = useRepo();
+  const scope = useScope();
+  const session = useSession();
+  const { lang } = useT();
+  const { toast } = useToast();
+  const live = useLive("staffRequests", { where: { id } }).data.find((r) => r.id === id) ?? null;
+  const settled = useRef(false);
+  const db = () => makeDb(repo, scope.restaurantId!, scope.branchId, scope.actorId);
+  const ar = lang === "ar";
+  const settle = (row: { id: string; status: string; data: Record<string, unknown> } | null) => {
+    if (!row || settled.current || row.status === "pending") return;
+    settled.current = true;
+    const d = approvalOf(row);
+    if (scope.restaurantId) closeApprovalRing(repo, scope.restaurantId, [...new Set(d.to ?? [])], row);
+    if (row.status === "approved" && d.approvedBy) {
+      const m = everyone.find((x) => x.id === d.approvedBy!.id) ?? ({ id: d.approvedBy.id, name: d.approvedBy.name, role: d.approvedBy.role } as Membership);
+      if (checkId) putMemo({ id, checkId, label: req.label, status: "approved", by: m.name, at: new Date().toISOString() });
+      toast({ tone: "success", title: ar ? `✅ ${m.name} وافق: ${req.label}` : `✅ ${m.name} approved: ${req.label}`, description: ar ? "اتنفذت على الفاتورة اللي طلبتها" : "Applied to the bill that asked" });
+      req.resolve(m);
+    } else {
+      if (checkId) putMemo({ id, checkId, label: req.label, status: row.status === "declined" ? "declined" : "cancelled", by: d.decidedBy ?? undefined, at: new Date().toISOString() });
+      if (row.status === "declined") toast({ tone: "error", title: ar ? `❌ ${d.decidedBy ?? "المدير"} رفض: ${req.label}` : `❌ Declined: ${req.label}` });
+      req.resolve(null);
+    }
+    onDone();
+  };
+  useEffect(() => { settle(live); }, [live?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const t = setInterval(() => void db().get("staffRequests", id).then((row) => settle(row)).catch(() => undefined), 2000);
+    return () => clearInterval(t);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // محدش رد في وقت الرنة: للمالك مرة، وإلا بتتسجل «محدش رد لسه» (ولو حد وافق بعدها بتتنفذ)
+  useEffect(() => {
+    if (!live || live.status !== "pending" || !scope.restaurantId) return;
+    const d = approvalOf(live);
+    const left = Date.parse(d.ringFrom) + d.ringSec * 1000 + 20_000 - Date.now();
+    const t = setTimeout(async () => {
+      const cur = await db().get("staffRequests", id).catch(() => null);
+      if (!cur || cur.status !== "pending") return settle(cur);
+      const owners = ownersOf(everyone, session.staff?.id ?? "").filter((x) => !d.to.includes(x));
+      if (d.onTimeout === "owner" && !d.escalated && owners.length) {
+        void db().update("staffRequests", id, { data: { ...live.data, to: owners, escalated: true, ringFrom: new Date().toISOString() } });
+        void notifyMembers(repo, scope.restaurantId!, owners, { title: `🔔 ${d.by} طالب موافقة (المديرين ما ردوش)`, body: `${d.label}${d.reason ? ` · ${d.reason}` : ""}`, url: `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/approvals?id=${id}`, tag: `approval-${id}`, approvalId: id });
+      } else {
+        if (checkId) putMemo({ id, checkId, label: req.label, status: "noanswer", at: new Date().toISOString() });
+        toast({ tone: "warn", title: ar ? `⏳ محدش رد لسه على: ${req.label}` : `⏳ No answer yet: ${req.label}`, description: ar ? "لو حد وافق بعدين هتتنفذ على طول." : "It goes through as soon as someone approves." });
+      }
+    }, Math.max(0, left));
+    return () => clearTimeout(t);
+  }, [live?.id, live?.status, (live?.data as { ringFrom?: string } | undefined)?.ringFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }

@@ -13,7 +13,7 @@ import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, RotateCw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
-import { useApproval } from "@/auth/approval";
+import { approvalMemos, dropMemo, setApprovalCheck, useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
 import { priceItems } from "@/data/pricing";
@@ -440,6 +440,19 @@ export default function Register() {
     const o = opening.current;
     if (o?.id && ((check?.id === o.id && !!o.orderId && orderIds.split(",").includes(o.orderId)) || (activeId && activeId !== o.id) || !activeId)) opening.current = null;
   }, [check?.id, activeId, orderIds]);
+  // طلب موافقة مخفي (Saqr 2026-12-30): مربوط بالفاتورة المفتوحة، ولما ترجع تفتحها بتشوف النتيجة
+  useEffect(() => {
+    setApprovalCheck(check?.id ?? null);
+    if (!check?.id) return;
+    for (const m of approvalMemos().filter((x) => x.checkId === check.id)) {
+      if (m.status === "approved") toast({ tone: "success", title: `✅ ${m.by ?? "المدير"} وافق: ${m.label}`, description: "الموافقة اتنفذت على الفاتورة دي" });
+      else if (m.status === "declined") toast({ tone: "error", title: `❌ ${m.by ?? "المدير"} رفض: ${m.label}` });
+      else if (m.status === "cancelled") toast({ title: `الطلب اتلغى: ${m.label}` });
+      else toast({ tone: "warn", title: `⏳ ${m.status === "noanswer" ? "محدش رد لسه" : "لسه مستني الرد"} على: ${m.label}`, description: "أول ما حد يوافق بتتنفذ على طول." });
+      if (m.status !== "pending" && m.status !== "noanswer") dropMemo(m.id);
+    }
+    return () => setApprovalCheck(null);
+  }, [check?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ensures a check exists (dine-in needs a table first). */
   const ensure = async (): Promise<{ checkId: string; orderId: string } | null> => {
     if (check && live) {
