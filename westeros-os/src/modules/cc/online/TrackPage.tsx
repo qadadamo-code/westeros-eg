@@ -12,7 +12,7 @@ import { pickupUrl } from "../hall/setup";
 import { useRepo } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { EmptyState, Spinner } from "@/ui";
-import { followOnlineReady, onlineStatus, type OnlineStage, type OnlineStatus } from "./setup";
+import { egPhone, followOnlineReady, onlineHello, onlineStatus, type OnlineStage, type OnlineStatus } from "./setup";
 import { useShopTheme } from "./shopTheme";
 import { RateForm } from "./RateForm";
 
@@ -28,6 +28,15 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
   const [notify, setNotify] = useState<"" | "busy" | "on" | "denied" | "failed">("");
   const [s, setS] = useState<OnlineStatus | null | undefined>(undefined);
   const brand = loadJSON<{ color?: string; ratePoints?: number } | null>(`westeros.online.brand.${slug}`, null);
+  // مشترك في النادي ولا لأ: من رقم الزبون المحفوظ على الجهاز
+  const [member, setMember] = useState<boolean | null>(null);
+  useEffect(() => {
+    const ph = egPhone(loadJSON<{ phone?: string }>(ME_KEY, {}).phone ?? "");
+    if (!ph || repo.kind === "local") { setMember(false); return; }
+    let on = true;
+    onlineHello(repo, slug, ph).then((h) => on && setMember(!!h?.known), () => on && setMember(false));
+    return () => { on = false; };
+  }, [repo, slug]);
   useShopTheme(brand?.color);
   useEffect(() => {
     let on = true;
@@ -166,10 +175,13 @@ function TrackedOrder({ slug, orderId }: { slug: string; orderId: string }) {
         {s.branch?.phone ? (
           <a href={`tel:${s.branch.phone}`} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-surface font-bold"><Phone className="size-5" />كلّم الفرع {s.branch.phone}</a>
         ) : null}
-        <Link to={`/r/${slug}/me`} className="flex items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-4 font-semibold">
-          <Gift className="size-6 shrink-0 text-brass-text" />
-          <span className="flex-1">اشترك في نادي العملاء واكسب نقاط على كل طلب</span>
-        </Link>
+        {/* زر النادي بيختفي لو الزبون مشترك أصلاً (Saqr 2026-12-30) */}
+        {member === false ? (
+          <Link to={`/r/${slug}/me`} className="flex items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-4 font-semibold">
+            <Gift className="size-6 shrink-0 text-brass-text" />
+            <span className="flex-1">اشترك في نادي العملاء واكسب نقاط على كل طلب</span>
+          </Link>
+        ) : null}
         <Link to={`/r/${slug}`} className="text-center text-[14px] font-semibold text-muted underline">اطلب تاني</Link>
       </div>
     </div>
@@ -184,9 +196,21 @@ function EtaCard({ s }: { s: OnlineStatus }) {
   const delivery = s.mode === "delivery";
   // Saqr 2026-12-25: من وقت تجهيز الفرع / وقت منطقة التوصيل (اتحفظ وقت الطلب)، وإلا 20 / 45
   const mins = loadJSON<number | null>(`westeros.online.eta.${s.id}`, null) || (delivery ? 45 : 20);
-  const at = new Date(new Date(s.createdAt).getTime() + mins * 60000);
+  // الوقت بيبدأ يتحسب من تأكيد المطعم مش من إرسال الطلب (Saqr 2026-12-30): أول ما الصفحة تشوف الطلب اتأكد بتحفظ اللحظة دي
+  const ok = s.status === "accepted";
+  const accKey = `westeros.online.acc.${s.id}`;
+  const [accAt, setAccAt] = useState(() => loadJSON<number | null>(accKey, null));
+  useEffect(() => { if (ok && accAt == null) { const n = Date.now(); saveJSON(accKey, n); setAccAt(n); } }, [ok]); // eslint-disable-line react-hooks/exhaustive-deps
+  const at = new Date((accAt ?? Date.now()) + mins * 60000);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  if (!ok) return (
+    <section className="grid gap-1 rounded-3xl border border-line bg-surface p-5 text-center">
+      <p className="text-[13px] font-semibold text-muted">{delivery ? "الوصول المتوقع" : "جاهز للاستلام"}</p>
+      <p className="text-[20px] font-black leading-tight">بانتظار تأكيد المطعم</p>
+      <p className="text-[13px] text-muted">حوالي <span className="num">{mins}</span> دقيقة، والوقت بيبدأ يتحسب بعد ما المطعم يأكد طلبك</p>
+    </section>
+  );
   const left = Math.round((at.getTime() - now) / 60000);
   const time = at.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" });
   return (

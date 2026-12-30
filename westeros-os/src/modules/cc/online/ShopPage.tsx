@@ -16,7 +16,7 @@ import { hiddenMods } from "../menu/optShow";
 import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Gift, Globe, Home, LocateFixed, MapPin,
+  ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Download, Gift, Globe, Home, LocateFixed, MapPin,
   Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw, Heart,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
@@ -45,7 +45,7 @@ import { rateSetupOf } from "../ratings/model";
 import { guestAccount, guestSave, guestSaveError, guestSignIn, guestSignOut, guestTagOrder, type GuestAccount, type GuestProvider } from "./account";
 import { menuStats, topItems, trendItems, usuallyWith, type MenuStats, hasTransfer, RECEIPT_MAX, dineNote, dineFlow, dineOf, egPhone, fetchShop, onlineHello, onlineStatus, placeError, placeOnline, shopMenu, staffPriceFor, type StaffDeal, unitPrice, zoneFeeFor, type OnlineHello, type OnlineStatus, type Shop, type ShopBranch } from "./setup";
 import {
-  ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, payOf, saveAddrs, saveMe, slotLabel, tr,
+  ADDR_KINDS, LANG_KEY, etaFor, etaRange, branchPoint, addrOk, isNewItem, loadProfile, saveProfile, branchState, branchTitle, openBranchFor, addrText, addrTitle, blankAddr, byDistance, isOpenNow, laterSlots, loadMe, migrateOldAddr, nmL, openWhatsApp, payOf, saveAddrs, saveMe, slotLabel, tr,
   type Addr, type AddrKind, type Lang, type PayPick, type Profile,
   payFor,
 } from "./shopKit";
@@ -162,12 +162,59 @@ function HelloCard({ h, t, lang, money, slug, compact }: { h: OnlineHello | null
   );
 }
 
-function locate(onDone: (p: LatLng | null) => void) {
-  if (typeof navigator === "undefined" || !navigator.geolocation) return onDone(null);
+/** شريط النقاط في تأكيد الطلب (Saqr 2026-12-30): بدل «أهلاً»، نقاطك وقديش ضايل للمستوى الجاي */
+function PointsBar({ h, t, lang, money }: { h: OnlineHello | null; t: T; lang: Lang; money: (u: number) => string }) {
+  if (!h?.known) return null;
+  const pts = Math.max(0, h.points ?? 0);
+  const value = pts * (h.pointValue ?? 0);
+  const tier = h.tier ? nmL(h.tier.name, lang) : "";
+  const done = Math.max(0, h.lifetime ?? pts);
+  const pct = h.next ? Math.min(100, Math.round((done / Math.max(1, done + h.next.missing)) * 100)) : 100;
+  const color = h.tier?.color || "var(--sf-brass)";
+  return (
+    <div className="grid gap-2 rounded-2xl border border-line bg-surface p-3">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px]">
+        <Star className="size-4" style={{ color }} />
+        <span>{t("نقاطك", "Your points")} <b className="num">{pts}</b>{value > 0 ? <span className="text-muted"> ({money(value)})</span> : null}</span>
+        {tier ? <span className="ms-auto rounded-full px-2 py-0.5 text-[11.5px] font-bold" style={{ background: h.tier?.color ? `${h.tier.color}33` : undefined }}>{tier}</span> : null}
+      </p>
+      <span className="block h-2.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
+      </span>
+      <p className="text-[12.5px] text-muted">{h.next ? <>{t("فاضلك", "Only")} <b className="num text-ink">{h.next.missing}</b> {t("نقطة وتوصل", "points to reach")} <b className="text-ink">{nmL(h.next.tier.name, lang)}</b></> : t("إنت في أعلى مستوى 🎉", "You're at the top level 🎉")}</p>
+    </div>
+  );
+}
+
+/** loud: زرار ضغط عليه الزبون، فلو الموقع مقفول بتطلع له شاشة بتقوله يفتحه إزاي (Saqr 2026-12-30). طلب الموقع أول ما الصفحة تفتح بيفضل ساكت */
+function locate(onDone: (p: LatLng | null) => void, loud = false) {
+  const fail = (why: "denied" | "off" | "timeout") => { if (loud) window.dispatchEvent(new CustomEvent("shop:geo-help", { detail: why })); onDone(null); };
+  if (typeof navigator === "undefined" || !navigator.geolocation) return fail("off");
   navigator.geolocation.getCurrentPosition(
     (pos) => onDone({ lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lng: Math.round(pos.coords.longitude * 1e5) / 1e5 }),
-    () => onDone(null),
+    (e) => fail(e.code === 1 ? "denied" : e.code === 2 ? "off" : "timeout"),
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+  );
+}
+/** شاشة «افتح الموقع»: المتصفح ما بيطلبش الإذن تاني بعد ما الزبون رفضه، فبنوريه يفتحه من الإعدادات */
+function GeoHelp({ t }: { t: T }) {
+  const [why, setWhy] = useState<"" | "denied" | "off" | "timeout">("");
+  useEffect(() => {
+    const on = (e: Event) => setWhy(((e as CustomEvent).detail as "denied" | "off" | "timeout") || "off");
+    window.addEventListener("shop:geo-help", on);
+    return () => window.removeEventListener("shop:geo-help", on);
+  }, []);
+  const ios = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return (
+    <Dialog open={!!why} onClose={() => setWhy("")} size="sm" title={why === "denied" ? t("افتح الموقع للموقع ده", "Allow location for this site") : t("شغّل الموقع (GPS)", "Turn on location")}
+      footer={<Button className="w-full" onClick={() => setWhy("")}>{t("تمام", "OK")}</Button>}>
+      <div className="grid gap-2 text-[14px] leading-relaxed">
+        {why === "denied" ? (
+          ios ? <p>{t("على الآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← Safari ← «أثناء الاستخدام». وبعدين ارجع واضغط الزرار تاني.", "On iPhone: Settings → Privacy & Security → Location Services → Safari → While Using. Then come back and tap again.")}</p>
+            : <p>{t("اضغط على علامة القفل 🔒 جنب رابط الموقع فوق ← الأذونات ← الموقع ← «سماح». وبعدين اضغط الزرار تاني.", "Tap the lock 🔒 next to the address bar → Permissions → Location → Allow. Then tap again.")}</p>
+        ) : <p>{t("الموقع (GPS) مقفول على موبايلك. شغّله من الإعدادات السريعة واضغط الزرار تاني.", "Location (GPS) is off on your phone. Turn it on from quick settings and tap again.")}</p>}
+      </div>
+    </Dialog>
   );
 }
 
@@ -704,6 +751,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
         pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account} group={group}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
+      <GeoHelp t={t} />
     </div>
     </QuickCtx.Provider>
     </CustomCtx.Provider>
@@ -1532,7 +1580,7 @@ function WherePanel({ shop, t, lang, money, mode, setMode, addrs, setAddrs, addr
     const m = shopMenu(shop, "takeaway", branchId);
     return lines.filter((l) => !m.items.some((i) => i.id === l.item.id && i.available));
   };
-  const near = () => { setBusy(true); setDenied(false); locate((p) => { setBusy(false); if (p) onHere(p); else setDenied(true); }); };
+  const near = () => { setBusy(true); setDenied(false); locate((p) => { setBusy(false); if (p) onHere(p); else setDenied(true); }, true); };
   useEffect(() => { if (!addrs.length && mode === "delivery") setEditing({ ...blankAddr(), name: "", phone: "" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -1630,7 +1678,7 @@ function AddrForm({ shop, t, lang, money, value, me, onSave, onCancel }: { shop:
       const z = drawn.length ? zoneFor(p, drawn.map((x) => ({ ...x, active: true, hours: null, geometry: x.geometry ?? null }))) : null;
       put({ spot: p, ...(z ? { zoneId: z.id } : {}) });
       if (drawn.length && !z) setGeo("out");
-    });
+    }, true);
   };
   // اللوكيشن مطلوب مع كل عنوان (Saqr 2026-12-26)، إلا لو المتصفح رافض يدّي الموقع
   const spotMissing = !a.spot && geo !== "denied";
@@ -1737,8 +1785,11 @@ function Checkout(p: {
   const [when, setWhen] = useState<"now" | string>("now");
   const slots = useMemo(() => laterSlots(branch), [branch, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const openNow = isOpenNow(branch);
-  useEffect(() => { if (step === "confirm" && !openNow && when === "now" && slots[0] && o.later !== false) setWhen(slots[0]); }, [step, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const dine = p.dine;
+  // الفرع المقفول (مواعيد أو إيقاف) ما بيقبلش طلبات خالص، ولا حتى بمعاد بعدين (Saqr 2026-12-30)
+  const bNow = branchState(branch, lang);
+  const shut = !dine && (!openNow || !bNow.open);
+  const shutMsg = shut ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-center text-[13.5px] font-bold text-danger" role="alert">{t("الفرع مقفول دلوقتي ومش بيستقبل طلبات", "The branch is closed and not taking orders")}{bNow.line ? ` · ${bNow.line}` : ""}</p> : null;
   const dinePay = dineOf(o).pay;
   // طرق الدفع والتحقق (Saqr 12-27): لما تتحفظ بتحدد كل طريقة لأنهي نوع طلب وأنهي فرع
   const pay = o.payM ? payFor(o, branchId, dine ? "dine" : mode === "delivery" ? "delivery" : "takeaway") : dine ? (dinePay.cash || dinePay.card || hasTransfer(dinePay) ? dinePay : { ...dinePay, cash: true }) : payOf(o, branchId);
@@ -1780,7 +1831,20 @@ function Checkout(p: {
   const hello = useHello(p.slug, phone);
   useEffect(() => { if (hello?.known && hello.firstName && !name.trim()) setName(hello.firstName); }, [hello]); // eslint-disable-line react-hooks/exhaustive-deps
   const whereOk = mode === "delivery" ? !!addr && addrOk(addr) && !!zone : !!branch && !gone.length;
-  const copyNo = async (no?: string) => { try { await navigator.clipboard.writeText(no ?? ""); } catch { /* the number is on screen */ } };
+  // واتساب المطعم من إعدادات الدفع: أول ضغطة على زرار التحويل بتبعتله تفاصيل الطلب، والتانية بتفتح الرابط
+  const waNo = (() => { const d = (pay.waNo ?? "").replace(/\D/g, ""); return d ? (d.startsWith("0") ? `2${d}` : d) : ""; })();
+  const [waSent, setWaSent] = useState<string[]>([]);
+  const waStep = (k: string) => !!waNo && !waSent.includes(k);
+  const transferTap = (k: string, label: string, link?: string) => {
+    if (waNo && !waSent.includes(k)) {
+      const items = lines.filter((l) => !l.gone).map((l) => `• ${l.qty}× ${nmL(l.item.name, "ar")}${l.mods.length ? ` (${l.mods.map((x) => nmL(x.m.name, "ar")).join("، ")})` : ""}`).join("\n");
+      const where = mode === "delivery" && addr ? `توصيل: ${addrText(addr).address}` : `استلام من ${nmL(branch?.name, "ar")}`;
+      openWhatsApp([`طلب أونلاين بانتظار تأكيد التحويل`, `الاسم: ${name.trim()}`, `الموبايل: ${phone.trim()}`, where, items, `الإجمالي: ${money(total)}`, `طريقة الدفع: ${label}`].filter(Boolean).join("\n"), waNo);
+      setWaSent((x) => [...x, k]);
+      return;
+    }
+    if (link?.trim()) window.open(link.trim(), "_blank", "noopener");
+  };
   // صورة وصل التحويل: لازم تترفع قبل تأكيد الطلب (Saqr 2026-12-18)
   const [receipt, setReceipt] = useState("");
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -1810,7 +1874,7 @@ function Checkout(p: {
     if (!lines.length || short || gone.length) return;
     if (!name.trim() || !phoneOk) return setError(t("اكتب اسمك ورقم موبايل صحيح", "Enter your name and a valid mobile number"));
     if (!whereOk) return setStep("where");
-    if (!dine && !openNow && when === "now") return setError(t("الفرع مقفول دلوقتي، اختار معاد بعدين", "The branch is closed now, pick a later time"));
+    if (shut) return setError(t("الفرع مقفول دلوقتي ومش بيستقبل طلبات", "The branch is closed and not taking orders"));
     const bits = [
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
       payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
@@ -1851,19 +1915,19 @@ function Checkout(p: {
           <SignInButtons t={t} account={p.account!} />
         </div>
       ) : (
-        <Button size="lg" disabled={!lines.length || !!gone.length || short} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
+        <>{shutMsg}<Button size="lg" disabled={!lines.length || !!gone.length || short || shut} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
           {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
-        </Button>
+        </Button></>
       )}
     </div>
   ) : step === "where" ? (
     <div className="flex w-full gap-2" dir={dir}>
       <Button variant="ghost" icon={<Back />} onClick={() => setStep("cart")}>{t("السلة", "Cart")}</Button>
-      <Button size="lg" className="flex-1" disabled={!whereOk} onClick={() => setStep("confirm")} data-next>{t("متابعة", "Continue")}</Button>
+      <Button size="lg" className="flex-1" disabled={!whereOk || shut} onClick={() => setStep("confirm")} data-next>{t("متابعة", "Continue")}</Button>
     </div>
   ) : (
     <div className="grid w-full gap-2" dir={dir}>
-      {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : null}
+      {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] font-semibold text-danger" role="alert">{error}</p> : shutMsg}
       <div className="flex gap-2">
         <Button variant="ghost" icon={<Back />} onClick={() => setStep(dine ? "cart" : "where")}>{t("رجوع", "Back")}</Button>
         {dine && dineFlow(dineOf(o)) === "show" ? (
@@ -1871,7 +1935,7 @@ function Checkout(p: {
             {t("اطلب من الكاشير", "Order at the cashier")} · <span className="num">{money(total)}</span>
           </Button>
         ) : (
-          <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy} data-place>
+          <Button size="lg" className="flex-1" onClick={send} loading={busy} disabled={!lines.length || short || !!gone.length || receiptBusy || shut} data-place>
             {dine ? (dineFlow(dineOf(o)) === "waiter" ? t("نادي الجرسون", "Call the waiter") : t("ابعت الطلب للكاشير", "Send to the cashier")) : t("أكّد الطلب", "Place order")} · <span className="num">{money(total)}</span>
           </Button>
         )}
@@ -1924,7 +1988,7 @@ function Checkout(p: {
                     {l.mods.length ? <span className="block text-[12.5px] text-muted">{l.mods.map((x) => `${nm(x.m.name)}${x.qty > 1 ? ` ×${x.qty}` : ""}`).join("، ")}</span> : null}
                     {l.notes ? <span className="block text-[12.5px] text-muted">📝 {l.notes}</span> : null}
                     {l.gone ? <span className="mt-1 block text-[12.5px] font-bold text-danger">{t("مش متاح في الفرع ده دلوقتي", "Not available at this branch now")}</span>
-                      : <span className="num mt-1 block text-[14px] font-black text-brass">{money(unitPrice(l.item, l.mods) * l.qty)}</span>}
+                      : <span className="num mt-1 block text-[14px] font-black text-ink">{money(unitPrice(l.item, l.mods) * l.qty)}</span>}
                   </span>
                   <Stepper qty={l.qty} t={t} trash={l.qty === 1 || l.gone} onMinus={() => setQty(l.key, l.gone ? -99 : -1)} onPlus={() => setQty(l.key, 1)} />
                 </li>
@@ -1940,7 +2004,7 @@ function Checkout(p: {
                       <button key={i.id} type="button" onClick={() => p.onPick(i)} className="grid w-32 shrink-0 gap-1 rounded-2xl border border-line bg-surface p-2 text-start hover:border-brass">
                         {photo ? <ItemImg src={photo} alt="" loading="lazy" className="h-20 w-full rounded-xl object-cover" /> : <span className="grid h-20 place-items-center rounded-xl bg-surface-2"><ShoppingBag className="size-6 text-muted" /></span>}
                         <span className="line-clamp-2 text-[12.5px] font-bold leading-snug">{nm(i.name)}</span>
-                        <span className="flex items-center justify-between"><span className="num text-[13px] font-black text-brass">{money(i.price - (i.discount ?? 0))}</span><Plus className="size-4" /></span>
+                        <span className="flex items-center justify-between"><span className="num text-[13px] font-black text-ink">{money(i.price - (i.discount ?? 0))}</span><Plus className="size-4" /></span>
                       </button>
                     );
                   })}
@@ -1974,11 +2038,20 @@ function Checkout(p: {
               <Pencil className="size-4 text-muted" />
             </button>}
 
+            {/* الاسم والرقم سطر عرض بس (Saqr 2026-12-30): الاسم بيتغير من الملف الشخصي، والرقم بتسجيل الخروج */}
+            {p.me.name.trim() && phoneOk && name === p.me.name && phone === p.me.phone ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-2 px-3 py-2.5 text-[14px]">
+                <User className="size-4 shrink-0 text-muted" />
+                <span className="min-w-0 flex-1 truncate font-bold">{name}</span>
+                <span className="num shrink-0 font-semibold text-muted" dir="ltr">{phone}</span>
+              </div>
+            ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? t("مطلوب", "Required") : undefined} />
-              <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={tried && !phoneOk ? t("رقم مش صحيح", "Invalid number") : undefined} />
-            </div>
-            <HelloCard h={hello} t={t} lang={lang} money={money} slug={p.slug} />
+                <Input label={t("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={tried && !name.trim() ? t("مطلوب", "Required") : undefined} />
+                <Input label={t("رقم الموبايل", "Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" dir="ltr" autoComplete="tel" error={tried && !phoneOk ? t("رقم مش صحيح", "Invalid number") : undefined} />
+              </div>
+            )}
+            <PointsBar h={hello} t={t} lang={lang} money={money} />
 
             {o.later !== false && !dine ? (
               <div className="grid gap-2">
@@ -2025,25 +2098,19 @@ function Checkout(p: {
               ) : null}
               {payment === "wallet" ? (
                 <div className="grid gap-2.5 rounded-2xl bg-surface-2 p-3 text-[13px]">
-                  <p className="font-semibold">{t("1) حوّل الإجمالي", "1) Transfer the total")} <span className="num">{money(total)}</span></p>
-                  <div className="flex flex-wrap gap-2">
-                    {pay.instaLink ? <a href={pay.instaLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brass px-4 font-bold text-brass-ink"><Wallet className="size-4" />{t("ادفع بإنستاباي", "Pay with InstaPay")}</a> : null}
-                    {pay.vfLink ? <a href={pay.vfLink} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#e60000] px-4 font-bold text-white"><Wallet className="size-4" />{t("ادفع فودافون كاش", "Pay with Vodafone Cash")}</a> : null}
-                    {pay.walletNo ? <button type="button" onClick={() => void copyNo(pay.walletNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("إنستاباي / محفظة", "InstaPay / wallet")}: <span className="num" dir="ltr">{pay.walletNo}</span></button> : null}
-                    {pay.vfNo ? <button type="button" onClick={() => void copyNo(pay.vfNo)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 font-bold"><Copy className="size-4" />{t("فودافون كاش", "Vodafone Cash")}: <span className="num" dir="ltr">{pay.vfNo}</span></button> : null}
-                  </div>
-                  {pay.waNo?.trim() ? (() => {
-                    // مشاركة الإشعار على واتساب المطعم (Saqr 2026-12-26 20:43): رقم الواتساب من إعدادات الدفع
-                    const d = pay.waNo.replace(/\D/g, "");
-                    const wa = d.startsWith("0") ? `2${d}` : d;
-                    const msg = `إشعار تحويل لطلب أونلاين\nالاسم: ${name.trim()}\nالموبايل: ${phone.trim()}\nالمبلغ: ${money(total)}\n(هبعت صورة الإشعار هنا)`;
-                    return (
-                      <a href={`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 font-bold text-white">
-                        <MessageCircle className="size-5" />{t("ابعت إشعار التحويل على واتساب", "Send the transfer notice on WhatsApp")}
-                      </a>
-                    );
-                  })() : null}
-                  <p className="font-semibold">{t("2) ارفع صورة وصل التحويل (لو تقدر)", "2) Attach the transfer receipt (if you can)")}</p>
+                  {/* التحويل (Saqr 2026-12-30): الرقم مكتوب على الزرار نفسه من غير «نسخ». أول ضغطة بتفتح واتساب المطعم بتفاصيل الطلب، والضغطة التانية بتفتح رابط التحويل */}
+                  <p className="font-semibold">{t("حوّل الإجمالي", "Transfer the total")} <span className="num">{money(total)}</span></p>
+                  {[
+                    { k: "insta", label: t("ادفع بإنستاباي", "Pay with InstaPay"), no: pay.walletNo, link: pay.instaLink, cls: "bg-brass text-brass-ink" },
+                    { k: "vf", label: t("ادفع فودافون كاش", "Pay with Vodafone Cash"), no: pay.vfNo, link: pay.vfLink, cls: "bg-[#e60000] text-white" },
+                  ].filter((m) => m.no?.trim() || m.link?.trim()).map((m) => (
+                    <button key={m.k} type="button" onClick={() => transferTap(m.k, m.label, m.link)} className={cn("flex min-h-12 flex-col items-center justify-center rounded-2xl px-4 py-1.5 font-bold", m.cls)}>
+                      <span className="flex items-center gap-1.5"><Wallet className="size-4" />{waStep(m.k) ? t("ابعت تفاصيل الطلب للمطعم", "Send the order details") : m.label}</span>
+                      {m.no?.trim() ? <span className="num text-[13px] opacity-90" dir="ltr">{m.no}</span> : null}
+                    </button>
+                  ))}
+                  <p className="text-[12px] text-muted">{waNo ? (waSent.length ? t("رجعت من الواتساب؟ اضغط الزرار تاني عشان يفتحلك التحويل.", "Back from WhatsApp? Tap again to open the transfer.") : t("أول ضغطة بتبعت تفاصيل طلبك للمطعم على الواتساب بانتظار التأكيد، وبعدها بيفتحلك التحويل.", "The first tap sends your order details to the restaurant on WhatsApp, then it opens the transfer.")) : t("حوّل على الرقم ده وابعت صورة الوصل.", "Transfer to this number and attach the receipt.")}</p>
+                  <p className="font-semibold">{t("ارفع صورة وصل التحويل (لو تقدر)", "Attach the transfer receipt (if you can)")}</p>
                   <label className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed p-3", receipt ? "border-ok bg-ok/5" : "border-line-strong")}>
                     {receipt ? <img src={receipt} alt="" className="size-16 rounded-lg object-cover" /> : <span className="grid size-16 place-items-center rounded-lg bg-surface"><Receipt className="size-6 text-muted" /></span>}
                     <span className="flex-1">
@@ -2148,6 +2215,7 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
         <ProfileForm t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} prof={prof} setProf={setProf} install={install} account={account}
           onForget={() => { void account.signOut(); saveJSON("westeros.online.me", {}); setMe(loadMe()); setAddrs([]); setProf({ photo: "", gender: "", birth: "" }); }} />
       )}
+      <GeoHelp t={t} />
     </main>
   );
 }
