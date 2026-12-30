@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useDb, useLive } from "@/data/hooks";
 import { useMenuBranch } from "./menuBranch";
 import { channelsOf, soldOn, soldPatch } from "@/data/channels";
-import type { MenuCategory, MenuItem, SalesChannel } from "@/data/types";
+import type { MenuCategory, MenuItem, MenuTag, SalesChannel } from "@/data/types";
 import { UNITS_PER_MAJOR } from "@/lib/money";
 import { Trash2 } from "lucide-react";
 import { Button, Dialog, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
 import { ImageField } from "../ui";
+import { ITEM_TAGS } from "./itemTags";
 
 /** the channels a till sells on, like Bonbell's scenarios */
 export const CHANNELS: { id: SalesChannel; label: string }[] = [
@@ -45,6 +46,7 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
     offBranches: item?.offBranches ?? ([] as string[]),
     active: item?.active ?? true,
     recommended: item?.recommended ?? false,
+    tags: item?.tags ?? ([] as MenuTag[]),
     // أصناف داخل الصنف (عرض أو بوكس بيشمل أصناف من المنيو): بتظهر تحته في الفاتورة وبتتحسب في مبيعاتها
     comboOf: item?.comboOf ?? ([] as { itemId: string; qty: number }[]),
   }));
@@ -70,15 +72,16 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
         offBranches: d.offBranches,
         active: d.active,
         recommended: d.recommended,
+        tags: d.tags,
         comboOf: d.comboOf.filter((c) => c.itemId),
       };
       const row = item
         ? await db.update("menuItems", item.id, fields)
         : await db.insert("menuItems", {
-            cost: null, sku: null, stationId: null, modifierGroupIds: [], tags: [], available: true, vatExempt: false, sort,
+            cost: null, sku: null, stationId: null, modifierGroupIds: [], available: true, vatExempt: false, sort,
             channelPrices: {}, branchPrices: {}, schedule: [], allergens: [], calories: fields.calories ?? null,
             ...(fields as Required<Pick<MenuItem, "name" | "description" | "price" | "prepMinutes" | "categoryId" | "active">>),
-            imageUrl: d.imageUrl, branchId: menuBranch, hiddenOn: d.hiddenOn, offChannels: d.offChannels, offBranches: d.offBranches, discount: fields.discount, recommended: d.recommended, comboOf: fields.comboOf ?? [],
+            imageUrl: d.imageUrl, branchId: menuBranch, hiddenOn: d.hiddenOn, offChannels: d.offChannels, offBranches: d.offBranches, discount: fields.discount, recommended: d.recommended, comboOf: fields.comboOf ?? [], tags: d.tags,
           });
       toast({ tone: "success", title: "اتحفظ الصنف" });
       onClose();
@@ -125,6 +128,20 @@ export function ItemDialog({ item, cats, items = [], defaultCat, sort, onClose, 
                 <button key={c.id} type="button" aria-pressed={on} onClick={() => set(soldPatch(d, c, !on))}
                   className={on ? "h-10 rounded-xl border border-primary bg-primary-soft px-4 text-[14px] font-semibold" : "h-10 rounded-xl border border-line px-4 text-[14px] text-muted"}>
                   {on ? "✓ " : ""}{c.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <p className="mb-2 text-[13px] font-semibold text-ink-2">علامات الصنف <span className="font-normal text-muted">(رمزها بيظهر على الصنف في الكاشير والموقع وكل مكان)</span></p>
+          <div className="flex flex-wrap gap-2">
+            {ITEM_TAGS.map((t) => {
+              const on = d.tags.includes(t.id);
+              return (
+                <button key={t.id} type="button" aria-pressed={on} onClick={() => set({ tags: on ? d.tags.filter((x) => x !== t.id) : [...d.tags, t.id] })}
+                  className={on ? "h-10 rounded-xl border border-primary bg-primary-soft px-3 text-[14px] font-semibold" : "h-10 rounded-xl border border-line px-3 text-[14px] text-muted"}>
+                  <span className="me-1">{t.emoji}</span>{t.ar}
                 </button>
               );
             })}

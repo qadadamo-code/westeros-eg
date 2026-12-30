@@ -871,6 +871,8 @@ export interface MenuLook {
   color?: string;
   /** لون خلفية شارة الخصم «وفّر» / ٪ (Saqr 2026-12-29)؛ فاضي = لون كل تصميم */
   saveBg?: string;
+  /** لون بطاقة العروض على الموقع (Saqr 2026-12-30) */
+  offerBg?: string;
   /** صور الأصناف في تصميم «قائمة» */
   photos?: boolean;
   /** شكل الصورة في «قائمة» */

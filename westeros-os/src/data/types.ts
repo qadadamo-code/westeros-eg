@@ -255,7 +255,7 @@ export interface MenuCategory extends TenantRow {
   branchId?: string | null;
 }
 
-export type MenuTag = "spicy" | "veg" | "new" | "popular" | "chef" | "kids" | "gluten_free";
+export type MenuTag = "spicy" | "veg" | "new" | "popular" | "chef" | "kids" | "gluten_free" | "healthy";
 
 export interface MenuItem extends TenantRow {
   categoryId: string;

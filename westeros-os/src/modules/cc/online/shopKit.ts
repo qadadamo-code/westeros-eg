@@ -250,3 +250,11 @@ export function scheduledAt(note: string | null | undefined, now = new Date()): 
   if (d.getTime() < now.getTime() - 3 * 3_600_000) d.setDate(d.getDate() + 1);
   return d;
 }
+
+/** يفتح تطبيق الواتساب على طول (من غير صفحة api.whatsapp.com) على الموبايل، وواتساب ويب على الكمبيوتر (Saqr 2026-12-30). phone بالصيغة الدولية من غير + */
+export function openWhatsApp(text: string, phone?: string) {
+  const q = `text=${encodeURIComponent(text)}`;
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (mobile) { window.location.href = `whatsapp://send?${phone ? `phone=${phone}&` : ""}${q}`; return; }
+  window.open(`https://wa.me/${phone ?? ""}?${q}`, "_blank", "noopener");
+}

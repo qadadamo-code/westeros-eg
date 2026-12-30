@@ -1,7 +1,7 @@
 /** Category rail + search + item grid. Tap = add (or open modifiers), long-press/right-click = always open the sheet. */
 import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Ban, Leaf, SlidersHorizontal, Percent, Search, Sparkles, Star, X, TrendingUp } from "lucide-react";
+import { Ban, SlidersHorizontal, Percent, Search, Star, X, TrendingUp } from "lucide-react";
 import type { Fame } from "@/modules/menu/sold";
 import type { MenuCategory, MenuItem } from "@/data/types";
 import { useT } from "@/i18n/i18n";
@@ -12,6 +12,7 @@ import { spring, useReduced } from "@/ui";
 import { menuPhoto } from "@/data/westeros/menuImages";
 import { catIcon, Chip } from "./bits";
 import type { StockInfo } from "../stockInfo";
+import { TagIcons } from "@/modules/cc/menu/itemTags";
 
 export interface MenuPanelProps {
   cats: MenuCategory[];
@@ -265,8 +266,8 @@ const ItemTile = memo(function ItemTile({ item, cat, count, onPick, lang, fame, 
               </span>
             ) : null}
             {item.tags.includes("popular") && !fame ? <span className="inline-flex items-center gap-1 rounded-full bg-brass px-2 py-0.5 text-[11px] font-bold leading-4 text-black [&_svg]:size-3"><Star className="fill-current" /> {L("مميز", "Popular")}</span> : null}
-            {item.tags.includes("chef") ? <span className="inline-flex items-center rounded-full bg-surface/90 px-1.5 py-0.5 text-brass-text [&_svg]:size-3.5"><Sparkles aria-label={L("اختيار الشيف", "Chef's pick")} /></span> : null}
-            {item.tags.includes("veg") ? <span className="inline-flex items-center rounded-full bg-surface/90 px-1.5 py-0.5 text-ok [&_svg]:size-3.5"><Leaf aria-label={L("نباتي", "Vegetarian")} /></span> : null}
+            {/* علامات الصنف من كارته (Saqr 2026-12-30) */}
+            <TagIcons tags={item.tags} lang={lang} pill className="text-[13px]" />
           </span>
         </span>
         {/* شريط الاسم والسعر صغير وشفاف فوق الصورة (Saqr 2026-12-10) */}

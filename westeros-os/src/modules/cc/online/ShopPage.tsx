@@ -5,6 +5,7 @@
  * أو استلام (الفروع من الأقرب، والفرع اللي مش عنده صنف من السلة بالأحمر) ← دلوقتي/بعدين ← الدفع حسب الفرع ← تأكيد.
  * التصفح من غير تسجيل، والاسم والرقم بيتطلبوا عند التأكيد وبيتفتكروا على الجهاز 90 يوم. عربي/English وزرار تثبيت.
  */
+import { TagIcons, tagsOf } from "@/modules/cc/menu/itemTags";
 import { SeasonArt, SeasonGreet, SeasonHat, seasonBg, seasonNow } from "./seasons";
 import { MessageCircle } from "lucide-react";
 import { guestBase, isOrderSite } from "@/lib/site";
@@ -1028,29 +1029,36 @@ function Prices({ i, money, big }: { i: MenuItem; money: (u: number) => string; 
 function PickCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
   const photo = photoOf(i), off = !i.available;
   return (
-    <div {...tapProps(() => onPick(i), off)} data-item={i.id} className={cn("flex cursor-pointer flex-col gap-2 text-start", off && "cursor-not-allowed opacity-55")}>
-      <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-2">
+    <div {...tapProps(() => onPick(i), off)} data-item={i.id} className={cn("flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-line bg-surface text-start text-ink shadow-sf", off && "cursor-not-allowed opacity-55")}>
+      <span className="relative block aspect-[4/3] w-full bg-surface-2">
         {photo ? <ItemImg src={photo} alt="" loading="lazy" className={cn("size-full object-cover", off && "grayscale")} /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
         {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
       </span>
-      <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nmL(i.name, lang)}</span>
-      <Prices i={i} money={money} />
+      <span className="flex flex-1 flex-col gap-1 p-2.5">
+        <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nmL(i.name, lang)}<TagIcons tags={i.tags} lang={lang} className="ms-1 text-[12.5px]" /></span>
+        <span className="mt-auto"><Prices i={i} money={money} /></span>
+      </span>
     </div>
   );
 }
 /** «العروض %» (Saqr 2026-12-29): نفس كروت «اختيارات على ذوقك» وعليها «وفّر» بلون بيتحدد من تصميم الموقع */
 function OfferCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: T; lang: Lang; money: (u: number) => string; onPick: (i: MenuItem) => void }) {
   const photo = photoOf(i);
-  const st = saveStyle(useContext(LookCtx).saveBg) ?? { background: "#d7f53b", color: "#111" };
+  const look = useContext(LookCtx);
+  const st = saveStyle(look.saveBg) ?? { background: "#d7f53b", color: "#111" };
+  /** لون بطاقة العروض من تصميم الموقع (Saqr 2026-12-30) */
+  const card: React.CSSProperties = look.offerBg ? { ...saveStyle(look.offerBg), borderColor: look.offerBg } : { borderColor: st.background as string };
   return (
-    <div {...tapProps(() => onPick(i))} data-item={i.id} className="flex cursor-pointer flex-col gap-2 text-start">
-      <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-2">
+    <div {...tapProps(() => onPick(i))} data-item={i.id} className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 bg-surface text-start text-ink shadow-sf" style={card}>
+      <span className="relative block aspect-[4/3] w-full bg-surface-2">
         {photo ? <ItemImg src={photo} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center"><ShoppingBag className="size-8 text-faint" /></span>}
         <span className="absolute end-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-black" style={st}>{t("وفّر", "Save")} <span className="num">{money(i.discount ?? 0)}</span></span>
         <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />
       </span>
-      <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nmL(i.name, lang)}</span>
-      <Prices i={i} money={money} />
+      <span className="flex flex-1 flex-col gap-1 p-2.5">
+        <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nmL(i.name, lang)}<TagIcons tags={i.tags} lang={lang} className="ms-1 text-[12.5px]" /></span>
+        <span className="mt-auto"><Prices i={i} money={money} /></span>
+      </span>
     </div>
   );
 }
@@ -1184,7 +1192,7 @@ function ListCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
       className={cn("flex w-full items-stretch gap-3 px-4 py-4 text-start transition-colors", off ? "cursor-not-allowed" : "cursor-pointer active:bg-surface-2")}>
       <span className={cn("flex min-w-0 flex-1 flex-col", off && "opacity-55")}>
         <span className="flex items-center gap-2">
-          <span className="text-[15.5px] font-bold leading-snug">{nm(i.name)}</span>
+          <span className="text-[15.5px] font-bold leading-snug">{nm(i.name)}<TagIcons tags={i.tags} lang={lang} className="ms-1 text-[13px]" /></span>
           <OffTag i={i} def="pct" money={money} t={t} className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[11.5px] font-black text-danger" />
         </span>
         {k.photos === false ? <span className="mt-1 empty:hidden"><Badges i={i} t={t} /></span> : null}
@@ -1224,7 +1232,7 @@ function GridCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t:
         {off ? <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[12px] font-bold text-white">{t("خلص", "Sold out")}</span> : <CardBtn i={i} n={n} onPick={onPick} className="absolute bottom-2 end-2" />}
       </span>
       <span className={cn("flex flex-1 flex-col gap-1 p-2.5", off && "opacity-55")}>
-        <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}</span>
+        <span className="line-clamp-2 text-[14.5px] font-bold leading-snug">{nm(i.name)}<TagIcons tags={i.tags} lang={lang} className="ms-1 text-[12.5px]" /></span>
         {k.desc !== false && nm(i.description) ? <span className="line-clamp-1 text-[12px] text-muted">{nm(i.description)}</span> : null}
         {k.price !== false ? (
           <span className="mt-auto flex flex-wrap items-baseline gap-1.5 pt-1">
@@ -1254,7 +1262,7 @@ function BigCard({ i, n, t, lang, money, onPick }: { i: MenuItem; n: number; t: 
         <Badges i={i} t={t} onImage className="absolute start-3 top-3" />
         <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5">
           <span className="min-w-0">
-            <span className="block text-[19px] font-black leading-tight text-white drop-shadow">{nm(i.name)}</span>
+            <span className="block text-[19px] font-black leading-tight text-white drop-shadow">{nm(i.name)}<TagIcons tags={i.tags} lang={lang} pill className="ms-1.5 align-middle text-[13px]" /></span>
             {k.price !== false ? (
               <span className="mt-1 flex items-baseline gap-2">
                 <span className="num text-[18px] font-black text-white">{money(i.price - (i.discount ?? 0))}</span>
@@ -1382,6 +1390,7 @@ function OptionSheet({ item, groups, mods: modsIn, offMods, hidden, t, lang, mon
         {warn ? <div className="sticky top-0 z-10 -mb-3 flex items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-[13.5px] font-bold text-bg shadow-sf-lg" role="alert">⚠️ {warn}</div> : null}
         {photo ? <ItemImg src={photo} alt="" className="-mx-1 h-52 w-[calc(100%+8px)] max-w-none rounded-2xl object-cover" /> : null}
         {item && nm(item.description) ? <p className="-mt-2 text-[13.5px] leading-relaxed text-muted">{nm(item.description)}</p> : null}
+        {item && tagsOf(item.tags).length ? <div className="-mt-1 flex flex-wrap gap-1.5">{tagsOf(item.tags).map((x) => <span key={x.id} className="rounded-full bg-surface-2 px-2.5 py-1 text-[12.5px] font-bold">{x.emoji} {x[lang === "en" ? "en" : "ar"]}</span>)}</div> : null}
         {itemGroups.map((g) => {
           const bad = tried && short(g);
           if (!shown(g)) return null;

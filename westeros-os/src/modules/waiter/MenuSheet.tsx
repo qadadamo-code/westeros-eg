@@ -12,10 +12,11 @@ import { wdict } from "./dict";
 import { lineTotal, sendRound, type CartLine } from "./orderOps";
 import { listsOf } from "@/modules/cc/lib";
 import { hiddenMods } from "@/modules/cc/menu/optShow";
+import { TagIcons } from "@/modules/cc/menu/itemTags";
 
 export function MenuSheet({ open, onClose, table, guests }: { open: boolean; onClose: () => void; table: DiningTable; guests: number }) {
   const w = useDict(wdict);
-  const { loc, dir } = useT();
+  const { loc, dir, lang } = useT();
   const db = useDb();
   const { toast } = useToast();
   const items = useLive("menuItems", { where: { active: true }, orderBy: [{ field: "sort" }] }, { enabled: open }).data;
@@ -133,7 +134,7 @@ export function MenuSheet({ open, onClose, table, guests }: { open: boolean; onC
                     )}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-[15px] font-semibold", !m.available && "line-through")}>{loc(m.name)}</span>
+                      <span className={cn("block truncate text-[15px] font-semibold", !m.available && "line-through")}>{loc(m.name)}<TagIcons tags={m.tags} lang={lang} className="ms-1 text-[13px]" /></span>
                       <span className="block text-[13px] text-muted">{m.available ? <Money value={m.price} /> : <span className="font-bold text-danger">{w("w.soldOut")}</span>}</span>
                     </span>
                     {inCart ? <span className="grid size-8 place-items-center rounded-full bg-primary font-mono text-[14px] font-bold text-primary-ink">{inCart}</span> : m.available ? <Plus className="size-5 text-muted" aria-label={w("w.add")} /> : null}

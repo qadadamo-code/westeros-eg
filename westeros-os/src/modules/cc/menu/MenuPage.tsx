@@ -36,6 +36,7 @@ import { listsOf } from "../lib";
 import { memberCan } from "../perms";
 import { useFame, FAME_LABEL } from "@/modules/menu/useFame";
 import type { Fame } from "@/modules/menu/sold";
+import { TagIcons, tagsOf } from "./itemTags";
 
 const egp = (u: number) => `${(u / UNITS_PER_MAJOR).toLocaleString("en", { maximumFractionDigits: 2 })}`;
 export const pctOf = (i: Pick<MenuItem, "price" | "discount">) => (i.price && i.discount ? Math.round((i.discount / i.price) * 1000) / 10 : 0);
@@ -302,7 +303,7 @@ function Body() {
                     <div className="flex gap-2.5">
                       {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" /> : <span className="size-16 shrink-0 rounded-xl bg-surface-3" />}
                       <div className="min-w-0 flex-1">
-                        <div className="text-[14.5px] font-semibold leading-tight">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} /></div>
+                        <div className="text-[14.5px] font-semibold leading-tight">{i.name.ar}<TagIcons tags={i.tags} className="ms-1.5 text-[13px]" /><DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} /></div>
                         <div className="num mt-0.5 text-[12px] text-muted">{i.sku ? `كود ${fmtCode("sale", i.sku)}` : "بدون كود"}</div>
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px]">
                           <span className="num font-semibold">{egp(i.price)}</span>
@@ -356,7 +357,7 @@ function Body() {
                         ) : null}
                         <td className="num p-2 font-semibold text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</td>
                         <td className="p-2">{i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" className="size-12 rounded-lg object-cover" /> : <span className="block size-12 rounded-lg bg-surface-3" />}</td>
-                        <td className="p-2 font-semibold">{i.name.ar}<DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} />{i.name.en && i.name.en !== i.name.ar ? <span className="block text-[12px] font-medium text-muted" dir="ltr">{i.name.en}</span> : null}</td>
+                        <td className="p-2 font-semibold">{i.name.ar}<TagIcons tags={i.tags} className="ms-1.5 text-[13px]" /><DiscountBadge item={i} /><FameBadge fame={fame.get(i.id)} />{i.name.en && i.name.en !== i.name.ar ? <span className="block text-[12px] font-medium text-muted" dir="ltr">{i.name.en}</span> : null}</td>
                         <td className="num p-2 font-semibold">{egp(i.price)}{i.discount ? <span className="block text-[12px] text-success">{egp(i.price - i.discount)}</span> : null}</td>
                         <td className="num p-2">{pctOf(i) ? `${pctOf(i)}%` : "0"}</td>
                         <td className="max-w-[220px] p-2 text-muted"><span className="line-clamp-2">{i.description.ar || i.description.en || "—"}</span></td>
@@ -512,6 +513,7 @@ function ItemDetail({ item, cats, groups, mods, manage, canDelete, onEdit, onClo
               {channels.filter((c) => soldOn(item, c)).map((c) => <Badge key={c.id} size="sm">{c.name}</Badge>)}
               {!item.active ? <Badge tone="danger" size="sm">مخفي</Badge> : null}
               {item.recommended ? <Badge tone="brass" size="sm"><Star className="size-3" /> مميز</Badge> : null}
+              {tagsOf(item.tags).map((t) => <Badge key={t.id} tone="neutral" size="sm">{t.emoji} {t.ar}</Badge>)}
             </div>
           </div>
         </div>

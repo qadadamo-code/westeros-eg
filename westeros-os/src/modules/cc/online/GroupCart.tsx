@@ -10,7 +10,7 @@ import type { MenuItem, Modifier } from "@/data/types";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { Button, Input } from "@/ui";
 import { groupClose, groupGet, groupOpen, groupPut, unitPrice, type GroupCart, type GroupLine } from "./setup";
-import { nmL, type Lang } from "./shopKit";
+import { nmL, openWhatsApp, type Lang } from "./shopKit";
 
 type T = (ar: string, en: string) => string;
 type Line = { item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string; gone?: boolean };
@@ -71,8 +71,7 @@ export function useGroupCart(p: {
   const link = st ? `${window.location.origin}${window.location.pathname}?g=${st.id}` : "";
   const share = async () => {
     const text = t(`اطلب أكلك معايا من هنا وأنا هأكد الطلب: ${link}`, `Add your food to my order here: ${link}`);
-    try { if (navigator.share) { await navigator.share({ text }); return; } } catch { /* cancelled */ }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    openWhatsApp(text);
   };
   const start = async () => {
     setMsg("");

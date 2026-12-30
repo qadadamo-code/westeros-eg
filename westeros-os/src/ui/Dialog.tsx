@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, type PanInfo } from "motion/react";
+import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/i18n/i18n";
@@ -110,6 +110,9 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         ? { initial: { x: offX }, animate: { x: 0 }, exit: { x: offX } }
         : { initial: { opacity: 0, scale: 0.96, y: 8 }, animate: { opacity: 1, scale: 1, y: 0 }, exit: { opacity: 0, scale: 0.97, y: 4 } };
 
+  // السحب لتحت بيبدأ من المقبض والعنوان بس، عشان تمرير المحتوى (زي السلة على الآيفون) ما يسحبش الشاشة كلها (Saqr 2026-12-30)
+  const drag = useDragControls();
+  const grab = (e: RPointerEvent) => { if (mode === "bottom" && !reduced) drag.start(e); };
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 120 || info.velocity.y > 600) onClose();
   };
@@ -140,6 +143,8 @@ export function Dialog({ open, onClose, title, description, children, footer, si
               {...(reduced ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : motionProps)}
               transition={reduced ? { duration: 0 } : mode === "center" ? spring.snappy : spring.sheet}
               drag={mode === "bottom" && !reduced ? "y" : false}
+              dragControls={drag}
+              dragListener={false}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={{ top: 0, bottom: 0.6 }}
               onDragEnd={mode === "bottom" ? onDragEnd : undefined}
@@ -151,9 +156,9 @@ export function Dialog({ open, onClose, title, description, children, footer, si
                 className,
               )}
             >
-              {mode === "bottom" ? <div className="mx-auto mt-2.5 h-1.5 w-11 shrink-0 cursor-grab rounded-full bg-line-strong" aria-hidden /> : null}
+              {mode === "bottom" ? <div onPointerDown={grab} className="flex h-5 shrink-0 cursor-grab touch-none items-end justify-center" aria-hidden><span className="h-1.5 w-11 rounded-full bg-line-strong" /></div> : null}
               {title || !hideClose ? (
-                <div className="flex shrink-0 items-start gap-3 px-5 pt-4 pb-2 sm:px-6 sm:pt-5">
+                <div onPointerDown={mode === "bottom" ? grab : undefined} className={cn("flex shrink-0 items-start gap-3 px-5 pt-4 pb-2 sm:px-6 sm:pt-5", mode === "bottom" && "touch-none")}>
                   <div className="min-w-0 flex-1">
                     {title ? (
                       <h2 id={titleId} className="text-[20px] font-semibold leading-snug">
@@ -173,7 +178,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
                   ) : null}
                 </div>
               ) : null}
-              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 thin-scrollbar sm:px-6">{children}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 thin-scrollbar sm:px-6 [-webkit-overflow-scrolling:touch]">{children}</div>
               {footer ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 py-3.5 sm:px-6">{footer}</div> : null}
             </motion.div>
           </div>

@@ -347,6 +347,13 @@ function DesignEditor({ design, onClose, current, look, setLook, readOnly, items
                   <input type="color" aria-label="لون خلفية وفّر" disabled={readOnly} value={look.saveBg ?? "#d7f53b"} onChange={(e) => void setLook({ saveBg: e.target.value })} className="size-9 cursor-pointer rounded-full border border-line bg-transparent" />
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2">
+                <span className="text-[13px] font-bold">لون بطاقة العروض</span>
+                <span className="flex items-center gap-2">
+                  {look.offerBg ? <button type="button" disabled={readOnly} onClick={() => void setLook({ offerBg: undefined })} className="text-[12px] font-bold text-muted">الافتراضي</button> : null}
+                  <input type="color" aria-label="لون بطاقة العروض" disabled={readOnly} value={look.offerBg ?? "#ffffff"} onChange={(e) => void setLook({ offerBg: e.target.value })} className="size-9 cursor-pointer rounded-full border border-line bg-transparent" />
+                </span>
+              </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <Switch boxed label="عرض الوصف" checked={look.desc !== false} disabled={readOnly} onChange={(desc) => void setLook({ desc })} />
