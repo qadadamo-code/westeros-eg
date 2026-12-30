@@ -595,12 +595,14 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
           </div>
         </header>
       ) : null}
+      {/* من غير غلاف التهنئة كانت مش ظاهرة (Saqr 2026-12-30): بتظهر شريط تحت الأزرار */}
+      {tab === "home" && look.header === "none" && season ? <div className="mx-auto max-w-3xl px-4 pb-2"><SeasonGreet s={season} inline /></div> : null}
 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           {group.bar}
           <div className="flex items-center gap-3">
-            <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="box" /> : null}</span>
+            <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="circle" /> : null}</span>
             {/* اسم النشاط كبير وواضح وفي نص المسافة فوق وتحت (Saqr 2026-12-29) */}
             <span className="flex min-h-16 min-w-0 flex-1 items-center"><span className="line-clamp-2 break-words text-[25px] font-black leading-[1.3] tracking-tight sm:text-[28px]">{nm(shop.restaurant.name)}</span></span>
             <MeChip hat={season ? <SeasonHat k={season.key} w={56} shape="circle" /> : null} hello={hello} name={me.name} photo={prof.photo} t={t} lang={lang} onMe={() => goMe("profile")} onPoints={() => goMe("rewards")} />
@@ -780,10 +782,13 @@ const StatsCtx = createContext<{ top: Set<string>; trend: Set<string>; st: MenuS
 /** اللوجو (Saqr 2026-12-26): من غير الهوامش الزيادة، وبياخد عرضه الطبيعي لو عريض بدل ما يصغر جوا مربع */
 function Logo({ o, shop, lang, className }: { o: Shop["online"]; shop: Shop; lang: Lang; className?: string }) {
   const src = useTrimmed(o.logo);
+  // اللوجو في دايرة (Saqr 2026-12-30), على أرضية سودا زي التطبيق وبهامش عشان ما يتقصش
   return src ? (
-    <img src={src} alt="" className={cn("h-16 w-auto min-w-16 max-w-[45%] shrink-0 object-contain", className)} />
+    <span className={cn("grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-black p-1.5 shadow-sf ring-1 ring-line", className)}>
+      <img src={src} alt="" className="size-full object-contain" />
+    </span>
   ) : (
-    <span className={cn("grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-surface shadow-sf", className)}>
+    <span className={cn("grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-surface shadow-sf", className)}>
       <span className="text-[22px] font-black text-brass-text">{nmL(shop.restaurant.name, lang).slice(0, 1)}</span>
     </span>
   );

@@ -171,9 +171,9 @@ export function SeasonHat({ k, w, shape }: { k: SeasonKey; w: number; shape: "ci
 }
 
 /** جملة الترحيب على الغلاف */
-export function SeasonGreet({ s }: { s: { acc: string; gold: string; greet: string; sub: string } }) {
+export function SeasonGreet({ s, inline }: { s: { acc: string; gold: string; greet: string; sub: string }; /** في مكانها مش فوق الغلاف */ inline?: boolean }) {
   return (
-    <div className="absolute inset-x-3 bottom-3 z-[2] mx-auto flex max-w-3xl items-center gap-2 rounded-2xl border border-white/30 px-3 py-2 shadow-lg" style={{ background: `color-mix(in srgb, ${s.acc} 84%, #000)` }}>
+    <div className={`${inline ? "relative" : "absolute inset-x-3 bottom-3 z-[2]"} mx-auto flex max-w-3xl items-center gap-2 rounded-2xl border border-white/30 px-3 py-2 shadow-lg`} style={{ background: `color-mix(in srgb, ${s.acc} 84%, #000)` }}>
       <span className="whitespace-nowrap text-[17px] font-black" style={{ color: s.gold }}>{s.greet}</span>
       {s.sub ? <small className="min-w-0 flex-1 text-[12.5px] font-bold leading-snug text-white">{s.sub}</small> : null}
     </div>

@@ -73,7 +73,8 @@ export function useGroupCart(p: {
   useEffect(() => {
     if (!st || !usable) return;
     let on = true;
-    const load = () => { if (document.visibilityState === "visible") void groupGet(repo, slug, st.id).then((d) => on && setData(d), () => undefined); };
+    // طلب جماعي مش موجود على السيرفر (انتهى أو اتمسح): بنرجع للسلة العادية عشان زرار «طلب جماعي» يرجع (Saqr 2026-12-30)
+    const load = () => { if (document.visibilityState === "visible") void groupGet(repo, slug, st.id).then((d) => { if (!on) return; if (d) setData(d); else { set(null); setData(null); } }, () => undefined); };
     load();
     const iv = setInterval(load, 6000);
     return () => { on = false; clearInterval(iv); };
@@ -208,7 +209,8 @@ export function useGroupCart(p: {
   const ended = member && closed && !orderId;
   let panel: ReactNode = null;
   let bar: ReactNode = null;
-  if (usable && !st) {
+  // المشارك بعد ما الطلب الجماعي اتأكد أو اتلغى يقدر يفتح طلب جماعي بتاعه (Saqr 2026-12-30: «زر الطلب الجماعي اختفى من السلة»)
+  if (usable && (!st || (member && (!!orderId || ended)))) {
     panel = (
       <div className="grid gap-1.5">
         <button type="button" onClick={() => void start()} disabled={busy} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brass bg-brass-soft p-3 text-start disabled:opacity-60">
@@ -277,8 +279,8 @@ export function useGroupCart(p: {
   return {
     panel, bar, host: data?.host ?? "", isHost: !!st?.host, lock, placed,
     /** المشارك ما بيأكدش طلب */
-    member: usable && member && !ended,
+    member: usable && member && !ended && !orderId,
     /** بعد ما صاحب الطلب يقفل أو يأكد: المشارك ما بيضيفش ولا بيعدّل */
-    locked: usable && member && (locked || !!orderId),
+    locked: usable && member && locked && !orderId,
   };
 }
