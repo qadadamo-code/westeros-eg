@@ -25,6 +25,10 @@ const ORDER = "__order";
 const isSys = (k: string) => k === LOCK || k === ORDER;
 const ENDED: OnlineStage[] = ["done", "rejected", "cancelled", "void"];
 
+/** تقسيمة الطلب الجماعي (Saqr 2026-12-30 10:49): صاحب الطلب بيرجعلها من «طلباتي» */
+export type GroupSplit = { host: string; at: string; total: number; people: { name: string; items: string[]; sum: number; host?: boolean }[] };
+export const splitKey = (id: string) => `westeros.online.gsplit.${id}`;
+
 const memberKey = () => {
   let k = loadJSON<string>("westeros.online.gm", "");
   if (!k) { k = crypto.randomUUID().replace(/-/g, "").slice(0, 12); saveJSON("westeros.online.gm", k); }
@@ -116,6 +120,7 @@ export function useGroupCart(p: {
   const people = Object.entries(members).filter(([k, m]) => !isSys(k) && m.lines.length);
   const others = people.filter(([k]) => k !== me);
 
+  const snap = useRef<GroupSplit["people"]>([]);
   /** «متابعة» عند صاحب الطلب: بيقفل الإضافة والتعديل وبيضيف طلباتهم لسلته (من غير أسماء) */
   const lock = async (): Promise<boolean> => {
     if (!st?.host || !usable || st.merged) return true;
@@ -123,8 +128,10 @@ export function useGroupCart(p: {
     try {
       await groupPut(repo, slug, st.id, LOCK, "-", [{ itemId: "lock", qty: 1, mods: [], notes: "" }]);
       const fresh = await groupGet(repo, slug, st.id);
+      snap.current = [];
       for (const [k, m] of Object.entries(fresh?.members ?? {})) {
-        if (isSys(k) || k === me) continue;
+        if (isSys(k) || k === me || !m.lines.length) continue;
+        snap.current.push({ name: m.name, items: m.lines.map((l) => `${l.qty}× ${itemOf(l.itemId) ? nmL(itemOf(l.itemId)!.name, lang) : "-"}`), sum: sumOf(m.lines) });
         for (const l of m.lines) { const it = itemOf(l.itemId); if (it) p.add(it, modsOf(l), l.qty, l.notes.slice(0, 200)); }
       }
       if (fresh) setData(fresh);
@@ -138,8 +145,13 @@ export function useGroupCart(p: {
     }
   };
   /** بعد تأكيد صاحب الطلب: رقم الطلب ووقته بيوصلوا للشلة، والطلب الجماعي بيتقفل */
-  const placed = async (id: string, eta: number) => {
+  const placed = async (id: string, eta: number, orderTotal: number, hostItems: string[]) => {
     if (!st?.host) return;
+    if (snap.current.length) {
+      const others = snap.current.reduce((a, x) => a + x.sum, 0);
+      const host = p.myName || t("صاحب الطلب", "Host");
+      saveJSON(splitKey(id), { host, at: new Date().toISOString(), total: orderTotal, people: [{ name: host, items: hostItems, sum: Math.max(0, orderTotal - others), host: true }, ...snap.current] } satisfies GroupSplit);
+    }
     await groupPut(repo, slug, st.id, ORDER, "-", [{ itemId: "order", qty: 1, mods: [], notes: `${id}|${Math.round(eta) || 0}` }]).catch(() => undefined);
     await groupClose(repo, slug, st.id).catch(() => undefined);
     set(null);

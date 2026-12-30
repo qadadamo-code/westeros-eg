@@ -17,10 +17,10 @@ import { fileToDataUrl } from "@/modules/hr/image";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock, Download, Gift, Globe, Home, LocateFixed, MapPin,
-  Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw, Heart,
+  Minus, Pencil, Phone, Crown, Flame, TrendingUp, Camera, Plus, Receipt, Search, ShoppingBag, Sparkles, Star, Store, Trash2, User, Users, UtensilsCrossed, Wallet, X, CreditCard, Banknote, RotateCcw, Heart,
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
-import { useGroupCart } from "./GroupCart";
+import { splitKey, useGroupCart, type GroupSplit } from "./GroupCart";
 import { ByoSheet } from "./ByoSheet";
 import { LayerArt, byoAccent } from "./ByoArt";
 import { isByo } from "./byo";
@@ -443,7 +443,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     if (acct) void guestTagOrder(slug, r.id).catch(() => undefined);
     const eta = etaOf(input.branchId ?? branchId, input.mode, input.address ? shop.zones.find((x) => x.id === input.address?.zoneId)  ?? null : null);
     if (eta > 0) saveJSON(`westeros.online.eta.${r.id}`, eta);
-    if (group.isHost) await group.placed(r.id, eta);
+    if (group.isHost) await group.placed(r.id, eta, input.total, lines.filter((l) => !l.gone).map((l) => `${l.qty}× ${nm(l.item.name)}`));
     saveMe(meNow.name, meNow.phone);
     setMe(loadMe());
     const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
@@ -2166,6 +2166,7 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
     Promise.all(ids.map((id) => onlineStatus(repo, slug, id).then((s) => [id, s] as const).catch(() => [id, null] as const))).then((rows) => on && setSt(Object.fromEntries(rows)));
     return () => { on = false; };
   }, [repo, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [split, setSplit] = useState<GroupSplit | null>(null);
   if (!ids.length) return <main className="mx-auto max-w-3xl px-4 pt-8"><EmptyState icon={<Receipt />} title={t("لسه مفيش طلبات", "No orders yet")} body={t("طلباتك من الجهاز ده هتظهر هنا", "Orders from this device show up here")} /></main>;
   return (
     <main className="mx-auto grid max-w-3xl gap-2.5 px-4 pt-4">
@@ -2184,10 +2185,25 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
               </span>
               {lang === "en" ? <ChevronRight className="size-4 text-muted" /> : <ChevronLeft className="size-4 text-muted" />}
             </button>
+            {loadJSON<GroupSplit | null>(splitKey(id), null) ? <Button size="sm" variant="secondary" icon={<Users />} onClick={() => setSplit(loadJSON<GroupSplit | null>(splitKey(id), null))}>{t("حساب كل واحد في الطلب الجماعي", "Who ordered what (group order)")}</Button> : null}
             {h && !live ? <Button size="sm" variant="secondary" icon={<RotateCcw />} onClick={() => onReorder(h)}>{t("اطلبه تاني", "Order again")}</Button> : null}
           </div>
         );
       })}
+      <Dialog open={!!split} onClose={() => setSplit(null)} size="md" title={t("حساب الطلب الجماعي", "Group order split")}>
+        {split ? (
+          <div className="grid gap-2">
+            {split.people.map((x, i) => (
+              <div key={i} className="rounded-xl bg-surface-2 p-2.5 text-[13px]">
+                <span className="flex justify-between font-bold"><span>{x.name}{x.host ? ` (${t("انت", "you")})` : ""}</span><span className="num">{money(x.sum)}</span></span>
+                <span className="block text-muted">{x.items.join("، ")}</span>
+              </div>
+            ))}
+            <p className="flex justify-between rounded-xl border border-line px-3 py-2 text-[14px] font-black"><span>{t("إجمالي الطلب", "Order total")}</span><span className="num">{money(split.total)}</span></p>
+            <p className="text-[12px] text-muted">{t("حسابك فيه التوصيل وأي خصم على الطلب", "Your share includes delivery and any discount")}</p>
+          </div>
+        ) : null}
+      </Dialog>
     </main>
   );
 }
