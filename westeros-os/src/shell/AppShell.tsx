@@ -8,6 +8,7 @@ import { ActivityNameSync } from "@/modules/cc/company/ActivityNameSync";
 import { ShopSync } from "@/modules/cc/company/ShopSync";
 import { BrandSync } from "@/modules/cc/company/BrandSync";
 import { EnableAlerts } from "./EnableAlerts";
+import { UpdateWatch } from "./UpdateWatch";
 import { FirstLoginSetup } from "./FirstLoginSetup";
 import { ShiftVisitBar } from "./ShiftVisitBar";
 import { StationInstallPrompt } from "@/modules/cc/print/status";
@@ -182,6 +183,7 @@ function MainShell() {
       <ShopSync />
       <BrandSync />
       <EnableAlerts />
+      <UpdateWatch />
       <FirstLoginSetup />
       <ShiftVisitBar />
       {/* تقرير مراجعة المطبخ مع إنهاء اليوم */}
