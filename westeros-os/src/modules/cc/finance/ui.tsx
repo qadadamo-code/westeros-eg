@@ -10,7 +10,7 @@ import type { Fin } from "./useFinance";
 import { useFinPerms } from "./perms";
 import { useSession } from "@/auth/session";
 import { BRAND_LOGO } from "@/lib/receipt/brandLogo";
-import { useTrimmed } from "@/lib/trimImage";
+import { useInked, useTrimmed } from "@/lib/trimImage";
 
 /**
  * رصيد الحساب جنب اختياره (Mohammed 2026-11-24): the posted balance of the picked account, for users given
@@ -196,9 +196,10 @@ export function PrintBrandSync() {
   // التقارير والكشوفات والعقود = بيانات الشركة؛ فاتورة الزبون = النشاط والعلامة التجارية (Saqr 2026-12-15 18:31)
   const name = co?.nameAr || co?.trade?.nameAr || rname;
   // اللوجوهات من غير الهوامش الزيادة (Saqr 2026-12-26)
-  const logo = useTrimmed(co?.companyLogo || co?.brand?.logoPrint || co?.brand?.logo || s?.invoice?.design?.logoDataUrl || BRAND_LOGO)!;
+  // لوجو فاتح على خلفية شفافة بيتطبع أسود على الورق الأبيض (Saqr 2026-12-30)
+  const logo = useInked(useTrimmed(co?.companyLogo || co?.brand?.logoPrint || co?.brand?.logo || s?.invoice?.design?.logoDataUrl || BRAND_LOGO))!;
   const tradeName = co?.trade?.nameAr || co?.trade?.nameEn ? { ar: co?.trade?.nameAr || co?.trade?.nameEn || "", en: co?.trade?.nameEn || co?.trade?.nameAr || "" } : null;
-  const tradeLogo = useTrimmed(co?.brand?.logoPrint || co?.brand?.logo || null);
+  const tradeLogo = useInked(useTrimmed(co?.brand?.logoPrint || co?.brand?.logo || null));
   setTradeBrand({ name: tradeName, logo: tradeLogo });
   const line = [co?.contact?.address, co?.contact?.phones].filter(Boolean).join(" · ");
   const signers = Object.fromEntries((co?.signers ?? []).filter((x) => x.name).map((x) => [x.role, { name: x.name, signature: x.signature }]));

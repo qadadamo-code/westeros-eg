@@ -154,7 +154,7 @@ export default function PickupPage() {
       {/* تصميم 1 «التذكرة الحية» (Saqr 2026-12-15/16): لوجو واسم النشاط، رقم كبير + عداد الوقت + المراحل، وتحت اللعبة */}
       <header className="flex items-center justify-between gap-3 px-5 pt-6">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#f5c518] text-[20px] font-black text-black">
+          <span className={`grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl text-[20px] font-black ${qr.logo ? "bg-black text-white" : "bg-[#f5c518] text-black"}`}>
             {qr.logo ? <img src={qr.logo} alt="" className="size-full object-contain p-1" /> : (info.restaurant || "؟").trim().charAt(0)}
           </span>
           <span className="min-w-0">

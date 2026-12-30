@@ -49,7 +49,7 @@ const CSS = `
   .card{page-break-after:always;break-after:page;height:calc(148mm - 10.5mm);background:#fff;border:2px solid #111;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
   .card:last-child{page-break-after:auto;break-after:auto}
   .ch{flex:none;background:#0d0d0d;color:#fff;padding:3mm 4mm;display:flex;align-items:center;gap:3mm}
-  .ch i{display:grid;place-items:center;width:11mm;height:11mm;border-radius:2.5mm;background:#fff;overflow:hidden;flex:none}
+  .ch i{display:grid;place-items:center;width:12mm;height:12mm;border-radius:2.6mm;background:#000;border:.3mm solid #3a3a3a;padding:.8mm;overflow:hidden;flex:none;box-sizing:border-box}
   .ch img{width:100%;height:100%;object-fit:contain}
   .ch b{display:block;font-size:16px;line-height:1.25}.ch span{display:block;font-size:11px;color:#f8bb18;font-weight:700}
   .cn{padding:3mm 4mm 1mm;text-align:center}

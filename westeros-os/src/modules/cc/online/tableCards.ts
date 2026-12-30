@@ -109,7 +109,8 @@ function qrSvg(url: string, fg = "#000") {
 export interface CardBrand { name: string; nameEn: string; logo: string | null }
 
 const logoHtml = (b: CardBrand, size: string, dark: boolean) =>
-  b.logo ? `<img class="lgo" src="${esc(b.logo)}" alt="" style="width:${size};height:${size};object-fit:contain"/>`
+  // اللوجو على مربعه الأسود زي التطبيق، بهامش، عشان لوجو معمول للخلفية الغامقة يبان صح على أي تصميم (Saqr 2026-12-30)
+  b.logo ? `<img class="lgo" src="${esc(b.logo)}" alt="" style="width:${size};height:${size};object-fit:contain;background:#000;border-radius:22%;padding:calc(${size} * .08);box-sizing:border-box"/>`
     : `<div class="lgo" style="width:${size};height:${size};border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:calc(${size} * .5);background:${dark ? "#F8BB18" : "#111"};color:${dark ? "#000" : "#F8BB18"}">${esc((b.name || "؟").slice(0, 1))}</div>`;
 
 export const CARD_CSS = `

@@ -75,3 +75,52 @@ export function useTrimmed(src: string | null | undefined, max = 480): string | 
   if (!src) return null;
   return out?.src === src ? out.v : src;
 }
+
+const inkCache = new Map<string, Promise<string>>();
+/**
+ * لوجو فاتح على خلفية شفافة (زي لوجو دهبي معمول للخلفية السودا) بيطلع باهت أو مش باين على الورق الأبيض
+ * (Saqr 2026-12-30: «اللوجو معروض غلط»). للطباعة بنلونه أسود بنفس شكله؛ أي لوجو تاني بيرجع زي ما هو.
+ */
+export function inkImage(src: string): Promise<string> {
+  let p = inkCache.get(src);
+  if (!p) {
+    p = (async () => {
+      try {
+        if (/^data:image\/svg/.test(src)) return src;
+        const img = await load(src);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) return src;
+        const k = Math.min(1, 900 / Math.max(w, h));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        const g = cv.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0, cv.width, cv.height);
+        const data = g.getImageData(0, 0, cv.width, cv.height);
+        const d = data.data, W = cv.width, H = cv.height;
+        const a = (x: number, y: number) => d[(y * W + x) * 4 + 3];
+        if (![a(0, 0), a(W - 1, 0), a(0, H - 1), a(W - 1, H - 1)].every((v) => v < 24)) return src;
+        let sum = 0, n = 0;
+        for (let o = 0; o < d.length; o += 4) if (d[o + 3] > 128) { sum += (0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) / 255; n++; }
+        if (!n || sum / n < 0.55) return src;
+        for (let o = 0; o < d.length; o += 4) { d[o] = 0; d[o + 1] = 0; d[o + 2] = 0; }
+        g.putImageData(data, 0, 0);
+        return cv.toDataURL("image/png");
+      } catch { return src; }
+    })();
+    inkCache.set(src, p);
+  }
+  return p;
+}
+
+/** نسخة الطباعة على الورق الأبيض؛ لحد ما تخلص بيرجّع الأصل */
+export function useInked(src: string | null | undefined): string | null {
+  const [out, setOut] = useState<{ src: string; v: string } | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    let off = false;
+    void inkImage(src).then((v) => { if (!off) setOut({ src, v }); });
+    return () => { off = true; };
+  }, [src]);
+  if (!src) return null;
+  return out?.src === src ? out.v : src;
+}
