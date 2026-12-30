@@ -701,6 +701,8 @@ export interface PrintSetup {
   kitchenCatOrder?: string[];
   /** ترتيب فئات الكاشير (Saqr 2026-11-28): menu category ids in the order the cashier shows them; empty = the menu order */
   posCatOrder?: string[];
+  /** البيع في الكاشير لمنتجات غير متوفرة في الفرع (Saqr 2026-12-30: إعداد تشغيل بدل صلاحية الدور «pos.sellOut»): مقفول = الصنف اللي عليه علامة تعجب بيترفض */
+  sellOut?: boolean;
   /** قفل عهدة المندوبين عند تسليم الوردية (Saqr 2026-11-29): close_all = لازم كل الفواتير المفتوحة تتقفل الأول؛ carry = تترحل مفتوحة بإجماليها */
   deliveryClose?: "close_all" | "carry";
   /** إقفال اليوم (Saqr 2026-12-05): الساعة (0-23، توقيت القاهرة) اللي اليوم بيتقفل فيها تلقائي لو محدش قفله؛ null = من غير إقفال تلقائي */

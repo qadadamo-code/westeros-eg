@@ -59,7 +59,7 @@ export async function applyMoves(db: Db, input: MoveInput[], cache?: { items?: M
   const at0 = nowIso();
   // المخازن لا تمشي عكس طبيعتها (Saqr 12-09): a warehouse move (waste, transfer, production use, return to supplier)
   // can't take more than the location holds. Checked for the whole batch before anything is written; sales stay
-  // free (the cashier has its own pos.sellOut permission) and counts set what was counted.
+  // free (the cashier refuses short items unless the operations setting «sellOut» allows them) and counts set what was counted.
   const left = new Map<string, number>();
   // سرعة الحفظ (Saqr 2026-12-21): every level is read at once, and the moves and levels are written together
   const firstOf = new Map<string, MoveInput>();

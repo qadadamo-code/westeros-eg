@@ -591,13 +591,10 @@ export default function Register() {
       return;
     }
     if (!item.available) return toast({ title: L("الصنف ده خلصان النهارده", "This item is sold out today"), tone: "warn" });
-    // Saqr 2026-11-25: an item short in the branch stock sells only with the permission
-    if (!sellOk && stockOf(item)?.short && !memberCan(session.staff, listsOf(mfgSettings), "pos.sellOut")) {
-      // the role may have just been given the permission on another device: check the saved roles before refusing (Saqr 2026-11-26)
-      void db.list("mfgSettings").then(([fresh]) => {
-        if (fresh && memberCan(session.staff, listsOf(fresh), "pos.sellOut")) pick(item, { forceSheet, sellOk: true });
-        else toast({ title: L("الصنف مش متوفر في الفرع", "Not in stock at this branch"), description: L("مكوناته مش كفاية في مخزون الفرع، والبيع محتاج صلاحية \"البيع لمنتجات غير متوفرة\".", "Needs the sell-out permission."), tone: "warn" });
-      });
+    // Saqr 2026-11-25: an item short in the branch stock is refused; since 2026-12-30 an operations setting (اعدادات التشغيل ← الكاشير)
+    // decides, not a role permission
+    if (!sellOk && stockOf(item)?.short && !posSetup.sellOut) {
+      toast({ title: L("الصنف مش متوفر في الفرع", "Not in stock at this branch"), description: L("مكوناته مش كفاية في مخزون الفرع. البيع ممنوع من اعدادات التشغيل ← الكاشير.", "Its ingredients are short; selling is off in the operations settings."), tone: "warn" });
       return;
     }
     if (!onSchedule(item)) return toast({ title: L("الصنف ده مش متاح دلوقتي", "Not served at this hour"), description: scheduleLabel(item.schedule, lang), tone: "warn" });

@@ -263,6 +263,11 @@ function Cashier({ setup, save, readOnly, branchId }: Props & { branchId: string
   return (
     <div className="grid gap-5">
       <ShiftCloseCard setup={setup} save={save} readOnly={readOnly} />
+      {/* كان صلاحية دور «البيع لمنتجات غير متوفرة» وصار إعداد تشغيل (Saqr 2026-12-30) */}
+      <Card className="grid gap-3 p-4">
+        <Head title="البيع لمنتجات غير متوفرة في الفرع" help={setup.sellOut ? "مسموح: الصنف اللي عليه علامة تعجب (مكوناته مش كفاية في مخزون الفرع) بيتباع عادي، ورصيد الخامات بينزل بالسالب." : "ممنوع: الكاشير بيرفض الصنف اللي عليه علامة تعجب لحد ما المخزون يكفي."} />
+        <Segmented label="البيع لمنتجات غير متوفرة في الفرع" value={setup.sellOut ? "on" : "off"} onChange={(v) => !readOnly && void save({ sellOut: v === "on" })} options={[{ value: "off", label: "ممنوع" }, { value: "on", label: "مسموح" }]} />
+      </Card>
       <DrawerReasonsCard setup={setup} save={save} readOnly={readOnly} />
       <CountToleranceCard readOnly={readOnly} />
       <Card className="grid gap-3 p-4">
