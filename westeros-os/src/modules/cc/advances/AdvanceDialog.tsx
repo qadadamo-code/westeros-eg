@@ -38,7 +38,20 @@ export function AdvanceDialog({ shift, members, onClose, onPaid }: { shift: Shif
   const req = useRow("staffRequests", reqId).data;
   // Saqr 2026-12-24: يوم السلف بيخلص بإقفال اليوم بتاع الجهاز ده مش بالساعة
   const closes = useDayCloses(shift.branchId, shift.device);
-  const who = people.find((m) => m.id === memberId) ?? null;
+  const pick = people.find((m) => m.id === memberId) ?? null;
+  // Saqr 2026-12-30: اسم الموظف في السلفة (الوصل والإقرار) يتكتب كامل: الاسم في البطاقة، وإلا الأطول بين ملف الموظف وحسابه
+  const [full, setFull] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!memberId) return;
+    let on = true;
+    void db.list("hrDocs", { where: { kind: "file", memberId }, limit: 1 }).then(([f]) => {
+      const card = ((f?.data as { cardName?: string } | undefined)?.cardName ?? "").trim();
+      const doc = (f?.name ?? "").trim();
+      if (on) setFull({ id: memberId, name: card || doc });
+    }).catch(() => undefined);
+    return () => { on = false; };
+  }, [db, memberId]);
+  const who = pick ? { ...pick, name: full?.id === pick.id && full.name.length > pick.name.trim().length ? full.name : pick.name } : null;
 
   useEffect(() => {
     if (!memberId) return setRule(null);
