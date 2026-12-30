@@ -564,6 +564,8 @@ export interface MfgLists {
   storeParent?: Record<string, string>;
   /** وصف كل مخزن (Saqr 2026-12-23): warehouse id → text, بيظهر تحت اسمه في الشجرة والكرت */
   storeNotes?: Record<string, string>;
+  /** خصم البيع (Saqr 2026-12-30): من المخزن التلقائي للخامة، أو من أي مخزن في الفرع فيه رصيد؛ store = مخزن البيع لكل فرع (لما الخامة ما لهاش مخزن تلقائي في الفرع) */
+  saleDeduct?: { from?: "home" | "stock"; store?: Record<string, string> };
   /** وحدة التخزين لمواد الخام */
   storageUnits: string[];
   /** وحدة التصنيع لمواد الخام */

@@ -19,7 +19,7 @@
  */
 import type { Db } from "@/data/hooks";
 import type { OrderItem } from "@/data/types";
-import type { WasteReason } from "@/data/inventoryTypes";
+import type { StockItem, StorageLocation, WasteReason } from "@/data/inventoryTypes";
 import { uuid } from "@/lib/id";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { ACC, postJournal, signedLines } from "@/modules/accounting/api";
@@ -33,6 +33,45 @@ export { homeLocation };
 import { modPartsMap } from "@/modules/cc/menu/sideOptions";
 
 export { explodeContext, explodeLine, recipeKey } from "./explode";
+
+export type SaleDeduct = { from?: "home" | "stock"; store?: Record<string, string> };
+
+/** the warehouse a sale takes an item from when it has no stock anywhere: its home in the branch, else the branch's sale
+ *  warehouse (اعدادات التشغيل ← المخازن ← خصم البيع), else the kitchen / first warehouse */
+export function saleHome(item: Pick<StockItem, "defaultLocationIds"> | undefined, branchId: string, locations: StorageLocation[], rule: SaleDeduct | undefined): StorageLocation | null {
+  const inBranch = locations.filter((l) => l.branchId === branchId && l.active);
+  const home = item ? inBranch.find((l) => item.defaultLocationIds.includes(l.id)) : undefined;
+  const store = rule?.store?.[branchId] ? inBranch.find((l) => l.id === rule.store![branchId]) : undefined;
+  return home ?? store ?? homeLocation(undefined, branchId, inBranch.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)));
+}
+
+/** where one sold item comes out: one warehouse («home»), or (from "stock") the branch's warehouses that hold it, home and
+ *  sale warehouse first, then in the branch's order; whatever is not covered comes out of the home warehouse (goes negative).
+ *  `onHand` is updated so the next line of the same sale sees what is left. */
+export function saleSources(item: Pick<StockItem, "defaultLocationIds"> | undefined, itemId: string, qty: number, branchId: string, locations: StorageLocation[], rule: SaleDeduct | undefined, onHand: Map<string, number>): [string, number][] {
+  const home = saleHome(item, branchId, locations, rule);
+  if (!home) return [];
+  if (rule?.from !== "stock") return [[home.id, qty]];
+  const order = locations.filter((l) => l.branchId === branchId && l.active).sort((a, b) => (a.id === home.id ? -1 : b.id === home.id ? 1 : 0) || (a.sort ?? 0) - (b.sort ?? 0) || (a.code ?? 0) - (b.code ?? 0));
+  const out: [string, number][] = [];
+  let left = qty;
+  for (const l of order) {
+    if (left <= 1e-9) break;
+    const k = `${l.id}|${itemId}`;
+    const have = onHand.get(k) ?? 0;
+    if (have <= 0) continue;
+    const take = Math.min(have, left);
+    out.push([l.id, take]);
+    onHand.set(k, have - take);
+    left -= take;
+  }
+  if (left > 1e-9) {
+    const i = out.findIndex(([id]) => id === home.id);
+    if (i >= 0) out[i] = [home.id, out[i][1] + left]; else out.push([home.id, left]);
+    onHand.set(`${home.id}|${itemId}`, (onHand.get(`${home.id}|${itemId}`) ?? 0) - left);
+  }
+  return out;
+}
 
 type Line = Pick<OrderItem, "id" | "orderId" | "itemId" | "qty" | "modifiers" | "status" | "name">;
 
@@ -57,15 +96,22 @@ export async function deductForItems(db: Db, lines: Line[], opts: { trigger: "se
     const groupId = uuid();
     const inputs: MoveInput[] = [];
     let branchId: string | null = opts.branchId ?? null;
+    // خصم البيع (Saqr 2026-12-30): مخزن البيع لكل فرع، و«من أي مخزن فيه رصيد» بدل المخزن التلقائي بس
+    const rule = (mfg[0]?.lists as { saleDeduct?: SaleDeduct } | undefined)?.saleDeduct;
+    const onHand = new Map<string, number>();
+    if (rule?.from === "stock") {
+      const items = [...new Set(todo.flatMap((l) => [...explodeLine(l, ctx, orders.get(l.orderId)?.mode).keys()]))];
+      if (items.length) for (const x of await db.list("stockLevels", { where: { itemId: items } })) onHand.set(`${x.locationId}|${x.itemId}`, x.qty);
+    }
     for (const l of todo) {
       const order = orders.get(l.orderId);
       const b = order?.branchId ?? opts.branchId ?? db.branchId;
       if (!b) continue;
       branchId = branchId ?? b;
+      const note = `#${order?.number ?? ""} ${l.name.ar}`.trim();
       for (const [itemId, qty] of explodeLine(l, ctx, order?.mode)) {
-        const loc = homeLocation(ctx.stockItems.get(itemId), b, locations);
-        if (!loc) continue;
-        inputs.push({ itemId, locationId: loc.id, branchId: b, kind: "sale", qty: -qty, refType: "order_item", refId: l.id, groupId, note: `#${order?.number ?? ""} ${l.name.ar}`.trim() });
+        for (const [locationId, q] of saleSources(ctx.stockItems.get(itemId), itemId, qty, b, locations, rule, onHand))
+          inputs.push({ itemId, locationId, branchId: b, kind: "sale", qty: -q, refType: "order_item", refId: l.id, groupId, note });
       }
     }
     if (!inputs.length) return 0;

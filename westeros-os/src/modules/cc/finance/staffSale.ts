@@ -6,7 +6,8 @@
 import type { Db } from "@/data/hooks";
 import type { FinDoc } from "@/data/financeTypes";
 import type { Units } from "@/lib/money";
-import { applyMoves, homeLocation, levelId } from "@/modules/inventory/stock";
+import { applyMoves, levelId } from "@/modules/inventory/stock";
+import { saleSources, type SaleDeduct } from "@/modules/inventory/deduct";
 import { explodeContext, explodeLine } from "@/modules/inventory/explode";
 import { toBaseQty } from "../lib";
 import { cairoDay, JournalError } from "./journal";
@@ -104,13 +105,15 @@ export async function postStaffSale(db: Db, v: StaffSaleInput, actor: Actor): Pr
     const [menuItems, recipes, modifiers] = await Promise.all([db.list("menuItems"), db.list("recipes"), db.list("modifiers")]);
     const ctx = explodeContext(menuItems, [...items.values()], recipes, modifiers);
     const allLocs = [...locs.values()];
+    // نفس قاعدة «خصم البيع» في اعدادات التشغيل ← المخازن (Saqr 2026-12-30)
+    const rule = ((await db.list("mfgSettings"))[0]?.lists as { saleDeduct?: SaleDeduct } | undefined)?.saleDeduct;
+    const onHand = new Map<string, number>();
+    if (rule?.from === "stock") for (const x of await db.list("stockLevels", { where: { branchId: b } })) onHand.set(`${x.locationId}|${x.itemId}`, x.qty);
     for (const l of menuLines) {
       const m = ctx.menuItems.get(l.menuId!);
       if (!m) throw new JournalError("صنف بيع في الفاتورة غير موجود");
-      for (const [itemId, qty] of explodeLine({ itemId: m.id, qty: l.qty, modifiers: [] }, ctx)) {
-        const loc = homeLocation(items.get(itemId), b, allLocs);
-        if (loc) menuMoves.push({ itemId, locationId: loc.id, branchId: b, qty, name: m.name.ar });
-      }
+      for (const [itemId, qty] of explodeLine({ itemId: m.id, qty: l.qty, modifiers: [] }, ctx))
+        for (const [locationId, q] of saleSources(items.get(itemId), itemId, qty, b, allLocs, rule, onHand)) menuMoves.push({ itemId, locationId, branchId: b, qty: q, name: m.name.ar });
     }
   }
   const t = saleTotals(v.lines, v.discount ?? 0);
