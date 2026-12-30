@@ -294,7 +294,10 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   }), [cart, menu]);
   const sub = lines.filter((l) => !l.gone).reduce((a, l) => a + unitPrice(l.item, l.mods) * l.qty, 0);
   const count = lines.reduce((a, l) => a + l.qty, 0);
+  // الطلب الجماعي (Saqr 2026-12-30): بعد ما صاحب الطلب يقفل، المشارك ما بيضيفش ولا بيعدّل
+  const groupLock = useRef(false);
   const add = (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string) => {
+    if (groupLock.current) return;
     const key = `${item.id}|${mods.map((x) => `${x.m.id}x${x.qty}`).sort().join(",")}|${notes}`;
     setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: Math.min(50, l.qty + qty) } : l)) : [...c, { key, item, mods, qty, notes }]));
   };
@@ -320,7 +323,9 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   useEffect(() => { if (!added) return; const id = setTimeout(() => setAdded(0), 1600); return () => clearTimeout(id); }, [added]);
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
-  const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add });
+  const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add, clear: () => setCart(() => []), onTrack: (id) => onDone(id) });
+  groupLock.current = group.locked;
+  const setCartG = (f: (c: Line[]) => Line[]) => { if (!groupLock.current) setCart(f); };
   const [favIds, setFavIds] = useState<string[]>(() => loadJSON<string[]>(favKey(slug), []));
   const fav = useMemo(() => ({ favs: new Set(favIds), toggle: (id: string) => setFavIds((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f].slice(0, 60); saveJSON(favKey(slug), n); return n; }) }), [favIds, slug]);
   const favItems = useMemo(() => favIds.flatMap((id) => menu.items.find((i) => i.id === id) ?? []), [favIds, menu.items]);
@@ -438,6 +443,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     if (acct) void guestTagOrder(slug, r.id).catch(() => undefined);
     const eta = etaOf(input.branchId ?? branchId, input.mode, input.address ? shop.zones.find((x) => x.id === input.address?.zoneId)  ?? null : null);
     if (eta > 0) saveJSON(`westeros.online.eta.${r.id}`, eta);
+    if (group.isHost) await group.placed(r.id, eta);
     saveMe(meNow.name, meNow.phone);
     setMe(loadMe());
     const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
@@ -591,6 +597,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
+          {group.bar}
           <div className="flex items-center gap-3">
             <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="box" /> : null}</span>
             {/* اسم النشاط كبير وواضح وفي نص المسافة فوق وتحت (Saqr 2026-12-29) */}
@@ -749,7 +756,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       </Dialog>
 
       <Checkout step={step} setStep={setStep} shop={shop} slug={slug} t={t} lang={lang} money={money} mode={mode} setMode={setMode} addrs={addrs} setAddrs={setAddrs} addr={addr} addrId={addrId} setAddrId={setAddrId}
-        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCart} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account} group={group}
+        pickBranch={pickBranch} setPickBranch={setPickBranch} branchId={branchId} lines={lines} setCart={setCartG} sub={sub} menu={menu} onPick={pick} here={here} onHere={found} me={me} onPlace={place} dine={dine} cartAds={cartAds} onAd={adGo} account={account} group={group}
         eta={eta ? `${eta} ${t("دقيقة", "min")}` : ""} />
       <GeoHelp t={t} />
     </div>
@@ -1749,7 +1756,7 @@ function Checkout(p: {
   eta?: string;
   cartAds?: ShopAd[]; onAd?: (a: ShopAd) => void;
   account?: Account;
-  group?: { panel: ReactNode; member: boolean; host: string };
+  group?: { panel: ReactNode; member: boolean; host: string; isHost: boolean; lock: () => Promise<boolean> };
 }) {
   const { step, setStep, shop, t, lang, money, mode, addr, branchId, lines, setCart, sub, menu } = p;
   // اعتماد السلة بيطلب تسجيل الدخول لو الدخول بجيميل/فيسبوك شغال (Saqr 2026-12-26)
@@ -1915,7 +1922,7 @@ function Checkout(p: {
           <SignInButtons t={t} account={p.account!} />
         </div>
       ) : (
-        <>{shutMsg}<Button size="lg" disabled={!lines.length || !!gone.length || short || shut} onClick={() => setStep(whereOk || dine ? "confirm" : "where")} data-next>
+        <>{shutMsg}<Button size="lg" disabled={!lines.length || !!gone.length || short || shut} onClick={async () => { if (p.group?.isHost && !(await p.group.lock())) return; setStep(whereOk || dine ? "confirm" : "where"); }} data-next>
           {t("متابعة", "Continue")} · <span className="num">{money(sub)}</span>
         </Button></>
       )}
