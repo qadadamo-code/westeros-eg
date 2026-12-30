@@ -102,7 +102,7 @@ export function ReceiptView({ model, className, style }: { model: ReceiptModel; 
   const fs = a4 ? Math.round(design.fontSize * 1.05) : design.fontSize;
   // blank strip above the logo, so the cutter and the tear bar never touch the header
   // هامش أقل فوق وتحت (Saqr 2026-12-21)
-  const pad = design.paper === "58" ? "4mm 2mm 1mm" : "5mm 4mm 1.5mm";
+  const pad = design.paper === "58" ? "4mm 2mm 0" : "5mm 4mm 0"; // اسم النظام على حافة الورقة تحت (Saqr 2026-12-30)
 
   const brand = (
     <div className={a4 ? "" : "c"}>

@@ -52,7 +52,7 @@ export function escpos(img: Mono, opts: { cut?: boolean | "full" | "partial"; fe
     parts.push([0x1d, 0x76, 0x30, 0x00, row & 0xff, (row >> 8) & 0xff, h & 0xff, (h >> 8) & 0xff]);
     parts.push(img.bits.subarray(y * row, (y + h) * row));
   }
-  parts.push([0x1b, 0x64, opts.feed ?? 5]);
+  parts.push([0x1b, 0x64, opts.feed ?? 3]);
   // تقطيع لنفس الورقة (Saqr 2026-12-14): GS V 66 is a PARTIAL cut, so tickets came out joined. Full cut (GS V 65) unless
   // the printer is set to partial.
   if (opts.cut !== false) parts.push([0x1d, 0x56, opts.cut === "partial" ? 0x42 : 0x41, 0x00]);
