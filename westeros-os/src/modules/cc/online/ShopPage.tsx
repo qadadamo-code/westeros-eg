@@ -22,6 +22,7 @@ import {
 import { useRepo } from "@/data/hooks";
 import { splitKey, useGroupCart, type GroupSplit } from "./GroupCart";
 import { ByoSheet } from "./ByoSheet";
+import { ClubView } from "./Club";
 import { LayerArt, byoAccent } from "./ByoArt";
 import { isByo } from "./byo";
 import { phoneKey, staffPrice } from "@/modules/cc/staffbuy/model";
@@ -669,7 +670,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
         <OrdersView slug={slug} t={t} lang={lang} money={money} onReorder={reorder} />
       ) : (
         <MeView hello={hello} slug={slug} money={money} shop={shop} t={t} lang={lang} setLang={setLang} me={me} setMe={setMe} addrs={addrs} setAddrs={setAddrs} install={install}
-          sub={meTab} setSub={setMeTab} prof={prof} setProf={setProf} account={account} />
+          sub={meTab} setSub={setMeTab} prof={prof} setProf={setProf} account={account} onMenu={() => { setTab("home"); window.scrollTo({ top: 0 }); }} />
       )}
 
       {count && tab === "home" ? (
@@ -2211,9 +2212,9 @@ function OrdersView({ slug, t, lang, money, onReorder }: { slug: string; t: T; l
 /** حسابي (Saqr 2026-12-26): ثلاث خانات: مكافآت (النقاط والتصنيف وتحويلها)، العناوين (كل عنوان بخدمة توصيله ولوكيشنه)، ملفي (البيانات الشخصية) */
 type Account = { on: boolean; providers: GuestProvider[]; acct: GuestAccount | null; msg: string; signIn: (p: GuestProvider) => void; signOut: () => Promise<void> };
 
-function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install, sub, setSub, prof, setProf, account }: {
+function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, setAddrs, install, sub, setSub, prof, setProf, account, onMenu }: {
   hello: OnlineHello | null; slug: string; money: (u: number) => string; shop: Shop; t: T; lang: Lang; setLang: (l: Lang) => void; me: { name: string; phone: string }; setMe: (m: ReturnType<typeof loadMe>) => void; addrs: Addr[]; setAddrs: (a: Addr[]) => void; install: (() => Promise<void>) | null;
-  sub: MeTab; setSub: (s: MeTab) => void; prof: Profile; setProf: (p: Profile) => void; account: Account;
+  sub: MeTab; setSub: (s: MeTab) => void; prof: Profile; setProf: (p: Profile) => void; account: Account; onMenu: () => void;
 }) {
   const tabs: [MeTab, string, typeof Gift][] = [["rewards", t("مكافآت", "Rewards"), Gift], ["addresses", t("العناوين", "Addresses"), MapPin], ["profile", t("ملفي", "My profile"), User]];
   return (
@@ -2229,7 +2230,9 @@ function MeView({ hello, slug, money, shop, t, lang, setLang, me, setMe, addrs, 
       {account.on && !account.acct && sub !== "profile" ? <SignInCard t={t} account={account} /> : null}
       {sub === "rewards" ? (
         <>
-          <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />
+          {/* نادي الولاء (Saqr 2026-12-30): الكارت، المستويات، الألعاب. لو السيرفر لسه ما اتحدثش بيرجع «أهلاً» */}
+          {me.phone ? <ClubView slug={slug} phone={me.phone} venue={typeof shop.restaurant.name === "string" ? shop.restaurant.name : nmL(shop.restaurant.name, lang)} t={t} lang={lang} money={money} onOrder={onMenu}
+            fallback={<HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />} /> : <HelloCard h={hello} t={t} lang={lang} money={money} slug={slug} />}
           <LoyaltyPanel restaurantSlug={slug} />
         </>
       ) : sub === "addresses" ? (

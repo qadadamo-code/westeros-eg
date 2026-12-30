@@ -476,3 +476,28 @@ export function siteCatOrder<C extends { id: string }>(cats: C[], order: string[
   const at = new Map(order.map((id, i) => [id, i]));
   return cats.map((c, i) => ({ c, k: at.get(c.id) ?? order.length + i })).sort((a, b) => a.k - b.k).map((x) => x.c);
 }
+
+/* ── نادي الولاء على الموقع (Saqr 2026-12-30, 0155 guest_club / guest_club_play) ── */
+type Nm = { ar: string; en?: string };
+export interface ClubTier { id: string; name: Nm; color?: string; minPoints: number; multiplier: number; perks: Nm[]; freeDelivery: boolean }
+export interface ClubGameState { mode: "daily" | "open" | "order"; can: boolean; prizes: { id: string; label: string; color: string | null }[] }
+export interface ClubState {
+  known: boolean; enabled?: boolean; name?: Nm; firstName?: string;
+  member?: boolean; joinAfter?: number; counted?: number; left?: number;
+  points?: number; lifetime?: number; pointValue?: number; earnPoints?: number; earnSpend?: number; welcome?: number; birthday?: number;
+  tiers?: ClubTier[];
+  games?: { wheel?: ClubGameState; scratch?: ClubGameState };
+  gameCap?: number; gameUsed?: number;
+  challenge?: { period: "week" | "month"; visits: number; points: number; done: number; won: boolean } | null;
+  boosts?: { name: string; days: number[]; from: string; to: string; multiplier: number }[];
+  referral?: { code: string; points: number } | null;
+}
+export interface ClubPrize { index: number; id: string; label: string; kind: "points" | "reward" | "none"; points: number; code: string | null; capped: boolean }
+/** null: unknown phone, local demo, or the server doesn't have 0155 yet (the caller falls back to «أهلاً») */
+export async function clubState(repo: Repo, slug: string, phone: string): Promise<ClubState | null> {
+  const p = egPhone(phone);
+  if (!p || repo.kind === "local") return null;
+  return rpc<ClubState | null>(repo, "guest_club", { p_slug: slug, p_phone: p }).catch(() => null);
+}
+export const clubPlay = (repo: Repo, slug: string, phone: string, orderId: string, game: "wheel" | "scratch") =>
+  rpc<ClubPrize>(repo, "guest_club_play", { p_slug: slug, p_phone: egPhone(phone) ?? phone, p_order_id: orderId, p_game: game });

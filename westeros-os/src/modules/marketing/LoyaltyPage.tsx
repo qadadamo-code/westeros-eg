@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDrafts } from "@/modules/cc/Drafts";
-import { CalendarClock, Coins, Crown, Gift, Plus, Save, Stamp, Store, Trash2, Trophy, Wallet } from "lucide-react";
+import { CalendarClock, Coins, Crown, Dices, Gift, Plus, Save, Stamp, Store, Trash2, Trophy, UserPlus, Wallet } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import type { LoyaltyProgram } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { formatMoney, major, sumUnits } from "@/lib/money";
-import { EXTRA_KEYS, pointsFor, type LoyaltyExtras, type PointsBoost, type Reward, type StampCard, type Tier, type TierBasis } from "@/lib/promo";
+import { DEFAULT_PRIZES, EXTRA_KEYS, pointsFor, type ClubGame, type GamePrize, type LoyaltyExtras, type PointsBoost, type Reward, type StampCard, type Tier, type TierBasis } from "@/lib/promo";
 import { channelsOf } from "@/data/channels";
 import { listsOf } from "@/modules/cc/lib";
 import { Badge, Button, IconButton, Input, Segmented, Select, Switch, SwitchTrack, useToast } from "@/ui";
@@ -206,18 +206,48 @@ export default function LoyaltyPage({ canEdit, noStamps }: { canEdit?: boolean; 
           <p className="mt-2 text-[12.5px] text-muted">{earnCh.length ? `النقاط بتنكسب من: ${salesChannels.filter((c) => earnCh.includes(c.id)).map((c) => c.name).join("، ")}` : "دلوقتي: كل القنوات بتكسب نقاط"}</p>
         </Section>
 
-        <Section title="التحدي الشهري ونقاط الاستطلاع" icon={<Trophy />}>
+        <Section title="التحدي ونقاط الاستطلاع" icon={<Trophy />}>
           <div className="grid gap-3">
-            <Switch checked={challenge.on} onChange={(v) => set({ challenge: { ...challenge, on: v } })} label="التحدي الشهري" description="الزبون اللي يطلب العدد ده في الشهر بياخد نقاط زيادة، مرة واحدة في الشهر" />
+            <Switch checked={challenge.on} onChange={(v) => set({ challenge: { ...challenge, on: v } })} label="التحدي" description="الزبون اللي يطلب العدد ده في الأسبوع أو الشهر بياخد نقاط زيادة، مرة واحدة كل فترة" />
             {challenge.on ? (
               <div className="grid grid-cols-2 gap-3">
-                <NumberInput label="عدد الطلبات في الشهر" value={challenge.visits} onChange={(n) => set({ challenge: { ...challenge, visits: Math.max(1, Math.round(n)) } })} />
+                <div className="col-span-2 grid gap-1.5">
+                  <span className="text-[13px] font-semibold text-ink-2">كل</span>
+                  <Segmented size="sm" label="فترة التحدي" value={challenge.period ?? "month"} onChange={(v) => set({ challenge: { ...challenge, period: v } })} options={[{ value: "week", label: "أسبوع (من السبت)" }, { value: "month", label: "شهر" }]} />
+                </div>
+                <NumberInput label={challenge.period === "week" ? "عدد الطلبات في الأسبوع" : "عدد الطلبات في الشهر"} value={challenge.visits} onChange={(n) => set({ challenge: { ...challenge, visits: Math.max(1, Math.round(n)) } })} />
                 <NumberInput label="النقاط الزيادة" suffix="نقطة" value={challenge.points} onChange={(n) => set({ challenge: { ...challenge, points: Math.max(0, Math.round(n)) } })} />
               </div>
             ) : null}
             <NumberInput label="نقاط لما الزبون يجاوب استطلاع ما بعد الطلب" suffix="نقطة" hint="للزبون المسجل بس، مرة لكل طلب. ٠ = من غير" value={p.surveyPoints ?? 0} onChange={(n) => set({ surveyPoints: Math.max(0, Math.round(n)) })} />
           </div>
         </Section>
+      </div>
+
+      {/* نادي الولاء على موقع الطلب (Saqr 2026-12-30): الانضمام التلقائي والألعاب */}
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Section title="الانضمام التلقائي للنادي" icon={<UserPlus />} subtitle="قبل ما يوصل العدد الطلب بيتسجل من غير نقاط، والطلب اللي بيكمّل العدد بيدخّله النادي وبيكسب (وهدية الترحيب لو موجودة)">
+          <div className="grid gap-3">
+            <Switch checked={(p.joinAfter ?? 0) > 0} onChange={(v) => set({ joinAfter: v ? 3 : 0 })} label="الانضمام بعد عدد طلبات" description="مقفول: كل زبون عضو من أول طلب" />
+            {(p.joinAfter ?? 0) > 0 ? (
+              <>
+                <NumberInput label="بعد كام طلب يدخل النادي" suffix="طلب" value={p.joinAfter ?? 3} onChange={(n) => set({ joinAfter: Math.max(1, Math.min(20, Math.round(n))) })} />
+                <div className="grid gap-1.5">
+                  <span className="text-[13px] font-semibold text-ink-2">الطلبات اللي بتنحسب</span>
+                  <Segmented size="sm" label="الطلبات اللي بتنحسب" value={(p.joinChannels ?? []).length === 1 ? p.joinChannels![0] : "both"} onChange={(v) => set({ joinChannels: v === "both" ? [] : [v] })}
+                    options={[{ value: "both", label: "أونلاين + كاشير" }, { value: "online", label: "أونلاين بس" }, { value: "pos", label: "كاشير بس" }]} />
+                </div>
+              </>
+            ) : null}
+          </div>
+        </Section>
+        <Section title="سقف نقاط الألعاب" icon={<Dices />} subtitle="أكتر عدد نقاط الزبون بيكسبه من عجلة الحظ وكرت الخربشة في الشهر">
+          <NumberInput label="السقف في الشهر" suffix="نقطة" hint="٠ = من غير سقف" value={p.gameCap ?? 0} onChange={(n) => set({ gameCap: Math.max(0, Math.round(n)) })} />
+        </Section>
+      </div>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <GameEditor title="🎡 عجلة الحظ" g={p.wheel} rewards={p.rewards.filter((r) => r.active && !r.birthday)} loc={loc} modes={[{ value: "daily", label: "مرة كل يوم" }, { value: "open", label: "مفتوحة" }, { value: "order", label: "بعد كل طلب" }]} onChange={(g) => set({ wheel: g })} />
+        <GameEditor title="🪙 كرت الخربشة" g={p.scratch} rewards={p.rewards.filter((r) => r.active && !r.birthday)} loc={loc} modes={[{ value: "order", label: "بعد كل طلب" }, { value: "daily", label: "مرة كل يوم" }, { value: "open", label: "مفتوح" }]} onChange={(g) => set({ scratch: g })} />
       </div>
 
       <Section title="نقاط مضاعفة في أيام وساعات" icon={<CalendarClock />} subtitle="عشان تحرّك الأيام والساعات الهادية. لو أكتر من واحدة شغالة في نفس الوقت بيتاخد الأعلى" action={editable ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => set({ boosts: [...boosts, { id: `bst${Date.now().toString(36)}`, name: "التلات ×2", days: [2], from: "", to: "", multiplier: 20_000, active: true }] })}>إضافة</Button> : null}>
@@ -332,5 +362,42 @@ function RewardEditor({ r, offers, menu, onChange, onRemove }: { r: Reward; offe
         )}</>}
       </div>
     </li>
+  );
+}
+
+/** عجلة الحظ / كرت الخربشة (Saqr 2026-12-30): الجوايز ونسبة كل جايزة؛ الجايزة نقاط، أو مكافأة من «المكافآت» بتوصل كود ببلاش، أو «حظ أوفر» */
+function GameEditor({ title, g, rewards, loc, modes, onChange }: { title: string; g: ClubGame | undefined; rewards: Reward[]; loc: (x: { ar: string; en: string }) => string; modes: { value: ClubGame["mode"]; label: string }[]; onChange: (g: ClubGame) => void }) {
+  const cur: ClubGame = g ?? { on: false, mode: modes[0].value, prizes: DEFAULT_PRIZES.map((x) => ({ ...x })) };
+  const total = cur.prizes.reduce((a, x) => a + Math.max(0, x.weight), 0) || 1;
+  const setPrize = (i: number, x: Partial<GamePrize>) => onChange({ ...cur, prizes: cur.prizes.map((y, j) => (j === i ? { ...y, ...x } : y)) });
+  return (
+    <Section title={title} icon={<Dices />} action={cur.on ? <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => onChange({ ...cur, prizes: [...cur.prizes, { id: `pz${Date.now().toString(36)}`, label: "جايزة", kind: "points", points: 25, rewardId: null, weight: 10, color: "#264653" }] })}>جايزة</Button> : null}>
+      <div className="grid gap-3">
+        <Switch checked={cur.on} onChange={(v) => onChange({ ...cur, on: v })} label="شغّالة على موقع الطلب" description="بتظهر للأعضاء في «حسابي ← مكافآت». الجايزة بيختارها السيرفر بالنسبة اللي هنا" />
+        {cur.on ? (
+          <>
+            <div className="grid gap-1.5">
+              <span className="text-[13px] font-semibold text-ink-2">متاحة</span>
+              <Segmented size="sm" label="متاحة" value={cur.mode} onChange={(v) => onChange({ ...cur, mode: v })} options={modes} />
+            </div>
+            <ul className="grid gap-2">
+              {cur.prizes.map((x, i) => (
+                <li key={x.id} className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.6fr)_auto] sm:items-end">
+                  <input type="color" aria-label="اللون" value={x.color} onChange={(e) => setPrize(i, { color: e.target.value })} className="h-11 w-12 cursor-pointer rounded-xl border border-line bg-surface p-1" />
+                  <Input label="اللي بيظهر" value={x.label} onChange={(e) => setPrize(i, { label: e.target.value.slice(0, 14) })} />
+                  <Select label="الجايزة" value={x.kind} onChange={(e) => setPrize(i, { kind: e.target.value as GamePrize["kind"] })} options={[{ value: "points", label: "نقاط" }, { value: "reward", label: "مكافأة (كود)" }, { value: "none", label: "حظ أوفر" }]} />
+                  {x.kind === "points" ? <NumberInput label="النقاط" value={x.points} onChange={(n) => setPrize(i, { points: Math.max(0, Math.round(n)) })} />
+                    : x.kind === "reward" ? <Select label="المكافأة" value={x.rewardId ?? ""} onChange={(e) => setPrize(i, { rewardId: e.target.value || null })} options={[{ value: "", label: "اختار" }, ...rewards.map((r) => ({ value: r.id, label: loc(r.name) }))]} />
+                    : <span className="hidden sm:block" />}
+                  <NumberInput label="النسبة" suffix="٪" value={x.weight} hint={`فعلياً ${Math.round((Math.max(0, x.weight) / total) * 100)}٪`} onChange={(n) => setPrize(i, { weight: Math.max(0, Math.round(n)) })} />
+                  <IconButton label="امسح" onClick={() => onChange({ ...cur, prizes: cur.prizes.filter((_, j) => j !== i) })} disabled={cur.prizes.length <= 2}><Trash2 /></IconButton>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[12.5px] text-muted">المكافآت بتتعمل من قسم «المكافآت» تحت (ممكن تربطها بعرض من العروض والخصومات). الكود بيوصل الزبون ببلاش وصالح ٣٠ يوم.</p>
+          </>
+        ) : null}
+      </div>
+    </Section>
   );
 }

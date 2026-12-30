@@ -26,6 +26,8 @@ import {
   applyStamps, checkRedeem, computeBalance, DEFAULT_TIERS, eligibility, eligibleSpend, evaluatePromotions, expiryFor, giftCardCode, GiftCardError, matchesSegment, normalizeCode,
   boostAt, nextTier, normalizeGiftCode, onRefereePaid, pendingExpiry, pointsFor, tierMeasure, redeemCard, referralCode, refundToCard, scoreRfm, tierFor, type CustomerStats, type LoyaltyRules,
   type Promo, type PromoCart, type PromoChannel, type PromoResult, type Reward, type SegmentDef, type StampCard,
+  clubJoin,
+  joinCounts,
 } from "@/lib/promo";
 import { clickToChatUrl } from "@/lib/notify/core";
 import { messagingSettingsOf } from "@/lib/notify/settings";
@@ -520,7 +522,24 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
     });
 
   // 2) earn
-  const { items, catOf, earns, boost, points } = await earnOf(db, orders, customer, rules, channel, now);
+  const earned = await earnOf(db, orders, customer, rules, channel, now);
+  const { items, catOf, boost } = earned;
+  let { earns, points } = earned;
+  // الانضمام التلقائي (Saqr 2026-12-30): قبل ما يوصل «بعد كام طلب» الزيارة بتتسجل من غير نقاط؛ الطلب اللي بيكمّل العدد بيدخّله النادي وبيكسب
+  let joinNote = "";
+  if (rules.enabled && (rules.joinAfter ?? 0) > 0 && !customer.tags.includes("loyalty")) {
+    const prev = (await db.list("loyaltyLedger", { where: { customerId: customer.id, kind: "earn" } })).filter((e) => joinCounts(rules, e.channel)).length;
+    const counted = prev + (joinCounts(rules, channel) ? 1 : 0);
+    if (clubJoin(rules, customer, counted).member) {
+      await db.update("customers", customer.id, { tags: [...new Set([...customer.tags, "loyalty"])] });
+      customer.tags = [...customer.tags, "loyalty"];
+      joinNote = "joined";
+    } else {
+      earns = false;
+      points = 0;
+      joinNote = `join:${counted}/${rules.joinAfter}`;
+    }
+  }
   const stamps: Record<string, number> = { ...(customer.stamps ?? {}) };
   const stampAdds: Record<string, number> = {};
   for (const card of rules.stampCards) {
@@ -536,13 +555,14 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
   for (const i of items) itemsMap[i.itemId] = (itemsMap[i.itemId] ?? 0) + i.qty;
   await db.insert("loyaltyLedger", {
     customerId: customer.id, branchId: check.branchId, kind: "earn", points, spend: total, checkId, channel, rewardId: null, stamps: stampAdds,
-    expiresAt: expiryFor(now, rules), note: boost.boost && points ? `boost:${boost.boost.name}` : earns ? "" : "channel", actorId: db.actorId, at: now, items: itemsMap,
+    expiresAt: expiryFor(now, rules), note: joinNote.startsWith("join:") ? joinNote : boost.boost && points ? `boost:${boost.boost.name}` : earns ? joinNote : "channel", actorId: db.actorId, at: now, items: itemsMap,
   });
-  // التحدي الشهري (Saqr 2026-12-17): الزيارة رقم N في الشهر بتجيب نقاط زيادة، مرة واحدة في الشهر
+  // التحدي الشهري (Saqr 2026-12-17): الزيارة رقم N في الشهر بتجيب نقاط زيادة، مرة واحدة في الشهر. أو أسبوعي من السبت (Saqr 2026-12-30)
   const ch = rules.challenge;
-  if (rules.enabled && ch?.on && ch.visits > 0 && ch.points > 0) {
+  if (rules.enabled && ch?.on && ch.visits > 0 && ch.points > 0 && !joinNote.startsWith("join:")) {
     const m0 = new Date(now);
-    m0.setDate(1);
+    if (ch.period === "week") m0.setDate(m0.getDate() - ((m0.getDay() + 1) % 7));
+    else m0.setDate(1);
     m0.setHours(0, 0, 0, 0);
     const mine = (await db.list("loyaltyLedger", { where: { customerId: customer.id } })).filter((e) => Date.parse(e.at) >= m0.getTime());
     const visits = mine.filter((e) => e.kind === "earn" && e.checkId).length;
@@ -554,7 +574,8 @@ export async function onCheckPaid(db: Db, checkId: string, opts: { channel?: Pro
     const mine = await db.list("loyaltyLedger", { where: { customerId: customer.id, kind: "bonus" } });
     const bonus = (pts: number, note: string) =>
       db.insert("loyaltyLedger", { customerId: customer.id, branchId: check.branchId, kind: "bonus", points: pts, spend: 0, checkId: null, channel, rewardId: null, stamps: {}, expiresAt: expiryFor(now, rules), note, actorId: null, at: now });
-    if (rules.welcomeBonus > 0 && customer.visits === 0 && !mine.some((e) => e.note === "welcome")) await bonus(rules.welcomeBonus, "welcome");
+    // هدية الترحيب: أول زيارة، أو لما يدخل النادي بالانضمام التلقائي
+    if (rules.welcomeBonus > 0 && (customer.visits === 0 || joinNote === "joined") && !joinNote.startsWith("join:") && !mine.some((e) => e.note === "welcome")) await bonus(rules.welcomeBonus, "welcome");
     if (rules.birthdayBonus > 0 && customer.birthday && isBirthdayWeek(customer.birthday, new Date(now)) && !mine.some((e) => e.note === "birthday" && Date.parse(now) - Date.parse(e.at) < 300 * 86_400_000))
       await bonus(rules.birthdayBonus, "birthday");
   }

@@ -50,6 +50,27 @@ export interface MonthlyChallenge {
   on: boolean;
   visits: number;
   points: number;
+  /** التحدي الأسبوعي (Saqr 2026-12-30): الافتراضي شهري */
+  period?: "week" | "month";
+}
+
+/** جايزة في عجلة الحظ أو كرت الخربشة (Saqr 2026-12-30): نقاط، مكافأة من «المكافآت» (كود ببلاش)، أو «حظ أوفر» */
+export interface GamePrize {
+  id: string;
+  label: string;
+  kind: "points" | "reward" | "none";
+  points: number;
+  rewardId: string | null;
+  /** النسبة (وزن نسبي، بتتحسب من مجموع الجوايز) */
+  weight: number;
+  color: string;
+}
+/** daily = مرة كل يوم، open = مفتوحة (تحت سقف النقاط الشهري)، order = مرة بعد كل طلب */
+export type GameMode = "daily" | "open" | "order";
+export interface ClubGame {
+  on: boolean;
+  mode: GameMode;
+  prizes: GamePrize[];
 }
 
 export interface StampCard {
@@ -114,11 +135,40 @@ export interface LoyaltyRules {
   surveyPoints?: number;
   /** استخدام النقاط (خصم بالنقاط، مكافآت بالنقاط، تحويلها لكود) من الكاشير؛ مقفول لحد ما يتفتح (Saqr 2026-12-22) */
   posRedeem?: boolean;
+  /** الانضمام التلقائي (Saqr 2026-12-30): بعد كام طلب الزبون بيصير عضو ويبدأ يجمع نقاط. ٠ = كل زبون عضو من أول طلب */
+  joinAfter?: number;
+  /** الطلبات اللي بتنحسب للانضمام؛ فاضي = الكل */
+  joinChannels?: ("online" | "pos")[];
+  wheel?: ClubGame;
+  scratch?: ClubGame;
+  /** سقف النقاط من الألعاب في الشهر (٠ = من غير سقف) */
+  gameCap?: number;
 }
 
 /** the rules kept outside the program row (mfgSettings.lists.loyaltyX) */
-export type LoyaltyExtras = Pick<LoyaltyRules, "earnSalesChannels" | "tierBasis" | "tierMonths" | "boosts" | "challenge" | "surveyPoints" | "posRedeem">;
-export const EXTRA_KEYS = ["earnSalesChannels", "tierBasis", "tierMonths", "boosts", "challenge", "surveyPoints", "posRedeem"] as const;
+export type LoyaltyExtras = Pick<LoyaltyRules, "earnSalesChannels" | "tierBasis" | "tierMonths" | "boosts" | "challenge" | "surveyPoints" | "posRedeem" | "joinAfter" | "joinChannels" | "wheel" | "scratch" | "gameCap">;
+export const EXTRA_KEYS = ["earnSalesChannels", "tierBasis", "tierMonths", "boosts", "challenge", "surveyPoints", "posRedeem", "joinAfter", "joinChannels", "wheel", "scratch", "gameCap"] as const;
+
+/** عضو في النادي؟ من غير «بعد كام طلب» كل زبون عضو؛ غير كده: تاج loyalty أو وصل العدد */
+export function clubJoin(rules: Pick<LoyaltyRules, "joinAfter" | "joinChannels">, c: { tags: string[] }, counted: number): { member: boolean; left: number } {
+  const n = Math.max(0, Math.round(rules.joinAfter ?? 0));
+  if (!n || c.tags.includes("loyalty")) return { member: true, left: 0 };
+  return { member: counted >= n, left: Math.max(0, n - counted) };
+}
+export const joinCounts = (rules: Pick<LoyaltyRules, "joinChannels">, channel: string | null | undefined) => {
+  const ch = rules.joinChannels ?? [];
+  if (!ch.length) return true;
+  return ch.includes(channel === "online" ? "online" : "pos");
+};
+
+/** default prizes for a new game */
+export const DEFAULT_PRIZES: GamePrize[] = [
+  { id: "p10", label: "10 نقاط", kind: "points", points: 10, rewardId: null, weight: 40, color: "#c9a24a" },
+  { id: "p20", label: "20 نقطة", kind: "points", points: 20, rewardId: null, weight: 25, color: "#1f1b16" },
+  { id: "p50", label: "50 نقطة", kind: "points", points: 50, rewardId: null, weight: 10, color: "#2a9d8f" },
+  { id: "p100", label: "100 نقطة", kind: "points", points: 100, rewardId: null, weight: 5, color: "#e76f51" },
+  { id: "none", label: "حظ أوفر", kind: "none", points: 0, rewardId: null, weight: 20, color: "#8a8a8a" },
+];
 
 /** what a tier's threshold counts (points; spend in Units; visits) over the basis' window */
 export function tierMeasure(
