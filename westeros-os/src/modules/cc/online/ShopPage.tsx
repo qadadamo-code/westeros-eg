@@ -1886,7 +1886,7 @@ function Checkout(p: {
       !dine && when !== "now" ? `⏰ مطلوب الساعة ${slotLabel(when, "ar")}` : "",
       payment === "wallet" ? `💳 دفع بتحويل${receipt ? " (الزبون رفع صورة الوصل)" : ""}` : dine && payment === "card" ? "💳 كارت عند الكاشير" : "",
       sp ? `💼 سعر موظف${sp.meal ? ` (وجبة ${major(sp.meal)})` : ""}${sp.discount ? ` (خصم ${staff?.pct}%)` : ""}` : "",
-      payment === "staff" ? "💼 على حساب الموظف (من الراتب): يوافق بالرقم السري عند الكاشير" : "",
+      payment === "staff" ? "💼 على حساب الموظف (من الراتب): الكاشير يبعتله طلب موافقة على موبايله، أو يوافق بالرقم السري عند الكاشير" : "",
       note.trim(),
     ].filter(Boolean);
     setBusy(true);
@@ -2098,7 +2098,7 @@ function Checkout(p: {
                   <Briefcase className="size-5 shrink-0" />
                   <span className="flex-1">
                     <span className="block font-bold">{t("على حسابي (من الراتب)", "On my account (payroll)")}</span>
-                    <span className="num block text-[12.5px] text-muted">{staffLeft == null ? t("بتوافق بالرقم السري عند الكاشير", "Approve with your PIN at the cashier") : staffOk ? `${t("المتاح الشهر ده", "Left this month")} ${money(staffLeft)}` : `${t("أكبر من المتاح الشهر ده", "Over this month's limit")} (${money(staffLeft)})`}</span>
+                    <span className="num block text-[12.5px] text-muted">{staffLeft == null ? t("بتوافق من موبايلك أو بالرقم السري عند الكاشير", "Approve on your phone or with your PIN at the cashier") : staffOk ? `${t("المتاح الشهر ده", "Left this month")} ${money(staffLeft)}` : `${t("أكبر من المتاح الشهر ده", "Over this month's limit")} (${money(staffLeft)})`}</span>
                   </span>
                   <span className={cn("grid size-5 place-items-center rounded-full border-2", payment === "staff" ? "border-brass bg-brass" : "border-line-strong")}>{payment === "staff" ? <Check className="size-3 text-brass-ink" strokeWidth={3} /> : null}</span>
                 </button>
