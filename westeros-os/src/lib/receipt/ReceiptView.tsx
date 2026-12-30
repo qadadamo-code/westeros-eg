@@ -34,7 +34,7 @@ const CSS = `
 .sfr .tot .strong{font-weight:700;font-size:1.25em;border-top:1px solid #000;border-bottom:1px solid #000;padding:1mm 0;margin:1mm 0}
 .sfr .qr{display:block;margin:1.5mm auto}
 .sfr .uuid{font-size:.72em;word-break:break-all;white-space:normal;text-align:center}
-.sfr .tiny{font-size:.7em;color:#444;text-align:center;margin-top:1mm}
+.sfr .tiny{font-size:.8em;color:#000;font-weight:600;text-align:center;margin-top:1mm}
 .sfr .ordno{display:flex;justify-content:center;align-items:baseline;gap:2.5mm;font-weight:800;font-size:1.6em;line-height:1.15;text-align:center;flex-wrap:wrap}
 .sfr .ordno .n{font-size:1.15em}
 .sfr.a4{padding:14mm 14mm 12mm}
