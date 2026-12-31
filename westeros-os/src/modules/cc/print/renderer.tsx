@@ -17,6 +17,7 @@ import { shownMods } from "@/modules/cc/menu/optShow";
 
 /** lines fired together settle this long before their ticket is drawn (their saves arrive one by one) */
 const SETTLE_MS = 3000;
+const VOID_SETTLE_MS = 8000;
 /** tickets claimed once per send from here on (older sends were claimed under the old keys) */
 const CLAIM_V2 = "2026-12-03T15:55:00.000Z";
 
@@ -173,7 +174,8 @@ export function usePrintRenderer() {
     const young = new Map<string, number>();
     for (const i of voided) {
       const age = now - Date.parse(i.updatedAt);
-      if (age < SETTLE_MS) young.set(i.orderId, Math.max(young.get(i.orderId) ?? 0, SETTLE_MS - age));
+      // cancelling a whole order voids line by line; a slow network spreads that over seconds (Saqr 2026-12-31)
+      if (age < VOID_SETTLE_MS) young.set(i.orderId, Math.max(young.get(i.orderId) ?? 0, VOID_SETTLE_MS - age));
     }
     for (const i of voided) {
       if (!needsVoidSlip(i) || stamp(i.firedAt!) < CLAIM_V2) continue;
@@ -189,15 +191,22 @@ export function usePrintRenderer() {
         plan.set(k, [...(plan.get(k) ?? []), line]);
       }
     }
-    for (const [k, lines] of plan) {
+    for (const [k, all0] of plan) {
       const [orderId, pid] = k.split("|");
-      const dedupe = `v:${orderId}:${pid}:${lines.map((l) => l.id.slice(0, 8)).sort().join(".")}`;
-      if (seen.current.has(dedupe)) continue;
-      seen.current.add(dedupe);
+      const key0 = `v:${orderId}:${pid}:${all0.map((l) => l.id.slice(0, 8)).sort().join(".")}`;
+      if (seen.current.has(key0)) continue;
+      seen.current.add(key0);
       const p = setup.printers.find((x) => x.id === pid);
       const o = orders.find((x) => x.id === orderId);
       if (!p?.ip || !o) continue;
       void (async () => {
+        // صنف بيطلع في ورقة إلغاء مرة واحدة بس (Saqr 2026-12-31: إلغاء الطلب طلع ٣ نسخ لما الأصناف اتلغت على فترات):
+        // the lines an earlier slip of this order and printer already carried are left out
+        const { data: before } = await client.from("print_jobs").select("dedupe").eq("restaurant_id", db.restaurantId).like("dedupe", `v:${orderId}:${pid}:%`);
+        const done = new Set((before ?? []).flatMap((r: { dedupe: string | null }) => (r.dedupe ?? "").split(":")[3]?.split(".") ?? []));
+        const lines = all0.filter((l) => !done.has(l.id.slice(0, 8)));
+        if (!lines.length) return;
+        const dedupe = `v:${orderId}:${pid}:${lines.map((l) => l.id.slice(0, 8)).sort().join(".")}`;
         const { data: id } = await client.rpc("print_kitchen_claim", { p_restaurant: db.restaurantId, p_branch: branchId, p_printer: pid, p_dedupe: dedupe });
         if (!id) return;
         const [tbls, customer, all, fresh] = await Promise.all([
