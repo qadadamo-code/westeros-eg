@@ -2,6 +2,7 @@
  * قبول طلب أونلاين عند الكاشير: نفس طريقة الكول سنتر. الزبون بيتلاقي برقمه (أو بيتسجل)، الطلب بيتفتح على قناة التوصيل أو
  * التيك أواي بأسعارها، بخصم أول طلب لو مفعّل، وبيتبعت للمطبخ؛ والدفع عند الاستلام زي أي طلب توصيل.
  */
+import { applyCustomerDiscount } from "@/modules/pos/customerDiscount";
 import type { Db } from "@/data/hooks";
 import type { Customer, DeliveryInfo, Discount, MenuCategory, MenuItem, Modifier, OnlineOrder } from "@/data/types";
 import type { OnlineSetup } from "@/data/productionTypes";
@@ -112,6 +113,7 @@ async function build(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: 
   for (const l of lines) await addLine(db, { orderId: order.id, checkId: check.id, items: [], tableId: null }, { item: l.item, modifiers: l.modifiers, qty: l.qty, notes: l.notes, seat: null, course: 1, separate: true }, ctx.menu.cats, ctx.menu.all);
   const disc = prior === 0 ? firstOrderDiscount(ctx.setup) : null;
   if (disc) await setBillDiscount(db, check.id, disc, "خصم أول طلب أونلاين", ctx.staffId);
+  else await applyCustomerDiscount(db, check.id, customer, ctx.staffId).catch(() => false); // خصم دائم (Saqr 2026-12-31)
   const t = await loadTicket(db, check.id);
   if (t) {
     const note = [

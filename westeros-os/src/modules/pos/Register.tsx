@@ -38,6 +38,7 @@ import { TablePicker } from "./components/TablePicker";
 import { CustomerDialog, type CustomerResult } from "./components/CustomerDialog";
 import DriverPush from "@/modules/cc/dispatch/DriverPush";
 import { isStaffDiscount, STAFF_REASON, StaffPayDialog } from "./components/StaffPayDialog";
+import { customerOff, customerReason, isCustomerDiscount } from "./customerDiscount";
 import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy/model";
 import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
 import { lineUnitPrice } from "@/data/pricing";
@@ -755,6 +756,24 @@ export default function Register() {
     if (cur === staffOffAmt && check.discountReason === staffOffName) return;
     void applyStaffOff(true).catch(() => undefined);
   }, [dlg, check?.id, check?.status, check?.discount, check?.discountReason, staffOffAmt, buyer?.memberId, payments.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // خصم دائم للزبون (Saqr 2026-12-31): بينزل لحاله أول ما الزبون يتختار، وبيتشال لو اتغير؛ خصم المدير وسعر الموظف أولى
+  const custBase = check ? check.subtotal - items.filter((i) => i.status !== "void").reduce((a, i) => a + (i.discount || 0), 0) : 0;
+  const custOff = buyer ? 0 : customerOff(customer, custBase);
+  const custOn = isCustomerDiscount(check);
+  const custKey = check && customer ? `${check.id}:${customer.id}` : "";
+  const custRemoved = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!check || check.status === "paid" || check.status === "void" || payments.some((p) => p.status === "captured")) return;
+    if (custOff <= 0) {
+      if (custOn) void setBillDiscount(db, check.id, null, null, null).catch(() => undefined);
+      return;
+    }
+    if (custRemoved.current.has(custKey)) return;
+    if (check.discount && !custOn) return; // a manager's discount stays
+    const name = customerReason(customer!);
+    if (custOn && check.discount?.kind === "amount" && check.discount.value === custOff && check.discountReason === name) return;
+    void setBillDiscount(db, check.id, { kind: "amount", value: custOff }, name, null).catch(() => undefined);
+  }, [check?.id, check?.status, check?.discount, check?.discountReason, custOff, customer?.id, payments.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // الدفع شغال بالتوازي مع الإرسال للمطبخ (Saqr 2026-11-26): sending does not lock the screen; payment waits for it only before its own send
   const sendingRef = useRef<Promise<unknown> | null>(null);
   const afterCustomer = useRef<"send" | "pay" | null>(null);
@@ -986,7 +1005,10 @@ export default function Register() {
       const who = await approveDiscount(pct, what, reason);
       if (!who) return;
       await run(() => setBillDiscount(db, check.id, d, reason, who.id));
-    } else await run(() => setBillDiscount(db, check.id, null, null, null));
+    } else {
+      if (isCustomerDiscount(check)) custRemoved.current.add(custKey); // شاله الكاشير: ما يرجعش لحاله على الشيك ده
+      await run(() => setBillDiscount(db, check.id, null, null, null));
+    }
     setDlg(null);
   };
   /** كود مكافأة الاستطلاع: one use, before it expires; the discount needs no manager PIN (the restaurant set it) */

@@ -591,6 +591,9 @@ export interface Customer extends TenantRow {
   creditOn?: boolean;
   /** حد الآجل: the most he may owe; null = no limit */
   creditLimit?: Units | null;
+  /** خصم دائم (Saqr 2026-12-31, 0156): basis points off every bill, capped per bill at discountCap (null = no cap) */
+  discountBp?: number | null;
+  discountCap?: Units | null;
 }
 
 /* ───────────── Settings & audit ───────────── */

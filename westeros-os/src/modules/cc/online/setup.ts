@@ -385,6 +385,8 @@ export interface OnlineHello {
   pointValue?: number;
   tier?: { name: { ar: string; en: string }; color?: string; perks?: { ar: string; en: string }[] } | null;
   next?: { tier: { name: { ar: string; en: string } }; missing: number } | null;
+  /** خصم دائم من كرت الزبون (Saqr 2026-12-31) */
+  discount?: { bp: number; cap: number | null } | null;
 }
 /** أرقام المبيعات للموقع (Saqr 2026-12-26): «الأكثر طلباً»، «ترند»، و«يطلب عادة» من الأصناف اللي بتتطلب مع بعض */
 export interface MenuStats { pop: Record<string, number>; trend: string[]; pairs: [string, string, number][] }
@@ -438,7 +440,7 @@ export async function onlineHello(repo: Repo, slug: string, phone: string): Prom
   const tiers = ([...((lp as unknown as { tiers?: { name: { ar: string; en: string }; minPoints: number; color?: string; perks?: { ar: string; en: string }[] }[] })?.tiers ?? [])]).sort((a, b) => a.minPoints - b.minPoints);
   const tier = [...tiers].reverse().find((t) => t.minPoints <= lifetime) ?? null;
   const nx = tiers.find((t) => t.minPoints > lifetime);
-  return { known: true, firstName: (c.name ?? "").trim().split(/\s+/)[0], points, lifetime, pointValue: (lp as unknown as { pointValue?: number })?.pointValue ?? 25000, tier, next: nx ? { tier: nx, missing: nx.minPoints - lifetime } : null };
+  return { known: true, firstName: (c.name ?? "").trim().split(/\s+/)[0], points, lifetime, pointValue: (lp as unknown as { pointValue?: number })?.pointValue ?? 25000, discount: c.discountBp ? { bp: c.discountBp, cap: c.discountCap ?? null } : null, tier, next: nx ? { tier: nx, missing: nx.minPoints - lifetime } : null };
 }
 
 /* ── الأونلاين قناة بيع لحالها (Saqr 2026-12-19): قناة «أونلاين» لكل نوع شغال، مخفية من قايمة الكاشير، بتاخد مستوى

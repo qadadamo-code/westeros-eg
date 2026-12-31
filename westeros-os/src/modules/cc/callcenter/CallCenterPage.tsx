@@ -3,6 +3,7 @@
  * المنطقة والرسوم والفرع (أو الفرع يدوي)، توصيل أو استلام، المنيو بأسعار قناة التوصيل، ملخص الطلب بالرسوم والإجمالي
  * والدفع المتوقع والملاحظات، و«ابعت للفرع» بيبعته لكاشير الفرع ومطبخه. من غير دفع ولا وردية ولا درج ولا فواتير.
  */
+import { applyCustomerDiscount } from "@/modules/pos/customerDiscount";
 import { modText } from "@/lib/modCount";
 import { useEffect, useMemo, useState } from "react";
 import { Bike, Headset, Minus, Phone, Plus, RotateCcw, Send, ShoppingBag, Store, Trash2, UserRound } from "lucide-react";
@@ -132,6 +133,7 @@ export default function CallCenterPage() {
         deliveryFee: fee, delivery: mode === "delivery" ? cust.delivery : null, pickupAt: mode === "pickup" ? cust.pickupAt : null, source: "phone", channelId: channel?.id ?? null, driverId: null,
       });
       for (const l of lines) await addLine(db, { orderId: order.id, checkId: check.id, items: [], tableId: null }, { item: l.item, modifiers: l.modifiers, qty: l.qty, notes: l.notes, seat: null, course: 1, separate: true }, menu.cats, menu.items);
+      await applyCustomerDiscount(db, check.id, cust.customer).catch(() => false);
       const t = await loadTicket(db, check.id);
       if (t) {
         const note = [`كول سنتر (${staff?.name ?? ""})`, pay ? `الدفع المتوقع: ${pay.name}` : "", notes.trim()].filter(Boolean).join(" · ");

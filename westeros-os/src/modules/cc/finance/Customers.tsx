@@ -118,7 +118,7 @@ export default function Customers() {
           <thead><tr className="text-[12.5px] text-muted">{["الزبون", "التليفون", "العنوان", "الزيارات", "المشتريات", "آخر زيارة", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i === 3 || i === 4 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
           <tbody>{list.slice(0, 500).map((c) => (
             <tr key={c.id} className="border-t border-line/60">
-              <td className="px-3 py-2"><div className="font-semibold">{c.name}<TierCrown customer={c} />{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
+              <td className="px-3 py-2"><div className="font-semibold">{c.name}<TierCrown customer={c} />{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}{c.discountBp ? <span className="ms-2 rounded-full bg-brass/15 px-2 text-[11.5px] font-bold text-brass">خصم {c.discountBp / 100}%{c.discountCap ? ` · حد ${fmt(c.discountCap)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
               <td className="num px-3 py-2" dir="ltr">{c.phone}</td>
               <td className="max-w-[260px] truncate px-3 py-2 text-muted">{[c.addresses?.[0]?.area, c.addresses?.[0]?.address].filter(Boolean).join(" · ") || "—"}</td>
               <td className="num px-3 py-2 text-end">{c.visits || "—"}</td>
@@ -157,6 +157,10 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
   const [creditOn, setCreditOn] = useState(!!row?.creditOn);
   const [limit, setLimit] = useState(row?.creditLimit != null ? toText(row.creditLimit) : "");
   const [owed, setOwed] = useState<number | null>(null);
+  // خصم دائم (Saqr 2026-12-31): نسبة على كل فاتورة + حد أقصى بالجنيه للفاتورة
+  const [discPct, setDiscPct] = useState(row?.discountBp ? String(row.discountBp / 100) : "");
+  const [discCap, setDiscCap] = useState(row?.discountCap ? toText(row.discountCap) : "");
+  const discBp = Math.round(Math.min(100, Math.max(0, Number(discPct.replace(",", ".")) || 0)) * 100);
   useEffect(() => { if (row) void owedBy(db, row.id).then(setOwed).catch(() => undefined); }, [db, row]);
   const set = (p: Partial<Form>) => setF({ ...f, ...p });
   const phone = digits(f.phone);
@@ -165,7 +169,7 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
   const save = async () => {
     setBusy(true);
     const addresses = addrs.map((a) => ({ ...a, address: a.address.trim(), area: a.area.trim(), notes: a.notes.trim() })).filter((a) => a.address || a.area);
-    const fields = { name: f.name.trim(), phone, email: f.email.trim() || null, birthday: f.birthday || null, gender: f.gender || null, tags: tagsOf(f.tags), notes: f.notes.trim(), addresses, creditOn, creditLimit: creditOn && limit.trim() ? fromText(limit) : null };
+    const fields = { name: f.name.trim(), phone, email: f.email.trim() || null, birthday: f.birthday || null, gender: f.gender || null, tags: tagsOf(f.tags), notes: f.notes.trim(), addresses, creditOn, creditLimit: creditOn && limit.trim() ? fromText(limit) : null, ...(discBp || row?.discountBp ? { discountBp: discBp || null, discountCap: discBp && discCap.trim() ? fromText(discCap) : null } : {}) };
     try {
       const saved = row ? await db.update("customers", row.id, fields) : await db.insert("customers", { ...fields, visits: 0, lastVisitAt: null, totalSpent: 0, loyaltyPoints: 0 });
       // فتح حساب للزبون في شجرة الحسابات تحت العملاء
@@ -204,6 +208,13 @@ function CustomerDialog({ row, all, onClose }: { row: Customer | null; all: Cust
             <Input label="حد الآجل (ج.م)" dir="ltr" inputMode="decimal" placeholder="بدون حد" value={limit} onChange={(e) => setLimit(e.target.value)} hint="أقصى مبلغ يكون عليه. لو الفاتورة هتعديه الكاشير يرفض." />
             {owed != null ? <div className="grid content-end gap-1 text-[14px]"><span className="text-muted">عليه دلوقتي</span><b className="num text-[18px]" dir="ltr">{fmt(owed, "0.00")}</b></div> : null}
           </div> : row?.creditOn && owed ? <p className="text-[13px] font-semibold text-warning">عليه {fmt(owed)} ج.م. حسابه هيفضل لحد ما يسدد، بس مش هيتباعله آجل جديد.</p> : null}
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line p-3 sm:col-span-2">
+          <span className="text-[14px] font-bold">خصم دائم</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input label="نسبة الخصم %" dir="ltr" inputMode="decimal" placeholder="بدون خصم" value={discPct} onChange={(e) => setDiscPct(e.target.value)} hint="بتنزل لحالها على فاتورته في الكاشير والكول سنتر والموقع." />
+            <Input label="حد أقصى للخصم بالفاتورة (ج.م)" dir="ltr" inputMode="decimal" placeholder="بدون حد" value={discCap} disabled={!discBp} onChange={(e) => setDiscCap(e.target.value)} hint="لو النسبة طلعت أكتر، بينزل الحد بس." />
+          </div>
         </div>
         {row ? <p className="text-[13px] text-muted sm:col-span-2">زيارات {row.visits || 0} · مشتريات {fmt(row.totalSpent, "0.00")}{row.lastVisitAt ? ` · آخر زيارة ${day(row.lastVisitAt)}` : ""}</p> : null}
       </div>

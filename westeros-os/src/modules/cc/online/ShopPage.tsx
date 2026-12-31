@@ -2084,6 +2084,12 @@ function Checkout(p: {
               </div>
             )}
             <PointsBar h={hello} t={t} lang={lang} money={money} />
+            {hello?.known && hello.discount?.bp ? (
+              <p className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3 text-[13.5px]">
+                <Gift className="size-4" style={{ color: "var(--sf-brass)" }} />
+                <span>{t("خصمك الدائم", "Your standing discount")} <b className="num">{hello.discount.bp / 100}%</b>{hello.discount.cap ? <span className="text-muted"> ({t("لحد", "up to")} {money(hello.discount.cap)})</span> : null} {t("بينزل على فاتورتك لما الفرع يقبل الطلب", "is taken off when the branch accepts your order")}</span>
+              </p>
+            ) : null}
 
             {o.later !== false && !dine ? (
               <div className="grid gap-2">
