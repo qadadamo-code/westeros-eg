@@ -12,7 +12,7 @@ import { Lock, LogOut, Share2, ShoppingBag, Users, X } from "lucide-react";
 import type { Repo } from "@/data/repo";
 import type { MenuItem, Modifier } from "@/data/types";
 import { loadJSON, saveJSON } from "@/lib/storage";
-import { Button, Dialog, Input } from "@/ui";
+import { Button, Dialog } from "@/ui";
 import { groupClose, groupGet, groupOpen, groupPut, onlineStatus, unitPrice, type GroupCart, type GroupLine, type OnlineStage } from "./setup";
 import { nmL, openWhatsApp, type Lang } from "./shopKit";
 
@@ -262,7 +262,8 @@ export function useGroupCart(p: {
         <button type="button" onClick={() => { set(null); setData(null); }} aria-label={t("قفل", "Close")} className="grid size-8 place-items-center"><X className="size-4" /></button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 rounded-xl px-3 py-2 text-white shadow-sf" style={{ background: "linear-gradient(135deg, var(--sf-brass), color-mix(in srgb, var(--sf-brass) 60%, #000))" }} data-group-bar>
+      <div className="grid gap-1.5 rounded-xl px-3 py-2 text-white shadow-sf" style={{ background: "linear-gradient(135deg, var(--sf-brass), color-mix(in srgb, var(--sf-brass) 60%, #000))" }} data-group-bar>
+      <div className="flex items-center gap-2">
         <Users className="size-5 shrink-0" />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-[13.5px] font-black">{t(`طلب جماعي مع ${hostName}`, `Group order with ${hostName}`)}</span>
@@ -275,7 +276,7 @@ export function useGroupCart(p: {
         ) : (
           <button type="button" onClick={() => setFull(true)} className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-white/20 px-2.5 text-[12px] font-bold"><ShoppingBag className="size-3.5" />{t("السلة الكاملة", "Full cart")}</button>
         )}
-        {orderId ? null : <button type="button" onClick={() => void leave()} aria-label={t("اطلع من الطلب الجماعي", "Leave the group order")} className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20"><LogOut className="size-4" /></button>}
+        {orderId ? null : <button type="button" onClick={() => void leave()} className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-white/20 px-2.5 text-[12px] font-bold"><LogOut className="size-3.5" />{t("ترك المجموعة", "Leave")}</button>}
         <Dialog open={full} onClose={() => setFull(false)} title={t(`السلة الكاملة · طلب ${hostName}`, `Full cart · ${hostName}'s order`)} size="md">
           <div className="grid gap-2 text-ink" dir={lang === "en" ? "ltr" : "rtl"}>
             {people.length ? list : <p className="text-[13px] text-muted">{t("لسه محدش ضاف حاجة", "Nothing added yet")}</p>}
@@ -284,10 +285,15 @@ export function useGroupCart(p: {
           </div>
         </Dialog>
       </div>
+      {/* اسم المشارك في نفس الشريط (Saqr 2026-12-31) */}
+      {!locked && !orderId && !closed ? (
+        <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder={t("اكتب اسمك", "Your name")} aria-label={t("اسمك", "Your name")}
+          className="h-9 w-full rounded-lg border-0 bg-white/90 px-3 text-[14px] font-semibold text-ink placeholder:text-muted outline-none" />
+      ) : null}
+      </div>
     );
-    if (!locked && !orderId && !closed) panel = (
+    if (!locked && !orderId && !closed && msg) panel = (
       <div className="grid gap-2 rounded-2xl border border-brass/50 bg-brass/10 p-3">
-        <Input label={t("اسمك", "Your name")} value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} />
         <p className="text-[12.5px] text-muted">{t("اختار أكلك من المنيو، وهو بيوصل لصاحب الطلب أول بأول. هو اللي بيأكد ويدفع.", "Pick your food; it reaches the host live. The host places and pays.")}</p>
         {msg ? <p className="text-[12.5px] font-semibold text-danger">{msg}</p> : null}
       </div>
