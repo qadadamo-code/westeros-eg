@@ -58,17 +58,18 @@ export function LabelDialog({ batch, onClose, justSaved }: { batch: MfgBatch | n
     setBusy(true);
     const outs = all ? batch.outputs : [output];
     const ns = outs.map(copiesOf);
+    const hs = outs.map((o) => (auto ? holds(o) : null));
     try {
       const codes = outs.map((o) => products.find((p) => p.id === o.productId)?.code);
       if (bt) {
-        const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes };
+        const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes, holds: hs };
         await btSend(await stickerBytesAny(payload), bt);
         toast({ title: L(`اتبعتت ${ns.reduce((a, n) => a + n, 0)} ستيكر لطابعة البلوتوث`, "Sent to the Bluetooth printer"), tone: "success", duration: 2000 });
       } else if (station) {
-        const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes };
+        const payload: StickerPayload = { batch: { number: batch.number, madeAt: batch.madeAt, chefName: batch.chefName, chefCode: batch.chefCode }, outputs: outs, size, copies: ns, codes, holds: hs };
         await queuePrint(db, { printer: station, kind: "sticker", payload: payload as unknown as Record<string, unknown> }, staff?.id ?? null, pset);
         toast({ title: L(`اتبعتت ${ns.reduce((a, n) => a + n, 0)} ستيكر لـ ${station.name}`, `Sent to ${station.name}`), tone: "success", duration: 2000 });
-      } else await printLabels(batch, outs, size, ns, shift, codes);
+      } else await printLabels(batch, outs, size, ns, shift, codes, hs);
       await countLabels(db, batch.id, ns.reduce((a, n) => a + n, 0));
     } catch (e) {
       toast({ tone: "error", title: L("تعذر الطباعة", "Could not print"), description: e instanceof Error ? e.message : String(e) });
@@ -177,7 +178,7 @@ export function LabelDialog({ batch, onClose, justSaved }: { batch: MfgBatch | n
         </div>
         <div className="grid place-items-center rounded-2xl bg-surface-3 p-4">
           <div className="shadow-sf ring-1 ring-black/10">
-            <BatchLabel batch={batch} output={output} size={size} index={1} of={copies} />
+            <BatchLabel batch={batch} output={output} size={size} index={1} of={copies} holds={auto ? holds(output) : null} />
           </div>
         </div>
       </div>

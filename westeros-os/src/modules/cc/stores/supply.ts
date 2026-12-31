@@ -253,7 +253,10 @@ export function matchScan(req: StockRequest, scanned: Record<string, string[]>, 
   // one sticker = one storage unit of the product; without كمية وحدة التخزين one sticker is the whole batch
   const holds = ctx.productByItem.get(line.itemId)?.storageQty;
   const whole = out.unit === "pc" ? out.count ?? 0 : out.weightKg ?? 0;
-  const qty = holds && holds > 0 ? holds : whole;
+  // the last sticker of the batch carries the remainder (Saqr 2026-12-31: each sticker shows its own share)
+  const n = holds && holds > 0 ? Math.max(1, Math.ceil(whole / holds - 1e-9)) : 1;
+  const idx = Number(s.index);
+  const qty = holds && holds > 0 ? (n > 1 && idx === n ? Math.round((whole - holds * (n - 1)) * 1000) / 1000 : Math.min(holds, whole || holds)) : whole;
   return { itemId: line.itemId, key, qty: Math.min(qty || left(line), left(line)) };
 }
 

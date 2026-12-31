@@ -46,6 +46,19 @@ export function labelCopies(output: Pick<MfgBatchOutput, "unit" | "count" | "wei
   if (!storageQty || storageQty <= 0 || made <= 0) return 1;
   return Math.max(1, Math.ceil(made / storageQty - 1e-9));
 }
+/**
+ * كمية الستيكر الواحد (Saqr 2026-12-31 «التشغيلة بتوزعش الوزن ع الستيكرات»): each sticker carries its own share, not the
+ * whole batch: one storage unit each and the remainder on the last one; without a storage quantity the batch is split evenly.
+ */
+export function stickerQty(output: Pick<MfgBatchOutput, "unit" | "count" | "weightKg">, index?: number, of?: number, holds?: number | null): number {
+  const made = output.unit === "pc" ? output.count ?? 0 : output.weightKg ?? 0;
+  if (!of || of <= 1 || !index) return made;
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  if (holds && holds > 0 && holds * (of - 1) < made) return r(index < of ? holds : made - holds * (of - 1));
+  return r(made / of);
+}
+export const stickerQtyText = (output: Pick<MfgBatchOutput, "unit" | "count" | "weightKg">, index?: number, of?: number, holds?: number | null) =>
+  `${stickerQty(output, index, of, holds)} ${output.unit === "pc" ? "قطعة" : "كجم"}`;
 export const saveLabelSize = (id: string) => {
   try {
     localStorage.setItem(SIZE_KEY, id);
@@ -102,11 +115,11 @@ export function stickerBox(size: LabelSize, mm: (n: number) => string, fit?: boo
 }
 
 /** Sized in millimetres; all type scales with the label height so the three sizes share one layout. */
-export function BatchLabel({ batch, output, size, index, of, fit, shift, productCode }: { batch: LabelBatch; output: MfgBatchOutput; size: LabelSize; index?: number; of?: number; fit?: boolean; shift?: LabelShift; productCode?: string }) {
+export function BatchLabel({ batch, output, size, index, of, fit, shift, productCode, holds }: { batch: LabelBatch; output: MfgBatchOutput; size: LabelSize; index?: number; of?: number; fit?: boolean; shift?: LabelShift; productCode?: string; holds?: number | null }) {
   // on paper (`fit`) every length is a share of the page (--lw: the widest the sticker can be inside it), so the sticker fills the label whatever paper size the printer driver reports
   const mm = stickerMm(size, fit);
   const qr = qrMatrix(batchLink(batch.number, productCode && index ? { product: productCode, index } : undefined), "L");
-  const qty = output.unit === "pc" ? `${output.count ?? 0} قطعة` : `${Math.round((output.weightKg ?? 0) * 1000) / 1000} كجم`;
+  const qty = stickerQtyText(output, index, of, holds);
   // `big`: the lines read from a distance (dates, quantity) take the larger type; the chef's name keeps the small one
   const Line = ({ k, v, bold, big }: { k: string; v: ReactNode; bold?: boolean; big?: boolean }) => (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: mm(1.2), fontSize: mm(big ? 3.3 : 2.55), lineHeight: big ? 1.12 : 1.25 }}>
@@ -150,9 +163,9 @@ export function BatchLabel({ batch, output, size, index, of, fit, shift, product
 const ROOT_ID = "ws-label-root";
 
 /** Prints the stickers of each product of the batch (`copies`: one number for all, or one per product) through the browser's print dialog. */
-export function printLabels(batch: LabelBatch, outputs: MfgBatchOutput[], size: LabelSize, copies: number | number[], shift: LabelShift = savedLabelShift(), productCodes?: (string | undefined)[]): Promise<void> {
+export function printLabels(batch: LabelBatch, outputs: MfgBatchOutput[], size: LabelSize, copies: number | number[], shift: LabelShift = savedLabelShift(), productCodes?: (string | undefined)[], holds?: (number | null | undefined)[]): Promise<void> {
   const nOf = (oi: number) => Math.max(1, Math.min(200, Math.round(Array.isArray(copies) ? copies[oi] ?? 1 : copies)));
-  return printStickers(size, outputs.flatMap((o, oi) => Array.from({ length: nOf(oi) }, (_, i) => <BatchLabel key={`${oi}-${i}`} batch={batch} output={o} size={size} index={i + 1} of={nOf(oi)} fit shift={shift} productCode={productCodes?.[oi]} />)));
+  return printStickers(size, outputs.flatMap((o, oi) => Array.from({ length: nOf(oi) }, (_, i) => <BatchLabel key={`${oi}-${i}`} batch={batch} output={o} size={size} index={i + 1} of={nOf(oi)} fit shift={shift} productCode={productCodes?.[oi]} holds={holds?.[oi]} />)));
 }
 
 /** Prints one sticker per page (each one drawn with `fit`) through the browser's print dialog. */

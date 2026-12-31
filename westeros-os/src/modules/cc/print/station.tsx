@@ -54,6 +54,8 @@ export interface StickerPayload {
   size: LabelSize;
   copies: number[];
   codes: (string | undefined)[];
+  /** what one storage unit holds per product: each sticker shows its own share */
+  holds?: (number | null | undefined)[];
 }
 /** ستيكرات الأعمال اليومية (Saqr 2026-12-10): one entry per printed sticker */
 export interface DailyPayload { daily: DailySticker[]; size: LabelSize; design: 1 | 2 }
@@ -70,7 +72,7 @@ export async function stickerBytes(p: StickerPayload | DailyPayload): Promise<Ui
   for (let oi = 0; oi < p.outputs.length; oi++) {
     const of = Math.max(1, Math.min(200, p.copies[oi] ?? 1));
     for (let i = 1; i <= of; i++) {
-      const c = await nodeToCanvas(<BatchLabel batch={p.batch} output={p.outputs[oi]} size={p.size} index={i} of={of} productCode={p.codes[oi]} />, labelDots(p.size.w));
+      const c = await nodeToCanvas(<BatchLabel batch={p.batch} output={p.outputs[oi]} size={p.size} index={i} of={of} productCode={p.codes[oi]} holds={p.holds?.[oi]} />, labelDots(p.size.w));
       out.push(tspl(mono(c), { wMm: p.size.w, hMm: p.size.h }));
     }
   }
@@ -97,7 +99,7 @@ export async function stickerBytesAny(p: StickerPayload | DailyPayload): Promise
   }
   for (let oi = 0; oi < p.outputs.length; oi++) {
     const of = Math.max(1, Math.min(200, p.copies[oi] ?? 1));
-    for (let i = 1; i <= of; i++) out.push(tspl(mono(drawBatchLabel(p.batch, p.outputs[oi], p.size, i, of, p.codes[oi])), { wMm: p.size.w, hMm: p.size.h }));
+    for (let i = 1; i <= of; i++) out.push(tspl(mono(drawBatchLabel(p.batch, p.outputs[oi], p.size, i, of, p.codes[oi], p.holds?.[oi])), { wMm: p.size.w, hMm: p.size.h }));
   }
   return out;
 }

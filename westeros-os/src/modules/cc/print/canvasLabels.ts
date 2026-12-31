@@ -5,7 +5,7 @@
  */
 import type { MfgBatchOutput } from "@/data/types";
 import { qrMatrix } from "@/lib/receipt/qr";
-import { batchLink, d2, t2, TEMP, type LabelBatch, type LabelSize } from "@/modules/production/Label";
+import { batchLink, d2, stickerQtyText, t2, TEMP, type LabelBatch, type LabelSize } from "@/modules/production/Label";
 import type { DailySticker } from "@/modules/kitchen/daily/DailyLabel";
 import { dayName, dm, hm, lifeText } from "@/modules/kitchen/daily/model";
 
@@ -76,7 +76,7 @@ function wrap(x: Ctx, s: string, mm: number, weight: number, max: number, lines:
 }
 
 /** the batch sticker (same layout as BatchLabel) */
-export function drawBatchLabel(batch: LabelBatch, output: MfgBatchOutput, size: LabelSize, index: number, of: number, productCode?: string): HTMLCanvasElement {
+export function drawBatchLabel(batch: LabelBatch, output: MfgBatchOutput, size: LabelSize, index: number, of: number, productCode?: string, holds?: number | null): HTMLCanvasElement {
   const { c, x } = sheet(size);
   const u = size.h / 40;
   const padX = 2 * u, padY = 1.2 * u;
@@ -113,7 +113,7 @@ export function drawBatchLabel(batch: LabelBatch, output: MfgBatchOutput, size: 
   x.fill(new Path2D(qr.path));
   x.restore();
   const colL = L + qrMm + 2 * u;
-  const qty = output.unit === "pc" ? `${output.count ?? 0} قطعة` : `${Math.round((output.weightKg ?? 0) * 1000) / 1000} كجم`;
+  const qty = stickerQtyText(output, index, of, holds);
   const rows: [string, string, boolean][] = [
     ["إنتاج", `${d2(batch.madeAt)} ${t2(batch.madeAt)}`, true],
     ["انتهاء", d2(output.expiresAt), true],
