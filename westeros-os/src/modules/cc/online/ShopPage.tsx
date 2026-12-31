@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useRepo } from "@/data/hooks";
 import { splitKey, useGroupCart, type GroupSplit } from "./GroupCart";
+import { UpdateWatch } from "@/shell/UpdateWatch";
 import { ByoSheet } from "./ByoSheet";
 import { ClubView } from "./Club";
 import { LayerArt, byoAccent } from "./ByoArt";
@@ -611,6 +612,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
       <div ref={barRef} className="sticky z-20 border-b border-line bg-surface" style={{ top: redH }}>
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-2">
           {group.bar}
+          <UpdateWatch />
           <div className="flex items-center gap-3">
             <span className="relative flex shrink-0"><Logo o={o} shop={shop} lang={lang} />{season ? <SeasonHat k={season.key} w={64} shape="circle" /> : null}</span>
             {/* اسم النشاط كبير وواضح وفي نص المسافة فوق وتحت (Saqr 2026-12-29) */}

@@ -94,7 +94,9 @@ export function useGroupCart(p: {
   // سلة كل واحد (وصاحب الطلب كمان) بتنزل في السلة المشتركة وهو بيعدّلها، لحد ما صاحب الطلب يقفل
   const sent = useRef("");
   const mine: GroupLine[] = useMemo(() => p.lines.filter((l) => !l.gone && !l.who).map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })), [p.lines]);
-  const myName = st?.host ? p.myName || t("صاحب الطلب", "Host") : name.trim();
+  // المشارك بيضيف على طول من غير ما يستنى اسمه (Saqr 2026-12-31): لو ما كتبش اسم بيظهر «ضيف ١٢»
+  const guest = useMemo(() => `${t("ضيف", "Guest")} ${(parseInt(me.slice(0, 4), 16) % 90) + 10}`, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myName = st?.host ? p.myName || t("صاحب الطلب", "Host") : name.trim() || guest;
   useEffect(() => {
     if (!st || !usable || !myName || closed || locked || st.merged) return;
     const body = JSON.stringify([myName, mine]);
@@ -265,7 +267,7 @@ export function useGroupCart(p: {
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-[13.5px] font-black">{t(`طلب جماعي مع ${hostName}`, `Group order with ${hostName}`)}</span>
           <span className="block truncate text-[11.5px] opacity-90">
-            {orderId ? stageTxt : locked ? <><Lock className="inline size-3" /> {t("صاحب الطلب قفل الطلب وبيأكده", "The host locked the order and is placing it")}</> : name.trim() ? t(`أصنافك (${myCount}) بتوصل أول بأول`, `Your items (${myCount}) go in live`) : t("اكتب اسمك تحت عشان طلبك يوصل", "Enter your name below so your items go in")}
+            {orderId ? stageTxt : locked ? <><Lock className="inline size-3" /> {t("صاحب الطلب قفل الطلب وبيأكده", "The host locked the order and is placing it")}</> : t(`أصنافك (${myCount}) بتوصل أول بأول`, `Your items (${myCount}) go in live`)}
           </span>
         </span>
         {orderId ? (

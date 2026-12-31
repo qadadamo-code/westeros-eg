@@ -79,7 +79,7 @@ export function UpdateWatch() {
       className="fixed inset-x-0 top-[env(safe-area-inset-top)] z-[95] mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-ink shadow-lg"
     >
       <RotateCw className="size-4" />
-      في نسخة جديدة من النظام، اضغط للتحديث
+      في نسخة جديدة، اضغط للتحديث
     </button>
   );
 }
