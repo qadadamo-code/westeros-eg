@@ -1,6 +1,6 @@
 /** المبيعات: ملخص مبيعات اليوم أو الوردية لكل فرع بقيد واحد، وتسوية مستحقات طلبات والفيزا والمحافظ. */
 import type { Db } from "@/data/hooks";
-import type { DeliveryMethod, FinAccount, FinDoc, FinEntry, FinLine } from "@/data/financeTypes";
+import type { DeliveryMethod, FinAccount, FinDoc, FinEntry, FinLine, FinSettingsData } from "@/data/financeTypes";
 import type { Units } from "@/lib/money";
 import { JournalError } from "./journal";
 import { journalContext, postSystem, reverseEntry, type Actor } from "./journalOps";
@@ -223,6 +223,21 @@ export function settlementLines(v: SettlementInput, vatInputId: string): FinLine
   if (v.other && v.otherId) lines.push({ account: v.otherId, debit: v.other, credit: 0, memo: "خصومات تانية في الملخص", ...b });
   lines.push({ account: v.fromId, debit: 0, credit: settlementTotal(v), ...b });
   return lines;
+}
+/**
+ * بيحتاج تسوية؟ (Saqr 2026-12-31): الفلوس لسه ما وصلتش. المحاسب بيحددها من كرت الحساب، والافتراضي: زباين الآجل،
+ * وحساب فيزا تحت التسوية أو ماكينة شركة وسيطة، وحسابات شركات التوصيل والتطبيقات. البنك والخزنة وانستاباي وفودافون كاش
+ * وماكينة البنك المباشر فلوس موجودة، فما بتطلعش في التحصيل.
+ */
+export function awaitsMoney(a: Pick<FinAccount, "id" | "postable" | "active" | "kind" | "system" | "name">, s: Pick<FinSettingsData, "awaiting" | "visaMachines"> & { partners?: { receivableId?: string | null }[] }): boolean {
+  if (!a.postable || !a.active) return false;
+  const set = s.awaiting?.[a.id];
+  if (set != null) return set;
+  if (a.kind === "customer") return true;
+  if (s.partners?.some((p) => p.receivableId === a.id)) return true;
+  const m = (s.visaMachines ?? []).find((x) => x.accountId === a.id);
+  if (m) return m.provider !== "bank";
+  return a.kind === "wallet" && (a.system === "wallet.card" || /فيزا|visa|card|طلبات|talabat/i.test(`${a.name.ar} ${a.name.en}`));
 }
 /** the accounts takings wait on until the money really arrives: wallets, card settlement, delivery companies and customers */
 export const waitingAccounts = <T extends Pick<FinAccount, "postable" | "active" | "kind">>(accounts: T[]) => accounts.filter((a) => a.postable && a.active && (a.kind === "wallet" || a.kind === "customer"));

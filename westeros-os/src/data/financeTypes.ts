@@ -167,6 +167,8 @@ export interface FinSettingsData {
   partners?: import("@/modules/cc/partners/model").Partner[];
   /** ماكينات الفيزا (Saqr 2026-12-11), see modules/cc/finance/visa */
   visaMachines?: import("@/modules/cc/finance/visa").VisaMachine[];
+  /** «فلوسه بتوصل لاحقاً (بيحتاج تسوية)» per account id (Saqr 2026-12-31); unset = the default of awaitsMoney */
+  awaiting?: Record<string, boolean>;
 }
 
 /** طريقة دفع: اسمها، نوعها في الكاشير (للبيع)، والخزينة أو البنك اللي فلوسها بتروح له، ومفعلة ولا لأ */

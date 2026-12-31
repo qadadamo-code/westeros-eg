@@ -9,7 +9,8 @@ import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, MenuItem, MenuSeparator, Popover, Select, Switch, Textarea, useToast } from "@/ui";
 import { ExcelImport } from "../catalog/Import";
 import { ExportButton, ReadOnly } from "../ui";
-import { IMPORT_FIELDS, importAccounts, loadDefaultChart, mergeAccounts, moveAccount, removeAccount, saveAccount, twinOf, type AccountFields } from "./ops";
+import { IMPORT_FIELDS, importAccounts, loadDefaultChart, mergeAccounts, moveAccount, removeAccount, saveAccount, saveSettings, twinOf, type AccountFields } from "./ops";
+import { awaitsMoney } from "./sales";
 import Ledger from "./Ledger";
 import { useFinPerms } from "./perms";
 import { balanceOf, CASHFLOWS, deleteProblem, duplicateOf, isDebit, KINDS, MAX_LEVEL, movement, moveProblem, nextCode, rollup, typeInfo, TYPES, usageOf } from "./tree";
@@ -221,9 +222,17 @@ function AccountDialog({ fin, row, parent: firstParent, onClose }: { fin: Fin; r
     ...(d.postable ? { currency: d.currency || null } : {}),
   };
   const level = parent ? fin.ix.level(parent.code) + 1 : 1;
+  // «فلوسه بتوصل لاحقاً» (Saqr 2026-12-31): بيطلع في التحصيل والتسويات ولا لأ
+  const moneyKind = d.kind === "wallet" || d.kind === "bank" || d.kind === "customer";
+  const [waits, setWaits] = useState(() => (row ? awaitsMoney({ ...row, postable: true, active: true }, fin.settings) : d.kind === "customer"));
+  const save = async () => {
+    const saved = await saveAccount(db, row, fields);
+    const id = row?.id ?? (saved as { id?: string } | null)?.id;
+    if (id && d.postable && moneyKind) await saveSettings(db, { awaiting: { ...(fin.settings.awaiting ?? {}), [id]: waits } });
+  };
   return (
     <Dialog open onClose={onClose} size="lg" title={row ? `تعديل حساب ${row.code}` : "إضافة حساب"}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.ar.trim() || !d.code.trim() || (!root && !parent)} onClick={() => act(() => saveAccount(db, row, fields), "تم حفظ الحساب")}>حفظ</Button></div>}>
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!d.ar.trim() || !d.code.trim() || (!root && !parent)} onClick={() => act(save, "تم حفظ الحساب")}>حفظ</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         {root ? <ReadOnly label="الحساب الأب">حساب رئيسي</ReadOnly> : row
           ? <ReadOnly label="الحساب الأب">{parent ? `${parent.code} · ${parent.name.ar}` : "—"}<span className="block text-[12px] text-muted">للتغيير استخدم "نقل"</span></ReadOnly>
@@ -244,6 +253,7 @@ function AccountDialog({ fin, row, parent: firstParent, onClose }: { fin: Fin; r
         <Input label="تنبيه لو الرصيد أقل من" dir="ltr" inputMode="decimal" placeholder="بدون" value={d.alertMin} onChange={(e) => setD({ ...d, alertMin: e.target.value })} />
         <Input label="تنبيه لو الرصيد أكبر من" dir="ltr" inputMode="decimal" placeholder="بدون" value={d.alertMax} onChange={(e) => setD({ ...d, alertMax: e.target.value })} />
         <div className="grid gap-2 sm:col-span-2">
+          {d.postable && moneyKind ? <Switch checked={waits} onChange={setWaits} label="فلوسه بتوصل لاحقاً (بيحتاج تسوية)" description={waits ? "بيطلع في «مبالغ تنتظر التحصيل» لحد ما الفلوس توصل وتتسجل التسوية (فيزا شركة وسيطة، طلبات، شركات التوصيل، زباين الآجل)." : "فلوس موجودة فعلاً (بنك، خزنة، انستاباي، فودافون كاش، ماكينة البنك): ما بيطلعش في التحصيل."} /> : null}
           <Switch checked={d.allowManual} onChange={(v) => setD({ ...d, allowManual: v })} label="يقبل قيد يدوي" description="لو مقفول، الحساب يتحرك من السيستم فقط (مثل المخزون)" />
           <Switch checked={d.requireCentre} onChange={(v) => setD({ ...d, requireCentre: v })} label="مركز تكلفة إلزامي" description="القيد على الحساب لا يحفظ بدون مركز تكلفة" />
           {!root && !row?.system ? <Switch checked={d.active} onChange={(v) => setD({ ...d, active: v })} label="نشط" description="الموقوف يختفي من قوائم الاختيار ويبقى في التقارير" /> : null}

@@ -10,7 +10,7 @@ import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Swit
 import { fmtDay } from "../lib";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
-import { cancelDoc, CHANNELS, PAY_KEYS, postSalesDay, postSettlement, SALES_DAY, salesOf, salesProblem, salesTotals, SETTLEMENT, settlementOf, settlementProblem, settlementTotal, waitingAccounts, type SalesDeliveryFee, type SalesInput, type SettlementInput } from "./sales";
+import { cancelDoc, CHANNELS, PAY_KEYS, postSalesDay, postSettlement, SALES_DAY, salesOf, salesProblem, salesTotals, SETTLEMENT, settlementOf, settlementProblem, settlementTotal, awaitsMoney, type SalesDeliveryFee, type SalesInput, type SettlementInput } from "./sales";
 import { deliveryRecon } from "./analysis";
 import { DRIVER, feeSplit, methodsOf, onInvoice, shareOf } from "./delivery";
 import { netByCode } from "./statements";
@@ -36,7 +36,7 @@ export default function Sales() {
   const [view, setView] = useState<FinEntry | null>(null);
   const inRange = (d: FinDoc) => (!period.from || (d.date ?? "") >= period.from) && (!period.to || (d.date ?? "") <= period.to) && (!branch || d.branchId === branch);
   const settlements = useMemo(() => docs.filter((d) => d.kind === SETTLEMENT && inRange(d)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs, period, branch]);
-  const waiting = useMemo(() => { const net = netByCode(fin.accounts, fin.entries, {}); return waitingAccounts(fin.ix.ordered()).map((a) => ({ a, bal: net.get(a.code) ?? 0 })).filter((x) => x.bal); }, [fin.accounts, fin.entries, fin.ix]);
+  const waiting = useMemo(() => { const net = netByCode(fin.accounts, fin.entries, {}); return fin.ix.ordered().filter((a) => awaitsMoney(a, fin.settings)).map((a) => ({ a, bal: net.get(a.code) ?? 0 })).filter((x) => x.bal); }, [fin.accounts, fin.entries, fin.ix, fin.settings]);
   // التحصيل بيتسجل من مكان واحد (Saqr 2026-12-31): الفيزا من «ماكينات الفيزا»، طلبات وشركات التوصيل من «تسويات الشركات»
   const visaAcc = useMemo(() => new Set((fin.settings.visaMachines ?? []).map((m) => m.accountId).filter(Boolean)), [fin.settings]);
   const partnerAcc = useMemo(() => new Set(((fin.settings as { partners?: { receivableId?: string | null }[] }).partners ?? []).map((x) => x.receivableId).filter(Boolean)), [fin.settings]);
@@ -188,7 +188,7 @@ export function SettleDialog({ fin, fromId, mode: mode0, month: month0, onClose,
   // الفيزا والشركات ليهم صفحاتهم (Saqr 2026-12-31)، إلا لو الحساب جاي مختار من صفحتهم
   const waiting = useMemo(() => {
     const own = new Set([...(fin.settings.visaMachines ?? []).map((m) => m.accountId), ...((fin.settings as { partners?: { receivableId?: string | null }[] }).partners ?? []).map((x) => x.receivableId)].filter(Boolean));
-    return waitingAccounts(fin.ix.ordered()).filter((a) => a.id === fromId || !own.has(a.id));
+    return fin.ix.ordered().filter((a) => a.id === fromId || (awaitsMoney(a, fin.settings) && !own.has(a.id)));
   }, [fin.ix, fin.settings, fromId]);
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()).filter((a) => a.kind !== "wallet"), [fin.ix]);
   const net = useMemo(() => netByCode(fin.accounts, fin.entries, {}), [fin.accounts, fin.entries]);

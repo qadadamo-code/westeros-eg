@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { BarChart, Card, StatTile, type Tone } from "@/ui";
 import { advanceBalances, EMPLOYEE, employeeOf, PAYROLL, payrollOf } from "./payroll";
 import { PURCHASE, PURCHASE_RETURN, purchaseOf, SUPPLIER, supplierBook } from "./purchases";
-import { CHANNELS, SALES_DAY, salesOf, waitingAccounts } from "./sales";
+import { CHANNELS, SALES_DAY, salesOf, awaitsMoney } from "./sales";
 import { useFinSections } from "./sections";
 import { incomeStatement, kpis, netByCode } from "./statements";
 import { addMonths, MONEY_KINDS, monthEnd } from "./treasury";
@@ -207,7 +207,7 @@ export function SellingSummary() {
     const diff = days.reduce((s, d) => s + (d.diff || 0), 0);
     const off = days.reduce((s, d) => s + (d.discounts || 0) + (d.returns || 0), 0);
     const at = netByCode(fin.accounts, fin.entries, { to: f.to, branchId: f.branchId });
-    const waiting = waitingAccounts(fin.accounts).map((a) => ({ label: a.name.ar, value: at.get(a.code) ?? 0 })).filter((r) => r.value);
+    const waiting = fin.accounts.filter((a) => awaitsMoney(a, fin.settings)).map((a) => ({ label: a.name.ar, value: at.get(a.code) ?? 0 })).filter((r) => r.value);
     const net = netByCode(fin.accounts, fin.entries, f);
     const channels = [...CHANNELS.map((c) => ({ label: c.label, key: c.key as string })), { label: "رسوم التوصيل", key: "sales.fees" }].map((c) => ({ label: c.label, value: -(net.get(fin.settings.links[c.key] ?? "") ?? 0) })).filter((r) => r.value);
     return { k, days: days.length, orders, diff, off, waiting, channels };
