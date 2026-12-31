@@ -1,0 +1,39 @@
+name: Reset 2027
+
+# Saqr 2026-12-31: clear the trial period before the official start on 2027-01-01 (14:00 Cairo).
+# Dispatch only. mode=inspect prints table sizes and kinds (counts only), mode=dryrun runs the reset inside a
+# transaction and rolls it back, mode=run copies every touched table into schema reset_backup_2027 first, then resets.
+# This log is readable by anyone who can open the repository: print counts only, never table rows.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect | dryrun | run
+        required: true
+        default: inspect
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      MODE: ${{ github.event.inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reset
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          cd westeros-os/supabase/reset
+          case "$MODE" in
+            inspect) psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f inspect.sql ;;
+            dryrun)  psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v commit=0 -f reset.sql ;;
+            run)     psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -v commit=1 -f reset.sql ;;
+            *) echo "unknown mode $MODE"; exit 1 ;;
+          esac
