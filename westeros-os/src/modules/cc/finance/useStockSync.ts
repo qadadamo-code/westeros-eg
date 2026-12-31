@@ -1,5 +1,6 @@
 /** Keeps the journal in step with the warehouses: whenever a stock movement appears, the entries that are missing are posted. */
 import { useEffect, useSyncExternalStore } from "react";
+import { useLocation } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { FINANCE_ON } from "./flag";
@@ -29,11 +30,16 @@ export async function runSync(db: ReturnType<typeof useDb>) {
 
 /** the database lets only these write the journal */
 const WRITERS = new Set(["owner", "admin", "manager", "accountant"]);
+/** شاشات الخدمة (Saqr 2026-12-31 «تعليق كثير في الكاشير»): the runs read every stock movement and journal entry, which froze
+ *  the cashier for seconds at a time; they run on the other screens of a manager's or accountant's app instead */
+const SERVICE = /^\/(pos|kitchen|pass|waiter|floor|host|delivery|driver|drivers|callcenter|orders)(\/|$)/;
+const useOffService = () => !SERVICE.test(useLocation().pathname);
 
 export function useStockSync() {
   const db = useDb();
   const { role } = useSession();
-  const on = FINANCE_ON && (!role || WRITERS.has(role));
+  const off = useOffService();
+  const on = FINANCE_ON && (!role || WRITERS.has(role)) && off;
   const start = useLive("finSettings").data[0]?.data?.startDate ?? null;
   // only the newest movement is watched: downloading every movement on every app open just to count them grew
   // slower each day; a new movement changes this id and starts a run
@@ -75,7 +81,8 @@ export function useShiftSync() {
   const db = useDb();
   const { role } = useSession();
   const actor = useActor();
-  const on = FINANCE_ON && (!role || WRITERS.has(role));
+  const off = useOffService();
+  const on = FINANCE_ON && (!role || WRITERS.has(role)) && off;
   const start = useLive("finSettings").data[0]?.data?.startDate ?? null;
   const closed = useLive("shifts", { where: { status: "closed" } }).data.length;
   // ترحيلات الصناديق المستنية القيد (Saqr 2026-12-08)
