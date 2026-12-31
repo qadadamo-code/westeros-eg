@@ -37,7 +37,6 @@ export default function Sales() {
   const [tab, setTab] = useState<Tab>("days");
   const [period, setPeriod] = useState<Period>(periodOf("month", fin.settings.yearStartMonth));
   const [branch, setBranch] = useViewBranchState();
-  const [add, setAdd] = useState(false);
   const [settle, setSettle] = useState<{ fromId?: string } | null>(null);
   const [show, setShow] = useState<FinDoc | null>(null);
   const [view, setView] = useState<FinEntry | null>(null);
@@ -55,12 +54,11 @@ export default function Sales() {
   }, [days, shifts, period, branch]);
   const sum = rows.filter((r) => r.posted).reduce((s, r) => ({ net: s.net + r.net, vat: s.vat + r.vat, diff: s.diff + r.diff, orders: s.orders + r.orders }), { net: 0, vat: 0, diff: 0, orders: 0 });
   const waiting = useMemo(() => { const net = netByCode(fin.accounts, fin.entries, {}); return waitingAccounts(fin.ix.ordered()).map((a) => ({ a, bal: net.get(a.code) ?? 0 })).filter((x) => x.bal); }, [fin.accounts, fin.entries, fin.ix]);
-  const last = useMemo(() => docs.filter((d) => d.kind === SALES_DAY).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0], [docs]);
   const head = ["رقم", "التاريخ", "الفرع", "الوردية", "الطلبات", "المبيعات بدون ضريبة", "الضريبة", "المحصل", "عجز أو زيادة", "الحالة"];
   const cells = (d: DayRow) => [d.code, fmtDay(d.date), fin.branchName(d.branchId), d.name, d.orders, d.net, d.vat, d.paid, d.diff, d.status] as const;
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المبيعات" value={tab} onChange={setTab} options={[{ value: "days", label: "ملخصات المبيعات" }, { value: "settlements", label: "التسويات" }]} />} actions={<>{can ? <><Button icon={<Plus />} onClick={() => setAdd(true)}>مبيعات يوم</Button><Button variant="secondary" icon={<ArrowLeftRight />} onClick={() => setSettle({})}>تسوية</Button></> : null}<Link to="/finance/sales-invoice"><Button variant="secondary" icon={<FileSpreadsheet />}>فاتورة مبيعات</Button></Link></>}>
+      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المبيعات" value={tab} onChange={setTab} options={[{ value: "days", label: "ملخصات المبيعات" }, { value: "settlements", label: "التسويات" }]} />} actions={<>{can ? <><Button variant="secondary" icon={<ArrowLeftRight />} onClick={() => setSettle({})}>تسوية</Button></> : null}<Link to="/finance/sales-invoice"><Button variant="secondary" icon={<FileSpreadsheet />}>فاتورة مبيعات</Button></Link></>}>
         <PeriodPicker value={period} onChange={setPeriod} startMonth={fin.settings.yearStartMonth} />
         <BranchSelect fin={fin} value={branch} onChange={setBranch} />
       </Toolbar>
@@ -118,7 +116,6 @@ export default function Sales() {
         ) : <Card><EmptyState compact icon={<ArrowLeftRight />} title="لا توجد تسويات في الفترة" body="لما طلبات أو البنك يحول مبيعات الفيزا، سجل المبلغ المستلم والعمولة، والسيستم يقفل المستحق ويسجل العمولة مصروف." /></Card>
       ) : null}
 
-      {add ? <DayDialog fin={fin} last={last} onClose={() => setAdd(false)} onSaved={(d) => { setAdd(false); setShow(d); }} /> : null}
       {settle ? <SettleDialog fin={fin} fromId={settle.fromId} onClose={() => setSettle(null)} onSaved={(d) => { setSettle(null); setTab("settlements"); setShow(d); }} /> : null}
       {show ? <DocView fin={fin} doc={docs.find((d) => d.id === show.id) ?? show} canCancel={perms.has("journal.approve")} onClose={() => setShow(null)} onEntry={(id) => { const e = fin.entries.find((x) => x.id === id); if (e) setView(e); }} /> : null}
       {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
@@ -126,7 +123,8 @@ export default function Sales() {
   );
 }
 
-function DayDialog({ fin, last, onClose, onSaved }: { fin: Fin; last?: FinDoc; onClose: () => void; onSaved: (d: FinDoc) => void }) {
+/** الإدخال اليدوي اتشال من الشاشة (Saqr 2026-12-31): الكاشير بيرحّل كل فاتورة، فمبيعات اليوم اليدوية بتكرر المبيعات */
+export function DayDialog({ fin, last, onClose, onSaved }: { fin: Fin; last?: FinDoc; onClose: () => void; onSaved: (d: FinDoc) => void }) {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
