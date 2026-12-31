@@ -17,6 +17,9 @@ import java.util.zip.GZIPInputStream;
  * 127.0.0.1:17777 that the Westeros web app talks to (/ping, /link, /print), and a loop that claims this branch's
  * print jobs from Supabase and sends them to the network printers by IP (port 9100). Since 1.3 it also reads the
  * ZKTeco fingerprint terminals on the restaurant network (Zk.java) every 3 minutes.
+ *
+ * Saqr 2026-12-31 (standing): every change here is made at the same time in the Windows program
+ * (public/westeros-print-station.bat), so the laptop station always does what the Android one does.
  */
 final class Station {
     static final int PORT = 17777;
