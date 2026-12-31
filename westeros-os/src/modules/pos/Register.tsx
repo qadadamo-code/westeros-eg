@@ -2,6 +2,7 @@
  * The register: menu on one side, the current check on the other (bottom sheet on phones).
  * Keyboard: S search · N new · K send · H hold · P pay · D discount · X split · T transfer · O open checks.
  */
+import { TierCrown } from "@/modules/marketing/TierCrown";
 import { pauseOf, pauseText } from "@/lib/branchPause";
 import { useBoxCashWarn } from "./safeMoves";
 import { channelFor, channelsOf, modeOf, onInBranch, soldOn, taxFor, type SalesChannelDef, priced, channelPrice } from "@/data/channels";
@@ -1290,7 +1291,7 @@ export default function Register() {
         <button type="button" onClick={() => setDlg("customer")} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-start hover:bg-surface-2">
           <UserRound className="size-5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-[15px] font-bold">{customer?.name || L("زبون جديد", "New customer")}</span>{buyer ? <Badge tone="brass" size="sm">{L("موظف", "Staff")}{buyer.profile.pct ? ` · ${buyer.profile.pct}%` : ""}</Badge> : null}</span>
+            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-[15px] font-bold">{customer?.name || L("زبون جديد", "New customer")}</span>{customer && !buyer ? <TierCrown customer={customer} /> : null}{buyer ? <Badge tone="brass" size="sm">{L("موظف", "Staff")}{buyer.profile.pct ? ` · ${buyer.profile.pct}%` : ""}</Badge> : null}</span>
             <span className="num block truncate text-[12.5px] text-muted" dir={customer?.phone ? "ltr" : undefined}>{customer?.phone || L("أضف اسم ورقم الزبون", "Add the customer's name and phone")}</span>
           </span>
         </button>

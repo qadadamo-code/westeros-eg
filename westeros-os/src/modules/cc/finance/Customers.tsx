@@ -1,4 +1,5 @@
 /** الزبائن: بياناتهم، إضافة وتعديل وحذف، واستيراد وتصدير إكسل (المطابقة برقم التليفون)، وتقرير بأكثرهم شراء. */
+import { TierCrown } from "@/modules/marketing/TierCrown";
 import { useEffect, useMemo, useState } from "react";
 import { ContactRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Customer, DeliveryInfo } from "@/data/types";
@@ -117,7 +118,7 @@ export default function Customers() {
           <thead><tr className="text-[12.5px] text-muted">{["الزبون", "التليفون", "العنوان", "الزيارات", "المشتريات", "آخر زيارة", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i === 3 || i === 4 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
           <tbody>{list.slice(0, 500).map((c) => (
             <tr key={c.id} className="border-t border-line/60">
-              <td className="px-3 py-2"><div className="font-semibold">{c.name}{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
+              <td className="px-3 py-2"><div className="font-semibold">{c.name}<TierCrown customer={c} />{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
               <td className="num px-3 py-2" dir="ltr">{c.phone}</td>
               <td className="max-w-[260px] truncate px-3 py-2 text-muted">{[c.addresses?.[0]?.area, c.addresses?.[0]?.address].filter(Boolean).join(" · ") || "—"}</td>
               <td className="num px-3 py-2 text-end">{c.visits || "—"}</td>
