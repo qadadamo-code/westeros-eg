@@ -10,6 +10,7 @@ import { major, type Units } from "@/lib/money";
 import { nowIso } from "@/lib/time";
 import { addLine, loadTicket, openTicket, sendToKitchen, setBillDiscount, setTicketMeta } from "@/modules/pos/ops";
 import { dineInfo, unitPrice, zoneFeeFor } from "./setup";
+import { clientOf } from "@/modules/cc/print/station";
 
 export interface AcceptMenu {
   cats: MenuCategory[];
@@ -54,9 +55,35 @@ export function spotOf(notes: string | null | undefined): { lat: number; lng: nu
 /** طلب دفعه بتحويل (إنستاباي / محفظة / فودافون كاش): الكاشير لازم يشوف الوصل قبل القبول */
 export const isTransfer = (oo: Pick<OnlineOrder, "note" | "receipt">) => !!oo.receipt || /💳 دفع بتحويل/.test(oo.note);
 
+/** طلب واحد بيتقبل مرة واحدة (Saqr 2026-12-31: الكاشير ومساعد الإدخال قبلوه بنفس الوقت واتسجل مرتين):
+ *  the first screen turns «new» into «accepted» on the server in one step; the other is told it was already taken */
+async function claim(db: Db, oo: OnlineOrder, staffId: string | null): Promise<boolean> {
+  const client = clientOf(db);
+  if (!client) {
+    const cur = await db.get("onlineOrders", oo.id);
+    if (cur && cur.status !== "new") return false;
+    await db.update("onlineOrders", oo.id, { status: "accepted", handledBy: staffId, handledAt: nowIso() });
+    return true;
+  }
+  const { data, error } = await client.from("online_orders").update({ status: "accepted", handled_by: staffId, handled_at: nowIso() }).eq("id", oo.id).eq("status", "new").select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
 export async function acceptOnline(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: SalesChannelDef | null; setup: OnlineSetup; staffId: string | null }) {
   const { lines, missed } = rebuildLines(oo, ctx.menu);
   if (!lines.length) throw new Error("ولا صنف من الطلب متاح دلوقتي");
+  if (!(await claim(db, oo, ctx.staffId))) throw new Error("الطلب ده اتقبل من جهاز تاني");
+  try {
+    return await build(db, oo, ctx, lines, missed);
+  } catch (e) {
+    // nothing was opened for it: back to «new» so it can be accepted again
+    await db.update("onlineOrders", oo.id, { status: "new", handledBy: null, handledAt: null }).catch(() => undefined);
+    throw e;
+  }
+}
+
+async function build(db: Db, oo: OnlineOrder, ctx: { menu: AcceptMenu; channel: SalesChannelDef | null; setup: OnlineSetup; staffId: string | null }, lines: ReturnType<typeof rebuildLines>["lines"], missed: number) {
   // الزبون برقمه
   const [found] = await db.list("customers", { where: { phone: oo.customer.phone }, limit: 1 });
   const addr: DeliveryInfo | null = oo.mode === "delivery" && oo.address
