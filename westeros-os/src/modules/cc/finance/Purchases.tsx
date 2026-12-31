@@ -104,7 +104,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
                 <td className={cn("num px-3 py-2 text-end font-semibold", s.open.balance < 0 && "text-ok")} dir="ltr">{fmt(s.open.balance, "—")}</td>
                 <td className={cn("num px-3 py-2 text-end", s.overdue && "text-danger")} dir="ltr">{fmt(s.overdue, "—")}</td>
                 <td className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1">
-                  {can ? <><Button size="sm" variant="soft" onClick={() => setInvoice({ supplierId: s.doc.id })}>فاتورة</Button><Button size="sm" variant="soft" icon={<Banknote />} onClick={() => setPay(s.doc)}>سداد</Button></> : null}
+                  {can ? <><Button size="sm" variant="soft" onClick={() => setInvoice({ supplierId: s.doc.id })}>فاتورة</Button><Button size="sm" variant="soft" icon={<Banknote />} onClick={() => setPay(s.doc)}>سند صرف</Button></> : null}
                   <Statement fin={fin} s={s} />
                   {can ? <Button size="sm" variant="ghost" icon={<Pencil />} aria-label="تعديل" onClick={() => setSupplier(s.doc)} /> : null}
                 </div></td>
@@ -720,7 +720,7 @@ function PayDialog({ fin, supplier, onClose, onSaved }: { fin: Fin; supplier: Su
   /** the cash that clears the whole balance once the tax withheld is counted */
   const full = () => !ac.on && setD({ ...d, amount: toText(Math.round(((balance - input.discount) * (10_000 - input.withholdBp)) / 10_000)) });
   return (
-    <Dialog open onClose={onClose} title={`سداد للمورد: ${supplier.doc.name}`}
+    <Dialog open onClose={onClose} title={`سند صرف للمورد: ${supplier.doc.name}`}
       footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem ? <span className="me-auto text-[13px] font-semibold text-danger">{problem}</span> : <span className="me-auto text-[13px] text-muted">{s.settled > Math.max(balance, 0) ? `يسدد من الرصيد ${fmt(Math.max(balance, 0))}، و${fmt(s.settled - Math.max(balance, 0))} دفعة مقدمة للمورد` : `يسدد من الرصيد ${fmt(s.settled)}، والباقي بعده ${fmt(balance - s.settled)}`}</span>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل</Button></div>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-line p-3 sm:col-span-2"><div className="text-[12.5px] text-muted">الرصيد المستحق للمورد</div><div className="num text-[20px] font-bold" dir="ltr">{fmt(balance)}</div>{supplier.overdue ? <div className="text-[13px] text-danger">منه متأخر {fmt(supplier.overdue)}</div> : null}</div>

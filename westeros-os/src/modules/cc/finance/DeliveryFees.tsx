@@ -14,7 +14,7 @@ import { useFinance } from "./useFinance";
 
 const monthName = (m: string) => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { month: "long", year: "numeric" }).format(new Date(`${m}-15T12:00:00Z`));
 
-export default function DeliveryFees() {
+export default function DeliveryFees({ embedded = false }: { embedded?: boolean } = {}) {
   const fin = useFinance();
   const [span, setSpan] = useState<"3" | "6" | "12">("3");
   const monthly = methodsOf(fin.settings).filter((m) => collectMode(m) === "monthly");
@@ -37,7 +37,7 @@ export default function DeliveryFees() {
     return [...m.values()].sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name, "ar"));
   }, [orders, monthly]);
 
-  if (!monthly.length) return <Card><EmptyState icon={<Bike />} title="مفيش مقدم خدمة برسوم شهرية" body="التقرير ده لمقدمي خدمة التوصيل اللي طريقة تحصيلهم «رسوم شهرية ثابتة» في اعدادات التشغيل > التوصيل." /></Card>;
+  if (!monthly.length) return embedded ? null : <Card><EmptyState icon={<Bike />} title="مفيش مقدم خدمة برسوم شهرية" body="التقرير ده لمقدمي خدمة التوصيل اللي طريقة تحصيلهم «رسوم شهرية ثابتة» في اعدادات التشغيل > التوصيل." /></Card>;
   return (
     <Card>
       <CardHeader icon={<Bike />} title="رسوم التوصيل الشهرية" subtitle="المندوب بيحاسب على الفاتورة كاملة، ونصيب مقدم الخدمة من الرسوم بيتجمع هنا لكل شهر علشان يتصرفله."

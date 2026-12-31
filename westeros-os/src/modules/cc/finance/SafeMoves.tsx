@@ -10,7 +10,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { StaffRequest } from "@/data/types";
 import { major, UNITS_PER_MAJOR, type Units } from "@/lib/money";
 import { printNode } from "@/lib/receipt";
-import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Table, useToast, type Column } from "@/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, Table, useToast, type Column } from "@/ui";
 import { listsOf } from "../lib";
 import { memberCan } from "../perms";
 import { SafeReceiptView } from "@/modules/pos/components/SafeParts";
@@ -33,7 +33,8 @@ export default function SafeMoves() {
   const canPost = memberCan(staff, lists, "pos.safePost");
   const all = useSafeMoves({ branchId: f.branchId });
   const rows = useMemo(() => all.filter((r) => { const d = cairoDay(safeMoveOf(r).at); return (!f.from || d >= f.from) && (!f.to || d <= f.to); }), [all, f]);
-  const [tab, setTab] = useState<"list" | "days">("list");
+  // «ملخص كل يوم» اتشال: الورديات في «تدقيق البيع والورديات» بس (Saqr 2026-12-31)
+  const [tab] = useState<"list" | "days">("list");
   const [recv, setRecv] = useState<StaffRequest | null>(null);
   const [got, setGot] = useState("");
 
@@ -103,7 +104,6 @@ export default function SafeMoves() {
     <div className="grid gap-4">
       {bar}
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented size="sm" label="العرض" value={tab} onChange={(v) => setTab(v as "list" | "days")} options={[{ value: "list", label: "الوصولات" }, { value: "days", label: "ملخص كل يوم" }]} />
         {pending.length ? <Badge tone="warn">{pending.length} وصل في الطريق للخزينة · {fmt(pending.reduce((a, r) => a + safeMoveOf(r).amount, 0) as Units)}</Badge> : null}
       </div>
       {tab === "list" ? (

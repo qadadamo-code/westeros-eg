@@ -31,6 +31,8 @@ import { importTick } from "../importProgress";
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "accounts" | "vouchers" | "prepaid" | "bank";
 const VOUCHER_KINDS: VoucherType[] = ["receipt", "payment", "transfer", "expense"];
+// المصروف بيتسجل من «المصروفات» بس (Saqr 2026-12-31)، فزراير السندات من غيره
+const VOUCHER_BUTTONS: VoucherType[] = ["receipt", "payment", "transfer"];
 const ICON: Record<VoucherType, JSX.Element> = { receipt: <ArrowDownToLine />, payment: <ArrowUpFromLine />, transfer: <ArrowLeftRight />, expense: <Receipt /> };
 
 export function printVoucher(fin: Fin, e: FinEntry) {
@@ -93,7 +95,7 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
 
   return (
     <div className="grid gap-4">
-      <Toolbar lead={onVouchers ? <span className="text-[16px] font-bold">{firstKind === "expense" ? "المصروفات" : "السندات والمصروفات"}</span> : <Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? (onVouchers ? (firstKind === "expense" ? (["expense"] as VoucherType[]) : VOUCHER_KINDS) : (["transfer"] as VoucherType[])).map((t) => <Button key={t} variant={t === "receipt" || firstKind === "expense" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
+      <Toolbar lead={onVouchers ? <span className="text-[16px] font-bold">{firstKind === "expense" ? "المصروفات" : "السندات والمصروفات"}</span> : <Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:h-10" label="الخزينة والبنوك" value={tab} onChange={setTab} options={[{ value: "accounts", label: "الخزائن والبنوك" }, { value: "prepaid", label: "مقدمة ومتكررة" }, { value: "bank", label: "تسوية البنك" }]} />} actions={<>{can ? (onVouchers ? (firstKind === "expense" ? (["expense"] as VoucherType[]) : VOUCHER_BUTTONS) : (["transfer"] as VoucherType[])).map((t) => <Button key={t} variant={t === "receipt" || firstKind === "expense" ? "primary" : "secondary"} icon={ICON[t]} onClick={() => setVoucher({ type: t })}>{t === "transfer" ? "تحويل" : VOUCHER_LABEL[t]}</Button>) : null}</>} />
 
       {tab === "accounts" ? (
         <>

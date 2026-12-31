@@ -2,13 +2,12 @@
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeftRight, FileSpreadsheet, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeftRight, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
 import { fmtDay } from "../lib";
-import { ExportButton } from "../ui";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { cancelDoc, CHANNELS, PAY_KEYS, postSalesDay, postSettlement, SALES_DAY, salesOf, salesProblem, salesTotals, SETTLEMENT, settlementOf, settlementProblem, settlementTotal, waitingAccounts, type SalesDeliveryFee, type SalesInput, type SettlementInput } from "./sales";
@@ -16,16 +15,11 @@ import { deliveryRecon } from "./analysis";
 import { DRIVER, feeSplit, methodsOf, onInvoice, shareOf } from "./delivery";
 import { netByCode } from "./statements";
 import { MONEY_LABEL, monthEnd, moneyAccounts } from "./treasury";
-import { AccountSelect, BranchSelect, Confirm, esc, fmt, fromText, PeriodPicker, periodOf, printDoc, PrintButton, printTable, toText, today, type Period, Toolbar } from "./ui";
+import { AccountSelect, BranchSelect, Confirm, esc, fmt, fromText, PeriodPicker, periodOf, printDoc, PrintButton, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
-import type { Shift } from "@/data/types";
-import type { ZReportU } from "@/modules/pos/sale";
-import { cairoDay } from "./journal";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
 type Tab = "days" | "settlements";
-/** صف بجدول الملخصات: ملخص مبيعات مكتوب، أو وردية كاشير من تقرير Z تبعها (Saqr 2026-12-31: كل الأيام والورديات) */
-interface DayRow { id: string; code: string; date: string; branchId: string | null; name: string; orders: number; net: number; vat: number; paid: number; diff: number; posted: boolean; status: string; doc?: FinDoc; shift?: Shift }
 export type SettleMode = "payment" | "close" | "any";
 
 export default function Sales() {
@@ -34,72 +28,34 @@ export default function Sales() {
   const can = perms.has("vouchers");
   const nav = useNavigate();
   const docs = useLive("finDocs").data;
-  const [tab, setTab] = useState<Tab>("days");
+  const tab: Tab = "settlements";
   const [period, setPeriod] = useState<Period>(periodOf("month", fin.settings.yearStartMonth));
   const [branch, setBranch] = useViewBranchState();
   const [settle, setSettle] = useState<{ fromId?: string } | null>(null);
   const [show, setShow] = useState<FinDoc | null>(null);
   const [view, setView] = useState<FinEntry | null>(null);
   const inRange = (d: FinDoc) => (!period.from || (d.date ?? "") >= period.from) && (!period.to || (d.date ?? "") <= period.to) && (!branch || d.branchId === branch);
-  const days = useMemo(() => docs.filter((d) => d.kind === SALES_DAY && inRange(d)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs, period, branch]);
   const settlements = useMemo(() => docs.filter((d) => d.kind === SETTLEMENT && inRange(d)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs, period, branch]);
-  const shifts = useLive("shifts").data;
-  const rows = useMemo<DayRow[]>(() => {
-    const fromDocs = new Set(days.filter((d) => d.status === "posted").map((d) => salesOf(d).shiftId).filter(Boolean));
-    const a: DayRow[] = days.map((d) => { const x = salesOf(d); return { id: d.id, code: d.code, date: d.date ?? "", branchId: d.branchId, name: d.name, orders: x.orders || 0, net: x.net, vat: x.vat, paid: x.paid, diff: x.diff, posted: d.status === "posted", status: d.status === "posted" ? "مرحل" : "ملغي", doc: d }; });
-    const b: DayRow[] = shifts.filter((s) => !fromDocs.has(s.id)).map((s) => ({ s, day: cairoDay(s.openedAt) }))
-      .filter(({ s, day }) => (!period.from || day >= period.from) && (!period.to || day <= period.to) && (!branch || s.branchId === branch))
-      .map(({ s, day }) => { const z = s.zReport as unknown as ZReportU | null; return { id: s.id, code: s.zNumber != null ? `Z${s.zNumber}` : "—", date: day, branchId: s.branchId, name: `وردية ${s.device}`, orders: z ? z.sales.count : 0, net: z ? z.sales.net - z.returns.net : 0, vat: z ? z.sales.vat - z.returns.vat : 0, paid: z ? z.sales.total - z.returns.total : 0, diff: z?.cash.difference ?? s.difference ?? 0, posted: !!z, status: s.status === "open" ? "مفتوحة" : "وردية كاشير", shift: s }; });
-    return [...a, ...b].sort((x, y) => y.date.localeCompare(x.date) || (y.shift?.openedAt ?? "").localeCompare(x.shift?.openedAt ?? ""));
-  }, [days, shifts, period, branch]);
-  const sum = rows.filter((r) => r.posted).reduce((s, r) => ({ net: s.net + r.net, vat: s.vat + r.vat, diff: s.diff + r.diff, orders: s.orders + r.orders }), { net: 0, vat: 0, diff: 0, orders: 0 });
   const waiting = useMemo(() => { const net = netByCode(fin.accounts, fin.entries, {}); return waitingAccounts(fin.ix.ordered()).map((a) => ({ a, bal: net.get(a.code) ?? 0 })).filter((x) => x.bal); }, [fin.accounts, fin.entries, fin.ix]);
-  const head = ["رقم", "التاريخ", "الفرع", "الوردية", "الطلبات", "المبيعات بدون ضريبة", "الضريبة", "المحصل", "عجز أو زيادة", "الحالة"];
-  const cells = (d: DayRow) => [d.code, fmtDay(d.date), fin.branchName(d.branchId), d.name, d.orders, d.net, d.vat, d.paid, d.diff, d.status] as const;
+  // التحصيل بيتسجل من مكان واحد (Saqr 2026-12-31): الفيزا من «ماكينات الفيزا»، طلبات وشركات التوصيل من «تسويات الشركات»
+  const visaAcc = useMemo(() => new Set((fin.settings.visaMachines ?? []).map((m) => m.accountId).filter(Boolean)), [fin.settings]);
+  const partnerAcc = useMemo(() => new Set(((fin.settings as { partners?: { receivableId?: string | null }[] }).partners ?? []).map((x) => x.receivableId).filter(Boolean)), [fin.settings]);
+  const goTo = (id: string) => (visaAcc.has(id) ? { to: "/finance/visa", label: "ماكينات الفيزا" } : partnerAcc.has(id) ? { to: "/finance/partners", label: "تسويات الشركات" } : null);
   return (
     <div className="grid gap-4">
-      <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="المبيعات" value={tab} onChange={setTab} options={[{ value: "days", label: "ملخصات المبيعات" }, { value: "settlements", label: "التسويات" }]} />} actions={<>{can ? <><Button variant="secondary" icon={<ArrowLeftRight />} onClick={() => setSettle({})}>تسوية</Button></> : null}<Link to="/finance/sales-invoice"><Button variant="secondary" icon={<FileSpreadsheet />}>فاتورة مبيعات</Button></Link></>}>
+      <Toolbar note="المحافظ وزباين الآجل بيتسوّوا من هنا. الفيزا من «ماكينات الفيزا»، وطلبات وشركات التوصيل من «تسويات الشركات»." actions={<>{can ? <><Button variant="secondary" icon={<ArrowLeftRight />} onClick={() => setSettle({})}>تسوية</Button></> : null}<Link to="/finance/sales-invoice"><Button variant="secondary" icon={<FileSpreadsheet />}>فاتورة مبيعات</Button></Link></>}>
         <PeriodPicker value={period} onChange={setPeriod} startMonth={fin.settings.yearStartMonth} />
         <BranchSelect fin={fin} value={branch} onChange={setBranch} />
       </Toolbar>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {[["المبيعات بدون ضريبة", fmt(sum.net), ""], ["ضريبة المبيعات", fmt(sum.vat), ""], ["متوسط الطلب", sum.orders ? fmt(Math.round(sum.net / sum.orders)) : "—", ""], [sum.diff < 0 ? "عجز الخزينة" : "زيادة الخزينة", fmt(Math.abs(sum.diff)), sum.diff < 0 ? "text-danger" : ""]].map(([l, v, c]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c)} dir="ltr">{v}</div></Card>)}
-      </div>
       {waiting.length ? (
         <Card className="grid gap-2 p-3">
           <div className="text-[13px] font-semibold text-muted">مبالغ تنتظر التحصيل</div>
           <div className="flex flex-wrap gap-2">{waiting.map(({ a, bal }) => (
             <div key={a.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
               <button type="button" className="text-start hover:underline" onClick={() => nav(`/finance/reports/ledger?account=${a.id}`)}><div className="text-[13px]">{a.name.ar}</div><div className={cn("num text-[16px] font-bold", bal < 0 && "text-danger")} dir="ltr">{fmt(bal)}</div></button>
-              {can && bal > 0 ? <Button size="sm" variant="soft" onClick={() => setSettle({ fromId: a.id })}>تسوية</Button> : null}
+              {(() => { const g = goTo(a.id); return g ? <Link to={g.to}><Button size="sm" variant="soft">{g.label}</Button></Link> : can && bal > 0 ? <Button size="sm" variant="soft" onClick={() => setSettle({ fromId: a.id })}>تسوية</Button> : null; })()}
             </div>))}</div>
         </Card>
-      ) : null}
-
-      {tab === "days" ? (
-        rows.length ? (
-          <>
-            <div className="flex justify-end gap-2">
-              <ExportButton file="ملخصات-المبيعات" head={[...head]} rows={() => rows.map((d) => cells(d).map((c, i) => (i >= 5 && i <= 8 ? (c as number) / 100000 : c)))} />
-              <PrintButton onClick={() => printTable("ملخصات المبيعات", `${fin.branchName(branch || null)}`, [...head], rows.map((d) => cells(d).map((c, i) => (i >= 5 && i <= 8 ? { text: fmt(c as number, "—"), align: "end" as const } : String(c)))))} />
-            </div>
-            <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
-              <thead><tr className="text-[12.5px] text-muted">{head.map((h, i) => <th key={h} className={cn("border-b border-line px-3 py-2.5 font-semibold", i >= 5 && i <= 8 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
-              <tbody>{rows.map((d) => { const c = cells(d); return (
-                <tr key={d.id} className={cn("cursor-pointer border-t border-line/60 hover:bg-surface-2", d.doc && !d.posted && "text-muted line-through decoration-muted/50")} onClick={() => (d.doc ? setShow(d.doc) : nav("/finance/pos-audit"))}>
-                  <td className="num px-3 py-2 font-semibold" dir="ltr">{c[0]}</td><td className="px-3 py-2">{c[1]}</td><td className="px-3 py-2">{c[2]}</td><td className="px-3 py-2">{c[3]}</td><td className="num px-3 py-2" dir="ltr">{c[4] || "—"}</td>
-                  <td className="num px-3 py-2 text-end font-semibold" dir="ltr">{fmt(c[5])}</td><td className="num px-3 py-2 text-end" dir="ltr">{fmt(c[6], "—")}</td><td className="num px-3 py-2 text-end" dir="ltr">{fmt(c[7])}</td>
-                  <td className={cn("num px-3 py-2 text-end", c[8] < 0 && "text-danger")} dir="ltr">{fmt(c[8], "—")}</td>
-                  <td className="px-3 py-2"><Badge size="sm" tone={d.posted ? "ok" : d.shift ? "warn" : "neutral"}>{c[9]}</Badge></td>
-                </tr>); })}</tbody>
-              <tfoot><tr className="border-t-2 border-line bg-surface-2 font-bold">
-                <td className="px-3 py-2.5" colSpan={4}>المجموع ({rows.filter((r) => r.posted).length})</td><td className="num px-3 py-2.5" dir="ltr">{sum.orders || "—"}</td>
-                <td className="num px-3 py-2.5 text-end" dir="ltr">{fmt(sum.net)}</td><td className="num px-3 py-2.5 text-end" dir="ltr">{fmt(sum.vat, "—")}</td><td className="num px-3 py-2.5 text-end" dir="ltr">{fmt(rows.filter((r) => r.posted).reduce((t, r) => t + r.paid, 0))}</td>
-                <td className={cn("num px-3 py-2.5 text-end", sum.diff < 0 && "text-danger")} dir="ltr">{fmt(sum.diff, "—")}</td><td />
-              </tr></tfoot>
-            </table></div></Card>
-          </>
-        ) : <Card><EmptyState compact icon={<ReceiptText />} title="لا توجد مبيعات مسجلة في الفترة" body="آخر كل يوم أو وردية اكتب مبيعات كل قناة والمبالغ المحصلة، والسيستم يسجل الإيراد والضريبة وعجز أو زيادة الخزينة في قيد واحد." /></Card>
       ) : null}
 
       {tab === "settlements" ? (
@@ -116,7 +72,7 @@ export default function Sales() {
         ) : <Card><EmptyState compact icon={<ArrowLeftRight />} title="لا توجد تسويات في الفترة" body="لما طلبات أو البنك يحول مبيعات الفيزا، سجل المبلغ المستلم والعمولة، والسيستم يقفل المستحق ويسجل العمولة مصروف." /></Card>
       ) : null}
 
-      {settle ? <SettleDialog fin={fin} fromId={settle.fromId} onClose={() => setSettle(null)} onSaved={(d) => { setSettle(null); setTab("settlements"); setShow(d); }} /> : null}
+      {settle ? <SettleDialog fin={fin} fromId={settle.fromId} onClose={() => setSettle(null)} onSaved={(d) => { setSettle(null); setShow(d); }} /> : null}
       {show ? <DocView fin={fin} doc={docs.find((d) => d.id === show.id) ?? show} canCancel={perms.has("journal.approve")} onClose={() => setShow(null)} onEntry={(id) => { const e = fin.entries.find((x) => x.id === id); if (e) setView(e); }} /> : null}
       {view ? <EntryView key={view.id} fin={fin} entry={fin.entries.find((x) => x.id === view.id) ?? view} onClose={() => setView(null)} onOpen={setView} /> : null}
     </div>
@@ -229,7 +185,11 @@ export function SettleDialog({ fin, fromId, mode: mode0, month: month0, onClose,
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
-  const waiting = useMemo(() => waitingAccounts(fin.ix.ordered()), [fin.ix]);
+  // الفيزا والشركات ليهم صفحاتهم (Saqr 2026-12-31)، إلا لو الحساب جاي مختار من صفحتهم
+  const waiting = useMemo(() => {
+    const own = new Set([...(fin.settings.visaMachines ?? []).map((m) => m.accountId), ...((fin.settings as { partners?: { receivableId?: string | null }[] }).partners ?? []).map((x) => x.receivableId)].filter(Boolean));
+    return waitingAccounts(fin.ix.ordered()).filter((a) => a.id === fromId || !own.has(a.id));
+  }, [fin.ix, fin.settings, fromId]);
   const money = useMemo(() => moneyAccounts(fin.ix.ordered()).filter((a) => a.kind !== "wallet"), [fin.ix]);
   const net = useMemo(() => netByCode(fin.accounts, fin.entries, {}), [fin.accounts, fin.entries]);
   const feeOf = (id: string) => { const a = fin.byId.get(id); const key = a && a.code.startsWith((fin.settings.links["aggregator.talabat"] ?? "x").slice(0, 4)) ? "exp.talabat" : "exp.bankfees"; return fin.accounts.find((x) => x.code === fin.settings.links[key])?.id ?? ""; };

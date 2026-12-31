@@ -1,6 +1,6 @@
 /** حركات الموظفين: العهد، الحوافز وبونص المبيعات، الخصومات، والمدخرات، مع رصيد كل موظف. */
 import { useMemo, useState } from "react";
-import { Ban, Briefcase, Gift, MinusCircle, PiggyBank } from "lucide-react";
+import { Ban, Briefcase, PiggyBank } from "lucide-react";
 import type { FinDoc } from "@/data/financeTypes";
 import { useDb, useLive } from "@/data/hooks";
 import { cn } from "@/lib/cn";
@@ -50,9 +50,8 @@ export default function StaffMoves() {
     <div className="grid gap-4">
       <Toolbar
         actions={can ? <>
+          {/* الحوافز والخصومات بتتسجل من الموارد البشرية بس (Saqr 2026-12-31) */}
           <Button icon={<Briefcase />} onClick={() => setAdd("custody.give")}>عهدة</Button>
-          <Button variant="secondary" icon={<Gift />} onClick={() => setAdd("bonus")}>حافز أو بونص</Button>
-          <Button variant="secondary" icon={<MinusCircle />} onClick={() => setAdd("deduction")}>خصم</Button>
           <Button variant="secondary" icon={<PiggyBank />} onClick={() => setAdd("savings")}>مدخرات</Button>
         </> : null}
         more={<ExportButton file="حركات الموظفين" head={["رقم", "التاريخ", "الموظف", "النوع", "شهر الراتب", "المبلغ", "البيان", "الحالة"]} rows={() => rows.map((d) => { const m = moveOf(d); return [Number(d.code), d.date ?? "", d.name, MOVE_LABEL[m.type], monthLabel(m.month), m.amount / 100000, m.memo, STATUS[d.status]?.label ?? d.status]; })} />}>

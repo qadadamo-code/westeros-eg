@@ -3,6 +3,7 @@
  * period with the expected commission / fees, a WhatsApp statement before collecting, matching its Excel statement by
  * order code, and recording the payout / collection in one click (./settle).
  */
+import DeliveryFees from "../finance/DeliveryFees";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useExcelRight } from "../useAccess";
 import { AlertTriangle, Bike, FileSpreadsheet, HandCoins, MessageCircle, Smartphone, Wallet } from "lucide-react";
@@ -169,6 +170,8 @@ export default function Settlements({ readOnly }: { readOnly: boolean }) {
         </Card>
       ) : null}
       {p.kind === "fleet" ? <FleetCostReport list={list.filter((x) => x.kind === "fleet")} /> : null}
+      {/* رسوم التوصيل الشهرية اتنقلت هنا (Saqr 2026-12-31) */}
+      {p.kind === "fleet" ? <DeliveryFees embedded /> : null}
       {payOut ? <PayOutDialog p={p} owed={Math.max(0, -(d?.debt ?? 0))} onClose={() => setPayOut(false)} onDone={() => { setPayOut(false); setBump((x) => x + 1); }} /> : null}
       {pay ? <PayDialog p={p} debt={d?.debt ?? 0} suggest={{ gross: gross as Units, commission: comm?.commission ?? (0 as Units), vat: comm?.vat ?? (0 as Units), fees: fees as Units }} onClose={() => setPay(false)} onDone={() => { setPay(false); setBump((x) => x + 1); }} /> : null}
     </div>

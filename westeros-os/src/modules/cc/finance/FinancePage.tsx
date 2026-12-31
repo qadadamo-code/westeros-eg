@@ -20,12 +20,10 @@ import { AreaGate } from "../useAccess";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
 import VisaMachines from "./VisaMachines";
 import PartnerSettlements from "../partners/Settlements";
-import DeliveryFees from "./DeliveryFees";
 import MenuAnalysis from "./MenuAnalysis";
 import SupplierPrices from "./SupplierPrices";
 import { Segmented } from "@/ui";
 import { CalcHost } from "./Calc";
-import { BuyingSummary, GeneralSummary, SellingSummary, StaffSummary } from "./Summaries";
 import Reports, { ReportRedirect } from "./Reports";
 import Sales from "./Sales";
 import { SalesChannels } from "./SalesChannels";
@@ -111,10 +109,10 @@ export default function FinancePage() {
         <Route index element={gate("finance.dashboard", <Dashboard />)} />
         <Route path="chart" element={gate("finance.chart", <Chart />)} />
         <Route path="journal" element={gate("finance.journal", <Journal />)} />
-        <Route path="general" element={gate("finance.chart", <GeneralSummary />)} />
-        <Route path="buying" element={gate("finance.purchases", <BuyingSummary />)} />
-        <Route path="selling" element={gate("finance.sales", <SellingSummary />)} />
-        <Route path="staff" element={gate("finance.payroll", <StaffSummary />)} />
+        <Route path="general" element={<Navigate to="/finance" replace />} />
+        <Route path="buying" element={<Navigate to="/finance" replace />} />
+        <Route path="selling" element={<Navigate to="/finance" replace />} />
+        <Route path="staff" element={<Navigate to="/finance" replace />} />
         <Route path="treasury" element={gate("finance.treasury", <Treasury key="t" />)} />
         <Route path="vouchers" element={gate("finance.treasury", <Treasury key="v" start="vouchers" />)} />
         <Route path="expenses" element={gate("finance.treasury", <Treasury key="e" start="vouchers" kind="expense" />)} />
@@ -127,7 +125,7 @@ export default function FinancePage() {
         <Route path="delivery-recon" element={<Navigate to="/finance/visa" replace />} />
         <Route path="visa" element={gate("finance.sales", <VisaMachines />)} />
         <Route path="partners" element={gate("finance.sales", <PartnerSettlements readOnly={false} />)} />
-        <Route path="delivery-fees" element={gate("finance.sales", <DeliveryFees />)} />
+        <Route path="delivery-fees" element={<Navigate to="/finance/partners" replace />} />
         <Route path="menu-analysis" element={gate("finance.sales", <MenuAnalysis />)} />
         <Route path="prices" element={gate("finance.purchases", <SupplierPrices />)} />
         <Route path="sales-invoice" element={gate("finance.sales", <SalesInvoice />)} />

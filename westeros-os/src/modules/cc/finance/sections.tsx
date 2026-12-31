@@ -2,7 +2,7 @@
  * أقسام الحسابات: the accounting departments, each with its own summary and pages.
  * The same list feeds the drop-down under الحسابات in the main menu and the section bar inside the page.
  */
-import { Bike, ClipboardCheck, CreditCard, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ClipboardList, ScanSearch, Banknote, BookOpen, Briefcase, ContactRound, FileBarChart, Flag, Gauge, HandCoins, Landmark, LayoutDashboard, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
+import { ClipboardCheck, ContactRound, CreditCard, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ScanSearch, Banknote, BookOpen, Briefcase, FileBarChart, Flag, Gauge, HandCoins, Landmark, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
@@ -34,8 +34,8 @@ const sec = (id: string, label: string, Icon: LucideIcon, pages: FinPage[], shor
 export function allSections(o: { reports: boolean; budget: boolean }): FinSection[] {
   return [
     sec("home", "المؤشرات والملخص", Gauge, [{ to: "/finance", end: true, label: "المؤشرات والملخص", icon: <Gauge />, area: "finance.dashboard", simple: true }], "المؤشرات"),
+    // صفحات «ملخص» لكل قسم اتشالت، والأرقام في «المؤشرات والملخص» والتقارير (Saqr 2026-12-31)
     sec("general", "الحسابات العامة", Landmark, [
-      { to: "/finance/general", label: "ملخص", icon: <LayoutDashboard />, area: "finance.chart" },
       { to: "/finance/chart", label: "شجرة الحسابات", icon: <ListTree />, area: "finance.chart" },
       { to: "/finance/journal", label: "القيود المحاسبية", icon: <BookOpen />, area: "finance.journal" },
       { to: "/finance/treasury", label: "الخزينة والبنوك", icon: <Banknote />, area: "finance.treasury" },
@@ -49,7 +49,6 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/settings", label: "الإعدادات وربط الحسابات", icon: <SlidersHorizontal />, area: "finance.settings" },
     ], "العامة"),
     sec("buying", "المشتريات والمصاريف", ShoppingCart, [
-      { to: "/finance/buying", label: "ملخص", icon: <LayoutDashboard />, area: "finance.purchases" },
       // Saqr 2026-12-16: الموردين لوحدهم (ومعاهم أعمار الديون والأسعار)، والمراجعات خانة فرعية بإشعارات
       { to: "/finance/purchases", label: "المشتريات", icon: <ShoppingCart />, area: "finance.purchases", simple: true },
       { to: "/finance/suppliers", label: "الموردين", icon: <Truck />, area: "finance.purchases", simple: true },
@@ -58,21 +57,17 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/prices", label: "أسعار الموردين", icon: <TrendingUp />, area: "finance.purchases", hidden: true },
     ], "المشتريات"),
     sec("selling", "المبيعات", ReceiptText, [
-      { to: "/finance/selling", label: "ملخص", icon: <LayoutDashboard />, area: "finance.sales" },
-      { to: "/finance/sales", label: "المبيعات اليومية والتسويات", icon: <ReceiptText />, area: "finance.sales", simple: true },
+      { to: "/finance/sales", label: "التسويات", icon: <ReceiptText />, area: "finance.sales", simple: true },
       { to: "/finance/sales-invoice", label: "فاتورة مبيعات", icon: <FileSpreadsheet />, area: "finance.sales", simple: true },
-      { to: "/finance/delivery-fees", label: "رسوم التوصيل الشهرية", icon: <Bike />, area: "finance.sales", simple: true },
       { to: "/finance/partners", label: "تسويات شركات التوصيل والتطبيقات", icon: <HandCoins />, area: "finance.sales", simple: true },
       { to: "/finance/visa", label: "ماكينات الفيزا", icon: <CreditCard />, area: "finance.sales", simple: true },
       { to: "/finance/menu-analysis", label: "تكلفة الأكل وهندسة المنيو", icon: <ChefHat />, area: "finance.sales", simple: true },
       { to: "/finance/channels", label: "قنوات البيع", icon: <Split />, area: "finance.sales" },
-      { to: "/orders", label: "الطلبات", icon: <ClipboardList />, area: "orders" },
       { to: "/finance/pos-audit", label: "تدقيق البيع والورديات", icon: <ScanSearch />, area: "finance.sales" },
       { to: "/finance/safe-moves", label: "حركة الصناديق والخزائن", icon: <Landmark />, area: "finance.sales", simple: true },
       { to: "/finance/customers", label: "الزبائن", icon: <ContactRound />, area: "finance.sales" },
     ]),
     sec("staff", "الموظفين", Users, [
-      { to: "/finance/staff", label: "ملخص", icon: <LayoutDashboard />, area: "finance.payroll" },
       { to: "/finance/payroll", label: "الرواتب والسلف", icon: <HandCoins />, area: "finance.payroll", simple: true },
       { to: "/finance/staff-moves", label: "العهد والحوافز والخصومات والمدخرات", icon: <Briefcase />, area: "finance.payroll", simple: true },
     ]),
