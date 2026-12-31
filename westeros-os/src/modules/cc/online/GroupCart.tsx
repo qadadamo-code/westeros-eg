@@ -17,7 +17,7 @@ import { groupClose, groupGet, groupOpen, groupPut, onlineStatus, unitPrice, typ
 import { nmL, openWhatsApp, type Lang } from "./shopKit";
 
 type T = (ar: string, en: string) => string;
-type Line = { item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string; gone?: boolean };
+type Line = { item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string; gone?: boolean; who?: string };
 type State = { id: string; host: boolean; merged?: boolean } | null;
 
 const LOCK = "__lock";
@@ -38,7 +38,9 @@ const memberKey = () => {
 export function useGroupCart(p: {
   repo: Repo; slug: string; t: T; lang: Lang; money: (u: number) => string; myName: string; lines: Line[]; dine: boolean;
   menu: { items: MenuItem[]; mods: Modifier[] };
-  add: (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string) => void;
+  add: (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string, who?: string) => void;
+  /** إلغاء الطلب الجماعي بعد القفل: طلبات الشلة بتتشال من سلة صاحب الطلب */
+  dropGroup: () => void;
   /** يمسح سلة المشارك (لما يفتح اللينك، وبعد ما الطلب يتأكد) */
   clear: () => void;
   onTrack: (orderId: string) => void;
@@ -67,6 +69,7 @@ export function useGroupCart(p: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [full, setFull] = useState(false);
+  const [ask, setAsk] = useState(false);
   const me = useMemo(memberKey, []);
 
   // كل 6 ثواني طول ما الطلب الجماعي مفتوح والصفحة قدامه
@@ -90,7 +93,7 @@ export function useGroupCart(p: {
 
   // سلة كل واحد (وصاحب الطلب كمان) بتنزل في السلة المشتركة وهو بيعدّلها، لحد ما صاحب الطلب يقفل
   const sent = useRef("");
-  const mine: GroupLine[] = useMemo(() => p.lines.filter((l) => !l.gone).map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })), [p.lines]);
+  const mine: GroupLine[] = useMemo(() => p.lines.filter((l) => !l.gone && !l.who).map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })), [p.lines]);
   const myName = st?.host ? p.myName || t("صاحب الطلب", "Host") : name.trim();
   useEffect(() => {
     if (!st || !usable || !myName || closed || locked || st.merged) return;
@@ -133,7 +136,7 @@ export function useGroupCart(p: {
       for (const [k, m] of Object.entries(fresh?.members ?? {})) {
         if (isSys(k) || k === me || !m.lines.length) continue;
         snap.current.push({ name: m.name, items: m.lines.map((l) => `${l.qty}× ${itemOf(l.itemId) ? nmL(itemOf(l.itemId)!.name, lang) : "-"}`), sum: sumOf(m.lines) });
-        for (const l of m.lines) { const it = itemOf(l.itemId); if (it) p.add(it, modsOf(l), l.qty, l.notes.slice(0, 200)); }
+        for (const l of m.lines) { const it = itemOf(l.itemId); if (it) p.add(it, modsOf(l), l.qty, l.notes.slice(0, 200), m.name || "-"); }
       }
       if (fresh) setData(fresh);
       set({ ...st, merged: true });
@@ -160,7 +163,10 @@ export function useGroupCart(p: {
   };
   const leave = async () => {
     if (member && !locked && !closed) await groupPut(repo, slug, st!.id, me, name.trim() || "-", []).catch(() => undefined);
-    else if (st?.host) await groupClose(repo, slug, st.id).catch(() => undefined);
+    else if (st?.host) {
+      await groupClose(repo, slug, st.id).catch(() => undefined);
+      if (st.merged) p.dropGroup();
+    }
     set(null);
     setData(null);
     setFull(false);
@@ -223,7 +229,16 @@ export function useGroupCart(p: {
   } else if (usable && st?.host) {
     panel = (
       <div className="grid gap-2 rounded-2xl border border-brass/50 bg-brass/10 p-3">
-        <p className="flex items-center gap-2 text-[14px] font-black"><Users className="size-4" />{st.merged ? t("الطلب الجماعي اتقفل", "Group order locked") : t("طلب جماعي مفتوح", "Group order open")}<button type="button" onClick={() => void leave()} className="ms-auto text-[12px] font-semibold text-muted underline">{t("إلغاء", "Cancel")}</button></p>
+        <p className="flex items-center gap-2 text-[14px] font-black"><Users className="size-4" />{st.merged ? t("الطلب الجماعي اتقفل", "Group order locked") : t("طلب جماعي مفتوح", "Group order open")}<button type="button" onClick={() => setAsk(true)} className="ms-auto text-[12px] font-semibold text-muted underline">{t("إلغاء", "Cancel")}</button></p>
+        <Dialog open={ask} onClose={() => setAsk(false)} title={t("إلغاء الطلب الجماعي؟", "Cancel the group order?")} size="sm">
+          <div className="grid gap-3" dir={lang === "en" ? "ltr" : "rtl"}>
+            <p className="text-[13.5px]">{st.merged || others.length ? t("طلبات الشلة هتتشال من السلة، والشلة مش هتقدر تضيف تاني. أصنافك انت هتفضل.", "Everyone else's items will be removed from the cart and they can't add more. Your own items stay.") : t("اللينك اللي بعته هيبطل يشتغل.", "The link you sent will stop working.")}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setAsk(false)}>{t("لا، كمّل", "No, keep it")}</Button>
+              <Button variant="danger" onClick={() => { setAsk(false); void leave(); }}>{t("إلغاء الطلب الجماعي", "Cancel group order")}</Button>
+            </div>
+          </div>
+        </Dialog>
         {st.merged ? (
           <p className="text-[12.5px] text-muted">{t("طلبات الشلة اتضافت لسلتك، ومحدش يقدر يضيف أو يعدّل دلوقتي.", "Everyone's items are in your cart; adding and editing are locked.")}</p>
         ) : (

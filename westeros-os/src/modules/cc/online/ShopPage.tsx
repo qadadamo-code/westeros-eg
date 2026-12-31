@@ -54,8 +54,18 @@ import {
 type Mode = "delivery" | "takeaway";
 type Dine = { branchId: string | null; table: string };
 type T = (ar: string, en: string) => string;
-type Line = { key: string; item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string };
+type Line = { key: string; item: MenuItem; mods: { m: Modifier; qty: number }[]; qty: number; notes: string; /** طلب جماعي: اسم المشارك صاحب الصنف */ who?: string };
 type LiveLine = Line & { gone: boolean };
+/** الطلب الجماعي (Saqr 2026-12-31): كل مشارك تحت اسمه أصنافه وجنب اسمه مجموعه؛ السلة العادية من غير عناوين */
+function groupsOf(lines: LiveLine[], hostName: string): { who: string | null; lines: LiveLine[]; sum: number }[] {
+  const sumOf = (ls: LiveLine[]) => ls.filter((l) => !l.gone).reduce((a, l) => a + unitPrice(l.item, l.mods) * l.qty, 0);
+  if (!lines.some((l) => l.who)) return [{ who: null, lines, sum: sumOf(lines) }];
+  const order: string[] = [];
+  const by = new Map<string, LiveLine[]>();
+  for (const l of lines) { const w = l.who ?? ""; if (!by.has(w)) { by.set(w, []); order.push(w); } by.get(w)!.push(l); }
+  const keys = [...(by.has("") ? [""] : []), ...order.filter((w) => w)];
+  return keys.map((w) => ({ who: w || hostName, lines: by.get(w)!, sum: sumOf(by.get(w)!) }));
+}
 type Hist = { id: string; at: string; total: number; names: string; lines: { itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[] };
 const histKey = (slug: string) => `westeros.online.hist.${slug}`;
 const CART_KEY = (slug: string) => `westeros.online.cart.${slug}`;
@@ -280,12 +290,12 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   };
 
   const [cart, setCartS] = useState<Line[]>(() => {
-    const raw = loadJSON<{ itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string }[]>(CART_KEY(slug), []);
-    return raw.flatMap((r) => { const it = shop.items.find((i) => i.id === r.itemId); if (!it) return []; const mods = r.mods.flatMap((x) => { const m = shop.mods.find((mm) => mm.id === x.id); return m ? [{ m, qty: x.qty }] : []; }); return [{ key: `${it.id}|${r.mods.map((x) => `${x.id}x${x.qty}`).sort().join(",")}|${r.notes}`, item: it, mods, qty: r.qty, notes: r.notes }]; });
+    const raw = loadJSON<{ itemId: string; qty: number; mods: { id: string; qty: number }[]; notes: string; who?: string }[]>(CART_KEY(slug), []);
+    return raw.flatMap((r) => { const it = shop.items.find((i) => i.id === r.itemId); if (!it) return []; const mods = r.mods.flatMap((x) => { const m = shop.mods.find((mm) => mm.id === x.id); return m ? [{ m, qty: x.qty }] : []; }); return [{ key: `${it.id}|${r.mods.map((x) => `${x.id}x${x.qty}`).sort().join(",")}|${r.notes}${r.who ? `|@${r.who}` : ""}`, item: it, mods, qty: r.qty, notes: r.notes, ...(r.who ? { who: r.who } : {}) }]; });
   });
   const setCart = (f: (c: Line[]) => Line[]) => setCartS((c) => {
     const n = f(c);
-    saveJSON(CART_KEY(slug), n.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes })));
+    saveJSON(CART_KEY(slug), n.map((l) => ({ itemId: l.item.id, qty: l.qty, mods: l.mods.map((x) => ({ id: x.m.id, qty: x.qty })), notes: l.notes, ...(l.who ? { who: l.who } : {}) })));
     return n;
   });
   // prices follow the branch/channel menu; an item the branch doesn't sell stays, in red, until removed
@@ -297,10 +307,10 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   const count = lines.reduce((a, l) => a + l.qty, 0);
   // الطلب الجماعي (Saqr 2026-12-30): بعد ما صاحب الطلب يقفل، المشارك ما بيضيفش ولا بيعدّل
   const groupLock = useRef(false);
-  const add = (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string) => {
+  const add = (item: MenuItem, mods: { m: Modifier; qty: number }[], qty: number, notes: string, who?: string) => {
     if (groupLock.current) return;
-    const key = `${item.id}|${mods.map((x) => `${x.m.id}x${x.qty}`).sort().join(",")}|${notes}`;
-    setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: Math.min(50, l.qty + qty) } : l)) : [...c, { key, item, mods, qty, notes }]));
+    const key = `${item.id}|${mods.map((x) => `${x.m.id}x${x.qty}`).sort().join(",")}|${notes}${who ? `|@${who}` : ""}`;
+    setCart((c) => (c.some((l) => l.key === key) ? c.map((l) => (l.key === key ? { ...l, qty: Math.min(50, l.qty + qty) } : l)) : [...c, { key, item, mods, qty, notes, ...(who ? { who } : {}) }]));
   };
   const needsOptions = (item: MenuItem) => item.modifierGroupIds.some((g) => menu.groups.some((x) => x.id === g) && menu.mods.some((m) => m.groupId === g));
   const [sheet, setSheet] = useState<MenuItem | null>(null);
@@ -324,7 +334,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
   useEffect(() => { if (!added) return; const id = setTimeout(() => setAdded(0), 1600); return () => clearTimeout(id); }, [added]);
 
   const [tab, setTab] = useState<"home" | "orders" | "me">("home");
-  const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add, clear: () => setCart(() => []), onTrack: (id) => onDone(id) });
+  const group = useGroupCart({ repo, slug, t, lang, money, myName: me.name, lines, dine: !!dine, menu, add, clear: () => setCart(() => []), dropGroup: () => setCart((c) => c.filter((l) => !l.who)), onTrack: (id) => onDone(id) });
   groupLock.current = group.locked;
   const setCartG = (f: (c: Line[]) => Line[]) => { if (!groupLock.current) setCart(f); };
   const [favIds, setFavIds] = useState<string[]>(() => loadJSON<string[]>(favKey(slug), []));
@@ -444,7 +454,7 @@ function Store_({ shop, slug, dine, onDone }: { shop: Shop; slug: string; dine: 
     if (acct) void guestTagOrder(slug, r.id).catch(() => undefined);
     const eta = etaOf(input.branchId ?? branchId, input.mode, input.address ? shop.zones.find((x) => x.id === input.address?.zoneId)  ?? null : null);
     if (eta > 0) saveJSON(`westeros.online.eta.${r.id}`, eta);
-    if (group.isHost) await group.placed(r.id, eta, input.total, lines.filter((l) => !l.gone).map((l) => `${l.qty}× ${nm(l.item.name)}`));
+    if (group.isHost) await group.placed(r.id, eta, input.total, lines.filter((l) => !l.gone && !l.who).map((l) => `${l.qty}× ${nm(l.item.name)}`));
     saveMe(meNow.name, meNow.phone);
     setMe(loadMe());
     const mine = loadJSON<string[]>(`westeros.online.orders.${slug}`, []);
@@ -1993,8 +2003,13 @@ function Checkout(p: {
             ) : null}
             {p.cartAds?.length && lines.length ? <AdStrip ads={p.cartAds} onGo={(a) => p.onAd?.(a)} compact /> : null}
             {!lines.length ? <EmptyState icon={<ShoppingBag />} title={t("السلة فاضية", "Your cart is empty")} body={t("اختار من المنيو", "Pick something from the menu")} /> : null}
+            {groupsOf(lines, p.me.name || t("انت", "You")).map((g) => (
+            <section key={g.who ?? "-"} className="grid gap-2">
+            {g.who != null ? (
+              <h3 className="flex items-center justify-between rounded-xl bg-brass/10 px-3 py-2 text-[14px] font-black"><span>{g.who}</span><span className="num">{money(g.sum)}</span></h3>
+            ) : null}
             <ul className="grid gap-2">
-              {lines.map((l) => (
+              {g.lines.map((l) => (
                 <li key={l.key} className={cn("flex items-start gap-3 rounded-2xl border p-2.5", l.gone ? "border-danger/50 bg-danger-soft/40" : "border-line bg-surface")}>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14.5px] font-bold">{nm(l.item.name)}</span>
@@ -2007,6 +2022,8 @@ function Checkout(p: {
                 </li>
               ))}
             </ul>
+            </section>
+            ))}
             {upsell.length && lines.length ? (
               <section className="grid gap-2">
                 <h3 className="flex items-center gap-1.5 text-[15px] font-black"><Sparkles className="size-4 text-brass" />{t("بيكمل معها", "Goes well with")}</h3>
