@@ -32,6 +32,9 @@ jobs:
             -c "select table_name, count(*)*100 n_est, pg_size_pretty(100*sum(coalesce(pg_column_size(before),0)+coalesce(pg_column_size(after),0))) sz_est, min(created_at)::date first from public.change_log tablesample system (1) group by 1 order by 3 desc limit 15" \
             -c "select (select created_at from public.change_log order by id limit 1) first_at, (select reltuples::bigint from pg_class where oid='public.change_log'::regclass) est_rows" \
             -c "select pg_size_pretty(pg_database_size(current_database())) as db" \
+            -c "select calls, round(total_exec_time/1000) total_s, round(mean_exec_time) mean_ms, round(max_exec_time) max_ms, left(regexp_replace(query,'\\s+',' ','g'),160) q from extensions.pg_stat_statements order by total_exec_time desc limit 20" \
+            -c "select calls, round(mean_exec_time) mean_ms, round(max_exec_time) max_ms, left(regexp_replace(query,'\\s+',' ','g'),160) q from extensions.pg_stat_statements where calls > 20 order by mean_exec_time desc limit 15" \
+            -c "select stats_reset from extensions.pg_stat_statements_info" \
             -c "select now()"
       - name: API reachability
         run: |
