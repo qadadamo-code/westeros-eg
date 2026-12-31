@@ -80,7 +80,7 @@ import { useChannelName } from "./channelName";
 import { openCashDrawer } from "./drawer";
 import { opensDrawer, payMethodsOf } from "@/modules/cc/finance/payMethods";
 import { useShiftOwner } from "./shiftOwner";
-import { collectMode, DRIVER, driverOf, feeBasis, feeSplit, methodOfOrder, methodsOf, shareOf, driverKeeps, takenAtTill } from "@/modules/cc/finance/delivery";
+import { collectMode, DRIVER, driverOf, feeBasis, feeSplit, methodOfOrder, methodsOf, shareOf, driverKeeps } from "@/modules/cc/finance/delivery";
 import { memberCan } from "@/modules/cc/perms";
 import { listsOf } from "@/modules/cc/lib";
 import { modsAtLevel } from "@/modules/cc/menu/sideOptions";
@@ -231,7 +231,8 @@ export default function Register() {
       seen.add(c.id);
       sum += Math.max(0, c.total - (c.paid ?? 0));
       const m = methodOfOrder(methods, o);
-      if (m && feeBasis(o)) sum -= takenAtTill(m, feeBasis(o));
+      // نفس حساب شاشة طلبات التوصيل وتوريد المندوب (Saqr 2026-12-31: الزر والشاشة ما كانوش متطابقين مع شركة الاشتراك الشهري)
+      if (m && feeBasis(o)) sum -= driverKeeps(m, feeBasis(o));
     }
     return Math.max(0, sum);
   }, [openDeliveryOrders, openChecks, finSettings]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -105,11 +105,13 @@ export function DeliveryBoard({ open, onClose, customers, drivers, onPick, feeSh
     (!inv || (inv === "open") === r.on) && (!st || r.stage === st) && (!drv || (drv === "-" ? !r.o.driverId : r.driver.trim() === drv)) &&
     (!term || String(r.o.number).includes(term) || r.cust.toLowerCase().includes(term) || r.phone.includes(term) || r.driver.toLowerCase().includes(term)),
   );
-  const total = shown.reduce((a, r) => a + r.total, 0) as Units;
+  // فاتورة فيها أكتر من طلب توصيل بتتحسب مرة واحدة (زي الزر)
+  const once = (() => { const seen = new Set<string>(); return shown.filter((r) => { const k = r.c?.id ?? r.o.id; if (seen.has(k)) return false; seen.add(k); return true; }); })();
+  const total = once.reduce((a, r) => a + r.total, 0) as Units;
   // صافي التحصيل للفواتير اللي في الفلتر (Saqr 2026-12-10): الإجمالي ناقص نصيب مقدم الخدمة من رسوم التوصيل
   // الفواتير المقفولة اتحصلت خلاص (Saqr 2026-12-11 21:49): صافي التحصيل = الباقي على الفواتير المفتوحة بس
-  const net = shown.reduce((a, r) => a + (r.on ? Math.max(0, r.total - (r.c?.paid ?? 0) - (feeShare ? feeShare(r.o) : 0)) : 0), 0) as Units;
-  const got = shown.reduce((a, r) => a + (r.on ? r.c?.paid ?? 0 : r.total), 0) as Units;
+  const net = once.reduce((a, r) => a + (r.on ? Math.max(0, r.total - (r.c?.paid ?? 0) - (feeShare ? feeShare(r.o) : 0)) : 0), 0) as Units;
+  const got = once.reduce((a, r) => a + (r.on ? r.c?.paid ?? 0 : r.total), 0) as Units;
   const filtered = !!(term || inv || st || drv);
 
 
