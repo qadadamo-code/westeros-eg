@@ -215,7 +215,11 @@ export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: {
     // one round trip for all of them, not one per line (Saqr 2026-11-25: faster cashier)
     await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
   } catch (e) {
-    list.forEach((i) => firedOnce.delete(i.id)); // not sent: may be sent again
+    // a slow network can fail the call after the server already saved it (Saqr 2026-12-31: a bill printed twice in the
+    // kitchen): only the lines the server still has as «new» may be sent again; if it can't be asked, all of them
+    const back = await db.list("orderItems", { where: { id: list.map((i) => i.id) } }).catch(() => null);
+    const still = back ? new Set(back.filter((r) => r.status === "new").map((r) => r.id)) : null;
+    list.forEach((i) => (!still || still.has(i.id)) && firedOnce.delete(i.id));
     throw e;
   }
   if (list.length) {
