@@ -411,12 +411,24 @@ export async function changeChannel(db: Db, t: Ticket, ch: { id: string; kind: "
  * إلغاء الطلب كله مرة واحدة (Saqr 2026-11-28: it used to go line by line). The order is voided first, so the kitchen screen
  * drops the whole ticket at once; then every line together, one recalculation of the check, one record in the log.
  */
+/** إلغاء الطلب كامل خطوة وحدة (Saqr 2026-12-31 «افصل إلغاء صنف عن إلغاء الطلب»): every line in one server update, so the
+ *  kitchen gets the whole cancel at the same moment (one slip), not line by line */
+async function voidAll(db: Db, ids: string[], patch: { status: "void"; voidReason: string; voidedBy: string | null }) {
+  if (!ids.length) return;
+  const client = (db.repo as unknown as { client?: { from: (t: string) => { update: (v: Record<string, unknown>) => { in: (c: string, v: string[]) => { eq: (c: string, v: string) => PromiseLike<{ error: { message: string } | null }> } } } } }).client;
+  if (client) {
+    const { error } = await client.from("order_items").update({ status: "void", void_reason: patch.voidReason, voided_by: patch.voidedBy, updated_at: nowIso() }).in("id", ids).eq("restaurant_id", db.restaurantId);
+    if (!error) return;
+  }
+  await inChunks(ids, (id) => db.update("orderItems", id, patch));
+}
+
 export async function cancelSentTicket(db: Db, t: Ticket, reason: string, approvedBy: string | null, waste = true, opts?: { background?: boolean }) {
   const sent = t.items.filter((i) => i.status !== "new" && i.status !== "void");
   const at = nowIso();
   await Promise.all([
     ...t.orders.map((o) => db.update("orders", o.id, { status: "void", closedAt: at })),
-    inChunks(sent, (it) => db.update("orderItems", it.id, { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId })),
+    voidAll(db, sent.map((i) => i.id), { status: "void", voidReason: reason, voidedBy: approvedBy ?? db.actorId }),
   ]);
   await discardTicket(db, { ...t, items: t.items.map((i) => (sent.some((x) => x.id === i.id) ? { ...i, status: "void" as const } : i)) });
   // the totals, the log and the stock after the order is gone from the screen (Saqr 2026-11-29/30: faster cancel)
