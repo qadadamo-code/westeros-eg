@@ -6,7 +6,9 @@ import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip,
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
-import { awaitingInvoice, awaitingInvoices, requestsFor } from "../stores/purchase";
+import { awaitingInvoice, awaitingInvoices, qtyDiffs, requestsFor } from "../stores/purchase";
+import { buyStockOf, buyStockText } from "../stores/buyStock";
+import { listsOf as mfgListsOf } from "../lib";
 import { cn } from "@/lib/cn";
 import { readImage } from "@/modules/inventory/bits";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
@@ -35,7 +37,7 @@ import RequestsList from "../stores/Purchases";
 import { SuppliersExcel } from "./SuppliersExcel";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
-type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices" | "requests";
+type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices" | "requests" | "diffs";
 /** Saqr 2026-12-16: المشتريات والمصاريف (فواتير + مرتجعات) / الموردين (الموردون + أعمار الديون + الأسعار) / مراجعات */
 export type PurchasesView = "buy" | "suppliers" | "reviews";
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
@@ -63,6 +65,16 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   // طلب شراء: what the warehouse keeper received and no purchase invoice entered yet
   const requests = useLive("stockRequests").data;
   const received = useMemo(() => awaitingInvoices(requests), [requests]);
+  const buyMode = buyStockOf(mfgListsOf(useLive("mfgSettings").data[0] ?? null));
+  // فاتورة بانتظار الاستلام (Saqr 2027-01-01): أصنافها لسا ما دخلت المخزن
+  const waitingInv = useMemo(() => new Set(requests.flatMap((r) => r.lines.filter((l) => l.invoiceId && l.stocked === false || l.invoiceId && r.status === "sent" && l.receivedQty == null).map((l) => l.invoiceId!))), [requests]);
+  // فروقات التوريد: كمية الفاتورة غير المستلمة لكل صنف
+  const diffs = useMemo(() => {
+    const byId = new Map(docs.map((x) => [x.id, x]));
+    return qtyDiffs(requests, (id, item) => { const x = byId.get(id); if (!x || x.status === "cancelled") return null; const q = purchaseOf(x).lines.filter((l) => l.itemId === item).reduce((a, l) => a + l.qty, 0); return q || null; }, "2000-01-01")
+      .filter((d) => d.invoiced != null && Math.abs(d.invoiced - (d.got ?? 0)) > 0.0005)
+      .map((d) => ({ ...d, invoice: byId.get(d.invoiceId ?? "") ?? null }));
+  }, [requests, docs]);
   const [ret, setRet] = useState<{ of?: FinDoc; supplierId?: string } | null>(null);
   const [pay, setPay] = useState<FinDoc | null>(null);
   const [show, setShow] = useState<FinDoc | null>(null);
@@ -74,7 +86,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   const TABS: Record<PurchasesView, { value: Tab; label: string }[]> = {
     buy: [{ value: "invoices", label: "فواتير الشراء" }, { value: "requests", label: "طلبات الشراء" }, { value: "returns", label: "المرتجعات" }],
     suppliers: [{ value: "suppliers", label: "الموردون" }, { value: "ageing", label: "أعمار الديون" }, { value: "prices", label: "أسعار الموردين" }],
-    reviews: [{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }],
+    reviews: [{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "diffs", label: diffs.length ? `فروقات التوريد (${diffs.length})` : "فروقات التوريد" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }],
   };
   const tabs = TABS[part];
   const tab: Tab = tabPicked && tabs.some((t) => t.value === tabPicked) ? tabPicked : part === "reviews" && !received.length && openMoves ? "drawer" : tabs[0].value;
@@ -88,6 +100,17 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
         {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
       </div> : null}
 
+      {tab === "invoices" || tab === "requests" ? <p className="text-[12.5px] text-muted">{buyStockText(buyMode)}{waitingInv.size ? ` الفواتير الصفرا عليها ؟ لسا بانتظار توثيق الاستلام من مسؤول المخازن.` : ""}</p> : null}
+      {tab === "diffs" ? (diffs.length ? <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
+        <thead><tr className="text-[12.5px] text-muted">{["الصنف", "طلب الشراء", "الفاتورة", "بالفاتورة", "المستلم", "الفرق", ""].map((h, i) => <th key={i} className="border-b border-line px-3 py-2.5 text-start font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{diffs.map((x, i) => <tr key={i} className="border-t border-line/60">
+          <td className="px-3 py-2 font-semibold">{x.name}</td><td className="num px-3 py-2">{x.request.number}</td>
+          <td className="num px-3 py-2">{x.invoice ? <button className="text-brass underline" onClick={() => setShow(x.invoice!)}>{x.invoice.code}</button> : "—"}</td>
+          <td className="num px-3 py-2" dir="ltr">{x.invoiced} {x.unit}</td><td className="num px-3 py-2" dir="ltr">{x.got} {x.unit}</td>
+          <td className={cn("num px-3 py-2 font-semibold", (x.got ?? 0) < (x.invoiced ?? 0) ? "text-danger" : "text-ok")} dir="ltr">{Math.round(((x.got ?? 0) - (x.invoiced ?? 0)) * 1000) / 1000}</td>
+          <td className="px-3 py-2 text-end">{canEdit && x.invoice && x.invoice.status === "posted" ? <Button size="sm" variant="soft" icon={<Pencil />} onClick={() => setInvoice({ edit: x.invoice! })}>تعديل فاتورة الشراء</Button> : null}</td>
+        </tr>)}</tbody></table></div></Card>
+        : <Card><EmptyState compact icon={<PackageCheck />} title="ما في فروقات توريد" body="لما الكمية اللي استلمها أمين المخزن تختلف عن فاتورة الشراء، الصنف بيظهر هون مع زر تعديل الفاتورة." /></Card>) : null}
       {tab === "received" ? <Received rows={received} can={can} onInvoice={(r) => setInvoice({ request: r })} /> : null}
 
       {tab === "drawer" ? <DrawerMoves fin={fin} rows={moves} can={can} onInvoice={(m) => setInvoice({ drawer: m })} onVoucher={setVoucher} onExpense={setExpense} onOpen={(m) => (m.settled?.by === "invoice" ? setShow(m.settled.doc) : m.settled ? setView(m.settled.entry) : setView(m.entry))} /> : null}
@@ -120,8 +143,8 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
           <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
             <thead><tr className="text-[12.5px] text-muted">{["رقم", "التاريخ", "المورد", ...(tab === "invoices" ? ["فاتورة المورد", "الاستحقاق"] : []), "قبل الضريبة", "الضريبة", "الإجمالي", "الدفع"].map((h, i) => <th key={i} className="border-b border-line px-3 py-2.5 text-start font-semibold">{h}</th>)}</tr></thead>
             <tbody>{(tab === "invoices" ? invoices : returns).map((d) => { const p = purchaseOf(d); return (
-              <tr key={d.id} className={cn("cursor-pointer border-t border-line/60 hover:bg-surface-2", d.status === "cancelled" && "text-muted line-through decoration-line")} onClick={() => setShow(d)}>
-                <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}</td><td className="px-3 py-2">{fmtDay(d.date ?? "")}</td><td className="px-3 py-2">{d.name}</td>
+              <tr key={d.id} className={cn("cursor-pointer border-t border-line/60 hover:bg-surface-2", d.status === "cancelled" && "text-muted line-through decoration-line", tab === "invoices" && d.status !== "cancelled" && waitingInv.has(d.id) && "bg-warn/10")} onClick={() => setShow(d)} title={waitingInv.has(d.id) ? "بانتظار تأكيد الاستلام من مسؤول المخازن لتسجيل البضاعة في المخزن" : undefined}>
+                <td className="num px-3 py-2 font-semibold" dir="ltr">{d.code}{tab === "invoices" && d.status !== "cancelled" && waitingInv.has(d.id) ? <Badge size="sm" tone="warn" className="ms-1.5">؟ بانتظار الاستلام</Badge> : null}</td><td className="px-3 py-2">{fmtDay(d.date ?? "")}</td><td className="px-3 py-2">{d.name}</td>
                 {tab === "invoices" ? <><td className="num px-3 py-2 text-muted" dir="ltr">{p.invoiceNo || "—"}</td><td className="px-3 py-2">{p.payment === "credit" ? fmtDay(p.due) : "—"}</td></> : null}
                 <td className="num px-3 py-2" dir="ltr">{fmt(p.net)}</td><td className="num px-3 py-2" dir="ltr">{fmt(p.vat, "—")}</td><td className="num px-3 py-2 font-semibold" dir="ltr">{fmt(p.total)}</td>
                 <td className="px-3 py-2">{d.status === "cancelled" ? <Badge size="sm" tone="neutral">{(d.data as { editedTo?: string }).editedTo ? "اتعدلت" : "ملغية"}</Badge> : <span className="inline-flex flex-wrap gap-1"><Badge size="sm" tone={p.payment === "cash" ? "ok" : "brass"}>{p.payment === "cash" ? "نقدي" : "آجل"}</Badge>{(d.data as { edits?: unknown[] }).edits?.length ? <Badge size="sm" tone="warn">معدلة</Badge> : null}</span>}</td>

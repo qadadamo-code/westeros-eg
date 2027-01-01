@@ -77,7 +77,7 @@ export function pendingFor(member: Actor, lists: MfgLists | null | undefined, re
   const toBuy = !member || !memberCan(member, lists, "purchase.handle") ? [] : requests.filter((r) =>
     r.kind === "purchase" && requestOpen(r) && r.status !== "sent" && !(r.status === "postponed" && r.dueDate && r.dueDate > today));
   // bought: the warehouse keeper who asked documents the receipt
-  const toConfirm = !member ? [] : requests.filter((r) => r.kind === "purchase" && r.status === "sent" && requestOpen(r) && r.keeperId === member.id);
+  const toConfirm = !member ? [] : requests.filter((r) => r.kind === "purchase" && r.status === "sent" && requestOpen(r) && (r.keeperId === member.id || (!r.keeperId && stores.locations.some((l) => l.active && l.keeperId === member.id))));
   const supply = toSend.length + toReceive.length, purchase = toBuy.length + toConfirm.length;
   return { toSend, toReceive, toBuy, toConfirm, supply, purchase, count: supply + purchase };
 }

@@ -59,6 +59,8 @@ export interface PurchaseData {
   requestId?: string | null;
   /** صرف درج الكاشير اللي الفاتورة دي سوّته (Saqr 2026-12-10) */
   drawerMoveId?: string | null;
+  /** «receipt» (Saqr 2027-01-01): الأصناف بتدخل المخزن بتوثيق الاستلام على طلب الشراء، مش من الفاتورة */
+  stockBy?: "receipt";
 }
 export const purchaseOf = (d: FinDoc) => d.data as unknown as PurchaseData;
 export interface PaySplit { moneyId: string; amount: Units; method?: string }

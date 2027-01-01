@@ -17,6 +17,7 @@ const ByoSettings = lazy(() => import("../online/ByoSettings"));
 const PartnersPage = lazy(() => import("../partners/PartnersPage"));
 const TransportSettings = lazy(() => import("../stores/TransportSettings"));
 const SaleDeductSettings = lazy(() => import("../stores/SaleDeductSettings"));
+const BuyStockSettings = lazy(() => import("../stores/BuyStockSettings"));
 const ZonesMap = lazy(() => import("../delivery/ZonesMap").then((m) => ({ default: m.ZonesMap })));
 import { kioskOf } from "../kiosk/setup";
 import { CountToleranceCard } from "./CountTolerance";
@@ -45,7 +46,7 @@ const InvoiceDesigner = lazy(() => import("@/modules/settings/invoice/InvoiceDes
 
 type Part = "cashier" | "callcenter" | "kitchen" | "delivery" | "hall" | "tasks" | "kiosk" | "mfg" | "online" | "stores";
 const PARTS: Part[] = ["cashier", "callcenter", "kitchen", "hall", "delivery", "kiosk", "mfg", "online", "stores"];
-type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers" | "site" | "design" | "ads" | "local" | "pay" | "otp" | "byo" | "transport" | "sale";
+type Sub = "devices" | "printers" | "settings" | "labels" | "partners" | "zones" | "zonesmap" | "drivers" | "makers" | "site" | "design" | "ads" | "local" | "pay" | "otp" | "byo" | "transport" | "sale" | "buy";
 
 /**
  * اعدادات التشغيل عامة لكل الفروع (Saqr 2026-12-08): الإعداد بيتحفظ لكل الفروع مرة واحدة، والأجهزة والطابعات كل واحد
@@ -83,7 +84,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
     : part === "mfg" ? [{ value: "devices", label: "الأجهزة" }, { value: "makers", label: "مين بيصنّع" }, { value: "printers", label: "طابعات الستيكرات" }]
     : part === "delivery" ? [{ value: "settings", label: "الإعدادات" }, { value: "zones", label: "مناطق التوصيل" }, { value: "zonesmap", label: "حدود المناطق على الخريطة" }, { value: "drivers", label: "المناديب" }, { value: "partners", label: "شركات التوصيل والتطبيقات" }]
     : part === "tasks" ? [{ value: "settings", label: "الإعدادات" }]
-    : part === "stores" ? [{ value: "transport", label: "التوريد والنقل" }, { value: "sale", label: "خصم البيع" }]
+    : part === "stores" ? [{ value: "transport", label: "التوريد والنقل" }, { value: "sale", label: "خصم البيع" }, { value: "buy", label: "دخول المشتريات" }]
     // الموقع والطلب أونلاين (Saqr 12-27): باقي الخانات بتظهر بعد ما اللينك يشتغل
     : part === "online" ? [{ value: "site", label: "إعدادات الموقع" }, ...(siteOn ? [{ value: "design", label: "تصميم الموقع" }, { value: "local", label: "الطلب المحلي" }, { value: "pay", label: "طرق الدفع والتحقق" }, { value: "otp", label: "كود التحقق OTP" }, { value: "byo", label: "صنفك بنفسك" }] as { value: Sub; label: string }[] : [])]
     : [{ value: "devices", label: "الأجهزة" }, { value: "settings", label: "الإعدادات" }];
@@ -115,7 +116,7 @@ export default function OpsConstants({ settings, readOnly }: { settings: MfgSett
         ? <DeviceList settings={settings} readOnly={readOnly} kinds={["mfg"]} title="أجهزة المطبخ المركزي" help="الجهاز اللي بيتعرف هنا بيفتح على التصنيع على فرع المطبخ المركزي (تصنيع صنف، التشغيلات، الستيكرات)، وما بيفتحش الشاشة الرئيسية بتاعة الموبايل. افتح الشاشة دي من الجهاز نفسه واضغط «سجّله جهاز جديد» أو اختاره من القائمة." />
         : s === "makers" ? <MakersSettings settings={settings} readOnly={readOnly} />
         : <PrinterList settings={settings} readOnly={readOnly} kind="label" title="طابعات الستيكرات" help="ستيكرات الصلاحية بتاعة التشغيلات بتطلع على الطابعة الأساسية في فرع التشغيلة (عادة المطبخ المركزي). عرّف كل طابعة بفرعها." />)
-        : part === "stores" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "sale" ? <SaleDeductSettings settings={settings} readOnly={readOnly} /> : <TransportSettings settings={settings} readOnly={readOnly} />}</Suspense>
+        : part === "stores" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "sale" ? <SaleDeductSettings settings={settings} readOnly={readOnly} /> : s === "buy" ? <BuyStockSettings settings={settings} readOnly={readOnly} /> : <TransportSettings settings={settings} readOnly={readOnly} />}</Suspense>
         : part === "online" ? <Suspense fallback={<Skeleton className="h-40" />}>{s === "byo" ? <ByoSettings readOnly={readOnly} /> : <OnlineSettings readOnly={readOnly} section={s === "design" || s === "local" || s === "pay" || s === "otp" ? s : "site"} />}</Suspense>
         : s === "zones" ? <DeliverySection part="zones" />
         : s === "zonesmap" ? <Suspense fallback={<Skeleton className="h-40" />}><ZonesMap readOnly={readOnly} /></Suspense>

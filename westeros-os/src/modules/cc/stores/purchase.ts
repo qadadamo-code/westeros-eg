@@ -43,10 +43,13 @@ export async function documentReceipt(db: Db, reqId: string, actor: Actor, day: 
     return { ...l, receivedQty: qty, locationId: qty > 0 ? g!.locationId : null, invoiceId: l.invoiceId ?? null };
   });
   if (!lines.some((l) => (l.receivedQty ?? 0) > 0)) throw new PurchaseRequestError("اكتب الكمية المستلمة");
-  return db.update("stockRequests", req.id, {
+  const saved = await db.update("stockRequests", req.id, {
     lines, status: "done", receivedAt: `${day}T10:00:00.000Z`,
     history: [...(req.history ?? []), event(actor, "received", lines.map((l) => `${l.name.ar}: ${l.receivedQty} ${l.unit}`).join("، "))],
   });
+  // دخول المخزن بالاستلام (Saqr 2027-01-01)
+  const { readBuyStock, stockFromRequest } = await import("./buyStock");
+  return (await stockFromRequest(db, req.id, await readBuyStock(db))) ?? saved;
 }
 
 /** the purchase invoice registered for a request: its lines (by stock item) are marked as invoiced */
@@ -76,7 +79,7 @@ export function requestsFor(requests: StockRequest[], itemIds: string[]): StockR
 export const LATE_RECEIPT_MS = 24 * 3600_000;
 export const boughtLate = (r: StockRequest, now = Date.now()) => r.kind === "purchase" && r.status === "sent" && !!r.sentAt && now - Date.parse(r.sentAt) > LATE_RECEIPT_MS;
 
-export interface QtyDiff { request: StockRequest; name: string; unit: string; asked: number; got: number | null; invoiced: number | null }
+export interface QtyDiff { request: StockRequest; itemId: string; invoiceId: string | null; name: string; unit: string; asked: number; got: number | null; invoiced: number | null }
 const same = (a: number, b: number) => Math.abs(a - b) < 0.0005;
 /**
  * فرق الكمية: received ≠ asked on a purchase request, or the invoice quantity ≠ the received one. `invoiceQty` gives
@@ -89,7 +92,7 @@ export function qtyDiffs(requests: StockRequest[], invoiceQty: (invoiceId: strin
     for (const l of r.lines) {
       if (l.receivedQty == null) continue;
       const inv = l.invoiceId ? invoiceQty(l.invoiceId, l.itemId) : null;
-      if (!same(l.receivedQty, l.qty) || (inv != null && !same(inv, l.receivedQty))) out.push({ request: r, name: l.name.ar, unit: l.unit, asked: l.qty, got: l.receivedQty, invoiced: inv });
+      if (!same(l.receivedQty, l.qty) || (inv != null && !same(inv, l.receivedQty))) out.push({ request: r, itemId: l.itemId, invoiceId: l.invoiceId ?? null, name: l.name.ar, unit: l.unit, asked: l.qty, got: l.receivedQty, invoiced: inv });
     }
   }
   return out;

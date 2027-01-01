@@ -19,6 +19,8 @@ import { isManagement, memberCan } from "../perms";
 import { ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
 import { awaitingInvoice, boughtLate, documentReceipt, markBought } from "./purchase";
+import { buyStockOf, buyStockText } from "./buyStock";
+import { listsOf } from "../lib";
 import { setRequestStatus } from "./supply";
 import { whName } from "./Moves";
 
@@ -34,6 +36,8 @@ const ACTION: Record<string, string> = { new: "طلب الشراء", edit: "تع
 
 /** the status as the purchase request reads it: تم الشراء, then تم الاستلام waiting for (or with) its invoice */
 function statusOf(r: StockRequest): { ar: string; tone: "neutral" | "info" | "warn" | "brass" | "ok" | "danger" } {
+  if (r.status === "sent" && r.lines.some((l) => l.invoiceId)) return { ar: "فاتورة مسجلة، بانتظار توثيق الاستلام", tone: boughtLate(r) ? "danger" : "warn" };
+  if (r.status === "done" && r.lines.some((l) => l.stocked === false && !l.invoiceId)) return { ar: "تم الاستلام، مستني فاتورة عشان يدخل المخزن", tone: "warn" };
   if (r.status === "sent") return boughtLate(r) ? { ar: "اتشرى من أكتر من يوم وما اتوثق استلامه", tone: "danger" } : { ar: "تم الشراء، مستني الاستلام", tone: "brass" };
   if (r.status === "done" && r.lines.some((l) => l.receivedQty != null)) return r.lines.some(awaitingInvoice) ? { ar: "تم الاستلام، مستني فاتورة", tone: "warn" } : { ar: "تم الاستلام والفاتورة", tone: "ok" };
   if (r.status === "done") return { ar: "تم الشراء", tone: "ok" };
@@ -53,6 +57,7 @@ export default function Purchases({ finance }: { finance?: FinanceLink } = {}) {
   const { can } = useSession();
   const area = useArea();
   const all = useLive("stockRequests", { orderBy: [{ field: "at", dir: "desc" }] }).data;
+  const mode = buyStockOf(listsOf(useLive("mfgSettings").data[0] ?? null));
   // الفرع المعروض: by the warehouse the purchase enters (or its branch); one with neither shows everywhere
   const rows = useMemo(() => {
     const br = new Map(cc.locations.map((l) => [l.id, l.branchId]));
@@ -89,7 +94,7 @@ export default function Purchases({ finance }: { finance?: FinanceLink } = {}) {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[17px] font-bold">قائمة طلبات الشراء</h2>
+        <div className="grid gap-0.5"><h2 className="text-[17px] font-bold">قائمة طلبات الشراء</h2><p className="text-[12.5px] text-muted">{buyStockText(mode)}</p></div>
         <div className="flex flex-wrap gap-2">
           <Button variant={onlyOpen ? "soft" : "outline"} onClick={() => setOnlyOpen((v) => !v)}>{onlyOpen ? "إظهار كل الطلبات" : "المفتوحة فقط"}</Button>
           {can("inventory.count") && area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>طلب شراء جديد</Button> : null}
@@ -234,7 +239,7 @@ function PurchaseView({ cc, row, onClose, onEdit }: { cc: Cc; row: StockRequest;
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-[14px]">
             <thead className="bg-surface-2 text-[12.5px] text-muted"><tr><th className={th}>الخامة</th><th className="px-3 py-2 text-end font-semibold">المطلوب</th>{got ? <th className="px-3 py-2 text-end font-semibold">المستلم</th> : null}<th className={th}>الوحدة</th>{row.receivedAt ? <th className={th}>{got ? "يدخل مخزن" : "دخل مخزن"}</th> : null}{got ? <th className={th}>فاتورة الشراء</th> : null}</tr></thead>
-            <tbody>{row.lines.map((l) => <tr key={l.itemId} className="border-t border-line"><td className="px-3 py-2 font-semibold">{l.name.ar}</td><td className="num px-3 py-2 text-end">{num(l.qty)}</td>{got ? <td className="num px-3 py-2 text-end font-semibold">{num(l.receivedQty ?? 0)}</td> : null}<td className="px-3 py-2 text-muted">{l.unit}</td>{row.receivedAt ? <td className="px-3 py-2 text-muted">{(l.receivedQty ?? 1) > 0 ? loc(l.locationId ?? row.toLocationId) : "—"}</td> : null}{got ? <td className="px-3 py-2">{l.invoiceId ? <Badge tone="ok" size="sm">اتسجلت ودخلت المخزن</Badge> : awaitingInvoice(l) ? <Badge tone="warn" size="sm">مستنية فاتورة</Badge> : "—"}</td> : null}</tr>)}</tbody>
+            <tbody>{row.lines.map((l) => <tr key={l.itemId} className="border-t border-line"><td className="px-3 py-2 font-semibold">{l.name.ar}</td><td className="num px-3 py-2 text-end">{num(l.qty)}</td>{got ? <td className="num px-3 py-2 text-end font-semibold">{num(l.receivedQty ?? 0)}</td> : null}<td className="px-3 py-2 text-muted">{l.unit}</td>{row.receivedAt ? <td className="px-3 py-2 text-muted">{(l.receivedQty ?? 1) > 0 ? loc(l.locationId ?? row.toLocationId) : "—"}</td> : null}{got ? <td className="px-3 py-2">{l.invoiceId ? (l.stocked === false ? <Badge tone="warn" size="sm">فاتورة مسجلة، مستنية الاستلام</Badge> : <Badge tone="ok" size="sm">اتسجلت ودخلت المخزن</Badge>) : awaitingInvoice(l) ? <Badge tone="warn" size="sm">{l.stocked ? "دخلت المخزن، مستنية فاتورة" : l.stocked === false ? "مستنية فاتورة عشان تدخل المخزن" : "مستنية فاتورة"}</Badge> : "—"}</td> : null}</tr>)}</tbody>
           </table>
         </div>
         {row.history?.length ? (
@@ -260,9 +265,10 @@ function ReceiptDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClos
   const tiedOf = useLinkedStores();
   // الربط الخاص: a raw material tied to a warehouse enters it only
   const toFor = (itemId: string) => { const it = cc.itemById.get(itemId); if (!it) return []; const tied = tiedOf(it); return tied ? cc.warehouses.filter((l) => tied.includes(l.id)) : cc.warehouses.filter((l) => cc.fits(l, it)); };
+  const mode = buyStockOf(listsOf(useLive("mfgSettings").data[0] ?? null));
   const [day, setDay] = useState(nowLocal().slice(0, 10));
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(row.lines.map((l) => [l.itemId, String(l.qty)])));
-  const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(row.lines.map((l) => [l.itemId, toFor(l.itemId)[0]?.id ?? ""])));
+  const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(row.lines.map((l) => [l.itemId, l.locationId && toFor(l.itemId).some((x) => x.id === l.locationId) ? l.locationId : toFor(l.itemId)[0]?.id ?? ""])));
   const [busy, setBusy] = useState(false);
   const n = (id: string) => Math.max(0, Number(qty[id]) || 0);
   const valid = !!day && row.lines.some((l) => n(l.itemId) > 0) && row.lines.every((l) => !n(l.itemId) || !!to[l.itemId]);
@@ -270,7 +276,7 @@ function ReceiptDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClos
     setBusy(true);
     try {
       await documentReceipt(db, row.id, cc.staff, day, Object.fromEntries(row.lines.map((l) => [l.itemId, { qty: n(l.itemId), locationId: to[l.itemId] || null }])));
-      toast({ tone: "success", title: "تم توثيق الاستلام", description: "الكميات ظهرت في المشتريات في الحسابات، وتدخل المخزن مع تسجيل فاتورة الشراء" });
+      toast({ tone: "success", title: "تم توثيق الاستلام", description: mode === "invoice" ? "الكميات ظهرت في المشتريات في الحسابات، وتدخل المخزن مع تسجيل فاتورة الشراء" : mode === "receipt" ? "الكميات دخلت المخزن" : row.lines.some((l) => l.invoiceId) ? "الكميات دخلت المخزن على فاتورة الشراء" : "الكميات تدخل المخزن لما تتسجل فاتورة الشراء" });
       onClose();
     } catch (e) {
       toast({ tone: "error", title: "تعذر الحفظ", description: msg(e) });
@@ -294,7 +300,7 @@ function ReceiptDialog({ cc, row, onClose }: { cc: Cc; row: StockRequest; onClos
                   <tr key={l.itemId} className="border-t border-line">
                     <td className="px-3 py-1.5 font-semibold">{l.name.ar}</td>
                     <td className="num px-3 py-1.5 text-end">{num(l.qty)} <span className="text-muted">{l.unit}</span></td>
-                    <td className="px-3 py-1.5"><div className="w-32"><Input aria-label="الكمية المستلمة" dir="ltr" inputMode="decimal" value={qty[l.itemId] ?? ""} onChange={(e) => setQty((p) => ({ ...p, [l.itemId]: e.target.value }))} /></div></td>
+                    <td className="px-3 py-1.5"><div className="w-32"><Input aria-label="الكمية المستلمة" dir="ltr" inputMode="decimal" value={qty[l.itemId] ?? ""} onChange={(e) => setQty((p) => ({ ...p, [l.itemId]: e.target.value }))} /></div>{l.invoiceId && Math.abs(n(l.itemId) - l.qty) > 0.0005 ? <div className="mt-1 text-[12px] font-semibold text-warn">بالفاتورة {num(l.qty)}: الفرق {num(n(l.itemId) - l.qty)} بيظهر للمشتريات</div> : null}</td>
                     <td className="px-3 py-1.5"><Select aria-label="يدخل مخزن" value={to[l.itemId] ?? ""} onChange={(e) => setTo((p) => ({ ...p, [l.itemId]: e.target.value }))} options={t.length ? t.map((o) => ({ value: o.id, label: whName(cc, o) })) : [{ value: "", label: "لا يوجد مخزن مناسب" }]} /></td>
                   </tr>
                 );

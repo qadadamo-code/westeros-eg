@@ -117,6 +117,10 @@ export interface StockRequestLine {
   /* طلب توريد (0041): sent by the responsible employee, received by the branch after scanning the stickers */
   /** raw = مواد خام, made = منتج مصنع: decides who is notified */
   kind?: "raw" | "made";
+  /** دخول المشتريات بالاستلام (Saqr 2027-01-01): دخل المخزن؟ وبأي قيمة، وكام اتسوى فرق سعر مع الفاتورة */
+  stocked?: boolean;
+  stockValue?: number;
+  varianced?: number;
   /** الكمية اللي اتبعتت (same unit as qty); unset = not sent yet */
   sentQty?: number | null;
   sentBy?: string | null;
