@@ -6,7 +6,7 @@ import { lowIn } from "../stores/levels";
 import { useMemo, useRef, type ReactNode } from "react";
 import type { MfgBatch } from "@/data/types";
 import { formatMoney } from "@/lib/money";
-import { Card, CardHeader, Delta, Gauge, Heatmap, RankList, Ring, Sparkline, useCountUp, type BarDatum } from "@/ui";
+import { Card, CardHeader, Delta, HelpDot, Gauge, Heatmap, RankList, Ring, Sparkline, useCountUp, type BarDatum } from "@/ui";
 import type { Cc } from "../useCc";
 
 export type Span = "day" | "week" | "month";
@@ -142,8 +142,8 @@ export function weekHeat<T>(rows: T[], at: (r: T) => string | null | undefined, 
  * The dark gold pane on top of every summary (the Corbel "callout", in Westeros black and gold): the figure that
  * matters most counting up, its change from the last period, a sparkline, side chips and a gauge.
  */
-export function ReportHero({ label, value, delta, deltaLabel = "عن الفترة اللي فاتت", spark, chips, gauge, icon }: {
-  label: ReactNode; value: ReactNode; delta?: number; deltaLabel?: string; spark?: number[]; icon?: ReactNode;
+export function ReportHero({ label, value, delta, deltaLabel = "عن الفترة اللي فاتت", spark, chips, gauge, icon, help }: {
+  label: ReactNode; value: ReactNode; /** طريقة الحساب */ help?: ReactNode; delta?: number; deltaLabel?: string; spark?: number[]; icon?: ReactNode;
   chips?: { label: ReactNode; value: ReactNode }[];
   gauge?: { value: number; label: ReactNode; sub?: ReactNode };
 }) {
@@ -155,7 +155,7 @@ export function ReportHero({ label, value, delta, deltaLabel = "عن الفتر�
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
             {icon ? <span className="grid size-8 place-items-center rounded-xl bg-brass text-brass-ink [&_svg]:size-4">{icon}</span> : null}
-            {label}
+            {label}{help ? <HelpDot text={help} className="ms-1.5" /> : null}
           </p>
           <div ref={ref} className="mt-3 truncate font-display text-[34px] font-semibold leading-none tracking-tight sm:text-[44px]">{value}</div>
           {delta !== undefined && Number.isFinite(delta) ? (

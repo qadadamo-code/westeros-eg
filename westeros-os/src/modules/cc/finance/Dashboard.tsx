@@ -1,4 +1,5 @@
 /** مؤشرات الحسابات: أرقام الفترة مقارنة بما قبلها، التنبيهات، وحركة آخر ستة شهور. */
+import { KPI_HELP } from "./kpiHelp";
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -110,7 +111,7 @@ export default function Dashboard() {
           <section key={g} className="grid gap-2.5">
             <GroupTitle>{title}</GroupTitle>
             <div className={cn("grid grid-cols-2 gap-3", list.length >= 3 ? cols : "", list.length % 2 ? "max-lg:[&>*:last-child]:col-span-2" : "")}>
-              {list.map((t, i) => <StatTile key={t.label} index={i} label={t.label} value={<span className="num" dir="ltr">{t.value}</span>} sub={t.sub} icon={t.icon} tone={t.tone} />)}
+              {list.map((t, i) => <StatTile key={t.label} index={i} label={t.label} help={KPI_HELP[t.label]} value={<span className="num" dir="ltr">{t.value}</span>} sub={t.sub} icon={t.icon} tone={t.tone} />)}
             </div>
           </section>
         ) : null;

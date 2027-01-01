@@ -45,7 +45,7 @@ export default function Plan() {
   return (
     <div className="grid gap-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone={make.length ? "brass" : "ok"} icon={<Flame />} label="مطلوب تصنيعه" value={<span className="num">{make.length}</span>} sub={make.length ? "الأكتر احتياجاً فوق" : "المخزون مكفّي النهارده"} />
+        <StatTile index={0} tone={make.length ? "brass" : "ok"} icon={<Flame />} label="مطلوب تصنيعه" help="المطلوب = متوسط بيع نفس اليوم في آخر 4 أسابيع + 15% أمان (أو الكمية المثالية لو أكبر) − الموجود (من غير اللي بينتهي النهارده). عدد الأصناف اللي المطلوب فيها أكبر من صفر." value={<span className="num">{make.length}</span>} sub={make.length ? "الأكتر احتياجاً فوق" : "المخزون مكفّي النهارده"} />
         <StatTile index={1} tone="ok" icon={<CheckCircle2 />} label="اتعمل النهارده" value={<span className="num">{done.length}</span>} />
         <StatTile index={2} tone="danger" icon={<CalendarCheck />} label="فيه كمية بتنتهي النهارده" value={<span className="num">{rows.filter((r) => r.expiring > 0).length}</span>} sub="مش محسوبة من الموجود" />
         <StatTile index={3} tone="info" icon={<CircleHelp />} label="من غير كمية مثالية" value={<span className="num">{rows.filter((r) => r.status === "unknown").length}</span>} sub="ولسه مالهاش بيع" />

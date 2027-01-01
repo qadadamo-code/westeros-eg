@@ -1,4 +1,6 @@
 /** الضرائب: إقرار ضريبة القيمة المضافة شهر بشهر وتسويته، والخصم من المنبع وكسب العمل والتأمينات المستحقة. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Percent } from "lucide-react";
@@ -42,7 +44,7 @@ export default function Tax() {
         <Select label="السنة" className="w-36" value={String(year)} onChange={(e) => setYear(Number(e.target.value))} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
       </Toolbar>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {[["ضريبة المخرجات (على المبيعات)", sum.output, ""], ["ضريبة المدخلات (على المشتريات)", sum.input, ""], ["المستحق عن السنة", sum.payable, sum.payable ? "text-brass" : ""], ["رصيد دائن للشهر القادم", credit, credit ? "text-ok" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
+        {[["ضريبة المخرجات (على المبيعات)", sum.output, ""], ["ضريبة المدخلات (على المشتريات)", sum.input, ""], ["المستحق عن السنة", sum.payable, sum.payable ? "text-brass" : ""], ["رصيد دائن للشهر القادم", credit, credit ? "text-ok" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
       </div>
       {list.length ? (
         <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">

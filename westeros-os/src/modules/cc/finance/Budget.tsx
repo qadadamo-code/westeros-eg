@@ -1,4 +1,6 @@
 /** الموازنة التقديرية: إعداد موازنة السنة لكل حساب وشهر، ومقارنة الفعلي بها. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -68,7 +70,7 @@ function Versus({ fin, year, branch, months, data, onEdit }: { fin: Fin; year: n
         <Select label="التفصيل" className="w-40" value={level} onChange={(e) => setLevel(e.target.value)} options={Array.from({ length: MAX_LEVEL - 1 }, (_, i) => ({ value: String(i + 2), label: `حتى المستوى ${i + 2}` }))} />
       </Toolbar>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {totals.map(([l, t, more]) => { const diff = t.actual - t.budget, good = more ? diff >= 0 : diff <= 0; return <Card key={l} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[18px] font-bold" dir="ltr">{fmt(t.actual)}</div><div className={cn("num text-[12.5px]", !t.budget ? "text-muted" : good ? "text-ok" : "text-danger")} dir="ltr">{t.budget ? `${diff >= 0 ? "+" : ""}${fmt(diff)} عن ${fmt(t.budget)}` : "بدون موازنة"}</div></Card>; })}
+        {totals.map(([l, t, more]) => { const diff = t.actual - t.budget, good = more ? diff >= 0 : diff <= 0; return <Card key={l} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[18px] font-bold" dir="ltr">{fmt(t.actual)}</div><div className={cn("num text-[12.5px]", !t.budget ? "text-muted" : good ? "text-ok" : "text-danger")} dir="ltr">{t.budget ? `${diff >= 0 ? "+" : ""}${fmt(diff)} عن ${fmt(t.budget)}` : "بدون موازنة"}</div></Card>; })}
       </div>
       <Card className="overflow-hidden">
         <div className="overflow-x-auto thin-scrollbar">
@@ -136,7 +138,7 @@ function Editor({ fin, year, branch, months, data, row }: { fin: Fin; year: numb
       </Toolbar>
       <p className="text-[13.5px] text-muted">اكتب رقم السنة للحساب ويتوزع على الشهور بالتساوي، أو افتح الحساب واكتب كل شهر لوحده. الإيرادات تكتب بالموجب.</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[["الإيرادات", total("revenue")], ["تكلفة المبيعات", total("cogs")], ["المصروفات", total("expense")], ["صافي الربح المتوقع", net]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", (v as number) < 0 && "text-danger")} dir="ltr">{fmt(v as number)}</div></Card>)}
+        {[["الإيرادات", total("revenue")], ["تكلفة المبيعات", total("cogs")], ["المصروفات", total("expense")], ["صافي الربح المتوقع", net]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className={cn("num text-[18px] font-bold", (v as number) < 0 && "text-danger")} dir="ltr">{fmt(v as number)}</div></Card>)}
       </div>
       {accounts.length ? (["revenue", "cogs", "expense"] as const).map((type) => (
         <Card key={type} className="overflow-hidden">

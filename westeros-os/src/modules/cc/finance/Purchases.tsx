@@ -1,4 +1,6 @@
 /** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -104,7 +106,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
         more={part === "suppliers" && tab === "suppliers" ? <SuppliersExcel docs={docs} can={can} /> : undefined} />
       {part === "reviews" ? <ReviewsNote received={received.length} moves={openMoves} /> : null}
       {part === "suppliers" ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-        {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
+        {[["مستحق للموردين", owed, ""], ["متأخر عن ميعاده", overdue, overdue ? "text-danger" : ""], ["يستحق خلال 7 أيام", soon, soon ? "text-brass" : ""]].map(([l, v, c]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className={cn("num text-[18px] font-bold", c as string)} dir="ltr">{fmt(v as number)}</div></Card>)}
       </div> : null}
 
       {tab === "invoices" || tab === "requests" ? <p className="text-[12.5px] text-muted">{buyStockText(buyMode)}{waitingInv.size ? ` الفواتير الصفرا عليها ؟ لسا بانتظار توثيق الاستلام من مسؤول المخازن.` : ""}</p> : null}

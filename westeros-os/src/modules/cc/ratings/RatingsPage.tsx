@@ -122,11 +122,11 @@ function Log({ rows, setup, members, lists, approver, canEdit }: { rows: GuestFe
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatTile index={0} tone="brass" icon={<Star />} label="متوسط التقييم" value={avg ? avg.toFixed(1) : "—"} sub={`${rows.length} تقييم`} />
+        <StatTile index={0} tone="brass" icon={<Star />} label="متوسط التقييم" help="مجموع النجوم ÷ عدد التقييمات في الفترة." value={avg ? avg.toFixed(1) : "—"} sub={`${rows.length} تقييم`} />
         <StatTile index={1} tone="danger" label="🔴 محتاج تواصل" value={String(count("need"))} />
         <StatTile index={2} tone="warn" label="🟡 جاري / مستني موافقة" value={String(count("doing") + count("wait"))} />
         <StatTile index={3} tone="ok" label="🟢 اتقفل أو حلو" value={String(count("closed") + count("good"))} />
-        <StatTile index={4} tone="info" label="🍔 أكل · 🤝 خدمة · 🛵 مندوب" value={<span className="num text-[22px]" dir="ltr">{avgOf("kitchen")} · {avgOf("service")} · {avgOf("driver")}</span>} />
+        <StatTile index={4} tone="info" label="🍔 أكل · 🤝 خدمة · 🛵 مندوب" help="متوسط نجوم كل جزء لوحده: الأكل، الخدمة، المندوب." value={<span className="num text-[22px]" dir="ltr">{avgOf("kitchen")} · {avgOf("service")} · {avgOf("driver")}</span>} />
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Segmented<"all" | CareState> size="sm" label="الحالة" value={st} onChange={setSt} options={[

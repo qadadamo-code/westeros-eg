@@ -56,10 +56,10 @@ export default function Usage() {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="brass" icon={<Scale />} label="المفروض يتصرف" value={<span className="num">{money(should)}</span>} sub="مبيعات × الوصفات + التصنيع" />
-        <StatTile index={1} tone="warn" icon={<Trash2 />} label="هالك متسجل" value={<span className="num">{money(waste)}</span>} sub="معروف سببه" />
-        <StatTile index={2} tone="danger" icon={<TrendingDown />} label="عجز الجرد" value={<span className="num">{money(missing)}</span>} sub="مش معروف راح فين" />
-        <StatTile index={3} tone={pct <= 2 ? "ok" : pct <= 5 ? "warn" : "danger"} icon={<Wallet />} label="نسبة الفاقد" value={<span className="num">{pct}%</span>} sub="من المفروض" />
+        <StatTile index={0} tone="brass" icon={<Scale />} label="المفروض يتصرف" help="قيمة الخامات اللي كان لازم تخرج في الأسبوع: المبيعات × مكونات الوصفات + مكونات التشغيلات." value={<span className="num">{money(should)}</span>} sub="مبيعات × الوصفات + التصنيع" />
+        <StatTile index={1} tone="warn" icon={<Trash2 />} label="هالك متسجل" help="قيمة حركات الإتلاف المتسجلة في الأسبوع (سببها معروف)." value={<span className="num">{money(waste)}</span>} sub="معروف سببه" />
+        <StatTile index={2} tone="danger" icon={<TrendingDown />} label="عجز الجرد" help="قيمة الفرق بالناقص بين رصيد السيستم والجرد الفعلي في الأسبوع (مش معروف راح فين)." value={<span className="num">{money(missing)}</span>} sub="مش معروف راح فين" />
+        <StatTile index={3} tone={pct <= 2 ? "ok" : pct <= 5 ? "warn" : "danger"} icon={<Wallet />} label="نسبة الفاقد" help="(الهالك المتسجل + عجز الجرد) ÷ المفروض يتصرف × 100." value={<span className="num">{pct}%</span>} sub="من المفروض" />
       </div>
       <Card>
         <CardHeader icon={<ClipboardCheck />} title="الأصناف مرتبة بأكبر فاقد" subtitle="دوس على أي صنف تشوف التفاصيل" />

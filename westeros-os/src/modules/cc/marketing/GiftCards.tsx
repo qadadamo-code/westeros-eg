@@ -42,10 +42,10 @@ export default function GiftCards() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="brass" icon={<Wallet />} label="رصيد مستحق للزباين" value={money(outstanding(cards))} sub="التزام في حساب «كروت هدايا مستحقة»" />
-        <StatTile index={1} icon={<Gift />} label="اتباع آخر ٣٠ يوم" value={money(sold30)} />
-        <StatTile index={2} tone="ok" label="اتدفع بيه" value={money(used)} />
-        <StatTile index={3} tone="warn" label="منتهي ومتصرفش" value={money(expired)} />
+        <StatTile index={0} tone="brass" icon={<Wallet />} label="رصيد مستحق للزباين" help="مجموع الرصيد الباقي على كروت الهدايا الشغالة. ده التزام في حساب «كروت هدايا مستحقة»." value={money(outstanding(cards))} sub="التزام في حساب «كروت هدايا مستحقة»" />
+        <StatTile index={1} icon={<Gift />} label="اتباع آخر ٣٠ يوم" help="مجموع قيمة الكروت اللي اتباعت أو اتشحنت في آخر 30 يوم." value={money(sold30)} />
+        <StatTile index={2} tone="ok" label="اتدفع بيه" help="مجموع المبالغ اللي اتدفعت بكروت الهدايا في فواتير." value={money(used)} />
+        <StatTile index={3} tone="warn" label="منتهي ومتصرفش" help="الرصيد اللي كان باقي على كروت انتهت صلاحيتها." value={money(expired)} />
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Input wrapClassName="min-w-60 flex-1" icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="كود الكارت أو الاسم أو الموبايل" aria-label="بحث" />

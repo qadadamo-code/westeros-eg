@@ -82,9 +82,9 @@ function Body() {
   return (
     <div className="grid gap-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="danger" icon={<AlertTriangle />} label="تحت الحد الأدنى" value={<span className="num">{count(["below_min", "empty"])}</span>} sub="لازم يتطلب دلوقتي" />
-        <StatTile index={1} tone="warn" icon={<PackageMinus />} label="أقل من الكمية المثالية" value={<span className="num">{count(["below_par"])}</span>} sub="هيتطلب في التوريد الجاي" />
-        <StatTile index={2} tone="ok" icon={<CheckCircle2 />} label="كفاية" value={<span className="num">{count(["ok"])}</span>} />
+        <StatTile index={0} tone="danger" icon={<AlertTriangle />} label="تحت الحد الأدنى" help="أصناف رصيدها أقل من الحد الأدنى أو صفر." value={<span className="num">{count(["below_min", "empty"])}</span>} sub="لازم يتطلب دلوقتي" />
+        <StatTile index={1} tone="warn" icon={<PackageMinus />} label="أقل من الكمية المثالية" help="أصناف رصيدها فوق الحد الأدنى بس أقل من الكمية المثالية." value={<span className="num">{count(["below_par"])}</span>} sub="هيتطلب في التوريد الجاي" />
+        <StatTile index={2} tone="ok" icon={<CheckCircle2 />} label="كفاية" help="أصناف رصيدها يساوي الكمية المثالية أو أكتر." value={<span className="num">{count(["ok"])}</span>} />
         <StatTile index={3} icon={<Gauge />} label="من غير حدود" value={<span className="num">{count(["unset"])}</span>} sub="حدد لها حد أدنى وكمية مثالية" />
       </div>
       <Card>

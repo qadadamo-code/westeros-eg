@@ -1,4 +1,6 @@
 /** حركات الموظفين: العهد، الحوافز وبونص المبيعات، الخصومات، والمدخرات، مع رصيد كل موظف. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useMemo, useState } from "react";
 import { Ban, Briefcase, PiggyBank } from "lucide-react";
 import type { FinDoc } from "@/data/financeTypes";
@@ -60,7 +62,7 @@ export default function StaffMoves() {
       </Toolbar>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
-        {[["عهد عند الموظفين", fmt(sum(custody))], ["مدخرات الموظفين", fmt(sum(savings))], ["مستني كشف الرواتب", `${waiting.length} حركة`]].map(([l, v]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[18px] font-bold" dir="ltr">{v}</div></Card>)}
+        {[["عهد عند الموظفين", fmt(sum(custody))], ["مدخرات الموظفين", fmt(sum(savings))], ["مستني كشف الرواتب", `${waiting.length} حركة`]].map(([l, v]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[18px] font-bold" dir="ltr">{v}</div></Card>)}
       </div>
 
       {per.length ? (

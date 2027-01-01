@@ -64,9 +64,9 @@ export default function StoresSummary() {
         chips={[{ label: "خامات", value: money(f.rawValue) }, { label: "مصنعات", value: money(f.madeValue) }, { label: "خامات رصيدها صفر", value: f.empty }]}
         gauge={{ value: healthy, label: "أصناف فوق الحد الأدنى", sub: `${f.low.length} صنف تحت الحد` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="brass" icon={<Wallet />} label="قيمة المخزون" value={<span className="num">{money(f.total)}</span>} sub={`خامات ${money(f.rawValue)} · مصنعات ${money(f.madeValue)}`} />
+        <StatTile index={0} tone="brass" icon={<Wallet />} label="قيمة المخزون" help="مجموع (رصيد كل صنف في كل مخزن × متوسط تكلفته). الخامات والمصنعات محسوبين كل واحد لوحده تحت." value={<span className="num">{money(f.total)}</span>} sub={`خامات ${money(f.rawValue)} · مصنعات ${money(f.madeValue)}`} />
         <StatTile index={1} icon={<Warehouse />} label="المخازن" value={<span className="num">{cc.viewWarehouses.length}</span>} sub={<span><Building2 className="inline size-3.5" /> الفروع: {cc.branches.filter((b) => cc.inView(b.id)).length}</span>} />
-        <StatTile index={2} tone={f.low.length ? "danger" : "ok"} icon={<AlertTriangle />} label="أصناف تحت الحد الأدنى" value={<span className="num">{f.low.length}</span>} sub={`خامات رصيدها صفر: ${f.empty}`} />
+        <StatTile index={2} tone={f.low.length ? "danger" : "ok"} icon={<AlertTriangle />} label="أصناف تحت الحد الأدنى" help="عدد الأصناف اللي رصيدها في المخزن أقل من الحد الأدنى المتسجل ليها." value={<span className="num">{f.low.length}</span>} sub={`خامات رصيدها صفر: ${f.empty}`} />
         <StatTile index={3} tone="info" icon={<Truck />} label="طلبات توريد مفتوحة" value={<span className="num">{open("supply").length}</span>} sub={<span><ShoppingCart className="inline size-3.5" /> طلبات شراء مفتوحة: {open("purchase").length}{late ? ` · متأخرة: ${late}` : ""}</span>} />
       </div>
       <Card>

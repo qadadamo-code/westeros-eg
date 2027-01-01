@@ -1,4 +1,6 @@
 /** الرواتب: الموظفون وسلفهم، كشف رواتب الشهر بقيد استحقاق واحد، وصرفه من خزينة أو بنك. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Banknote, HandCoins, Pencil, Plus, Trash2, Users } from "lucide-react";
@@ -44,7 +46,7 @@ export default function Payroll() {
     <div className="grid gap-4">
       <Toolbar lead={<Segmented size="sm" className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:h-10" label="الرواتب" value={tab} onChange={setTab} options={[{ value: "runs", label: "كشوف الرواتب" }, { value: "staff", label: "الموظفون والسلف" }]} />} actions={<>{can ? <><Button variant="outline" icon={<HandCoins />} onClick={() => nav("/hr/payslips")}>كشوف الموارد البشرية</Button><Button variant="outline" icon={<Plus />} onClick={() => setEdit("new")}>موظف جديد</Button></> : null}</>} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {[["موظفون على رأس العمل", String(active.length), ""], ["تكلفة الرواتب في الشهر", fmt(monthly), ""], ["رواتب مستحقة لم تصرف", fmt(unpaid), unpaid ? "text-brass" : ""], ["سلف على الموظفين", fmt(owed), ""]].map(([l, v, c]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className={cn("num text-[18px] font-bold", c)} dir="ltr">{v}</div></Card>)}
+        {[["موظفون على رأس العمل", String(active.length), ""], ["تكلفة الرواتب في الشهر", fmt(monthly), ""], ["رواتب مستحقة لم تصرف", fmt(unpaid), unpaid ? "text-brass" : ""], ["سلف على الموظفين", fmt(owed), ""]].map(([l, v, c]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className={cn("num text-[18px] font-bold", c)} dir="ltr">{v}</div></Card>)}
       </div>
 
       {tab === "runs" ? (
@@ -255,7 +257,7 @@ function RunView({ fin, doc, can, canCancel, onClose, onEntry }: { fin: Fin; doc
       <div className="grid gap-3 text-[14px]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Badge tone={st.tone}>{st.text}</Badge><span className="text-muted">جهزه {p.by || "—"}</span>{p.approvedBy ? <span className="text-muted">وافقت الإدارة: {p.approvedBy}</span> : null}{p.paidOn ? <span className="text-muted">اتصرف {fmtDay(p.paidOn)}</span> : null}</div>
         {doc.status === "draft" || doc.status === "review" ? <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] text-muted">الكشف لسه في الموارد البشرية. بعد موافقة الإدارة بيبقى «جاهز للصرف» هنا، وتحدد حالة صرف كل موظف.</p> : null}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["إجمالي الرواتب", t.gross], ["تأمينات حصة الشركة", t.insEmployer], ["استقطاعات (تأمينات، ضريبة، سلف)", t.insEmployee + t.tax + t.advance], [ready ? "الباقي للصرف" : "الصافي للموظفين", ready ? remaining : t.net]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-line p-2.5"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[16px] font-bold" dir="ltr">{fmt(v as number)}</div></div>)}</div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["إجمالي الرواتب", t.gross], ["تأمينات حصة الشركة", t.insEmployer], ["استقطاعات (تأمينات، ضريبة، سلف)", t.insEmployee + t.tax + t.advance], [ready ? "الباقي للصرف" : "الصافي للموظفين", ready ? remaining : t.net]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-line p-2.5"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[16px] font-bold" dir="ltr">{fmt(v as number)}</div></div>)}</div>
         <div className="max-h-[46vh] overflow-auto thin-scrollbar rounded-xl border border-line"><table className="w-full">
           <thead className="sticky top-0 bg-surface"><tr className="text-[12.5px] text-muted">{[...head.slice(0, 7), "الصرف", "التوقيع"].map((h, i) => <th key={h} className={cn("border-b border-line px-3 py-2 font-semibold", i >= 2 && i <= 6 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
           <tbody>{p.lines.map((l, i) => { const r = rows[i]; const ps = p.pays?.[l.employeeId]; const sig = signedOf(l.employeeId); return (

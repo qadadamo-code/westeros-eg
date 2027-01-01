@@ -1,4 +1,6 @@
 /** التقارير المالية: every report under one roof, each with its period, branch, level, comparison, drill-down, Excel and print. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useMemo, useState, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -144,7 +146,7 @@ function Income({ mode }: { mode: "period" | "branches" | "centres" | "weeks" })
       </Toolbar>
       {mode === "centres" && !centres.length ? <p className="rounded-xl border border-line px-3 py-3 text-[14px] text-muted">لا توجد مراكز تكلفة. عرّفها من تبويب مراكز التكلفة، ثم اختر المركز على سطور القيود والسندات.</p> : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[["المبيعات", r.revenue[main]], ["مجمل الربح", r.gross[main]], ["المصروفات", r.expenses[main]], ["صافي الربح", r.net[main]]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="text-[18px] font-bold"><Amount value={v as number} zero="0.00" tone="auto" /></div><div className="num text-[12.5px] text-muted" dir="ltr">{l === "المبيعات" ? "" : pct(v as number, r.revenue[main])}</div></Card>)}
+        {[["المبيعات", r.revenue[main]], ["مجمل الربح", r.gross[main]], ["المصروفات", r.expenses[main]], ["صافي الربح", r.net[main]]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="text-[18px] font-bold"><Amount value={v as number} zero="0.00" tone="auto" /></div><div className="num text-[12.5px] text-muted" dir="ltr">{l === "المبيعات" ? "" : pct(v as number, r.revenue[main])}</div></Card>)}
       </div>
       <StatementTable title={title} sub={`${mode === "weeks" ? "آخر 8 أسابيع" : periodLabel(period)}${branch ? ` · ${fin.branchName(branch)}` : ""}`} file={title.replace(/ /g, "-")} cols={cols.map((c) => c.label)} rows={r.rows} extra={extra} onOpen={open} />
     </div>
@@ -189,7 +191,7 @@ function CashFlow() {
     <div className="grid gap-3">
       <Toolbar><PeriodPicker value={period} onChange={setPeriod} startMonth={fin.settings.yearStartMonth} /><BranchSelect fin={fin} value={branch} onChange={setBranch} /></Toolbar>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-        {[["رصيد أول الفترة", r.opening], ["التشغيل", r.operating], ["الاستثمار", r.investing], ["التمويل", r.financing], ["رصيد آخر الفترة", r.closing]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="text-[18px] font-bold"><Amount value={v as number} zero="0.00" tone="auto" /></div></Card>)}
+        {[["رصيد أول الفترة", r.opening], ["التشغيل", r.operating], ["الاستثمار", r.investing], ["التمويل", r.financing], ["رصيد آخر الفترة", r.closing]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="text-[18px] font-bold"><Amount value={v as number} zero="0.00" tone="auto" /></div></Card>)}
       </div>
       {r.unexplained ? <p className="text-[13.5px] text-muted">يوجد <span className="num" dir="ltr">{fmt(Math.abs(r.unexplained))}</span> حركة نقدية طرفها الآخر على فرع مختلف، تظهر عند اختيار كل الفروع.</p> : null}
       <StatementTable title="التدفقات النقدية" sub={`${periodLabel(period)}${branch ? ` · ${fin.branchName(branch)}` : ""}`} file="التدفقات-النقدية" cols={["المبلغ"]} rows={r.rows} onOpen={(x) => nav(`/finance/reports/ledger?account=${x.accountId}${period.from ? `&from=${period.from}` : ""}${period.to ? `&to=${period.to}` : ""}`)} />

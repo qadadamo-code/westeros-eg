@@ -61,10 +61,10 @@ export default function Waste() {
         {area.add ? <Button size="lg" variant="danger" icon={<Trash2 />} onClick={() => setAdd(true)}>سجّل هالك</Button> : null}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="danger" icon={<Wallet />} label="قيمة الهالك" value={<span className="num">{money(total)}</span>} sub={`${rows.length} مرة`} />
-        <StatTile index={1} tone="warn" icon={<AlertOctagon />} label="أكتر سبب" value={byReason[0]?.label ?? "—"} sub={byReason[0] ? money(byReason[0].value) : ""} />
-        <StatTile index={2} tone="brass" icon={<PackageX />} label="أكتر صنف" value={<span className="truncate">{byItem[0]?.label ?? "—"}</span>} sub={byItem[0] ? money(byItem[0].value) : ""} />
-        <StatTile index={3} tone="info" icon={<User />} label="أكتر حد سجّل" value={<span className="truncate">{byWho[0]?.label ?? "—"}</span>} sub={byWho[0] ? money(byWho[0].value) : ""} />
+        <StatTile index={0} tone="danger" icon={<Wallet />} label="قيمة الهالك" help="مجموع قيمة كل حركات الإتلاف في الفترة. قيمة كل حركة = الكمية × تكلفة الخامة وقتها (متوسط التكلفة)." value={<span className="num">{money(total)}</span>} sub={`${rows.length} مرة`} />
+        <StatTile index={1} tone="warn" icon={<AlertOctagon />} label="أكتر سبب" help="السبب اللي مجموع قيمة الهالك بتاعه أعلى في الفترة." value={byReason[0]?.label ?? "—"} sub={byReason[0] ? money(byReason[0].value) : ""} />
+        <StatTile index={2} tone="brass" icon={<PackageX />} label="أكتر صنف" help="الصنف اللي مجموع قيمة هالكه أعلى في الفترة." value={<span className="truncate">{byItem[0]?.label ?? "—"}</span>} sub={byItem[0] ? money(byItem[0].value) : ""} />
+        <StatTile index={3} tone="info" icon={<User />} label="أكتر حد سجّل" help="الموظف اللي سجل هالك بأعلى قيمة في الفترة." value={<span className="truncate">{byWho[0]?.label ?? "—"}</span>} sub={byWho[0] ? money(byWho[0].value) : ""} />
       </div>
       <div className="sf-masonry">
         <DonutCard icon={<AlertOctagon />} title="الهالك حسب السبب" rows={byReason} format={money} empty="مفيش هالك الشهر ده." />

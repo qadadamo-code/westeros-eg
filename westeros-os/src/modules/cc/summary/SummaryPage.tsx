@@ -86,12 +86,12 @@ function SummaryPageBody() {
         delta={change(s.monthCost, prevMonthCost)} deltaLabel="تكلفة الانتاج عن نفس الأيام من الشهر اللي فات"
         gauge={{ value: healthy, label: "أصناف فوق الحد الأدنى", sub: `${f.low.length} صنف تحت الحد` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} icon={<Factory />} label="تشغيلات اليوم" value={<span className="num">{s.todays.length}</span>} sub={money(s.todays.reduce((a, b) => a + b.totalCost, 0))} />
-        <StatTile index={1} tone="brass" icon={<Wallet />} label="تكلفة انتاج الشهر" value={<span className="num">{money(s.monthCost)}</span>} />
+        <StatTile index={0} icon={<Factory />} label="تشغيلات اليوم" help="عدد تشغيلات النهارده، وتحته مجموع تكلفتها." value={<span className="num">{s.todays.length}</span>} sub={money(s.todays.reduce((a, b) => a + b.totalCost, 0))} />
+        <StatTile index={1} tone="brass" icon={<Wallet />} label="تكلفة انتاج الشهر" help="مجموع تكلفة كل تشغيلات الشهر الحالي." value={<span className="num">{money(s.monthCost)}</span>} />
         <StatTile index={2} tone="info" icon={<ShoppingCart />} label="طلبات شراء قيد التنفيذ" value={<span className="num">{open("purchase")}</span>} sub={<span><Truck className="inline size-3.5" /> طلبات توريد قيد التنفيذ: {open("supply")}</span>} />
         <StatTile index={3} tone={s.expiring ? "danger" : "ok"} icon={<AlarmClock />} label="تشغيلات تنتهي صلاحيتها خلال يوم" value={<span className="num">{s.expiring}</span>} />
-        <StatTile index={4} tone="brass" icon={<Warehouse />} label="قيمة المخزون" value={<span className="num">{money(f.total)}</span>} sub={`خامات ${money(f.rawValue)} · مصنعات ${money(f.madeValue)}`} />
-        <StatTile index={5} tone={f.low.length ? "danger" : "ok"} icon={<AlertTriangle />} label="أصناف تحت الحد الأدنى" value={<span className="num">{f.low.length}</span>} sub={`خامات رصيدها صفر: ${f.empty}`} />
+        <StatTile index={4} tone="brass" icon={<Warehouse />} label="قيمة المخزون" help="مجموع (رصيد كل صنف في كل مخزن × متوسط تكلفته)." value={<span className="num">{money(f.total)}</span>} sub={`خامات ${money(f.rawValue)} · مصنعات ${money(f.madeValue)}`} />
+        <StatTile index={5} tone={f.low.length ? "danger" : "ok"} icon={<AlertTriangle />} label="أصناف تحت الحد الأدنى" help="عدد الأصناف اللي رصيدها أقل من الحد الأدنى المتسجل ليها." value={<span className="num">{f.low.length}</span>} sub={`خامات رصيدها صفر: ${f.empty}`} />
         <StatTile index={6} tone="info" icon={<ChefHat />} label="المنتجات المصنعة" value={<span className="num">{prod.products.filter((p) => p.active).length}</span>} sub={`مواد خام: ${cc.raws.filter((r) => r.active).length}`} />
         <StatTile index={7} icon={<Users />} label="الموظفين النشطين" value={<span className="num">{members.length}</span>} sub={`المخازن: ${cc.viewWarehouses.length} · الفروع: ${cc.branches.filter((b) => cc.inView(b.id)).length}`} />
       </div>

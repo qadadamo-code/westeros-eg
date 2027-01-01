@@ -100,10 +100,10 @@ function MonthView({ canEdit }: { canEdit: boolean }) {
       </div>
       {closed ? <p className="text-[13px] text-muted">الشهر ده اتقفل والمكافآت نزلت. أي حركة جديدة مش هتدخل الراتب إلا لو فتحته وقفلته تاني.</p> : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="brass" icon={<Star />} label="موظف الشهر" value={eotm ? hrx.name(eotm) : "—"} sub={eotm ? `${rules.eotmBonus} ج.م` : "مفيش حد من غير جزاء"} />
+        <StatTile index={0} tone="brass" icon={<Star />} label="موظف الشهر" help="صاحب أعلى نقاط في الشهر من غير أي جزاء." value={eotm ? hrx.name(eotm) : "—"} sub={eotm ? `${rules.eotmBonus} ج.م` : "مفيش حد من غير جزاء"} />
         <StatTile index={1} tone="primary" icon={<Award />} label="ذهبي / فضي" value={`${counts.gold ?? 0} / ${counts.silver ?? 0}`} />
         <StatTile index={2} tone="danger" icon={<MessageSquareWarning />} label="محتاج متابعة" value={counts.watch ?? 0} />
-        <StatTile index={3} tone="info" icon={<Award />} label="مكافآت الشهر" value={`${cashTotal} ج.م`} />
+        <StatTile index={3} tone="info" icon={<Award />} label="مكافآت الشهر" help="مجموع المكافآت النقدية لمستويات النقاط (ذهبي، فضي...) + مكافأة موظف الشهر." value={`${cashTotal} ج.م`} />
       </div>
       <Card>
         <CardHeader icon={<Award />} title="ترتيب الشهر" subtitle={`البداية ${rules.start} نقطة. كل نقطة فوقها = ${rules.pointValue} ج.م. اضغط على الموظف تشوف حركاته.`} />

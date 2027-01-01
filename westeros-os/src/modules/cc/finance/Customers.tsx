@@ -1,4 +1,6 @@
 /** الزبائن: بياناتهم، إضافة وتعديل وحذف، واستيراد وتصدير إكسل (المطابقة برقم التليفون)، وتقرير بأكثرهم شراء. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { TierCrown } from "@/modules/marketing/TierCrown";
 import { useEffect, useMemo, useState } from "react";
 import { ContactRound, Pencil, Plus, Trash2 } from "lucide-react";
@@ -110,7 +112,7 @@ export default function Customers() {
       </Toolbar>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
-        {[["عدد الزبائن", String(total.length)], ["إجمالي مشترياتهم", fmt(spent)], ["متوسط الزبون", fmt(total.length ? Math.round(spent / total.length) : 0)]].map(([l, v]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[18px] font-bold" dir="ltr">{v}</div></Card>)}
+        {[["عدد الزبائن", String(total.length)], ["إجمالي مشترياتهم", fmt(spent)], ["متوسط الزبون", fmt(total.length ? Math.round(spent / total.length) : 0)]].map(([l, v]) => <Card key={l} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[18px] font-bold" dir="ltr">{v}</div></Card>)}
       </div>
 
       {list.length ? (

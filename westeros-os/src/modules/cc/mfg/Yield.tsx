@@ -36,10 +36,10 @@ export default function Yield() {
   return (
     <div className="grid gap-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="brass" icon={<Percent />} label="متوسط العائد" value={<span className="num">{pct(avgAll)}</span>} sub={`${rows.length} تشغيلة`} />
+        <StatTile index={0} tone="brass" icon={<Percent />} label="متوسط العائد" help="متوسط (الوزن الصافي ÷ وزن الخامة قبل التنضيف × 100) لكل تشغيلات الفراخ واللحمة." value={<span className="num">{pct(avgAll)}</span>} sub={`${rows.length} تشغيلة`} />
         <StatTile index={1} tone="info" icon={<Truck />} label="موردين" value={<span className="num">{new Set(groups.map((g) => g.supplierId)).size}</span>} sub={`${items.length} خامة`} />
-        <StatTile index={2} tone={dropping.length ? "danger" : "ok"} icon={dropping.length ? <AlertTriangle /> : <CheckCircle2 />} label="عائد نازل" value={<span className="num">{dropping.length}</span>} sub={dropping.length ? "راجع المورد" : "كله تمام"} />
-        <StatTile index={3} tone="neutral" icon={<Beef />} label="آخر تشغيلة" value={<span className="num">{pct(rows[rows.length - 1].yieldBp)}</span>} sub={cc.itemById.get(rows[rows.length - 1].itemId)?.name.ar ?? ""} />
+        <StatTile index={2} tone={dropping.length ? "danger" : "ok"} icon={dropping.length ? <AlertTriangle /> : <CheckCircle2 />} label="عائد نازل" help="عدد الخامات (لكل مورد) اللي متوسط آخر 3 تشغيلات فيها أقل من متوسطها العام بـ 3 نقاط أو أكتر، بشرط 4 تشغيلات على الأقل." value={<span className="num">{dropping.length}</span>} sub={dropping.length ? "راجع المورد" : "كله تمام"} />
+        <StatTile index={3} tone="neutral" icon={<Beef />} label="آخر تشغيلة" help="عائد آخر تشغيلة: الوزن الصافي ÷ وزن الخامة × 100." value={<span className="num">{pct(rows[rows.length - 1].yieldBp)}</span>} sub={cc.itemById.get(rows[rows.length - 1].itemId)?.name.ar ?? ""} />
       </div>
       {items.map((itemId) => {
         const item = cc.itemById.get(itemId);

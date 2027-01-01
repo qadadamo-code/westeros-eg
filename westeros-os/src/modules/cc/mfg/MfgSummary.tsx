@@ -77,7 +77,7 @@ export default function MfgSummary() {
   const ready = s.products ? Math.round(((s.products - s.noRecipe) / s.products) * 100) : 0;
   return (
     <div className="grid gap-5">
-      <ReportHero icon={<Wallet />} label="تكلفة انتاج الشهر" value={<span className="num">{money(s.monthCost)}</span>}
+      <ReportHero icon={<Wallet />} label="تكلفة انتاج الشهر" help="مجموع تكلفة كل تشغيلات الشهر الحالي." value={<span className="num">{money(s.monthCost)}</span>}
         delta={change(s.monthCost, extra.prevCost)} deltaLabel="عن نفس الأيام من الشهر اللي فات" spark={extra.daily}
         chips={[
           { label: "تشغيلات الشهر", value: s.monthly.length },
@@ -86,8 +86,8 @@ export default function MfgSummary() {
         ]}
         gauge={{ value: ready, label: "منتجات ليها وصفة", sub: `${s.products - s.noRecipe} من ${s.products} منتج` }} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} icon={<Factory />} label="تشغيلات اليوم" value={<span className="num">{s.todays.length}</span>} sub={money(s.todays.reduce((a, b) => a + b.totalCost, 0))} spark={extra.daily} />
-        <StatTile index={1} tone="brass" icon={<Wallet />} label="تكلفة انتاج الشهر" value={<span className="num">{money(s.monthCost)}</span>} sub={`${s.monthly.length} تشغيلة`} />
+        <StatTile index={0} icon={<Factory />} label="تشغيلات اليوم" help="عدد تشغيلات النهارده، وتحته مجموع تكلفتها (تكلفة الخامات + التغليف)." value={<span className="num">{s.todays.length}</span>} sub={money(s.todays.reduce((a, b) => a + b.totalCost, 0))} spark={extra.daily} />
+        <StatTile index={1} tone="brass" icon={<Wallet />} label="تكلفة انتاج الشهر" help="مجموع تكلفة كل تشغيلات الشهر الحالي." value={<span className="num">{money(s.monthCost)}</span>} sub={`${s.monthly.length} تشغيلة`} />
         <StatTile index={2} tone="info" icon={<ChefHat />} label="المنتجات المصنعة" value={<span className="num">{s.products}</span>} sub={`بدون وصفة: ${s.noRecipe}`} />
         <StatTile index={3} tone={s.saleNoLines ? "warn" : "ok"} icon={<UtensilsCrossed />} label="أصناف البيع" value={<span className="num">{s.sale}</span>} sub={`بدون مكونات: ${s.saleNoLines}`} />
       </div>

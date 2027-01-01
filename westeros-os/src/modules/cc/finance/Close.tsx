@@ -1,4 +1,6 @@
 /** الإقفال: قائمة مراجعة كل شهر، إقفاله وفتحه وقفله نهائيا، وقيد إقفال السنة. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, CircleAlert, Lock, LockOpen, ShieldCheck, TriangleAlert, XCircle } from "lucide-react";
@@ -124,7 +126,7 @@ export default function Close() {
           <>
             {perms.has("profit") ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-                {[[plan.profit >= 0 ? "صافي ربح السنة" : "صافي خسارة السنة", Math.abs(plan.profit)], ["أرباح العام السابق تنتقل للمرحلة", plan.carried], ["سطور قيد الإقفال", null]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-line p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[18px] font-bold" dir="ltr">{v == null ? plan.lines.length : fmt(v as number)}</div></div>)}
+                {[[plan.profit >= 0 ? "صافي ربح السنة" : "صافي خسارة السنة", Math.abs(plan.profit)], ["أرباح العام السابق تنتقل للمرحلة", plan.carried], ["سطور قيد الإقفال", null]].map(([l, v]) => <div key={l as string} className="rounded-xl border border-line p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[18px] font-bold" dir="ltr">{v == null ? plan.lines.length : fmt(v as number)}</div></div>)}
               </div>
             ) : null}
             {plan.problem ? <p className="rounded-xl border border-line px-3 py-2.5 text-[14px] text-muted">{plan.problem}</p> : null}

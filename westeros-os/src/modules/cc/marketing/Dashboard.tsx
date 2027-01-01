@@ -45,15 +45,15 @@ export default function Dashboard() {
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile index={0} icon={<BadgePercent />} label="عروض شغالة دلوقتي" value={String(live.filter((p) => p.kind === "auto").length)} sub={`${live.filter((p) => p.kind === "coupon").length} كوبون شغال`} />
-        <StatTile index={1} icon={<Ticket />} label="استخدام العروض الشهر ده" value={String(thisMonth.length)} sub={`فواتير بقيمة ${money(rev)}`} />
-        <StatTile index={2} tone="warn" icon={<TrendingUp />} label="تكلفة الخصومات الشهر ده" value={money(disc)} sub={rev ? `${Math.round((disc / (rev + disc)) * 1000) / 10}% من قيمة الفواتير قبل الخصم` : undefined} />
-        <StatTile index={3} tone="brass" icon={<Gift />} label="كروت هدايا مستحقة" value={money(outstanding(cards))} sub={`${cards.filter((c) => c.status === "active").length} كارت شغال`} />
+        <StatTile index={1} icon={<Ticket />} label="استخدام العروض الشهر ده" help="عدد الفواتير اللي اتطبق عليها عرض أو كوبون الشهر ده، وتحته قيمتها بعد الخصم." value={String(thisMonth.length)} sub={`فواتير بقيمة ${money(rev)}`} />
+        <StatTile index={2} tone="warn" icon={<TrendingUp />} label="تكلفة الخصومات الشهر ده" help="مجموع خصومات العروض والكوبونات في فواتير الشهر. النسبة = الخصم ÷ (قيمة الفواتير + الخصم)." value={money(disc)} sub={rev ? `${Math.round((disc / (rev + disc)) * 1000) / 10}% من قيمة الفواتير قبل الخصم` : undefined} />
+        <StatTile index={3} tone="brass" icon={<Gift />} label="كروت هدايا مستحقة" help="مجموع الرصيد الباقي على كروت الهدايا الشغالة (التزام على المطعم)." value={money(outstanding(cards))} sub={`${cards.filter((c) => c.status === "active").length} كارت شغال`} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={4} tone="brass" icon={<Coins />} label="نقاط اتكسبت الشهر ده" value={earned.toLocaleString("en")} sub={program?.enabled ? `اتستبدل ${spentPts.toLocaleString("en")} نقطة` : "برنامج الولاء مقفول"} />
-        <StatTile index={5} icon={<Coins />} label="قيمة النقاط اللي على الزباين" value={money(customers.reduce((t, c) => t + c.loyaltyPoints, 0) * (program?.pointValue ?? 0))} sub={`${customers.filter((c) => c.loyaltyPoints > 0).length} زبون معاه نقاط`} />
+        <StatTile index={4} tone="brass" icon={<Coins />} label="نقاط اتكسبت الشهر ده" help="مجموع النقاط اللي الزباين كسبوها من الفواتير الشهر ده." value={earned.toLocaleString("en")} sub={program?.enabled ? `اتستبدل ${spentPts.toLocaleString("en")} نقطة` : "برنامج الولاء مقفول"} />
+        <StatTile index={5} icon={<Coins />} label="قيمة النقاط اللي على الزباين" help="مجموع نقاط كل الزباين × قيمة النقطة في برنامج الولاء." value={money(customers.reduce((t, c) => t + c.loyaltyPoints, 0) * (program?.pointValue ?? 0))} sub={`${customers.filter((c) => c.loyaltyPoints > 0).length} زبون معاه نقاط`} />
         <StatTile index={6} icon={<MessageSquareHeart />} label="مكافآت استطلاع الصالة" value={String(rewards.length)} sub={`اتستخدم منها ${rewardsUsed} الشهر ده`} />
-        <StatTile index={7} tone="warn" icon={<UtensilsCrossed />} label="خصم الموظفين ووجبات الوردية" value={money(staffDisc + staffMeal)} sub={`خصم ${money(staffDisc)} · وجبات ${money(staffMeal)}`} />
+        <StatTile index={7} tone="warn" icon={<UtensilsCrossed />} label="خصم الموظفين ووجبات الوردية" help="مجموع خصم الموظفين على فواتيرهم + تكلفة وجبات الوردية الشهر ده." value={money(staffDisc + staffMeal)} sub={`خصم ${money(staffDisc)} · وجبات ${money(staffMeal)}`} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="أكتر العروض استخداماً" subtitle="الشهر ده">

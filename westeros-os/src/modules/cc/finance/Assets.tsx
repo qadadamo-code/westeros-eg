@@ -1,4 +1,6 @@
 /** الأصول الثابتة: سجل الأصول، إهلاك الشهر بقيد واحد، جدول إهلاك كل أصل، والبيع أو الاستبعاد. */
+import { KPI_HELP } from "./kpiHelp";
+import { HelpLabel } from "@/ui";
 import { fmtCode } from "@/lib/codes";
 import { useMemo, useState } from "react";
 import { Armchair, Pencil, Play, Plus, Trash2 } from "lucide-react";
@@ -53,7 +55,7 @@ export default function Assets() {
         <Select label="النوع" className="w-56" value={type} onChange={(e) => setType(e.target.value)} options={[{ value: "", label: "كل الأنواع" }, ...ASSET_TYPES.map((t) => ({ value: t.key, label: t.label }))]} />
       </Toolbar>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[["تكلفة الأصول في الخدمة", sum.cost], ["مجمع الإهلاك", sum.acc], ["القيمة الدفترية", sum.cost - sum.acc]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted">{l}</div><div className="num text-[18px] font-bold" dir="ltr">{fmt(v as number)}</div></Card>)}
+        {[["تكلفة الأصول في الخدمة", sum.cost], ["مجمع الإهلاك", sum.acc], ["القيمة الدفترية", sum.cost - sum.acc]].map(([l, v]) => <Card key={l as string} className="p-3"><div className="text-[12.5px] text-muted"><HelpLabel help={KPI_HELP[String(l)]}>{l}</HelpLabel></div><div className="num text-[18px] font-bold" dir="ltr">{fmt(v as number)}</div></Card>)}
         <Card className={cn("flex items-center gap-2 p-3", dueSum && "border-brass/50 bg-brass/10")}>
           <div className="min-w-0 flex-1"><div className="text-[12.5px] text-muted">إهلاك مستحق حتى {label(month)}</div><div className="num text-[18px] font-bold" dir="ltr">{fmt(dueSum)}</div></div>
           {perms.has("journal.approve") && dueSum ? <Button size="sm" icon={<Play />} onClick={() => setAsk(true)}>سجل الإهلاك</Button> : null}

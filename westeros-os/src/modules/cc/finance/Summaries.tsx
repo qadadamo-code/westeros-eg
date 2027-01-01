@@ -1,4 +1,5 @@
 /** ملخص كل قسم من أقسام الحسابات: أرقام الفترة، رسم آخر ستة شهور، وأهم التفاصيل، وروابط لصفحات القسم. */
+import { KPI_HELP } from "./kpiHelp";
 import { CashNow } from "./CashNow";
 import { DeviceDays } from "./DeviceDays";
 import { useViewBranchState } from "@/auth/viewBranch";
@@ -45,7 +46,7 @@ export function Tiles({ title, tiles }: { title: string; tiles: Tile[] }) {
     <section className="grid gap-2.5">
       <GroupTitle>{title}</GroupTitle>
       <div className={cn("grid grid-cols-2 gap-3", tiles.length >= 4 ? "lg:grid-cols-4" : tiles.length === 3 ? "lg:grid-cols-3" : "", tiles.length % 2 ? "max-lg:[&>*:last-child]:col-span-2" : "")}>
-        {tiles.map((t, i) => <StatTile key={t.label} index={i} label={t.label} value={<span className="num" dir="ltr">{t.value}</span>} sub={t.sub} icon={t.icon} tone={t.tone} />)}
+        {tiles.map((t, i) => <StatTile key={t.label} index={i} label={t.label} help={KPI_HELP[t.label]} value={<span className="num" dir="ltr">{t.value}</span>} sub={t.sub} icon={t.icon} tone={t.tone} />)}
       </div>
     </section>
   );

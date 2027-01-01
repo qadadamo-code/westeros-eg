@@ -91,9 +91,9 @@ export default function PointsCodes() {
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile index={0} tone="brass" icon={<TicketPercent />} label="أكواد اتعملت" value={all.length.toLocaleString("en")} sub={`${sumUnits(all.map((r) => -r.e.points)).toLocaleString("en")} نقطة`} />
-        <StatTile index={1} tone="ok" label="اتستخدمت" value={money(sum("used"))} sub={`${all.filter((r) => r.state === "used").length} كود`} />
-        <StatTile index={2} icon={<Coins />} label="لسه مستخدمتش" value={money(sum("open"))} sub={`${all.filter((r) => r.state === "open").length} كود`} />
-        <StatTile index={3} tone="warn" label="انتهت" value={money(sum("expired"))} sub={`${all.filter((r) => r.state === "expired").length} كود`} />
+        <StatTile index={1} tone="ok" label="اتستخدمت" help="قيمة الأكواد اللي اتستخدمت = نقاطها × قيمة النقطة." value={money(sum("used"))} sub={`${all.filter((r) => r.state === "used").length} كود`} />
+        <StatTile index={2} icon={<Coins />} label="لسه مستخدمتش" help="قيمة الأكواد اللي لسه سارية ومستخدمتش = نقاطها × قيمة النقطة." value={money(sum("open"))} sub={`${all.filter((r) => r.state === "open").length} كود`} />
+        <StatTile index={3} tone="warn" label="انتهت" help="قيمة الأكواد اللي انتهت من غير ما تستخدم." value={money(sum("expired"))} sub={`${all.filter((r) => r.state === "expired").length} كود`} />
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Input wrapClassName="min-w-60 flex-1" icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="الكود أو اسم الزبون أو موبايله" aria-label="بحث" />

@@ -78,10 +78,10 @@ function MonthView() {
       </Toolbar>
       {!monthOver && waiting.length ? <p className="text-[13px] text-muted">الشهر لسه ما خلصش، الأرقام بتزيد كل يوم. الأحسن تنزّل الخصومات أول الشهر الجاي.</p> : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile index={0} tone="warn" icon={<AlarmClock />} label="مرات التأخير" value={tot.late} sub={`إجمالي ${mins(tot.min)}`} />
+        <StatTile index={0} tone="warn" icon={<AlarmClock />} label="مرات التأخير" help="عدد مرات الحضور بعد ميعاد الوردية + سماحية التأخير، في الشهر المختار." value={tot.late} sub={`إجمالي ${mins(tot.min)}`} />
         <StatTile index={1} tone="danger" icon={<Ban />} label="أيام الغياب" value={tot.absent} />
-        <StatTile index={2} tone="primary" icon={<CalendarCheck />} label="أيام الخصم" value={Math.round(tot.days * 100) / 100} />
-        <StatTile index={3} tone="info" icon={<Coins />} label="مبلغ الخصومات" value={`${money(hrx, tot.amount)} ج.م`} sub={tot.ot ? `إضافي ${money(hrx, tot.ot)} ج.م` : undefined} />
+        <StatTile index={2} tone="primary" icon={<CalendarCheck />} label="أيام الخصم" help="مجموع أيام الخصم حسب لايحة التأخير والغياب لكل موظف." value={Math.round(tot.days * 100) / 100} />
+        <StatTile index={3} tone="info" icon={<Coins />} label="مبلغ الخصومات" help="أيام الخصم × أجر اليوم لكل موظف (المرتب ÷ أيام الشهر)، مجموعين." value={`${money(hrx, tot.amount)} ج.م`} sub={tot.ot ? `إضافي ${money(hrx, tot.ot)} ج.م` : undefined} />
       </div>
       <Card>
         <CardHeader icon={<AlarmClock />} title="التأخير والخصومات" subtitle="اضغط على الموظف تشوف أيامه يوم بيوم وتعذر يوم." />

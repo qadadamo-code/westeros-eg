@@ -186,10 +186,10 @@ export default function Ledger({ account, onAccount }: { account?: string; onAcc
       {!acc || !s ? <Card className="p-6"><EmptyState icon={<FileText />} title="اختر حساب لعرض كشفه" body="اختر أي حساب من القائمة، أو اضغط على الحساب من شجرة الحسابات." /></Card> : (
         <>
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-            <StatTile label="رصيد افتتاحي" value={<Bal acc={acc} value={s.opening} />} />
-            <StatTile label="إجمالي المدين" value={<Amount value={s.debit} zero="0.00" />} />
-            <StatTile label="إجمالي الدائن" value={<Amount value={s.credit} zero="0.00" />} />
-            <StatTile label="الرصيد الختامي" value={<Bal acc={acc} value={s.closing} />} sub={`${typeInfo(acc.type).ar}${s.closing ? ` · ${sideOf(acc, s.closing)}` : ""}`} />
+            <StatTile label="رصيد افتتاحي" help="رصيد الحساب قبل أول يوم في الفترة: مجموع المدين − مجموع الدائن لكل القيود اللي قبلها." value={<Bal acc={acc} value={s.opening} />} />
+            <StatTile label="إجمالي المدين" help="مجموع المدين في قيود الحساب خلال الفترة." value={<Amount value={s.debit} zero="0.00" />} />
+            <StatTile label="إجمالي الدائن" help="مجموع الدائن في قيود الحساب خلال الفترة." value={<Amount value={s.credit} zero="0.00" />} />
+            <StatTile label="الرصيد الختامي" help="الرصيد الافتتاحي + إجمالي المدين − إجمالي الدائن (وبيتعرض حسب طبيعة الحساب مدين أو دائن)." value={<Bal acc={acc} value={s.closing} />} sub={`${typeInfo(acc.type).ar}${s.closing ? ` · ${sideOf(acc, s.closing)}` : ""}`} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Segmented label="التجميع" size="sm" value={group} onChange={setGroup} options={GROUPS} />
