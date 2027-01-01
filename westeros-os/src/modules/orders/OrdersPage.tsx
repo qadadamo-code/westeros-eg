@@ -34,6 +34,7 @@ import { refundSale } from "../pos/sale";
 import { EditPayDialog, RefundBillDialog, useMethodOpts } from "../pos/components/ClosedBillActions";
 import { channelsOf } from "@/data/channels";
 import { downloadXlsx } from "@/modules/cc/xlsx";
+import { useExportPeriod, withPeriod } from "@/modules/cc/exportPeriod";
 import { useReceiptSourceBuilder, useShift, useStaffNames } from "../pos/usePos";
 
 type Kind = "all" | "dine_in" | "takeaway" | "pickup" | "delivery";
@@ -122,6 +123,10 @@ export default function OrdersPage() {
   const bq = view.ids ? { branchId: view.ids } : {};
   const orders = useLive("orders", { where: bq, gte: { openedAt: range.from }, lte: { openedAt: range.to }, orderBy: [{ field: "openedAt", dir: "desc" }] }).data;
   const oneDay = period === "today" || period === "yesterday" || period === "day" || (period === "range" && day === until);
+  // الفترة في اسم ملف الإكسل (Saqr 2027-01-01); a work day runs past midnight, so the end is read 6 h earlier
+  const dayIn = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso));
+  const fromDay = dayIn(range.from);
+  useExportPeriod(fromDay, oneDay ? fromDay : dayIn(new Date(Date.parse(range.to) - 6 * 3600_000).toISOString()));
   const checkIds = useMemo(() => [...new Set(orders.map((o) => o.checkId).filter((x): x is string => !!x))], [orders]);
   // a long period can hold thousands of orders: checks come by the same dates (no id list in the request), and the
   // item counts only for the latest 200 orders, so the request stays small
@@ -221,7 +226,7 @@ export default function OrdersPage() {
   const xlsOut = useExcelRight("export");
   const exportRows = () => {
     const head = ["#", "التاريخ", "الوقت", "النوع", "ترابيزة / عميل", "الحالة", "الدفع", "مرتجع", "الإيصال", "الإجمالي"];
-    downloadXlsx("الطلبات", head, rows.map((o) => {
+    downloadXlsx(withPeriod("الطلبات"), head, rows.map((o) => {
       const c = o.checkId ? checkById.get(o.checkId) : null;
       const pi = c ? payInfo.get(c.id) : null;
       return [

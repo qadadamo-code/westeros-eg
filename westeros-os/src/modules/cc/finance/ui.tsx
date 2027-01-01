@@ -1,4 +1,5 @@
 /** Shared pieces of the finance screens: amounts, the period picker, the account picker, printing a table. */
+import { useExportPeriod } from "../exportPeriod";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Ellipsis, ListFilter, PictureInPicture2, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -81,6 +82,7 @@ export function periodOf(preset: string, startMonth = 1, now = today()): Period 
 }
 
 export function PeriodPicker({ value, onChange, startMonth = 1, className }: { value: Period; onChange: (p: Period) => void; startMonth?: number; className?: string }) {
+  useExportPeriod(value.from, value.to);
   return (
     <div className={cn("flex flex-wrap items-end gap-2 max-sm:contents", className)}>
       <Select label="الفترة" className="w-44" value={value.preset} options={PRESETS.map((p) => ({ value: p.id, label: p.label }))}

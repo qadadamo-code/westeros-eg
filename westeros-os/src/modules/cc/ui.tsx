@@ -1,4 +1,5 @@
 /** Shared pieces of the Cost Control screens. */
+import { withPeriod } from "./exportPeriod";
 import { useExcelRight } from "./useAccess";
 import { itemCode } from "@/lib/codes";
 import { useRef, type ReactNode } from "react";
@@ -111,7 +112,7 @@ export function ExportButton({ file, head, rows, size, disabled }: { file: strin
     <Button type="button" variant="secondary" size={size} icon={<Download />} disabled={disabled} onClick={() => {
       const r = rows();
       if (!r.length) return toast({ tone: "error", title: "لا توجد بيانات للتصدير" });
-      downloadXlsx(file, head, r);
+      downloadXlsx(withPeriod(file), head, r);
       toast({ tone: "success", title: `تم تصدير ${r.length} صف إلى اكسل` });
     }}>تصدير اكسل</Button>
   );
