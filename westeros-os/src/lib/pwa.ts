@@ -19,7 +19,15 @@ export const isIos = () =>
   typeof navigator !== "undefined" &&
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+export const isAndroid = () => {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return true;
+  const uad = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+  if (uad?.platform === "Android") return true;
+  // تابلت سامسونج/كروم بوضع «عرض الكمبيوتر» بيخبّي كلمة Android: لينكس + شاشة لمس (Saqr 2027-01-01)
+  return /Linux/i.test(ua) && !/CrOS/i.test(ua) && navigator.maxTouchPoints > 1;
+};
 /** a phone or tablet running Android / iOS / iPadOS */
 export const isTouchOs = () => isIos() || isAndroid();
 
