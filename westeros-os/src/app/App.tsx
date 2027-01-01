@@ -1,3 +1,4 @@
+import { UpdateWatch } from "@/shell/UpdateWatch";
 import { StaffDeviceGate } from "@/modules/cc/devices/StaffDeviceGate";
 import { PolicyGate } from "@/modules/cc/hr/PolicyGate";
 // صلاحيات المستخدم فوق دوره: perms.ts registers the overlay userTypeOf applies
@@ -89,9 +90,9 @@ function AppRoutes() {
     <RecoveryRedirect />
     <KeyboardHide />
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/login/pin" element={<PinLoginPage />} />
-      <Route path="/login/reset" element={<ResetPasswordPage />} />
+      <Route path="/login" element={<>{/* شاشة الدخول من رابط قديم بتتحدث لحالها (Saqr 2027-01-01) */}<UpdateWatch /><LoginPage /></>} />
+      <Route path="/login/pin" element={<>{/* شاشة الدخول من رابط قديم بتتحدث لحالها (Saqr 2027-01-01) */}<UpdateWatch /><PinLoginPage /></>} />
+      <Route path="/login/reset" element={<>{/* شاشة الدخول من رابط قديم بتتحدث لحالها (Saqr 2027-01-01) */}<UpdateWatch /><ResetPasswordPage /></>} />
       {routesFor("guest")}
       <Route
         element={
