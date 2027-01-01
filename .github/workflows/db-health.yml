@@ -37,6 +37,9 @@ jobs:
             -c "select stats_reset from extensions.pg_stat_statements_info" \
             -c "select branch_id is null as no_branch, count(*) cats, count(distinct name->>'ar') names from public.menu_categories where active group by 1, branch_id" \
             -c "select branch_id is null as no_branch, count(*) items, count(distinct name->>'ar') names from public.menu_items where active group by 1, branch_id" \
+            -c "select date_trunc('minute',created_at) at_min, date_trunc('minute',updated_at) upd_min, count(*) cats from public.menu_categories where active group by 1,2 order by 1" \
+            -c "select date_trunc('minute',created_at) at_min, count(*) items, count(*) filter (where exists (select 1 from public.recipes r where r.owner_type='menu_item' and r.owner_id = i.id)) with_recipe from public.menu_items i where active group by 1 order by 1" \
+            -c "select count(*) order_lines_last_day from public.order_items where created_at > now() - interval '1 day'" \
             -c "select now()"
       - name: API reachability
         run: |
