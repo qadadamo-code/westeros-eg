@@ -178,7 +178,8 @@ export default function SalesLog() {
         });
       }
     }
-    return out.sort((a, b) => b.at.localeCompare(a.at));
+    // ترتيب رقم الطلب لكل يوم (Saqr 2027-01-01)
+    return out.sort((a, b) => b.day.localeCompare(a.day) || (Number(b.orderNo) || 0) - (Number(a.orderNo) || 0) || b.at.localeCompare(a.at));
   }, [receipts, checks, orders, sales, customers, members, shifts, menu, stock, regs, channelName, fin.branches, fin.settings]);
 
   const inPeriod = useMemo(() => rows.filter((r) => (!f.from || r.day >= f.from) && (!f.to || r.day <= f.to) && (!f.branchId || !r.branchId || r.branchId === f.branchId)), [rows, f]);

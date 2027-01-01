@@ -100,6 +100,9 @@ function periodRange(p: Period, day: string, until = day): { from: string; to: s
   }
 }
 
+/** ترتيب رقم الطلب لكل يوم (Saqr 2027-01-01): اليوم الأحدث أول، وجوا اليوم برقم الطلب من الأكبر */
+const cairoDayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso));
+const byDayThenNumber = (a: Order, b: Order) => cairoDayOf(b.openedAt).localeCompare(cairoDayOf(a.openedAt)) || b.number - a.number || b.openedAt.localeCompare(a.openedAt);
 export default function OrdersPage() {
   const { L, lang } = useT();
   const db = useDb();
@@ -175,7 +178,7 @@ export default function OrdersPage() {
       if (!matches(`${o.number} ${tableLabel(o.tableIds)} ${c?.name ?? ""} ${c?.phone ?? ""} ${ch?.receiptNo ?? ""} ${o.delivery?.address ?? ""}`, q)) return false;
     }
     return true;
-  });
+  }).sort(byDayThenNumber);
   // إجمالي الطلبات بعد الفلاتر (Saqr 2026-12-18): the bills of the rows shown, and with a pay filter what came in by those methods
   const shownTotals = useMemo(() => {
     const ids = new Set(rows.map((o) => o.checkId).filter(Boolean) as string[]);
