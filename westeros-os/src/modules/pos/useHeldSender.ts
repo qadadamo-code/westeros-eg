@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useDb } from "@/data/hooks";
-import { HOLD_MARK, holdOf } from "./hold";
+import { HOLD_MARK, isHeld } from "./hold";
 import { loadTicket, sendToKitchen } from "./ops";
 
 /**
@@ -19,7 +19,7 @@ export function useHeldSender(enabled = true) {
         const since = new Date(Date.now() - 3 * 24 * 3600_000).toISOString();
         const open = await db.list("orders", { where: { status: "open" }, gte: { createdAt: since } });
         const now = new Date();
-        const due = open.filter((o) => (o.note ?? "").includes(HOLD_MARK) && (holdOf(o.note, now)?.getTime() ?? Infinity) <= now.getTime() && o.checkId);
+        const due = open.filter((o) => (o.note ?? "").includes(HOLD_MARK) && !isHeld(o.note, now) && o.checkId);
         for (const checkId of new Set(due.map((o) => o.checkId!))) {
           const t = await loadTicket(db, checkId);
           if (t) await sendToKitchen(db, t, undefined, { held: true, background: true }).catch((e) => console.error("held send", e));

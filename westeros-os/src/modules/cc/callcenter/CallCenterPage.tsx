@@ -144,9 +144,9 @@ export default function CallCenterPage() {
       if (t) {
         const note = [`كول سنتر (${staff?.name ?? ""})`, pay ? `الدفع المتوقع: ${pay.name}` : "", notes.trim()].filter(Boolean).join(" · ");
         await setTicketMeta(db, t, { note: withHold(note, later && later.getTime() > Date.now() ? later : null) });
-        await sendToKitchen(db, t, undefined, { background: true });
+        await sendToKitchen(db, t, undefined, { background: true, manual: true });
       }
-      toast({ tone: "success", title: later && later.getTime() > Date.now() ? `طلب ${order.number} اتسجل، بيدخل المطبخ الساعة ${holdClock(later)}` : `طلب ${order.number} اتبعت للفرع`, description: tills.find((b) => b.id === check.branchId)?.name.ar });
+      toast({ tone: "success", title: later && later.getTime() > Date.now() ? `طلب ${order.number} اتبعت للفرع · جاهز الساعة ${holdClock(later)}` : `طلب ${order.number} اتبعت للفرع`, description: tills.find((b) => b.id === check.branchId)?.name.ar });
       reset();
     } catch (e) {
       toast({ tone: "error", title: "تعذر إرسال الطلب", description: e instanceof Error ? e.message : String(e) });
@@ -207,7 +207,7 @@ export default function CallCenterPage() {
         {pays.length ? <Select label="الدفع المتوقع" value={pay?.id ?? ""} onChange={(e) => setPayId(e.target.value)} options={pays.map((m) => ({ value: m.id, label: m.name }))} /> : null}
         <Textarea label="ملاحظات الطلب" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="مثلاً: الدور التالت، كلّمه قبل ما توصل" />
         <Button variant={later ? "brass" : "secondary"} icon={<Clock className="size-4" />} onClick={() => setLaterOpen(true)}>
-          {later ? `مؤجل: بيدخل المطبخ الساعة ${holdClock(later)}` : "تأجيل التجهيز"}
+          {later ? `طلب مؤجل · جاهز الساعة ${holdClock(later)}` : "تأجيل التجهيز"}
         </Button>
         <LaterDialog open={laterOpen} initial={later} onClose={() => setLaterOpen(false)} onSave={(at) => (setLater(at), setLaterOpen(false))} />
         <Button size="lg" block icon={<Send />} loading={busy} disabled={!lines.length} onClick={() => void send()}>ابعت للفرع</Button>

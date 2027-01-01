@@ -46,8 +46,8 @@ export function LaterDialog({ open, initial, onClose, onSave }: { open: boolean;
     setTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
   };
   return (
-    <Dialog open={open} onClose={onClose} size="sm" title={L("تأجيل الطلب", "Schedule the order")} description={L("الطلب ما بيدخلش المطبخ غير في الميعاد ده، وعليه ملاحظة واضحة بموعد التجهيز", "It goes to the kitchen at this time, with the time on the ticket")}
-      footer={<div className="flex justify-end gap-2">{initial ? <Button variant="ghost" onClick={() => onSave(null)}>{L("إلغاء التأجيل", "Unschedule")}</Button> : null}<Button icon={<Clock className="size-4" />} disabled={!at || past} onClick={() => at && onSave(at)}>{at && !past ? L(`أجّل للساعة ${holdClock(at)}`, `Schedule for ${holdClock(at)}`) : L("أجّل", "Schedule")}</Button></div>}>
+    <Dialog open={open} onClose={onClose} size="sm" title={L("تأجيل الطلب", "Schedule the order")} description={L("الطلب بيدخل المطبخ وعليه «⏰ جاهز الساعة …». ابعته وقت ما بدك، وإذا ما انبعت بيدخل لحاله قبل الموعد بـ20 دقيقة", "Shows the ready time in the kitchen; send it any time, or it goes in by itself 20 minutes before")}
+      footer={<div className="flex justify-end gap-2">{initial ? <Button variant="ghost" onClick={() => onSave(null)}>{L("إلغاء التأجيل", "Unschedule")}</Button> : null}<Button icon={<Clock className="size-4" />} disabled={!at || past} onClick={() => at && onSave(at)}>{at && !past ? L(`جاهز الساعة ${holdClock(at)}`, `Ready at ${holdClock(at)}`) : L("أجّل", "Schedule")}</Button></div>}>
       <div className="grid gap-3">
         <div className="flex flex-wrap gap-1.5">
           {[30, 60, 90, 120, 180].map((m) => (

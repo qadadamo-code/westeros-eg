@@ -206,9 +206,9 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 /** lines this device already sent (a line never goes back to «new») */
 const firedOnce = new Set<string>();
 
-export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null; /** the held order's time came: send it, one device only (claimed) */ held?: boolean }): Promise<number> {
+export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null; /** the held order's time came: send it, one device only (claimed) */ held?: boolean; /** the cashier pressed send: a held order goes now */ manual?: boolean }): Promise<number> {
   // طلب مؤجل (Saqr 2027-01-01): nothing goes to the kitchen before its time; a cashier device sends it then
-  if (!opts?.held && t.orders.some((o) => o.status !== "void" && isHeld(o.note))) return 0;
+  if (!opts?.held && !opts?.manual && t.orders.some((o) => o.status !== "void" && isHeld(o.note))) return 0;
   t = await mergeExtraOrders(db, t);
   // a line goes to the kitchen once: a second press (or the screen still showing it «new») never re-fires it (Saqr 2026-12-07: 3 copies)
   let list = (course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course)).filter((i) => !firedOnce.has(i.id));

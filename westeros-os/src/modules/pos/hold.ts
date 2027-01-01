@@ -2,13 +2,15 @@
  * طلب مؤجل وملاحظة على الطلب (Saqr 2027-01-01): both live in the order's note, one segment each, so the kitchen
  * (screen + printer) reads them as they are and no column is needed.
  * - «📝 …» the cashier's note on the whole order
- * - «⏰ موعد التجهيز 18:30 (1/1)» the time the order goes into the kitchen; before it, sending is held and a cashier
- *   device sends it by itself when the time comes (useHeldSender). Site «later» orders keep their own «⏰ مطلوب الساعة»
+ * - «⏰ جاهز الساعة 18:30 (1/1)» the ready time (Saqr 17:12). The cashier or the entry device sends it whenever they
+ *   like; automatic sends wait, and a cashier device sends it by itself HOLD_LEAD_MIN before (useHeldSender). Site «later» orders keep their own «⏰ مطلوب الساعة»
  *   note and go in at once.
  */
-export const HOLD_MARK = "⏰ موعد التجهيز";
+export const HOLD_MARK = "⏰ جاهز الساعة";
+/** a held order nobody sent goes in by itself this long before its ready time */
+export const HOLD_LEAD_MIN = 20;
 const NOTE_MARK = "📝 ";
-const HOLD_RE = /⏰ موعد التجهيز (\d{1,2}):(\d{2}) \((\d{1,2})\/(\d{1,2})\)/;
+const HOLD_RE = /⏰ جاهز الساعة (\d{1,2}):(\d{2}) \((\d{1,2})\/(\d{1,2})\)/;
 
 const segs = (note: string | null | undefined) => (note ?? "").split(" · ").map((s) => s.trim()).filter(Boolean);
 
@@ -24,10 +26,10 @@ export function holdOf(note: string | null | undefined, now = new Date()): Date 
   return new Date(y, mo - 1, d, h, mi, 0, 0);
 }
 
-/** still waiting for its time */
+/** still waiting: its ready time is more than HOLD_LEAD_MIN away */
 export const isHeld = (note: string | null | undefined, now = new Date()) => {
   const t = holdOf(note, now);
-  return !!t && t.getTime() > now.getTime();
+  return !!t && t.getTime() - HOLD_LEAD_MIN * 60_000 > now.getTime();
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");

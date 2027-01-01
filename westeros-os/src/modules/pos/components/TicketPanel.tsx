@@ -259,7 +259,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
         </div>
         {a.laterAt ? (
           <button type="button" onClick={a.onLater} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-warn-soft px-3 py-1.5 text-start text-[13px] font-semibold text-warn">
-            <Clock className="size-4" /> {L(`طلب مؤجل: بيدخل المطبخ الساعة ${a.laterAt}`, `Scheduled: goes to the kitchen at ${a.laterAt}`)}
+            <Clock className="size-4" /> {L(`طلب مؤجل · جاهز الساعة ${a.laterAt} · ابعته للمطبخ وقت ما بدك`, `Scheduled · ready at ${a.laterAt}`)}
           </button>
         ) : null}
         <div className="mt-3 grid grid-cols-[auto_1fr_1.25fr] gap-2">
@@ -299,7 +299,7 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
             { icon: <BadgePercent />, label: L("خصم", "Discount"), key: "D", run: a.onDiscount },
             ...(a.onPromo ? [{ icon: <Ticket />, label: L("عروض وكوبونات ونقاط", "Offers, coupons & points"), key: "C", run: a.onPromo }] : []),
             ...(a.onNote ? [{ icon: <StickyNote />, label: a.noteText ? `${L("ملاحظة", "Note")}: ${a.noteText.length > 18 ? a.noteText.slice(0, 18) + "…" : a.noteText}` : L("ملاحظة على الطلب", "Order note"), run: a.onNote }] : []),
-            ...(a.onLater ? [{ icon: <Clock />, label: a.laterAt ? L(`مؤجل للساعة ${a.laterAt}`, `Held till ${a.laterAt}`) : L("تأجيل", "Schedule"), run: a.onLater }] : []),
+            ...(a.onLater ? [{ icon: <Clock />, label: a.laterAt ? L(`جاهز الساعة ${a.laterAt}`, `Ready at ${a.laterAt}`) : L("تأجيل", "Schedule"), run: a.onLater }] : []),
             { icon: <Scissors />, label: L("تقسيم", "Split"), key: "X", run: a.onSplit },
             ...(a.onChannel ? [{ icon: <Shuffle />, label: L("تحويل الطلب", "Change channel"), run: a.onChannel }] : []),
             { icon: <ArrowLeftRight />, label: L("نقل", "Transfer"), key: "T", run: a.onTransfer },

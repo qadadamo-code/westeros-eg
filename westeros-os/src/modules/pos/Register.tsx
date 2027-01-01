@@ -807,9 +807,9 @@ export default function Register() {
     else if (next === "pay") pay(true);
   };
   const deliveryAsked = useRef(new Set<string>());
-  const sendNow = (t: Awaited<ReturnType<typeof ticket>>) => {
+  const sendNow = (t: Awaited<ReturnType<typeof ticket>>, manual = false) => {
     if (!t) return Promise.resolve(0);
-    const p = sendToKitchen(db, t, undefined, { background: true, etaMinutes: eta }).catch((e) => (fail(e), 0));
+    const p = sendToKitchen(db, t, undefined, { background: true, etaMinutes: eta, manual }).catch((e) => (fail(e), 0));
     sendingRef.current = p.finally(() => sendingRef.current === p && (sendingRef.current = null));
     return p;
   };
@@ -840,11 +840,7 @@ export default function Register() {
     // the ticket on screen (kept live), not two more reads (Saqr 2026-12-07)
     const t = check && live && !itemsQ.loading && orders.length && items.length ? { check, orders, items } : await ticket();
     if (!t) return;
-    if (t.orders.some((o) => isHeld(o.note))) {
-      const at = holdOf(t.orders.find((o) => isHeld(o.note))?.note);
-      return void toast({ tone: "warn", title: L(`الطلب مؤجل، بيدخل المطبخ لحاله الساعة ${at ? holdClock(at) : ""}`, "This order is scheduled; it goes to the kitchen by itself at its time") });
-    }
-    const n = await sendNow(t);
+    const n = await sendNow(t, true);
     if (n) {
       // من غير إشعار (كان بيغطي زر الدفع): زر «ابعت» الأخضر بيطفي ويرجع «ابعت تاني» (Saqr 2026-12-23)
       // الفاتورة بتفضل معروضة بعد ما تدخل المطبخ لحد ما تتدفع (Saqr 2026-12-22)، لكل أنواع الطلبات
@@ -895,7 +891,7 @@ export default function Register() {
   };
   // ملاحظة على الطلب وتأجيل التجهيز (Saqr 2027-01-01)
   useHeldSender();
-  const heldAt = order && isHeld(order.note) ? holdOf(order.note) : null;
+  const heldAt = (() => { const h = order ? holdOf(order.note) : null; return h && h.getTime() > Date.now() ? h : null; })();
   const saveOrderNote = async (text: string) => {
     const t = await ticket();
     setDlg(null);
@@ -906,7 +902,7 @@ export default function Register() {
     setDlg(null);
     if (!t) return;
     await run(() => setTicketMeta(db, t, { note: withHold(t.orders[0]?.note, at) }));
-    if (at) toast({ tone: "success", title: L(`الطلب مؤجل: بيدخل المطبخ الساعة ${holdClock(at)}`, `Scheduled for ${holdClock(at)}`) });
+    if (at) toast({ tone: "success", title: L(`جاهز الساعة ${holdClock(at)}: ابعته للمطبخ وقت ما بدك`, `Ready at ${holdClock(at)}`) });
   };
   const hold = async () => {
     // a check is thrown away only when the database says it has no line at all: the lines on screen may still be
@@ -1607,7 +1603,7 @@ export default function Register() {
               const o = orders.find((x) => x.id === line.orderId) ?? order;
               if (!o) return;
               await addLine(db, { orderId: o.id, checkId: check.id, items: [], tableId: check.tableIds[0] ?? null }, { item: it, modifiers: c.modifiers, qty: c.qty, notes: c.notes, seat: c.seat, course: c.course, separate: true }, menu.cats, menu.items);
-              await sendNow(await ticket());
+              await sendNow(await ticket(), true);
               toast({ title: L("اتعدل الصنف واتبعت للمطبخ", "Edited and sent to the kitchen"), tone: "success" });
             });
           } else if (line && check) void run(() => replaceLine(db, check.id, line, { ...c, item: it }, menu.items));
