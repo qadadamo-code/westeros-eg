@@ -2,7 +2,7 @@
 import { withPeriod } from "./exportPeriod";
 import { useExcelRight } from "./useAccess";
 import { itemCode } from "@/lib/codes";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Camera, Download, Trash2 } from "lucide-react";
 import type { StockItem } from "@/data/types";
 import { Button, Field, useToast } from "@/ui";
@@ -22,8 +22,22 @@ export function StockLines({ items, itemById, lines, onChange, available, qtyLab
   available?: (itemId: string) => number; qtyLabel: string; placeholder: string;
 }) {
   const used = new Set(lines.map((l) => l.itemId));
+  // keyboard (Saqr 2027-01-01): a picked item puts the cursor on its quantity; Tab, Enter or ↓ there goes back to the search
+  const box = useRef<HTMLDivElement>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusId) return;
+    box.current?.querySelector<HTMLInputElement>(`[data-qty="${focusId}"] input`)?.focus();
+    setFocusId(null);
+  }, [focusId, lines]);
+  const toSearch = (e: KeyboardEvent) => {
+    if ((e.key === "Tab" && !e.shiftKey) || e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      box.current?.querySelector<HTMLInputElement>("[data-search] input")?.focus();
+    }
+  };
   return (
-    <div className="grid gap-2">
+    <div ref={box} className="grid gap-2">
       {lines.length ? (
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[520px] text-[14px]">
@@ -46,7 +60,7 @@ export function StockLines({ items, itemById, lines, onChange, available, qtyLab
                     <td className="num px-3 py-1.5 text-muted" dir="ltr">{itemCode(it)}</td>
                     <td className="px-3 py-1.5 font-semibold">{it.name.ar}</td>
                     {available ? <td className="num px-3 py-1.5 text-end">{num(toLine(available(l.itemId), it))}</td> : null}
-                    <td className="px-3 py-1.5"><Num className="ms-auto w-28" value={l.qty} onChange={(qty) => onChange(lines.map((x, j) => (j === i ? { ...x, qty } : x)))} /></td>
+                    <td className="px-3 py-1.5" data-qty={l.itemId} onKeyDown={toSearch}><Num className="ms-auto w-28" value={l.qty} onChange={(qty) => onChange(lines.map((x, j) => (j === i ? { ...x, qty } : x)))} /></td>
                     <td className="px-3 py-1.5 text-muted">{lineUnit(it).label}</td>
                     <td className="px-1"><button type="button" aria-label="حذف" className="grid size-9 place-items-center rounded-lg text-danger hover:bg-danger-soft" onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button></td>
                   </tr>
@@ -56,7 +70,7 @@ export function StockLines({ items, itemById, lines, onChange, available, qtyLab
           </table>
         </div>
       ) : null}
-      <ItemPicker items={items} exclude={used} placeholder={placeholder} onPick={(it) => onChange([...lines, { itemId: it.id, qty: 0 }])} />
+      <div data-search><ItemPicker items={items} exclude={used} placeholder={placeholder} onPick={(it) => { onChange([...lines, { itemId: it.id, qty: 0 }]); setFocusId(it.id); }} /></div>
     </div>
   );
 }
