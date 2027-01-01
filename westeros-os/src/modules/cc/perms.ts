@@ -197,7 +197,7 @@ export function rolePatch(ids: Set<string>): Pick<MfgUserType, "access" | "acces
     access: areas().flatMap((a) => a.acts.map((x) => accessKey(a.id, x))).filter((k) => ids.has(`acc:${k}`)),
     accessVer: 2,
     screens: screensFromAccess([...ids].filter((k) => k.startsWith("acc:")).map((k) => k.slice(4))),
-    perms: [...[...STORE_QR_PERMS, ...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS, ...DATA_PERMS].map((p) => p.id).filter((p) => ids.has(p)), DATA_MARK],
+    perms: [...[...STORE_QR_PERMS, ...APPROVAL_PERMS, ...SUPPLY_PERMS, ...PURCHASE_PERMS, ...OPENING_PERMS, ...HR_PERMS, ...POS_PERMS, ...KITCHEN_PERMS, ...DATA_PERMS].map((p) => p.id).filter((p) => ids.has(p)), DATA_MARK],
     seePrices: ids.has("prices"),
     finance: FIN_PERMS.map((p) => p.id).filter((p) => ids.has(`fin:${p}`)),
     restore: ids.has("restore"),
