@@ -35,6 +35,8 @@ jobs:
             -c "select calls, round(total_exec_time/1000) total_s, round(mean_exec_time) mean_ms, round(max_exec_time) max_ms, left(regexp_replace(query,'\\s+',' ','g'),160) q from extensions.pg_stat_statements order by total_exec_time desc limit 20" \
             -c "select calls, round(mean_exec_time) mean_ms, round(max_exec_time) max_ms, left(regexp_replace(query,'\\s+',' ','g'),160) q from extensions.pg_stat_statements where calls > 20 order by mean_exec_time desc limit 15" \
             -c "select stats_reset from extensions.pg_stat_statements_info" \
+            -c "select branch_id is null as no_branch, count(*) cats, count(distinct name->>'ar') names from public.menu_categories where active group by 1, branch_id" \
+            -c "select branch_id is null as no_branch, count(*) items, count(distinct name->>'ar') names from public.menu_items where active group by 1, branch_id" \
             -c "select now()"
       - name: API reachability
         run: |

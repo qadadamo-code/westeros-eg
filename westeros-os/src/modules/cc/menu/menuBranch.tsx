@@ -21,7 +21,9 @@ export function mainBranchOf(branches: Pick<Branch, "id" | "isDefault" | "isCent
 }
 
 /** is this row on the branch's menu */
-export const onMenuOf = (branchId: string | null, main: string | null) => (row: { branchId?: string | null }) => !branchId || (row.branchId ?? main) === branchId;
+// no branch picked (كل الفروع / an account without a branch) = the main branch's menu, never every branch's copy together:
+// that showed each category twice at the cashier once a second branch had its own menu (Saqr 2027-01-01)
+export const onMenuOf = (branchId: string | null, main: string | null) => (row: { branchId?: string | null }) => { const b = branchId ?? main; return !b || (row.branchId ?? main) === b; };
 
 /** one branch's menu out of all the rows: options follow their group */
 export function branchMenu<C extends MenuCategory, I extends MenuItem, G extends ModifierGroup, M extends Modifier>(
