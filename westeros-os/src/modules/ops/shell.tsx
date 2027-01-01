@@ -3,6 +3,7 @@
  * the floating push-to-talk button (manager, waiter, kitchen/chef, delivery) and toasts for incoming radio clips + alerts.
  */
 import { StationWake } from "@/modules/cc/print/StationWake";
+import { DeviceLayout } from "@/modules/cc/devices/DeviceLayout";
 import { PushRelay } from "@/modules/cc/hall/PushRelay";
 import { PrintRenderer } from "@/modules/cc/print/renderer";
 import { AutoReady } from "@/modules/kitchen/AutoReady";
@@ -122,6 +123,7 @@ export function OpsShellExtras() {
       <AutoReady />
       {COST_CONTROL_ONLY ? <PushRelay /> : null}
       {COST_CONTROL_ONLY ? <KioskGuard /> : null}
+      {COST_CONTROL_ONLY ? <DeviceLayout /> : null}
       {COST_CONTROL_ONLY ? <StaffBuyPrompt /> : null}
       {COST_CONTROL_ONLY ? <ApprovalInbox /> : null}
       {COST_CONTROL_ONLY ? <DeviceApprovalPrompt /> : null}
