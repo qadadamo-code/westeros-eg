@@ -10,7 +10,7 @@ import { useSession } from "@/auth/session";
 import type { Customer, LoyaltyEntry, LoyaltyProgram } from "@/data/types";
 import { formatMoney } from "@/lib/money";
 import { nextTier, tierFor } from "@/lib/promo";
-import { Badge, Dialog, EmptyState, Input, Table, type Column } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Table, type Column } from "@/ui";
 import { QrSvg } from "@/modules/guest/qr/QrSvg";
 import { hasPhone, profileOf, type BuyProfile } from "../staffbuy/model";
 import { fmtAt } from "../lib";
@@ -64,11 +64,13 @@ export function LoyaltyCard({ name, phone, points, lifetime, program, staff }: {
 export default function Customers() {
   const program = useLive("loyaltyPrograms").data[0] ?? null;
   const customers = useLive("customers", { orderBy: [{ field: "loyaltyPoints", dir: "desc" }] }).data;
-  const ledger = useLive("loyaltyLedger", { orderBy: [{ field: "createdAt", dir: "desc" }], limit: 2000 }).data;
   const staff = useStaffProfiles();
   const [q, setQ] = useState("");
   const [tierId, setTierId] = useState("all");
+  // كل جدول بيكمل بزر «عرض المزيد» (Saqr 2027-01-01 22:09)
+  const [shown, setShown] = useState(500);
   const [open, setOpen] = useState<Customer | null>(null);
+  const ledger = useLive("loyaltyLedger", { where: { customerId: open?.id ?? "-" }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 30 }, { enabled: !!open }).data;
   const staffOf = (c: Customer) => staff.find((s) => c.phone && hasPhone(s, c.phone)) ?? null;
   const tierOf = (c: Customer) => (program ? (c.tierId ? program.tiers.find((t) => t.id === c.tierId) : null) ?? tierFor(c.lifetimePoints ?? 0, program.tiers) : null);
   const rows = customers.filter((c) => !c.mergedInto && (!q.trim() || c.name.includes(q) || c.phone.includes(q.trim())) && (tierId === "all" || (tierId === "staff" ? !!staffOf(c) : tierOf(c)?.id === tierId)));
@@ -95,14 +97,15 @@ export default function Customers() {
       <ClubLink />
       <p className="text-[13px] text-muted">{customers.length.toLocaleString("en")} زبون · قيمة النقاط اللي عليهم {money(owed)}</p>
       <div className="overflow-hidden rounded-[20px] border border-line bg-surface shadow-sf-sm">
-        <Table columns={cols} rows={rows.slice(0, 500)} rowKey={(c) => c.id} onRowClick={setOpen} caption="الزبائن" empty={<EmptyState compact icon={<Users />} title="مفيش زباين هنا" />} />
+        <Table columns={cols} rows={rows.slice(0, shown)} rowKey={(c) => c.id} onRowClick={setOpen} caption="الزبائن" empty={<EmptyState compact icon={<Users />} title="مفيش زباين هنا" />} />
       </div>
+      {rows.length > shown ? <div className="flex justify-center"><Button variant="secondary" onClick={() => setShown((n) => n + 500)}>عرض المزيد ({(rows.length - shown).toLocaleString("en")} زبون)</Button></div> : null}
       <Dialog open={!!open} onClose={() => setOpen(null)} title="كارت الولاء">
         {open ? (
           <div className="grid gap-3 pb-1">
             <LoyaltyCard name={open.name} phone={open.phone} points={open.loyaltyPoints} lifetime={open.lifetimePoints ?? 0} program={program} staff={staffOf(open)} />
             <ul className="grid gap-1 text-[13px]">
-              {ledger.filter((e) => e.customerId === open.id).slice(0, 30).map((e) => (
+              {ledger.map((e) => (
                 <li key={e.id} className="flex justify-between rounded-xl bg-surface-2 px-3 py-1.5">
                   <span>{KIND[e.kind]}{e.note ? ` · ${e.note}` : ""} · <span className="num">{fmtAt(e.createdAt)}</span></span>
                   <span className={`num font-semibold ${e.points < 0 ? "text-danger" : "text-ok"}`}>{e.points > 0 ? "+" : ""}{e.points}</span>

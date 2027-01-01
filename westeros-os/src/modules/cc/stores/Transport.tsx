@@ -17,7 +17,7 @@ const DeliveryMap = lazy(() => import("@/modules/delivery/map/DeliveryMap"));
 export default function Transport() {
   const cc = useCc();
   const cfg = transportOf(cc.lists);
-  const all = useLive("stockRequests", { where: { kind: "supply" }, orderBy: [{ field: "at", dir: "desc" }], limit: 200 }).data;
+  const all = useLive("stockRequests", { where: { kind: "supply" }, orderBy: [{ field: "at", dir: "desc" }], limit: 1000 }).data;
   const locs = useLive("driverLocations").data;
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);

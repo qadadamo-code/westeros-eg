@@ -133,3 +133,17 @@ export function ExportButton({ file, head, rows, size, disabled }: { file: strin
     }}>تصدير اكسل</Button>
   );
 }
+
+/** «عرض المزيد» under a list cut at a page (Saqr 2027-01-01 22:09: ما يكونش فيه جدول ناقص) */
+export function useMore(step: number) {
+  const [shown, setShown] = useState(step);
+  const button = (total: number, label = "عرض المزيد") =>
+    total > shown ? (
+      <div className="flex justify-center py-2">
+        <button type="button" className="rounded-xl border border-line bg-surface px-4 py-2 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2" onClick={() => setShown((n) => n + step)}>
+          {label} <span className="num text-muted">({(total - shown).toLocaleString("en")})</span>
+        </button>
+      </div>
+    ) : null;
+  return { shown, button };
+}

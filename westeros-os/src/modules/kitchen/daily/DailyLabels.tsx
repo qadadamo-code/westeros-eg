@@ -22,13 +22,16 @@ const logOf = (r: StaffRequest) => r.data as unknown as DailyLog;
 export function useDailyLabels(lists: MfgLists) {
   const { branchId } = useSession();
   const items = dailyItems(lists);
-  const rows = useLive("staffRequests", { where: { kind: "label", ...(branchId ? { branchId } : {}) }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 300 }, { enabled: items.length > 0 }).data;
+  const [limit, setLimit] = useState(300);
+  const rows = useLive("staffRequests", { where: { kind: "label", ...(branchId ? { branchId } : {}) }, orderBy: [{ field: "createdAt", dir: "desc" }], limit }, { enabled: items.length > 0 }).data;
   const latest = useMemo(() => {
     const m = new Map<string, StaffRequest>();
     for (const r of rows) if (r.kind === "label" && !m.has(logOf(r).itemId)) m.set(logOf(r).itemId, r);
     return m;
   }, [rows]);
-  return { items, rows, latest };
+  /** أقدم من اللي اتحمل (Saqr 2027-01-01 22:09) */
+  const more = rows.length >= limit ? () => setLimit((n) => n + 300) : null;
+  return { items, rows, latest, more };
 }
 
 /** an item's alert: its latest sticker, unless someone marked it as finished */
@@ -54,6 +57,7 @@ export function DailyLabelsButton({ lists }: { lists: MfgLists }) {
 }
 
 function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: ReturnType<typeof useDailyLabels>; now: number; onClose: () => void }) {
+  const [shownLog, setShownLog] = useState(150);
   const db = useDb();
   const { toast } = useToast();
   const { staff, branchId } = useSession();
@@ -143,7 +147,7 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
               <table className="w-full text-[13.5px]">
                 <thead className="text-muted"><tr><th className="p-1.5 text-start">الوقت</th><th className="p-1.5 text-start">الصنف</th><th className="p-1.5 text-start">العدد</th><th className="p-1.5 text-start">المسؤول</th><th className="p-1.5 text-start">ينتهي</th></tr></thead>
                 <tbody>
-                  {d.rows.slice(0, 150).map((r) => { const l = logOf(r); return (
+                  {d.rows.slice(0, shownLog).map((r) => { const l = logOf(r); return (
                     <tr key={r.id} className="border-t border-line">
                       <td className="p-1.5 num">{new Date(l.madeAt).toLocaleDateString("ar-EG", { day: "numeric", month: "numeric" })} {hm(l.madeAt)}</td>
                       <td className="p-1.5 font-semibold">{l.name}</td>
@@ -154,6 +158,7 @@ function DailyLabelsDialog({ lists, d, now, onClose }: { lists: MfgLists; d: Ret
                   ); })}
                 </tbody>
               </table>
+              {d.rows.length > shownLog || d.more ? <div className="flex justify-center py-2"><button type="button" className="rounded-xl border border-line px-4 py-2 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2" onClick={() => (d.rows.length > shownLog ? setShownLog((n) => n + 150) : d.more?.())}>عرض أقدم</button></div> : null}
             </div>
           ) : <EmptyState compact icon={<Sticker />} title="لسه مفيش طباعة" />
         )}
