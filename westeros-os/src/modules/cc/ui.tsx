@@ -17,9 +17,11 @@ export interface QtyLine { itemId: string; qty: number }
  * "جدول يضاف فيه المخزون": pick stock, type the quantity, see what the warehouse holds now.
  * Quantities are in the item's own unit (storage unit of a raw material, kilo or piece of a product).
  */
-export function StockLines({ items, itemById, lines, onChange, available, qtyLabel, placeholder }: {
+export function StockLines({ items, itemById, lines, onChange, available, qtyLabel, placeholder, onOpen }: {
   items: StockItem[]; itemById: Map<string, StockItem>; lines: QtyLine[]; onChange: (l: QtyLine[]) => void;
   available?: (itemId: string) => number; qtyLabel: string; placeholder: string;
+  /** the item's name opens its card when this says so (Saqr 2027-01-01 21:57) */
+  onOpen?: (item: StockItem) => (() => void) | null;
 }) {
   const used = new Set(lines.map((l) => l.itemId));
   // keyboard (Saqr 2027-01-01): a picked item puts the cursor on its quantity; Tab, Enter or ↓ there goes back to the search
@@ -58,7 +60,7 @@ export function StockLines({ items, itemById, lines, onChange, available, qtyLab
                 return (
                   <tr key={l.itemId} className="border-t border-line">
                     <td className="num px-3 py-1.5 text-muted" dir="ltr">{itemCode(it)}</td>
-                    <td className="px-3 py-1.5 font-semibold">{it.name.ar}</td>
+                    <td className="px-3 py-1.5 font-semibold">{(() => { const go = onOpen?.(it); return go ? <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={go}>{it.name.ar}</button> : it.name.ar; })()}</td>
                     {available ? <td className="num px-3 py-1.5 text-end">{num(toLine(available(l.itemId), it))}</td> : null}
                     <td className="px-3 py-1.5" data-qty={l.itemId} onKeyDown={toSearch}><Num className="ms-auto w-28" value={l.qty} onChange={(qty) => onChange(lines.map((x, j) => (j === i ? { ...x, qty } : x)))} /></td>
                     <td className="px-3 py-1.5 text-muted">{lineUnit(it).label}</td>
