@@ -11,7 +11,7 @@ import { ExportButton } from "../ui";
 import { sheetCode, sheetNumber } from "../xlsx";
 import { periodStatus } from "./journal";
 import { OPENING, saveOpening } from "./journalOps";
-import { useActor, useFinPerms } from "./perms";
+import { useActor } from "./perms";
 import { usePermCheck } from "../perms";
 import { TYPES, typeInfo } from "./tree";
 import { fmt, fromText, toText, today, Toolbar } from "./ui";
@@ -24,7 +24,8 @@ export default function Opening() {
   const { toast } = useToast();
   const actor = useActor();
   const may = usePermCheck();
-  const can = useFinPerms().has("journal.enter") && may("opening.accounts");
+  // the permission «تسجيل وتعديل رصيد أول المدة للحسابات» is enough on its own (Saqr 2027-01-01)
+  const can = may("opening.accounts");
   const cur = fin.entries.find((e) => e.kind === "opening" && e.sourceType === OPENING && !e.reversedBy) ?? null;
   const leaves = useMemo(() => fin.ix.ordered().filter((a) => a.postable && typeInfo(a.type).statement === "balance" && (a.allowManual || !!cur?.lines.some((l) => l.account === a.id)) && (a.active || cur?.lines.some((l) => l.account === a.id))), [fin.ix, cur]);
   const [date, setDate] = useState(cur?.date ?? fin.settings.startDate ?? today());

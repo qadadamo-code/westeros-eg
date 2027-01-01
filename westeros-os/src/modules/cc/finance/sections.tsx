@@ -6,6 +6,7 @@ import { ScrollText, ClipboardCheck, ContactRound, CreditCard, ChefHat, Trending
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
+import { usePermCheck } from "../perms";
 import { useCentralBranch } from "@/shell/nav";
 import { useSyncExternalStore } from "react";
 import { loadRaw, saveRaw } from "@/lib/storage";
@@ -85,8 +86,12 @@ export function useFinSections(): FinSection[] {
   const till = (p: FinPage) => !central || (p.area !== "pos" && p.area !== "orders");
   const simple = useFinSimple();
   // الوضع المبسّط: only the daily pages; a hidden page stays reachable from its button
-  const fits = (p: FinPage) => !simple || p.simple || p.hidden;
-  return allSections(o).map((g) => ({ ...g, pages: g.pages.filter((p) => may(p.area, "view") && till(p) && fits(p)) })).filter((g) => g.pages.some((p) => !p.hidden));
+  // «تسجيل وتعديل رصيد أول المدة للحسابات» alone opens الأرصدة الافتتاحية, in the simple view too (Saqr 2027-01-01)
+  const perm = usePermCheck();
+  const opening = perm("opening.accounts");
+  const mine = (p: FinPage) => opening && p.area === "finance.opening";
+  const fits = (p: FinPage) => !simple || p.simple || p.hidden || mine(p);
+  return allSections(o).map((g) => ({ ...g, pages: g.pages.filter((p) => (may(p.area, "view") || mine(p)) && till(p) && fits(p)) })).filter((g) => g.pages.some((p) => !p.hidden));
 }
 
 

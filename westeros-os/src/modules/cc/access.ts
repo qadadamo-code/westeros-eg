@@ -149,6 +149,13 @@ export const accessKey = (area: string, act: Act) => `${area}:${act}`;
  * on every tab of the screens it opened.
  */
 export function accessOf(t: MfgUserType): Set<string> {
+  const set = accessOfRole(t);
+  // «رصيد أول المدة» permissions open the page they work on, even if the role has no view there (Saqr 2027-01-01)
+  if (t.perms?.includes("opening.accounts")) set.add(accessKey("finance.opening", "view"));
+  if (t.perms?.includes("opening.stock")) { set.add(accessKey("stores.moves", "view")); set.add(accessKey("stores.moves", "add")); }
+  return set;
+}
+function accessOfRole(t: MfgUserType): Set<string> {
   if (t.access) {
     const set = new Set(t.access);
     // a list saved before the ملخص tabs: each one shows on the screens the role already sees

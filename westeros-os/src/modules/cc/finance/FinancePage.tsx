@@ -17,6 +17,7 @@ import Purchases from "./Purchases";
 import { useReviews } from "./reviews";
 import { useFinPerms } from "./perms";
 import { AreaGate } from "../useAccess";
+import { usePermCheck } from "../perms";
 import { setFinSimple, useFinSimple, useFinSections, type FinPage as Page, type FinSection as Group } from "./sections";
 import VisaMachines from "./VisaMachines";
 import PartnerSettlements from "../partners/Settlements";
@@ -93,6 +94,7 @@ export default function FinancePage() {
   const groups = useFinSections();
   const simple = useFinSimple();
   const first = groups[0]?.pages.find((p) => !p.hidden)?.to ?? null;
+  const openPerm = usePermCheck()("opening.accounts");
   const gate = (area: string, el: JSX.Element) => <AreaGate id={area} fallback={first}>{el}</AreaGate>;
   const at = (p: Page) => (p.end ? pathname.replace(/\/$/, "") === p.to : pathname === p.to || pathname.startsWith(`${p.to}/`));
   if (!groups.length) return <AreaGate id="finance.dashboard">{null}</AreaGate>;
@@ -146,7 +148,7 @@ export default function FinancePage() {
         <Route path="centres" element={gate("finance.centres", <Centres />)} />
         {perms.has("budget") || perms.has("profit") ? <Route path="budget" element={gate("finance.budget", <Budget />)} /> : null}
         <Route path="close" element={gate("finance.close", <Close />)} />
-        <Route path="opening" element={gate("finance.opening", <Opening />)} />
+        <Route path="opening" element={openPerm ? <Opening /> : gate("finance.opening", <Opening />)} />
         <Route path="settings" element={gate("finance.settings", <Settings />)} />
         {["ledger", "trial", "stock"].map((r) => <Route key={r} path={r} element={<ReportRedirect to={r} />} />)}
         <Route path="*" element={<Navigate to="/finance" replace />} />
