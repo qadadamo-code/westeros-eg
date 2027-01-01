@@ -976,10 +976,10 @@ export default function Register() {
     setClosedBy(who.id);
     setClosedAct(a);
   };
-  const doClosedRefund = async (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string, delivery: boolean) => {
+  const doClosedRefund = async (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string, delivery: boolean, waste: boolean) => {
     if (!closed || !receiptSrc) return;
     try {
-      const res = await refundSale(db, closed.sale, picks, opt.method, { shift: shift ?? null, device, approvedBy: closedBy, reason, payMethodId: opt.payMethodId, label: opt.label, delivery });
+      const res = await refundSale(db, closed.sale, picks, opt.method, { shift: shift ?? null, device, approvedBy: closedBy, reason, payMethodId: opt.payMethodId, label: opt.label, delivery, waste });
       setClosedAct(null);
       setClosed(null);
       setClosedDel(null);
@@ -1875,7 +1875,7 @@ export default function Register() {
               setClosed({ ...closed, sale: r, payments: ps });
               if (receiptSrc) setReceipt((x) => (x ? { ...x, model: withPickup(receiptSrc.fromReceipt(r, closed.check, closed.orders, ps, null, null), closed.orders) } : x));
             }} />
-          <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r, f) => void doClosedRefund(p, o, r, f)} />
+          <RefundBillDialog open={closedAct === "refund"} onClose={() => setClosedAct(null)} sale={closed.sale} returns={closed.returns} payments={closed.payments} shiftOpen={!!shift} onRefund={(p, o, r, f, w) => void doClosedRefund(p, o, r, f, w)} />
         </>
       ) : null}
       {drawerOp ? <Suspense fallback={null}><ShiftOps key={drawerOp.key} embed={{ ...drawerOp, onDone: () => setDrawerOp(null) }} /></Suspense> : null}

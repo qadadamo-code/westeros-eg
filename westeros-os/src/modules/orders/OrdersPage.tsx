@@ -567,11 +567,11 @@ function OrderDrawer({ orderId, onClose }: { orderId: string | null; onClose: ()
           returns={returns}
           payments={payments}
           shiftOpen={!!shift}
-          onRefund={async (picks, opt, reason, delivery) => {
+          onRefund={async (picks, opt, reason, delivery, waste) => {
             const who = await approve({ kind: "refund" }, L(`مرتجع من ${sale.receiptNo}`, `Refund on ${sale.receiptNo}`));
             if (!who) return;
             try {
-              const r = await refundSale(db, sale, picks, opt.method, { shift, device, approvedBy: who.id, reason, delivery, payMethodId: opt.payMethodId, label: opt.label });
+              const r = await refundSale(db, sale, picks, opt.method, { shift, device, approvedBy: who.id, reason, delivery, waste, payMethodId: opt.payMethodId, label: opt.label });
               setRefund(false);
               toast({ title: L(`اتعمل مرتجع ${r.receipt.receiptNo}`, `Refund ${r.receipt.receiptNo} issued`), description: formatMoney(r.receipt.bill.payable, { lang }), tone: "success" });
               if (builder) setView({ model: builder.fromReceipt(r.receipt, check, orders, payments, sale), title: r.receipt.receiptNo });

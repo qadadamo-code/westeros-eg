@@ -126,7 +126,7 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
   returns: Receipt[];
   payments: Payment[];
   shiftOpen: boolean;
-  onRefund: (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string, delivery: boolean) => void;
+  onRefund: (picks: { lineId: string; qty: number }[], opt: MethodOpt, reason: string, delivery: boolean, waste: boolean) => void;
 }) {
   const { L, lang, loc } = useT();
   // رسوم التوصيل (Saqr 2026-12-11 21:47): بترجع مع الأصناف علشان الزبون ياخد فلوسه كلها، ومرة واحدة بس
@@ -140,6 +140,8 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
   const [optId, setOptId] = useState("");
   const opt = opts.find((o) => o.id === optId) ?? (first ? optOf(opts, first) : opts[0]);
   const [reason, setReason] = useState("");
+  // الأصناف المرتجعة هالك ولا ترجع للمخزن (Saqr 2027-01-01): asked every time, no default
+  const [waste, setWaste] = useState<boolean | null>(null);
   const chosen = Object.entries(picks).map(([lineId, qty]) => {
     const mk = parseModKey(lineId);
     if (!mk) return { lineId, qty };
@@ -147,6 +149,7 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
     const g = l ? modGroupsOf(l)[mk.g] : undefined;
     return { lineId, qty: l && g ? Math.min(qty, modMax(left.get(l.id) ?? 0, picks[l.id] ?? 0, g.per, back.get(l.id)?.[mk.g] ?? 0)) : 0 };
   }).filter((p) => p.qty > 0);
+  const hasLines = chosen.some((p) => !parseModKey(p.lineId));
   // تقريبي: قيمة الوحدة بعد الخصم والضريبة، والإضافة بنسبتها من سعر الوحدة
   const ratio = (l: (typeof sale.bill.lines)[number]) => (l.unitPrice * l.qty > 0 ? l.total / (l.unitPrice * l.qty) : 0);
   const estimate = chosen.reduce((a, p) => {
@@ -164,7 +167,7 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
   }, 0) + (feeLeft && fee && chosen.length ? sale.bill.deliveryFee + sale.bill.deliveryVat : 0);
   return (
     <Dialog open={open} onClose={onClose} size="lg" title={`إرجاع · ${sale.receiptNo}`} description="بيطلع إيصال مرتجع مربوط بالفاتورة الأصلية، والفاتورة الأصلية بتفضل في السجل"
-      footer={<Button variant="danger" size="lg" disabled={!chosen.length || !reason.trim() || !shiftOpen || !opt} onClick={() => opt && onRefund(chosen, opt, reason.trim(), feeLeft && fee)} icon={<RotateCcw className="size-5" />}>رجّع ≈ {formatMoney(estimate, { lang })}</Button>}>
+      footer={<Button variant="danger" size="lg" disabled={!chosen.length || !reason.trim() || !shiftOpen || !opt || (hasLines && waste == null)} onClick={() => opt && onRefund(chosen, opt, reason.trim(), feeLeft && fee, waste === true)} icon={<RotateCcw className="size-5" />}>رجّع ≈ {formatMoney(estimate, { lang })}</Button>}>
       <div className="grid gap-4">
         {!shiftOpen ? <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] font-medium text-warn">لازم وردية مفتوحة على الجهاز ده عشان المرتجع يتسجل في الدرج.</p> : null}
         <div className="flex justify-end">
@@ -213,6 +216,21 @@ export function RefundBillDialog({ open, onClose, sale, returns, payments, shift
             <span className="font-semibold">رجّع رسوم التوصيل كمان <span className="num text-muted">({formatMoney(sale.bill.deliveryFee + sale.bill.deliveryVat, { lang })})</span></span>
             <input type="checkbox" className="size-5 accent-[var(--sf-primary)]" checked={fee} onChange={(e) => setFee(e.target.checked)} />
           </label>
+        ) : null}
+        {hasLines ? (
+          <div className="grid gap-1.5">
+            <span className="text-[13.5px] font-semibold">الأصناف المرتجعة</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setWaste(true)} className={cn("rounded-xl border px-3 py-2.5 text-start", waste === true ? "border-danger bg-danger-soft/50" : "border-line")}>
+                <span className="block font-semibold">هالك</span>
+                <span className="block text-[12px] text-muted">اتعملت واترمت: خاماتها بتتسجل هالك</span>
+              </button>
+              <button type="button" onClick={() => setWaste(false)} className={cn("rounded-xl border px-3 py-2.5 text-start", waste === false ? "border-primary bg-primary-soft/50" : "border-line")}>
+                <span className="block font-semibold">بدون هالك</span>
+                <span className="block text-[12px] text-muted">ما اتعملتش: خاماتها بترجع للمخزن</span>
+              </button>
+            </div>
+          </div>
         ) : null}
         <Select label="طريقة دفع المرتجع" value={opt?.id ?? ""} onChange={(e) => setOptId(e.target.value)} options={opts.map((o) => ({ value: o.id, label: o.label }))} />
         <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سبب المرتجع" aria-label="السبب" className="h-11 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-primary focus:shadow-[var(--sf-glow)]" />

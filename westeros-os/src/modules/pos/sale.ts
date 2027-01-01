@@ -362,7 +362,7 @@ export function returnBill(sale: ReceiptBill, settings: Settings, picks: { lineI
   return { ...bill, payable: exact, rounding: exact - bill.total };
 }
 
-export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string; qty: number }[], method: PaymentMethod, opts: { shift: Shift | null; device: string; approvedBy: string | null; reason: string; payMethodId?: string | null; label?: string | null; delivery?: boolean }) {
+export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string; qty: number }[], method: PaymentMethod, opts: { shift: Shift | null; device: string; approvedBy: string | null; reason: string; payMethodId?: string | null; label?: string | null; delivery?: boolean; waste?: boolean }) {
   const [settings] = await db.list("settings");
   const [order] = await db.list("orders", { where: { checkId: sale.checkId }, limit: 1 }).catch(() => [] as Order[]);
   // رسوم التوصيل بترجع مرة واحدة بس
@@ -402,6 +402,16 @@ export async function refundSale(db: Db, sale: Receipt, picks: { lineId: string;
       const p = picks.find((x) => x.lineId === it.id);
       return !!p && p.qty >= it.qty && (it.status === "sent" || it.status === "preparing" || it.status === "ready");
     }).map((it) => db.update("orderItems", it.id, { status: "void", voidReason: `مرتجع ${receipt.receiptNo}${opts.reason ? ` · ${opts.reason}` : ""}`, voidedBy: opts.approvedBy ?? db.actorId ?? null }).catch(() => undefined)));
+  }
+  // هالك ولا يرجع للمخزن (Saqr 2027-01-01): the returned share of each line's raw materials
+  if (opts.waste != null) {
+    const { onLineVoided } = await import("@/modules/inventory/deduct");
+    for (const p of picks) {
+      if (p.qty <= 0 || isModKey(p.lineId)) continue;
+      const l = sale.bill.lines.find((x) => x.id === p.lineId);
+      if (!l || !l.qty) continue;
+      await onLineVoided(db, { id: l.id, name: l.name, voidReason: `مرتجع ${receipt.receiptNo}${opts.reason ? ` · ${opts.reason}` : ""}` }, { waste: opts.waste, reason: "returned_by_guest", frac: p.qty / l.qty, refType: "order_item_return" });
+    }
   }
   return { receipt, etaError, ledgerError, zatca };
 }
