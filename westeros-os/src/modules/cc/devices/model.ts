@@ -31,7 +31,7 @@ export const APPROVE_AREA: Record<DeviceKind, string> = {
   captain: "devices.approve.hall", host: "devices.approve.hall", services: "devices.approve.hall", kiosk: "devices.approve.kiosk", mfg: "devices.approve.mfg",
 };
 /** where a registered device opens (the phone home never opens on it) */
-export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/manufacturing/make" };
+export const DEVICE_HOME: Partial<Record<DeviceKind, string>> = { mfg: "/manufacturing" };
 /** the branches a device of these kinds can belong to: the central kitchen for manufacturing devices, the selling branches for the rest */
 export const branchesFor = <B extends { isCentral?: boolean | null }>(all: B[], kinds: DeviceKind[]): B[] => {
   if (!kinds.includes("mfg")) return all.filter((b) => !b.isCentral);
