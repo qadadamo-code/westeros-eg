@@ -43,6 +43,7 @@ jobs:
             -c "select c.table_name, date_trunc('minute', coalesce((c.before->>'created_at')::timestamptz, now())) created_min, (c.before->>'active') active, count(*) from public.change_log c where c.table_name in ('menu_categories','menu_items') and c.created_at > now() - interval '3 hours' and c.after->'branch_id' = 'null'::jsonb group by 1,2,3 order by 1,2" \
             -c "select table_name, op, date_trunc('minute',created_at) at_min, count(*) from public.change_log where table_name in ('branches','locations') and created_at > now() - interval '6 hours' group by 1,2,3" \
             -c "select count(*) sold_moved_items from public.order_items oi where oi.created_at > '2027-01-01 14:02+00' and oi.item_id in (select row_id from public.change_log c where c.table_name='menu_items' and c.created_at > now() - interval '3 hours' and c.after->'branch_id' = 'null'::jsonb)" \
+            -c "select table_name, op, count(*) from public.change_log where created_at between '2027-01-01 13:40+00' and '2027-01-01 14:05+00' and (op = 'D' or (after ? 'branch_id' and after->'branch_id' = 'null'::jsonb and before->'branch_id' <> 'null'::jsonb) or (after ? 'location_id' and after->'location_id' = 'null'::jsonb and before->'location_id' <> 'null'::jsonb)) group by 1,2 order by 1" \
             -c "select count(*) order_lines_last_day from public.order_items where created_at > now() - interval '1 day'" \
             -c "select now()"
       - name: API reachability
