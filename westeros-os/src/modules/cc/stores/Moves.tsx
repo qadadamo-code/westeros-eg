@@ -120,12 +120,11 @@ export default function Moves() {
             { key: "item", header: "المخزون", cell: (m) => <span className="font-semibold">{cc.itemById.get(m.itemId)?.name.ar ?? "—"}</span> },
             { key: "qty", header: "الكمية", align: "end", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="num" dir="ltr">{num(toLine(m.qty, it))}</span> : "—"; } },
             { key: "unit", header: "وحدة الكمية", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="text-muted">{lineUnit(it).label}</span> : "—"; } },
-            ...(may("opening.stock") && open.kind === "opening" ? [{ key: "fix", header: "", align: "end" as const, cell: (m: StockMove) => <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setOpen(null); setFix(m); }}>تعديل</Button> }] : []),
           ]} />
-          {may("opening.stock") && open.kind === "opening" ? <div className="mt-3"><Button variant="secondary" icon={<Plus />} onClick={() => { setAddTo(open); setOpen(null); }}>إضافة صنف للحركة</Button></div> : null}
+          {may("opening.stock") && open.kind === "opening" ? <div className="mt-3"><Button variant="secondary" icon={<Pencil />} onClick={() => { setAddTo(open); setOpen(null); }}>تعديل الحركة</Button></div> : null}
         </Dialog>
       ) : null}
-      {addTo ? <AddToOpening cc={cc} group={addTo} onClose={() => setAddTo(null)} /> : null}
+      {addTo ? <EditOpening cc={cc} group={addTo} onClose={() => setAddTo(null)} /> : null}
       {fix ? <OpeningFix cc={cc} move={fix} onClose={() => setFix(null)} /> : null}
     </div>
   );
@@ -248,41 +247,52 @@ function perItem(lines: StockMove[]): StockMove[] {
   return [...m.values()].filter((l) => Math.abs(l.qty) > 1e-9 || lines.length === 1);
 }
 
-/** إضافة صنف لحركة رصيد افتتاحي موجودة (Saqr 2027-01-01): same movement, warehouse and time */
-function AddToOpening({ cc, group, onClose }: { cc: Cc; group: MoveGroup; onClose: () => void }) {
+/** تعديل حركة رصيد افتتاحي زي التسجيل بالظبط (Saqr 2027-01-01): the same item table, prefilled; saving posts only the
+ *  differences inside the same movement (same number, warehouse and time), so nothing already posted is rewritten */
+function EditOpening({ cc, group, onClose }: { cc: Cc; group: MoveGroup; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
   const loc = cc.locations.find((l) => l.id === group.locationId);
-  const [itemId, setItemId] = useState("");
-  const [qty, setQty] = useState("");
+  const before = useMemo(() => perItem(group.lines), [group]);
+  const [lines, setLines] = useState<QtyLine[]>(() => before.map((m) => { const it = cc.itemById.get(m.itemId); return { itemId: m.itemId, qty: it ? toLine(m.qty, it) : m.qty }; }));
   const [busy, setBusy] = useState(false);
-  const it = itemId ? cc.itemById.get(itemId) : undefined;
-  const has = perItem(group.lines).some((l) => l.itemId === itemId);
-  const base = it && qty.trim() !== "" ? toBaseQty(Number(qty) || 0, it) : 0;
+  const items = useMemo(() => (loc ? cc.all.filter((i) => i.active && cc.fits(loc, i)) : []), [cc, loc]);
   const save = async () => {
-    if (!it || !loc || base <= 0 || has) return;
+    if (!loc) return;
     setBusy(true);
     try {
       const g0 = group.lines[0];
       const groupId = g0.groupId ?? uuid();
-      await applyMoves(db, [{ itemId: it.id, locationId: loc.id, branchId: loc.branchId, kind: "opening", qty: base, value: Math.round(base * (it.lastCost ?? 0)), groupId, refType: "opening", refId: g0.refId ?? groupId, at: group.at }]);
-      toast({ tone: "success", title: `تمت إضافة ${it.name.ar} للحركة` });
+      const old = new Map(before.map((m) => [m.itemId, m]));
+      const now = new Map(lines.filter((l) => l.qty >= 0).map((l) => [l.itemId, toBaseQty(l.qty, cc.itemById.get(l.itemId)!)]));
+      const ids = new Set([...old.keys(), ...now.keys()]);
+      const moves = [...ids].flatMap((id) => {
+        const was = old.get(id);
+        const diff = Math.round(((now.get(id) ?? 0) - (was?.qty ?? 0)) * 1000) / 1000;
+        if (!diff) return [];
+        const unit = was && was.qty ? was.value / was.qty : cc.itemById.get(id)?.lastCost ?? 0;
+        return [{ itemId: id, locationId: loc.id, branchId: loc.branchId, kind: "opening" as const, qty: diff, value: Math.round(diff * unit), groupId, refType: "opening", refId: g0.refId ?? groupId, at: group.at }];
+      });
+      if (moves.length) await applyMoves(db, moves);
+      toast({ tone: "success", title: moves.length ? "تم تعديل الحركة" : "ما في تغيير" });
       onClose();
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} title={`إضافة صنف لحركة ${group.no}`}
-      footer={<div className="flex items-center justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!it || base <= 0 || has} onClick={save}>إضافة</Button></div>}>
-      <div className="grid gap-3">
-        <ReadOnly label="المخزن">{loc ? whName(cc, loc) : "—"}</ReadOnly>
-        {it ? (
-          <div className="flex h-11 items-center justify-between gap-2 rounded-xl border border-primary/60 bg-surface px-3">
-            <span className="truncate font-semibold">{it.name.ar} <span className="num text-[12.5px] text-muted" dir="ltr">{itemCode(it)}</span></span>
-            <button type="button" aria-label="تغيير الصنف" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" onClick={() => setItemId("")}><X className="size-4" /></button>
-          </div>
-        ) : <ItemPicker items={cc.all} onPick={(i) => setItemId(i.id)} placeholder="اكتب اسم الصنف أو الكود" />}
-        {has ? <p className="text-[13px] text-danger">الصنف موجود بالحركة، عدّل كميته من زر «تعديل».</p> : null}
-        <Input label={`الكمية${it ? ` (${lineUnit(it).label})` : ""}`} dir="ltr" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+    <Dialog open onClose={onClose} size="xl" title={`تعديل حركة ${group.no}: رصيد افتتاحي للمخزن`}
+      footer={<div className="flex items-center justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>حفظ التعديل</Button></div>}>
+      <div className="grid gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ReadOnly label="التاريخ والوقت">{fmtAt(group.at)}</ReadOnly>
+          <ReadOnly label="نوع الحركة">{TYPE_LABEL.opening}</ReadOnly>
+          <ReadOnly label="المخزن">{loc ? whName(cc, loc) : "—"}</ReadOnly>
+          <ReadOnly label="اسم امين المخزن">{cc.memberById.get(group.by ?? "")?.name ?? "—"}</ReadOnly>
+        </div>
+        <div className="grid gap-2">
+          <h3 className="text-[14.5px] font-bold">اختيار المخزون</h3>
+          <StockLines items={items} itemById={cc.itemById} lines={lines} onChange={setLines} qtyLabel="الكمية" placeholder="أضف مخزون من مواد الخام أو المنتجات" />
+          <p className="text-[12.5px] text-muted">عدّل الكميات، أضف أصناف، أو احذف صنف من الجدول. بيتسجل الفرق بس جوا نفس الحركة.</p>
+        </div>
       </div>
     </Dialog>
   );
