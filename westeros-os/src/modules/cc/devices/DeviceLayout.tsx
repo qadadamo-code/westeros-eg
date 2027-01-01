@@ -5,7 +5,7 @@
  *    own wide screens.
  * ② جهاز المطبخ المركزي بيفتح على «تصنيع صنف» بس وما بيطلع منها.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { isTouchOs } from "@/lib/pwa";
 import { useThisDevice } from "./model";
@@ -32,8 +32,14 @@ export function DeviceLayout() {
   }, [phone]);
 
   const mfg = registered && device.data?.deviceKind === "mfg";
+  // once, never in a loop: if تصنيع صنف itself sends the user away (no permission), the device stays where it landed
+  // (Saqr 2027-01-01 22:27: جهاز التصنيع علق على شاشة بيضاء)
+  const sent = useRef(0);
   useEffect(() => {
-    if (mfg && !mfgAllows(pathname)) nav(MFG_SCREEN, { replace: true });
+    if (!mfg || mfgAllows(pathname)) return;
+    if (Date.now() - sent.current < 10_000) return;
+    sent.current = Date.now();
+    nav(MFG_SCREEN, { replace: true });
   }, [mfg, pathname, nav]);
   return null;
 }
