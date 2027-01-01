@@ -1,0 +1,28 @@
+name: Bills with hidden items 2027-01-01
+
+# One-off (Saqr 2027-01-01): which bills sold one of the menu items hidden after the deleted branch, so he can void and
+# re-enter them. Prints only order numbers, receipt numbers, times and line counts.
+on:
+  push:
+    branches: [claude/project-thread-erj3kt]
+    paths: [.github/workflows/hidden-sales.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Bills
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -c "
+            with hid as (select distinct c.row_id id from public.change_log c where c.table_name = 'menu_items' and c.op = 'U'
+                           and c.created_at between '2027-01-01 14:02:00+00' and '2027-01-01 14:03:00+00' and c.after->'branch_id' = 'null'::jsonb)
+            select o.number order_no, ch.receipt_no, o.status, (o.opened_at at time zone 'Africa/Cairo')::timestamp(0) opened, count(*) lines, string_agg(oi.name->>'ar', '، ') items
+            from public.order_items oi join hid on hid.id = oi.item_id join public.orders o on o.id = oi.order_id left join public.checks ch on ch.id = o.check_id
+            group by 1,2,3,4 order by 4"
