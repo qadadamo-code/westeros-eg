@@ -23,7 +23,7 @@ export const KIND_LABEL: Partial<Record<MoveKind, string>> = {
   opening: "رصيد افتتاحي", receive: "شراء (دخول)", waste: "اتلاف", transfer_out: "نقل (خروج)", transfer_in: "نقل (دخول)", production_in: "تصنيع (ناتج)", production_out: "تصنيع (مكونات)", count_adjust: "تسوية جرد",
 };
 
-interface MoveGroup { key: string; kind: MoveKind; locationId: string; at: string; by: string | null; lines: StockMove[] }
+interface MoveGroup { key: string; no: number; kind: MoveKind; locationId: string; at: string; by: string | null; lines: StockMove[] }
 
 export default function Moves() {
   const cc = useCc();
@@ -46,11 +46,12 @@ export default function Moves() {
   const picked = itemId ? cc.itemById.get(itemId) : undefined;
   const filtered = !!(kind || itemId || locId);
   const locById = useMemo(() => new Map(cc.locations.map((l) => [l.id, l])), [cc.locations]);
-  const exportRows = () => rows.map((m) => {
+  const exportRows = () => groups.flatMap((g) => g.lines.map((m) => [g.no, ...lineRow(m)]));
+  const lineRow = (m: StockMove) => {
     const it = cc.itemById.get(m.itemId);
     const l = locById.get(m.locationId);
     return [fmtAt(m.at), KIND_LABEL[m.kind] ?? "", l?.name.ar ?? "", l ? cc.branchName(l.branchId) : "", itemCode(it), it?.name.ar ?? "", it ? toLine(m.qty, it) : m.qty, it ? lineUnit(it).label : "", cc.memberById.get(m.by ?? "")?.name ?? ""];
-  });
+  };
   // قائمة الحركات بالحركة مش بالصنف (Saqr 2027-01-01): one row per movement (its lines share a group), its items in a dialog
   const groups = useMemo(() => {
     const m = new Map<string, MoveGroup>();
@@ -58,12 +59,16 @@ export default function Moves() {
       const key = `${x.groupId || x.refId || `${x.at}|${x.by ?? ""}`}|${x.kind}|${x.locationId}`;
       const g = m.get(key);
       if (g) g.lines.push(x);
-      else m.set(key, { key, kind: x.kind, locationId: x.locationId, at: x.at, by: x.by, lines: [x] });
+      else m.set(key, { key, no: 0, kind: x.kind, locationId: x.locationId, at: x.at, by: x.by, lines: [x] });
     }
-    return [...m.values()];
+    // رقم الحركة: counted from the oldest shown, so the list and the Excel lines carry the same number
+    const out = [...m.values()];
+    out.forEach((g, i) => { g.no = out.length - i; });
+    return out;
   }, [rows]);
   const [open, setOpen] = useState<MoveGroup | null>(null);
   const columns: Column<MoveGroup>[] = [
+    { key: "no", header: "رقم الحركة", cell: (g) => <span className="num font-semibold" dir="ltr">{g.no}</span> },
     { key: "at", header: "التاريخ والوقت", cell: (g) => <span className="num whitespace-nowrap text-[13px]">{fmtAt(g.at)}</span> },
     { key: "kind", header: "نوع الحركة", cell: (g) => <Badge tone={g.kind === "waste" ? "danger" : g.kind === "opening" ? "brass" : "info"} size="sm">{KIND_LABEL[g.kind]}</Badge> },
     { key: "loc", header: "المخزن", cell: (g) => { const l = locById.get(g.locationId); return l ? <span>{l.name.ar} <span className="text-[12.5px] text-muted">({cc.branchName(l.branchId)})</span></span> : "—"; } },
@@ -77,7 +82,7 @@ export default function Moves() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[17px] font-bold">قائمة الحركات المخزنية الحالية والسابقة</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <ExportButton file="الحركات المخزنية" head={["التاريخ والوقت", "نوع الحركة", "المخزن", "الفرع", "الكود", "المخزون", "الكمية", "وحدة الكمية", "امين المخزن"]} rows={exportRows} />
+          <ExportButton file="الحركات المخزنية" head={["رقم الحركة", "التاريخ والوقت", "نوع الحركة", "المخزن", "الفرع", "الكود", "المخزون", "الكمية", "وحدة الكمية", "امين المخزن"]} rows={exportRows} />
           {can("inventory.count") && area.add ? <Button icon={<Plus />} onClick={() => setAdd(true)}>اضافة حركة مخزنية</Button> : null}
         </div>
       </div>
@@ -107,7 +112,7 @@ export default function Moves() {
       </Card>
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
       {open ? (
-        <Dialog open onClose={() => setOpen(null)} size="lg" title={`${KIND_LABEL[open.kind] ?? "حركة"} · ${fmtAt(open.at)}`}>
+        <Dialog open onClose={() => setOpen(null)} size="lg" title={`حركة ${open.no} · ${KIND_LABEL[open.kind] ?? "حركة"} · ${fmtAt(open.at)}`}>
           <p className="mb-3 text-[13.5px] text-muted">{(() => { const l = locById.get(open.locationId); return l ? whName(cc, l) : ""; })()} · {cc.memberById.get(open.by ?? "")?.name ?? "—"}</p>
           <Table dense rows={open.lines} rowKey={(m) => m.id} columns={[
             { key: "code", header: "الكود", cell: (m) => <span className="num text-muted" dir="ltr">{itemCode(cc.itemById.get(m.itemId))}</span> },
