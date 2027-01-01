@@ -1,0 +1,64 @@
+name: Deleted branch leftovers 2027-01-01
+
+# One-off (Saqr 2027-01-01 15:47 «اي شيء تابع للفرع المحذوف ما تخليه في النظام»): removes what the branch deleted at
+# 14:02 UTC left behind — its menu categories, items and option groups (they lost their branch and landed on the main
+# branch). A full copy of every removed row is kept first in schema branch_del_backup_2027. Items already sold stay
+# (hidden), because sales point at them; their categories stay hidden too. mode dryrun rolls back, run commits.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dryrun or run
+        required: true
+        default: dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Remove leftovers
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+          set statement_timeout = '120s';
+          begin;
+          create temp table moved as
+            select distinct c.table_name, c.row_id from public.change_log c
+            where c.table_name in ('menu_categories','menu_items','modifier_groups') and c.op = 'U'
+              and c.created_at between '2027-01-01 14:02:00+00' and '2027-01-01 14:03:00+00'
+              and c.before->'branch_id' <> 'null'::jsonb and c.after->'branch_id' = 'null'::jsonb;
+          select table_name, count(*) moved from moved group by 1 order by 1;
+          create temp table del_items as
+            select i.id from public.menu_items i join moved m on m.table_name = 'menu_items' and m.row_id = i.id
+            where i.branch_id is null and not exists (select 1 from public.order_items oi where oi.item_id = i.id);
+          create temp table del_groups as
+            select g.id from public.modifier_groups g join moved m on m.table_name = 'modifier_groups' and m.row_id = g.id where g.branch_id is null;
+          create schema if not exists branch_del_backup_2027;
+          create table branch_del_backup_2027.menu_items as select * from public.menu_items where id in (select id from del_items);
+          create table branch_del_backup_2027.modifier_groups as select * from public.modifier_groups where id in (select id from del_groups);
+          create table branch_del_backup_2027.modifiers as select * from public.modifiers where group_id in (select id from del_groups);
+          create table branch_del_backup_2027.recipes as select * from public.recipes
+            where (owner_type = 'menu_item' and owner_id in (select id from del_items))
+               or (owner_type = 'modifier' and owner_id in (select id from branch_del_backup_2027.modifiers))
+               or scope_item_id in (select id from del_items);
+          delete from public.recipes where id in (select id from branch_del_backup_2027.recipes);
+          delete from public.modifier_groups where id in (select id from del_groups);
+          delete from public.menu_items where id in (select id from del_items);
+          create table branch_del_backup_2027.menu_categories as select * from public.menu_categories x
+            where x.id in (select row_id from moved where table_name = 'menu_categories') and x.branch_id is null
+              and not exists (select 1 from public.menu_items i where i.category_id = x.id);
+          delete from public.menu_categories where id in (select id from branch_del_backup_2027.menu_categories);
+          select 'removed' what, (select count(*) from branch_del_backup_2027.menu_categories) cats, (select count(*) from branch_del_backup_2027.menu_items) items,
+            (select count(*) from branch_del_backup_2027.modifier_groups) groups, (select count(*) from branch_del_backup_2027.modifiers) options, (select count(*) from branch_del_backup_2027.recipes) recipes;
+          select 'kept hidden (sold)' what, count(*) items from public.menu_items i join moved m on m.table_name = 'menu_items' and m.row_id = i.id;
+          select 'main menu now' what, (select count(*) from public.menu_categories where active and branch_id is null) cats,
+            (select count(*) from public.menu_items where active and branch_id is null) items, (select count(*) from public.modifier_groups where branch_id is null) groups;
+          $END;
+          SQL
+          echo "LEFTOVERS DONE mode=${{ github.event.inputs.mode }}"
