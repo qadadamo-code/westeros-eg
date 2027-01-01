@@ -24,7 +24,7 @@ export default function Trips() {
   const db = useDb();
   const { staff } = useSession();
   const cfg = transportOf(cc.lists);
-  const all = useLive("stockRequests", { where: { kind: "supply" }, orderBy: [{ field: "at", dir: "desc" }], limit: 1000 }).data;
+  const all = useLive("stockRequests", { where: { kind: "supply" }, orderBy: [{ field: "at", dir: "desc" }], limit: 200 }).data;
   const mine = useMemo(() => all.filter((r) => r.trip?.driverId === staff?.id && requestOpen(r)), [all, staff?.id]);
   const done = useMemo(() => all.filter((r) => r.trip?.driverId === staff?.id && tripStage(r) === "handed").slice(0, 10), [all, staff?.id]);
   const road = mine.filter((r) => tripStage(r) === "road");

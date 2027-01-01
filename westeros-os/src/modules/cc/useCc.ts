@@ -38,10 +38,7 @@ export function useCc() {
     };
     /** the items a warehouse takes: by its type, plus whatever it already holds */
     const fits = (loc: { id: string; type?: string | null }, item: { id: string; kind: string; spec?: { storeType?: string } | null }) =>
-      fitsStore(loc.type, storeTypeOf(item)) ||
-      // منتج مصنع بيتخزن تجميد بينزل كمان في مخزن تبريد (توريد من المطبخ المركزي، حركات، رصيد أول مدة) (Saqr 2027-01-01 20:19)
-      (item.kind !== "raw" && loc.type === "cold" && storeTypeOf(item) === "freezer") ||
-      levels.some((l) => l.locationId === loc.id && l.itemId === item.id && l.qty !== 0);
+      fitsStore(loc.type, storeTypeOf(item)) || levels.some((l) => l.locationId === loc.id && l.itemId === item.id && l.qty !== 0);
     const branchesSorted = [...branchRows].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (a.code ?? 1e9) - (b.code ?? 1e9) || a.createdAt.localeCompare(b.createdAt));
     const branchById = new Map(branchRows.map((b) => [b.id, b]));
     const branchName = (id: string | null | undefined) => branchById.get(id ?? "")?.name.ar ?? "—";

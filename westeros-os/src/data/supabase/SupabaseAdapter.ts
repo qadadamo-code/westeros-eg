@@ -266,17 +266,6 @@ export class SupabaseAdapter implements Repo {
     let data = first.data as unknown as Record<string, unknown>[];
     // The server hands back at most PAGE rows per request. A table that reached it is read again page by page in a
     // fixed order, so a long journal or movement list is never cut short without anyone noticing.
-    // a limit above what the server hands back at once (2000 lines of moves…) is read page by page up to it (Saqr 2027-01-01 22:09)
-    if (q?.limit && q.limit > PAGE && data.length >= PAGE) {
-      data = [];
-      for (let from = 0; from < q.limit; from += PAGE) {
-        const page = await build().order("id").range(from, Math.min(from + PAGE, q.limit) - 1);
-        if (page.error) return fail(page.error);
-        const rows = page.data as unknown as Record<string, unknown>[];
-        data.push(...rows);
-        if (rows.length < PAGE) break;
-      }
-    }
     if (!q?.limit && data.length >= PAGE) {
       data = [];
       for (let from = 0; ; from += PAGE) {

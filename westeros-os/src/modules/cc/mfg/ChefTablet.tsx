@@ -24,7 +24,6 @@ import { cardOf } from "./RecipeCard";
 import { useMakeAccess, type MakeAccess } from "./makeAccess";
 import { MfgDeviceAsk, MfgDeviceBar } from "../devices/MfgDeviceAsk";
 
-import { useThisDevice } from "@/modules/cc/devices/model";
 const MakeForm = lazy(() => import("@/modules/production/NewBatchPage").then((m) => ({ default: m.MakeForm })));
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 type Stage = "plan" | "qty" | "steps" | "out";
@@ -37,9 +36,6 @@ export default function ChefTablet() {
   const [params, setParams] = useSearchParams();
   const prod = useProduction();
   const access = useMakeAccess();
-  // جهاز المطبخ المركزي ما بيطلع من تصنيع صنف (Saqr 2027-01-01)
-  const me = useThisDevice();
-  const mfgDevice = me.active && me.data?.deviceKind === "mfg";
   const asked = prod.productById.get(params.get("product") ?? "") ?? null;
   const product = asked && access.allows(asked) ? asked : null;
   const raw = (params.get("s") as Stage | null) ?? (product ? "qty" : "plan");
@@ -82,7 +78,7 @@ export default function ChefTablet() {
               </li>
             ))}
           </ol>
-          {mfgDevice ? null : <button type="button" onClick={() => nav("/manufacturing")} className="ms-auto grid size-12 shrink-0 place-items-center rounded-2xl border border-line text-ink-2 hover:text-ink lg:ms-0" aria-label="اقفل شاشة التصنيع"><X className="size-6" /></button>}
+          <button type="button" onClick={() => nav("/manufacturing")} className="ms-auto grid size-12 shrink-0 place-items-center rounded-2xl border border-line text-ink-2 hover:text-ink lg:ms-0" aria-label="اقفل شاشة التصنيع"><X className="size-6" /></button>
         </div>
         <div className="h-1 bg-line/50"><div className="h-full bg-brass transition-all" style={{ width: `${((at + 1) / 4) * 100}%` }} /></div>
       </header>
