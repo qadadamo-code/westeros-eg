@@ -13,7 +13,7 @@ const ShiftOps = lazy(() => import("./ShiftPage"));
 import { onSchedule, scheduleLabel } from "@/modules/menu/rules";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, RotateCcw, RotateCw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
+import { Archive, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BellRing, Bike, Building2, ChefHat, ClipboardList, Gift, Hash, LayoutGrid, PackageOpen, Plus, ReceiptText, Printer, RotateCcw, RotateCw, Shuffle, UserRound, Users, Vault, Wallet } from "lucide-react";
 import { approvalMemos, dropMemo, setApprovalCheck, useApproval } from "@/auth/approval";
 import { useSession } from "@/auth/session";
 import { useDb, useLive, useRepo, useRow } from "@/data/hooks";
@@ -1838,6 +1838,12 @@ export default function Register() {
                 </Button>
               )}
               <Button size="lg" variant="secondary" icon={<Wallet className="size-5" />} onClick={() => void openClosedAct("pay")}>{L("تعديل طريقة الدفع", "Payment method")}</Button>
+              {/* إعادة طباعة إيصال المرتجع (Saqr 2027-01-01): one button per return of this bill */}
+              {receiptSrc ? closed.returns.map((r) => (
+                <Button key={r.id} size="lg" variant="secondary" icon={<Printer className="size-5" />} onClick={() => printReceipt(receiptSrc.fromReceipt(r, closed.check, closed.orders, closed.payments, null, null))}>
+                  {L(`طباعة المرتجع ${r.receiptNo}`, `Print refund ${r.receiptNo}`)}
+                </Button>
+              )) : null}
               <Button size="lg" variant="danger" icon={<RotateCcw className="size-5" />} onClick={() => void openClosedAct("refund")}>{L("إرجاع", "Refund")}</Button>
             </>
           ) : check?.status === "paid" ? (
