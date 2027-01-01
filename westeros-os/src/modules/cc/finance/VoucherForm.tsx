@@ -1,4 +1,5 @@
 /** سندات القبض والصرف والتحويل بنفس شكل الفواتير (Saqr 2026-12-10): 1 الطرف والمستند · 2 البنود · 3 الخزينة والإجمالي */
+import { usePayFee } from "./payFee";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Paperclip, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
@@ -8,7 +9,7 @@ import type { Units } from "@/lib/money";
 import { readImage } from "@/modules/inventory/bits";
 import { Button, Dialog, Input, Segmented, Select, Textarea, useToast } from "@/ui";
 import { cashProblem } from "./journal";
-import { payLines, supplierBook, SUPPLIER_LINK } from "./purchases";
+import { payLines, supplierBook, SUPPLIER_LINK, type PayInput } from "./purchases";
 import { paySupplier } from "./purchaseOps";
 import { CUSTOMER_LINK } from "./customerCredit";
 import { useActor, useFinPerms } from "./perms";
@@ -109,18 +110,18 @@ export function VoucherForm({ fin, type, moneyId, onClose, onSaved }: { fin: Fin
   const typedTotal = type === "transfer" ? fromText(d.amount) : lines.reduce((a, x) => a + x.amount, 0);
   const amount = ac.convert(typedTotal, mcRate);
   const feeAcc = useMemo(() => fin.accounts.find((a) => a.code === fin.settings.links["exp.bankfees"] && a.postable), [fin.accounts, fin.settings.links]);
-  const fee = type === "transfer" && feeAcc ? fromText(d.fee) : 0;
+  const manualFee = type === "transfer" && feeAcc ? fromText(d.fee) : 0;
   const first = lines[0];
   const input: VoucherInput = {
     type, date: d.date, moneyId: d.moneyId, otherId: type === "transfer" ? d.otherId : first?.accountId ?? "", amount, vat: 0,
     party: partyName, memo: d.memo || (lines.length === 1 ? first.memo : ""), branchId: d.branchId || null, centreId: type === "transfer" ? null : lines.length === 1 ? first.centreId : null, method: MONEY_LABEL[fin.byId.get(d.moneyId)?.kind ?? ""] ?? "", ref: d.ref, attachments: files,
     ...(type !== "transfer" && lines.length > 1 ? { items: lines } : {}),
-    ...(fee ? { fee, feeId: feeAcc!.id } : {}),
+    
   };
   input.paidIn = ac.paidIn(typedTotal);
   if (fxOn) input.fx = { ...fxBase, rate, ...(neither ? { fromBase: parseRate(d.fromBase) } : {}) };
   const fxLines = fxOn ? voucherLines(input, "vat") : [];
-  const value = fxOn ? fxLines.reduce((s, l) => s + l.debit, 0) - fee : amount;
+  const value = fxOn ? fxLines.reduce((s, l) => s + l.debit, 0) - manualFee : amount;
   const received = cross ? Math.round(amount * rate) : 0;
 
   /* ───── سداد مورد: الفواتير المفتوحة ───── */
@@ -131,11 +132,15 @@ export function VoucherForm({ fin, type, moneyId, onClose, onSaved }: { fin: Fin
   const net = Math.max(0, settled - discount);
   const cash = bp ? Math.round((net * (10_000 - bp)) / 10_000) : net;
   const withheld = net - cash;
-  const pay = sup ? { supplierId: sup.doc.id, date: d.date, moneyId: d.moneyId, amount: ac.convert(ac.on ? fromText(d.amount) : cash), paidIn: ac.paidIn(fromText(d.amount)), withholdBp: bp, discount, memo: d.memo, method: input.method, ref: d.ref, branchId: d.branchId || null, applied: Object.entries(picked).filter(([, v]) => fromText(v) > 0).map(([entryId, v]) => ({ entryId, amount: fromText(v) })) } : null;
+  const pay: PayInput | null = sup ? { supplierId: sup.doc.id, date: d.date, moneyId: d.moneyId, amount: ac.convert(ac.on ? fromText(d.amount) : cash), paidIn: ac.paidIn(fromText(d.amount)), withholdBp: bp, discount, memo: d.memo, method: input.method, ref: d.ref, branchId: d.branchId || null, applied: Object.entries(picked).filter(([, v]) => fromText(v) > 0).map(([entryId, v]) => ({ entryId, amount: fromText(v) })) } : null;
+  // عمولة الدفع من الحساب (Saqr 2027-01-01): تلقائي من كارت الحساب، وإلا رسوم التحويل اليدوية
+  const pf = usePayFee(fin, d.moneyId, payToSupplier ? pay?.amount ?? 0 : amount, { off: type === "receipt" || fxOn });
+  const fee = pf.field ? pf.fee : manualFee;
+  if (fee) { input.fee = fee; input.feeId = pf.field ? pf.feeId : feeAcc!.id; if (pay) { pay.fee = fee; pay.feeId = input.feeId; } }
   const oldest = () => { let left = settled > 0 ? settled : sup?.open.balance ?? 0; const p: Record<string, string> = {}; for (const i of items) { if (left <= 0) break; const take = Math.min(i.open, left); p[i.entryId] = toText(take); left -= take; } setPicked(p); set({ onAccount: left > 0 ? toText(left) : "" }); };
 
   /* ───── المشاكل ───── */
-  const total = payToSupplier ? (pay?.amount ?? 0) : type === "transfer" ? amount + fee : amount;
+  const total = (payToSupplier ? (pay?.amount ?? 0) : amount) + (type === "receipt" ? 0 : fee);
   const problem = (() => {
     if (!d.moneyId) return type === "receipt" ? "اختر الخزينة أو البنك اللي استلمنا فيه" : "اختر الخزينة أو البنك";
     if (typedTotal > 0 && ac.problem) return ac.problem;
@@ -258,7 +263,7 @@ export function VoucherForm({ fin, type, moneyId, onClose, onSaved }: { fin: Fin
               {head("2", "المبلغ والمستند")}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <Input label={`المبلغ (${sym(ac.cur)})`} autoFocus dir="ltr" inputMode="decimal" value={d.amount} onChange={(e) => set({ amount: e.target.value })} />
-                {feeAcc ? <Input label="رسوم تحويل (لو فيه)" dir="ltr" inputMode="decimal" value={d.fee} onChange={(e) => set({ fee: e.target.value })} hint={`على حساب ${feeAcc.name.ar}`} /> : null}
+                {pf.field ?? (type === "transfer" && feeAcc ? <Input label="رسوم تحويل (لو فيه)" dir="ltr" inputMode="decimal" value={d.fee} onChange={(e) => set({ fee: e.target.value })} hint={`على حساب ${feeAcc.name.ar}`} /> : null)}
                 {docFields}
               </div>
               <Textarea label="البيان" rows={2} value={d.memo} onChange={(e) => set({ memo: e.target.value })} />
@@ -326,11 +331,12 @@ export function VoucherForm({ fin, type, moneyId, onClose, onSaved }: { fin: Fin
           {type !== "transfer" ? <>
             <MoneyTiles fin={fin} label={type === "receipt" ? "استلمنا في" : "صرفنا من"} accounts={money} value={d.moneyId} onPick={(id) => set({ moneyId: id })} />
             {balLine(d.moneyId, delta)}
+            {type === "payment" ? pf.field : null}
           </> : (
             <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[13.5px]">
               <div className="flex justify-between"><span className="text-muted">من</span><b>{fin.byId.get(d.moneyId)?.name.ar ?? "—"}</b></div>
               <div className="flex justify-between"><span className="text-muted">إلى</span><b>{fin.byId.get(d.otherId)?.name.ar ?? "—"}</b></div>
-              {feeAcc ? <div className="flex justify-between"><span className="text-muted">رسوم</span><span className="num" dir="ltr">{fmt(fee)}</span></div> : null}
+              {feeAcc || fee ? <div className="flex justify-between"><span className="text-muted">رسوم</span><span className="num" dir="ltr">{fmt(fee)}</span></div> : null}
             </div>
           )}
           {currencyBox}

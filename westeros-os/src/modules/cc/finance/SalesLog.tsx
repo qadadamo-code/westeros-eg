@@ -4,7 +4,7 @@
  * تفاصيل الفاتورة، صف إجماليات، وتصدير إكسل للأعمدة الظاهرة أو لسطور الأصناف.
  */
 import { useMemo, useState } from "react";
-import { Columns3, Search } from "lucide-react";
+import { Columns3, FileSpreadsheet, Search } from "lucide-react";
 import type { Check, Customer, Order, Receipt } from "@/data/types";
 import type { FinDoc } from "@/data/financeTypes";
 import { useLive } from "@/data/hooks";
@@ -14,6 +14,7 @@ import { Badge, Button, Card, Dialog, EmptyState, Input, Popover, Select, Table,
 import { ExportButton } from "../ui";
 import { deviceOf, useDevices } from "../devices/model";
 import { cairoDay } from "./journal";
+import { methodOfOrder, methodsOf } from "./delivery";
 import { PARTY_LABEL, STAFF_SALE, STAFF_SALE_RETURN, staffSaleOf, type SaleReturnData } from "./staffSale";
 import { useFilter } from "./Summaries";
 import { fmt } from "./ui";
@@ -33,29 +34,49 @@ interface Row {
   cashierId: string; cashier: string; customer: string; phone: string; count: number;
   gross: number; discount: number; vat: number; total: number; pay: string[]; status: Status; branchId: string | null;
   ofNo: string; discountReason: string; discountBy: string; lines: Line[];
+  // أعمدة زيادة (Saqr 2027-01-01 12:03-12:07)
+  branch: string; orderNo: string; service: number; delivery: number; deliveryFor: string; net: number; tip: number;
+  closeAt: string | null; returnAt: string | null; address: string; note: string;
 }
 
 interface Col { key: string; label: string; num?: boolean; get: (r: Row) => string | number; cell?: (r: Row) => React.ReactNode }
 const money = (r: Row, v: number) => <span className={r.status === "cancelled" ? "line-through opacity-60" : v < 0 ? "text-danger" : ""} dir="ltr">{fmt(v as never)}</span>;
+const dateOf = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)) : "");
+const clock = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)) : "");
+const strike = (r: Row, x: React.ReactNode) => <span className={r.status === "cancelled" ? "line-through opacity-60" : ""}>{x}</span>;
+const amt = (key: "gross" | "discount" | "service" | "delivery" | "vat" | "total" | "net" | "tip", label: string, bold = false): Col => ({ key, label, num: true, get: (r) => r[key] / M, cell: (r) => (bold ? <b>{money(r, r[key])}</b> : money(r, r[key])) });
 const COLS: Col[] = [
-  { key: "at", label: "التاريخ والوقت", get: (r) => time(r.at) },
+  { key: "date", label: "التاريخ", get: (r) => dateOf(r.at), cell: (r) => <span className="num" dir="ltr">{dateOf(r.at)}</span> },
+  { key: "time", label: "الوقت", get: (r) => clock(r.at), cell: (r) => <span className="num" dir="ltr">{clock(r.at)}</span> },
   { key: "no", label: "رقم الفاتورة", get: (r) => r.no, cell: (r) => <span className={r.status === "cancelled" ? "line-through opacity-60" : ""} dir="ltr">{r.no}{r.ofNo ? <span className="block text-[11.5px] text-muted">← {r.ofNo}</span> : null}</span> },
   { key: "src", label: "المصدر", get: (r) => (r.src === "pos" ? "كاشير" : "فاتورة بيع") },
   { key: "type", label: "نوع الطلب", get: (r) => r.type },
+  { key: "branch", label: "الفرع", get: (r) => r.branch },
+  { key: "orderNo", label: "رقم الطلب", get: (r) => r.orderNo },
   { key: "shift", label: "الوردية", get: (r) => r.shift },
   { key: "cashier", label: "الكاشير", get: (r) => r.cashier },
-  { key: "customer", label: "الزبون / المشتري", get: (r) => r.customer, cell: (r) => <span>{r.customer || "—"}{r.phone && r.phone !== r.customer ? <span className="block text-[11.5px] text-muted" dir="ltr">{r.phone}</span> : null}</span> },
+  { key: "customer", label: "الزبون / المشتري", get: (r) => r.customer },
+  { key: "phone", label: "رقم الزبون", get: (r) => r.phone, cell: (r) => <span className="num" dir="ltr">{r.phone || "—"}</span> },
+  { key: "address", label: "عنوان التوصيل", get: (r) => r.address },
   { key: "count", label: "عدد الأصناف", num: true, get: (r) => r.count },
-  { key: "gross", label: "قبل الخصم", num: true, get: (r) => r.gross / M, cell: (r) => money(r, r.gross) },
-  { key: "discount", label: "الخصم", num: true, get: (r) => r.discount / M, cell: (r) => money(r, r.discount) },
-  { key: "vat", label: "الضريبة", num: true, get: (r) => r.vat / M, cell: (r) => money(r, r.vat) },
-  { key: "total", label: "الإجمالي", num: true, get: (r) => r.total / M, cell: (r) => <b>{money(r, r.total)}</b> },
+  amt("gross", "قبل الخصم"),
+  amt("discount", "الخصم"),
+  amt("service", "الخدمة"),
+  amt("delivery", "رسوم التوصيل"),
+  { key: "deliveryFor", label: "التوصيل لصالح", get: (r) => r.deliveryFor },
+  amt("vat", "الضريبة"),
+  amt("total", "الإجمالي", true),
+  amt("net", "الصافي العائد", true),
+  amt("tip", "البقشيش"),
   { key: "pay", label: "طريقة الدفع", get: (r) => r.pay.join("، ") },
   { key: "status", label: "الحالة", get: (r) => STATUS[r.status], cell: (r) => <Badge tone={r.status === "sale" ? "ok" : r.status === "return" ? "warn" : "danger"}>{STATUS[r.status]}</Badge> },
+  { key: "closeAt", label: "وقت الإغلاق / الإلغاء", get: (r) => (r.closeAt ? `${dateOf(r.closeAt)} ${clock(r.closeAt)}` : ""), cell: (r) => <span className="num" dir="ltr">{r.closeAt ? `${dateOf(r.closeAt)} ${clock(r.closeAt)}` : "—"}</span> },
+  { key: "returnAt", label: "وقت المرتجع", get: (r) => (r.returnAt ? `${dateOf(r.returnAt)} ${clock(r.returnAt)}` : ""), cell: (r) => <span className="num" dir="ltr">{r.returnAt ? `${dateOf(r.returnAt)} ${clock(r.returnAt)}` : "—"}</span> },
+  { key: "note", label: "ملاحظات الفاتورة", get: (r) => r.note, cell: (r) => strike(r, <span className="line-clamp-2 max-w-64">{r.note || "—"}</span>) },
 ];
 const STATUS: Record<Status, string> = { sale: "مباع", return: "مرتجع", cancelled: "ملغي" };
-const COLS_KEY = "westeros.saleslog.cols";
-const DEFAULT_OFF = ["vat", "shift"];
+const COLS_KEY = "westeros.saleslog.cols2";
+const DEFAULT_OFF = ["branch", "orderNo", "shift", "phone", "address", "service", "delivery", "deliveryFor", "vat", "tip", "closeAt", "returnAt", "note"];
 
 function useCols() {
   const [off, setOff] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(COLS_KEY) ?? "null"); return Array.isArray(v) ? v : DEFAULT_OFF; } catch { return DEFAULT_OFF; } });
@@ -88,6 +109,17 @@ export default function SalesLog() {
     const shf = new Map(shifts.map((s) => [s.id, s]));
     const devName = (code: string) => { const r = regs.find((x) => (deviceOf(x).code ?? "").toUpperCase() === code.toUpperCase()); return r ? deviceOf(r).name : code; };
     const recNo = new Map(receipts.map((r) => [r.id, r.receiptNo]));
+    const brName = new Map(fin.branches.map((b) => [b.id, ar(b.name)]));
+    const retAt = new Map<string, string>();
+    for (const r of receipts) if (r.kind === "RC" && r.refundOf && (!retAt.has(r.refundOf) || r.issuedAt < retAt.get(r.refundOf)!)) retAt.set(r.refundOf, r.issuedAt);
+    const methods = methodsOf(fin.settings as never);
+    const forWhom = (o: Order | undefined) => {
+      const m = o ? methodOfOrder(methods, o) : undefined;
+      if (!m) return "";
+      const name = m.beneficiary === "restaurant" ? "المطعم" : m.beneficiary === "driver" ? `المندوب${o?.driverId && who.get(o.driverId) ? `: ${who.get(o.driverId)}` : ""}` : m.company || m.name;
+      const pct = m.beneficiary === "restaurant" ? 100 : m.sharePct;
+      return pct < 100 ? `${name} ${pct}% والباقي للمطعم` : name;
+    };
     const itemName = (l: { menuId?: string; itemId: string }) => ar((l.menuId ? menu.find((m) => m.id === l.menuId) : undefined)?.name) || ar(stock.find((s) => s.id === l.itemId)?.name) || "—";
     const out: Row[] = [];
     for (const r of receipts) {
@@ -106,6 +138,10 @@ export default function SalesLog() {
         status: r.kind === "RC" ? "return" : "sale", branchId: r.branchId,
         ofNo: r.refundOf ? recNo.get(r.refundOf) ?? "" : "",
         discountReason: c?.discountReason ?? "", discountBy: c?.discountApprovedBy ? who.get(c.discountApprovedBy) ?? "" : "",
+        branch: brName.get(r.branchId) ?? "", orderNo: o ? String(o.number) : "", service: sg * r.bill.service, delivery: sg * r.bill.deliveryFee,
+        deliveryFor: r.bill.deliveryFee ? forWhom(o) : "", net: sg * r.bill.net, tip: sg * r.payments.reduce((a, p) => a + (p.tip || 0), 0),
+        closeAt: r.kind === "RC" ? null : c?.closedAt ?? r.issuedAt, returnAt: r.kind === "RC" ? r.issuedAt : retAt.get(r.id) ?? null,
+        address: o?.delivery ? [o.delivery.area, o.delivery.address].filter(Boolean).join(" - ") : "", note: [o?.note, c ? (c as { note?: string }).note : ""].filter(Boolean).join(" · "),
         lines: r.bill.lines.map((l) => ({ name: ar(l.name), mods: l.modifiers.map((m, i) => `${ar(m)}${l.modPrices?.[i] ? ` (+${fmt(l.modPrices[i])})` : ""}`).join("، "), qty: l.qty, price: l.unitPrice, discount: l.discountTotal, total: l.total })),
       });
     }
@@ -121,6 +157,9 @@ export default function SalesLog() {
           cashierId: `by:${x.by}`, cashier: x.by || "—", customer: d.name, phone: "", count: x.lines.reduce((a, l) => a + l.qty, 0),
           gross, discount: x.discount ?? 0, vat: x.vat ?? 0, total: x.total, pay: [PAY_STAFF[x.payment] ?? x.payment], status: d.status === "cancelled" ? "cancelled" : "sale",
           branchId: d.branchId ?? x.branchId ?? null, ofNo: "", discountReason: "", discountBy: "",
+          branch: brName.get(d.branchId ?? x.branchId ?? "") ?? "", orderNo: "", service: 0, delivery: 0, deliveryFor: "", net: x.net ?? x.total - (x.vat ?? 0), tip: 0,
+          closeAt: d.status === "cancelled" ? d.updatedAt ?? null : at, returnAt: sales.filter((y) => y.kind === STAFF_SALE_RETURN && y.status !== "cancelled" && (y.data as unknown as SaleReturnData).ofId === d.id).map((y) => y.createdAt).sort()[0] ?? null,
+          address: "", note: x.note ?? "",
           lines: x.lines.map((l) => ({ name: itemName(l), mods: "", qty: l.qty, price: l.price, discount: 0, total: Math.round(l.qty * l.price) })),
         });
       } else {
@@ -134,11 +173,12 @@ export default function SalesLog() {
           cashierId: `by:${x.by}`, cashier: x.by || "—", customer: d.name, phone: "", count: -x.lines.reduce((a, l) => a + l.qty, 0),
           gross: -(x.net ?? 0), discount: 0, vat: -(x.vat ?? 0), total: -x.total, pay: [x.refund === "cash" ? "رد نقدي" : "خصم من الحساب"], status: "return",
           branchId: d.branchId ?? null, ofNo: code.get(x.ofId) ?? "", discountReason: "", discountBy: "", lines,
+          branch: brName.get(d.branchId ?? "") ?? "", orderNo: "", service: 0, delivery: 0, deliveryFor: "", net: -(x.net ?? 0), tip: 0, closeAt: null, returnAt: at, address: "", note: x.note ?? "",
         });
       }
     }
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [receipts, checks, orders, sales, customers, members, shifts, menu, stock, regs, channelName]);
+  }, [receipts, checks, orders, sales, customers, members, shifts, menu, stock, regs, channelName, fin.branches, fin.settings]);
 
   const inPeriod = useMemo(() => rows.filter((r) => (!f.from || r.day >= f.from) && (!f.to || r.day <= f.to) && (!f.branchId || !r.branchId || r.branchId === f.branchId)), [rows, f]);
   const [src, setSrc] = useState("");
@@ -157,12 +197,12 @@ export default function SalesLog() {
   const shown = inPeriod.filter((r) => (!src || r.src === src) && (!type || r.type === type) && (!shift || r.shiftId === shift) && (!cashier || r.cashierId === cashier) && (!pay || r.pay.includes(pay))
     && (!needle || r.no.toLowerCase().includes(needle) || r.customer.toLowerCase().includes(needle) || r.phone.includes(needle)));
   const counted = shown.filter((r) => r.status !== "cancelled");
-  const sum = (k: "gross" | "discount" | "vat" | "total" | "count") => counted.reduce((a, r) => a + r[k], 0);
+  const sum = (k: "gross" | "discount" | "service" | "delivery" | "vat" | "total" | "net" | "tip" | "count") => counted.reduce((a, r) => a + r[k], 0);
   const any = !!(src || type || shift || cashier || pay || q);
   const { shown: cols, off, toggle } = useCols();
 
   const columns: Column<Row>[] = cols.map((c) => ({ key: c.key, header: c.label, align: c.num ? "end" : "start", cell: c.cell ?? ((r) => <span className={r.status === "cancelled" ? "line-through opacity-60" : ""}>{c.get(r) || "—"}</span>) }));
-  const totals: Record<string, string> = { count: String(Math.round(sum("count") * 1000) / 1000), gross: fmt(sum("gross") as never), discount: fmt(sum("discount") as never), vat: fmt(sum("vat") as never), total: fmt(sum("total") as never) };
+  const totals: Record<string, string> = { count: String(Math.round(sum("count") * 1000) / 1000), ...Object.fromEntries((["gross", "discount", "service", "delivery", "vat", "total", "net", "tip"] as const).map((k) => [k, fmt(sum(k) as never)])) };
 
   return (
     <div className="grid gap-5">
@@ -189,9 +229,17 @@ export default function SalesLog() {
               ))}
             </div>
           </Popover>
-          <ExportButton size="sm" file="سجل المبيعات" head={cols.map((c) => c.label)} rows={() => [...shown.map((r) => cols.map((c) => c.get(r))), cols.map((c, i) => (i === 0 ? "الإجمالي" : c.num ? (c.key === "count" ? sum("count") : sum(c.key as "gross") / M) : ""))]} />
-          <ExportButton size="sm" file="سجل المبيعات - الأصناف" head={["التاريخ", "رقم الفاتورة", "المصدر", "نوع الطلب", "الزبون", "الصنف", "الإضافات", "الكمية", "سعر الوحدة", "الخصم", "الإجمالي", "الحالة"]}
+          <Popover align="end" width="w-72" trigger={({ props }) => <Button {...props} size="sm" variant="secondary" icon={<FileSpreadsheet />}>تصدير إكسل</Button>}>
+            <div className="grid gap-3 p-3 text-[13px]">
+              <div className="grid gap-1.5"><div className="font-semibold">الفواتير</div><p className="text-muted">صف لكل فاتورة بالأعمدة الظاهرة هلأ + صف الإجمالي</p>
+          <ExportButton file="سجل المبيعات" head={cols.map((c) => c.label)} rows={() => [...shown.map((r) => cols.map((c) => c.get(r))), cols.map((c, i) => (i === 0 ? "الإجمالي" : c.num ? (c.key === "count" ? sum("count") : sum(c.key as "gross") / M) : ""))]} />
+              </div>
+              <div className="grid gap-1.5 border-t border-line pt-3"><div className="font-semibold">سطور الأصناف</div><p className="text-muted">صف لكل صنف بكل فاتورة (الكمية والسعر والإضافات)</p>
+          <ExportButton file="سجل المبيعات - الأصناف" head={["التاريخ", "رقم الفاتورة", "المصدر", "نوع الطلب", "الزبون", "الصنف", "الإضافات", "الكمية", "سعر الوحدة", "الخصم", "الإجمالي", "الحالة"]}
             rows={() => shown.flatMap((r) => r.lines.map((l) => [time(r.at), r.no, r.src === "pos" ? "كاشير" : "فاتورة بيع", r.type, r.customer, l.name, l.mods, l.qty, l.price / M, l.discount / M, l.total / M, STATUS[r.status]]))} />
+              </div>
+            </div>
+          </Popover>
         </div>
       </div>
 

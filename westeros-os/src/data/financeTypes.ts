@@ -169,6 +169,8 @@ export interface FinSettingsData {
   visaMachines?: import("@/modules/cc/finance/visa").VisaMachine[];
   /** «فلوسه بتوصل لاحقاً (بيحتاج تسوية)» per account id (Saqr 2026-12-31); unset = the default of awaitsMoney */
   awaiting?: Record<string, boolean>;
+  /** عمولة الدفع من الحساب per account id (Saqr 2027-01-01): pct = percent (0.1 = 0.1%), min/max/fixed in Units; 0 = none */
+  payFees?: Record<string, { pct: number; min: number; max: number; fixed: number }>;
 }
 
 /** طريقة دفع: اسمها، نوعها في الكاشير (للبيع)، والخزينة أو البنك اللي فلوسها بتروح له، ومفعلة ولا لأ */

@@ -1,4 +1,5 @@
 /** المشتريات والموردون (بقوا 3 خانات Saqr 2026-12-16): الموردون وأرصدتهم، فواتير الشراء، المرتجعات، السداد، وأعمار الديون. */
+import { postPayFee, usePayFee } from "./payFee";
 import { KPI_HELP } from "./kpiHelp";
 import { HelpLabel } from "@/ui";
 import { fmtCode } from "@/lib/codes";
@@ -466,12 +467,17 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const centres = fin.centres.filter((c) => c.active);
   // آجل (Saqr 2026-12-11): مفيش مبلغ أو أقل من الفاتورة = رسالة توضح إنها هتتسجل آجل وتطلب تاريخ الاستحقاق
   const trySave = () => { if (problem || busy) return; if (auto && payment === "credit") setAskCredit(true); else void save(); };
+  // عمولة الدفع (Saqr 2027-01-01): على اللي اندفع من الحساب الرئيسي للفاتورة
+  const feeMoney = payment === "cash" ? d.moneyId : paySplits?.[0]?.moneyId ?? "";
+  const feeBase = payment === "cash" ? t.total - (paySplits ?? []).reduce((a, x) => a + x.amount, 0) : paySplits?.[0]?.amount ?? 0;
+  const pf = usePayFee(fin, feeMoney, feeBase, { off: !!edit || !!drawer || mode !== "invoice" || foreignPay });
   const save = async () => {
     setBusy(true);
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
       const pv = { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: null, drawerMoveId: null, ...(foreignPay ? { payRate } : {}) };
       const doc = edit ? await editPurchase(db, edit.id, pv, actor, today()) : mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: linked?.id ?? null, drawerMoveId: drawer?.id ?? null, orderId: order?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      if (!edit && mode === "invoice" && pf.fee) await postPayFee(db, { date: d.date, moneyId: feeMoney, fee: pf.fee, feeId: pf.feeId, memo: `عمولة دفع فاتورة الشراء ${doc.code}`, sourceId: doc.id, branchId: d.branchId || null });
       // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
       const over = mode === "invoice" && payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
       if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
@@ -766,6 +772,9 @@ function PayDialog({ fin, supplier, order, onClose, onSaved }: { fin: Fin; suppl
   const moneyHint = useBalanceHint(fin, d.moneyId);
   const ac = useAmountCurrency(fin, baseOf(fin.settings));
   const input = { supplierId: supplier.doc.id, date: d.date, moneyId: d.moneyId, amount: ac.convert(fromText(d.amount)), paidIn: ac.paidIn(fromText(d.amount)), withholdBp: Math.round((Number(d.withhold) || 0) * 100), discount: fromText(d.discount), memo: d.memo, method: d.method, ref: d.ref, branchId: d.branchId || null };
+  // عمولة الدفع من الحساب (Saqr 2027-01-01)
+  const pf = usePayFee(fin, d.moneyId, input.amount, { off: ac.on });
+  if (pf.fee) Object.assign(input, { fee: pf.fee, feeId: pf.feeId });
   const s = paySplit(input);
   const balance = supplier.open.balance;
   const problem = !d.moneyId ? "اختر الخزينة أو البنك" : ac.problem && fromText(d.amount) > 0 ? ac.problem : !(input.amount > 0 || input.discount > 0) ? "اكتب المبلغ" : "";
@@ -786,6 +795,7 @@ function PayDialog({ fin, supplier, order, onClose, onSaved }: { fin: Fin; suppl
         <Input label={`المبلغ المدفوع (${ac.sym(ac.cur)})`} dir="ltr" inputMode="decimal" autoFocus value={d.amount} onChange={(e) => setD({ ...d, amount: e.target.value })} hint={balance > 0 && !ac.on ? <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={full}>سدد الرصيد كله</button> : undefined} />
         {ac.select}
         {ac.box(fromText(d.amount))}
+        {pf.field}
         <Input label="خصم من المنبع %" dir="ltr" inputMode="decimal" placeholder="بدون" value={d.withhold} onChange={(e) => setD({ ...d, withhold: e.target.value })} hint={s.withheld ? `يخصم ${fmt(s.withheld)} ويتسجل مستحق للضرائب` : undefined} />
         <Input label="خصم مكتسب من المورد (ج.م)" dir="ltr" inputMode="decimal" placeholder="0" value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} />
         <BuyMethodSelect settings={fin.settings} value={d.method} fallback={METHODS} onPick={(name, acc) => setD({ ...d, method: name, moneyId: acc ?? d.moneyId })} />

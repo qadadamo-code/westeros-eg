@@ -225,10 +225,20 @@ function AccountDialog({ fin, row, parent: firstParent, onClose }: { fin: Fin; r
   // «فلوسه بتوصل لاحقاً» (Saqr 2026-12-31): بيطلع في التحصيل والتسويات ولا لأ
   const moneyKind = d.kind === "wallet" || d.kind === "bank" || d.kind === "customer";
   const [waits, setWaits] = useState(() => (row ? awaitsMoney({ ...row, postable: true, active: true }, fin.settings) : d.kind === "customer"));
+  // عمولة الدفع من هالحساب (Saqr 2027-01-01)
+  const feeKind = d.kind === "wallet" || d.kind === "bank";
+  const had = row ? fin.settings.payFees?.[row.id] : undefined;
+  const [fee, setFee] = useState(() => ({ pct: had?.pct ? String(had.pct) : "", min: toText(had?.min), max: toText(had?.max), fixed: toText(had?.fixed) }));
   const save = async () => {
     const saved = await saveAccount(db, row, fields);
     const id = row?.id ?? (saved as { id?: string } | null)?.id;
-    if (id && d.postable && moneyKind) await saveSettings(db, { awaiting: { ...(fin.settings.awaiting ?? {}), [id]: waits } });
+    const rule = { pct: Math.max(0, Number(fee.pct.replace(",", ".")) || 0), min: Math.max(0, fromText(fee.min)), max: Math.max(0, fromText(fee.max)), fixed: Math.max(0, fromText(fee.fixed)) };
+    const anyFee = rule.pct > 0 || rule.min > 0 || rule.fixed > 0;
+    const payFees = { ...(fin.settings.payFees ?? {}) };
+    if (id && d.postable && feeKind && anyFee) payFees[id] = rule; else if (id) delete payFees[id];
+    const feeChanged = !!id && JSON.stringify(payFees[id] ?? null) !== JSON.stringify(fin.settings.payFees?.[id] ?? null);
+    if (id && d.postable && moneyKind) await saveSettings(db, { awaiting: { ...(fin.settings.awaiting ?? {}), [id]: waits }, ...(feeChanged ? { payFees } : {}) });
+    else if (feeChanged) await saveSettings(db, { payFees });
   };
   return (
     <Dialog open onClose={onClose} size="lg" title={row ? `تعديل حساب ${row.code}` : "إضافة حساب"}
@@ -254,6 +264,18 @@ function AccountDialog({ fin, row, parent: firstParent, onClose }: { fin: Fin; r
         <Input label="تنبيه لو الرصيد أكبر من" dir="ltr" inputMode="decimal" placeholder="بدون" value={d.alertMax} onChange={(e) => setD({ ...d, alertMax: e.target.value })} />
         <div className="grid gap-2 sm:col-span-2">
           {d.postable && moneyKind ? <Switch checked={waits} onChange={setWaits} label="فلوسه بتوصل لاحقاً (بيحتاج تسوية)" description={waits ? "بيطلع في «مبالغ تنتظر التحصيل» لحد ما الفلوس توصل وتتسجل التسوية (فيزا شركة وسيطة، طلبات، شركات التوصيل، زباين الآجل)." : "فلوس موجودة فعلاً (بنك، خزنة، انستاباي، فودافون كاش، ماكينة البنك): ما بيطلعش في التحصيل."} /> : null}
+          {d.postable && feeKind ? (
+            <div className="grid gap-2 rounded-xl border border-line p-3 sm:col-span-2">
+              <div className="text-[14px] font-bold">عمولة الدفع من هالحساب</div>
+              <p className="text-[12.5px] text-muted">لو الجهة بتخصم عمولة لما تدفع أو تحوّل منه (إنستاباي، فودافون كاش، البنك). أي دفع من هالحساب بيطلع فيه خانة «العمولة المخصومة» معبّاة لحالها وبتتعدل، وبتتسجل على «عمولات بنوك وفيزا». فاضي = ما في عمولة.</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <Input label="النسبة %" dir="ltr" inputMode="decimal" placeholder="0" value={fee.pct} onChange={(e) => setFee({ ...fee, pct: e.target.value })} />
+                <Input label="مبلغ ثابت" dir="ltr" inputMode="decimal" placeholder="0" value={fee.fixed} onChange={(e) => setFee({ ...fee, fixed: e.target.value })} />
+                <Input label="حد أدنى" dir="ltr" inputMode="decimal" placeholder="0" value={fee.min} onChange={(e) => setFee({ ...fee, min: e.target.value })} />
+                <Input label="حد أقصى" dir="ltr" inputMode="decimal" placeholder="بدون" value={fee.max} onChange={(e) => setFee({ ...fee, max: e.target.value })} />
+              </div>
+            </div>
+          ) : null}
           <Switch checked={d.allowManual} onChange={(v) => setD({ ...d, allowManual: v })} label="يقبل قيد يدوي" description="لو مقفول، الحساب يتحرك من السيستم فقط (مثل المخزون)" />
           <Switch checked={d.requireCentre} onChange={(v) => setD({ ...d, requireCentre: v })} label="مركز تكلفة إلزامي" description="القيد على الحساب لا يحفظ بدون مركز تكلفة" />
           {!root && !row?.system ? <Switch checked={d.active} onChange={(v) => setD({ ...d, active: v })} label="نشط" description="الموقوف يختفي من قوائم الاختيار ويبقى في التقارير" /> : null}

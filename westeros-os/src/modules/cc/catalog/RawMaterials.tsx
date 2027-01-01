@@ -76,6 +76,9 @@ function RawList({ cc, open, setOpen }: { cc: Cc; open: StockItem | null; setOpe
   const { can } = useSession();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
+  // فلتر المخزن التلقائي (Saqr 2027-01-01)
+  const [home, setHome] = useState("");
+  const homeOf = (i: { defaultLocationIds: string[] }) => cc.warehouses.find((l) => i.defaultLocationIds.includes(l.id))?.id ?? "";
   const [edit, setEditState] = useState<StockItem | "new" | null>(open);
   const setEdit = (v: StockItem | "new" | null) => { setEditState(v); if (v === null) setOpen(null); };
   const [baseOpen, setBaseOpen] = useState<StockItem | null>(null);
@@ -87,8 +90,8 @@ function RawList({ cc, open, setOpen }: { cc: Cc; open: StockItem | null; setOpe
   const cats = cc.lists.rawCategories;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return cc.raws.filter((i) => (!cat || specOf(i, cc.lists).category === cat) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "raw", i.sku)));
-  }, [cc.raws, cc.lists, q, cat]);
+    return cc.raws.filter((i) => (!cat || specOf(i, cc.lists).category === cat) && (!home || (home === "none" ? !homeOf(i) : homeOf(i) === home)) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "raw", i.sku)));
+  }, [cc.raws, cc.lists, q, cat, home, cc.warehouses]); // eslint-disable-line react-hooks/exhaustive-deps
   const recipes = useLive("recipes").data;
   const sel = useSelection(rows, (i) => i.id);
   const move = async (category: string) => {
@@ -225,9 +228,10 @@ function RawList({ cc, open, setOpen }: { cc: Cc; open: StockItem | null; setOpe
   };
   return (
     <div className="grid gap-4">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto_auto_auto]">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_200px_auto_auto_auto]">
         <Input icon={<Search />} placeholder="ابحث باسم الخام أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c, label: c }))]} />
+        <Select aria-label="المخزن التلقائي" value={home} onChange={(e) => setHome(e.target.value)} options={[{ value: "", label: "كل المخازن التلقائية" }, ...cc.warehouses.map((l) => ({ value: l.id, label: l.name.ar })), { value: "none", label: "بدون مخزن تلقائي" }]} />
         <ExportButton file="مواد الخام" head={["كود الخام", "اسم الخام", "فئة الخام", "نوع التخزين", "وحدة التخزين", "اخر سعر شراء", "تاريخ اخر عملية شراء", "تاريخ الصلاحية", "وحدة التصنيع", "الكمية في وحدة التخزين", "معامل التحويل", "سعر وحدة التصنيع"]}
           rows={() => rows.map((i) => { const s = specOf(i, cc.lists); return [fmtCode("raw", i.sku), i.name.ar, s.category, storeType(s.storeType)?.name ?? "", s.storageUnit, s.lastPrice / 100, s.lastPurchaseDate ?? "", s.expiryDate ?? "", s.mfgUnit, s.perStorage, Math.round(conversionOf(s.perStorage) * 1e5) / 1e5, mfgUnitPrice(s.lastPrice, s.perStorage) / 100]; })} />
         {manage ? <ExcelImport fields={FIELDS} run={importRows} match={match} /> : null}

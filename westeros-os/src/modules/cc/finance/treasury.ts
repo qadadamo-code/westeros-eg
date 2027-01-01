@@ -26,7 +26,7 @@ export interface VoucherInput {
   creditId?: string;
   /** المستفيد مورد من القائمة: الحركة تعدي على حسابه علشان تظهر في كشف حسابه */
   supplierId?: string;
-  /** transfer: bank charges paid from the sending account, booked to feeId */
+  /** transfer / payment / expense: عمولة الدفع (Saqr 2027-01-01) the paying account takes on top, booked to feeId */
   fee?: Units;
   feeId?: string;
   /** set by saveVoucher from supplierId: a paid expense passes through this account (credit then debit, net zero) */
@@ -69,6 +69,8 @@ export const crossCurrency = (f: Pick<VoucherFx, "money" | "other"> | undefined,
 /** The balanced lines of a voucher, in the system's currency; a line on an account kept in another currency also carries what moved in it. */
 /** creditId placeholder: on credit to the supplier picked as المستفيد (its account may not exist yet) */
 export const SUPPLIER_CREDIT = "@supplier";
+const feeAmt = (v: VoucherInput) => (v.fee && v.feeId ? v.fee : 0);
+const feeOf = (v: VoucherInput): FinLine[] => (feeAmt(v) ? [{ account: v.feeId!, debit: v.fee!, credit: 0, memo: v.type === "transfer" ? "رسوم تحويل" : "عمولة دفع" }] : []);
 export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
   const f = v.fx;
   if (f && needsFx(f, v.type)) return fxLines(v, f, vatInputId);
@@ -82,7 +84,7 @@ export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
       const other = its.length ? its.map((x) => ({ account: x.accountId, amount: x.amount, extra: { ...(x.memo ? { memo: x.memo } : {}), ...(x.centreId ? { centreId: x.centreId } : c) } })) : [{ account: v.otherId, amount: v.amount, extra: c }];
       return v.type === "receipt"
         ? [{ account: v.moneyId, debit: sum, credit: 0 }, ...other.map((o) => ({ account: o.account, debit: 0, credit: o.amount, ...o.extra }))]
-        : [...other.map((o) => ({ account: o.account, debit: o.amount, credit: 0, ...o.extra })), { account: v.moneyId, debit: 0, credit: sum }];
+        : [...other.map((o) => ({ account: o.account, debit: o.amount, credit: 0, ...o.extra })), ...feeOf(v), { account: v.moneyId, debit: 0, credit: sum + feeAmt(v) }];
     }
     case "transfer": {
       // رسوم التحويل: expense on the sending account
@@ -100,6 +102,8 @@ export function voucherLines(v: VoucherInput, vatInputId?: string): FinLine[] {
         ...(v.partyAccountId && !v.creditId && total ? [{ account: v.partyAccountId, debit: 0, credit: total }, { account: v.partyAccountId, debit: total, credit: 0 }] : []),
         ...split.map((x) => ({ account: x.moneyId, debit: 0, credit: x.amount, ...(x.method ? { memo: x.method } : {}) })),
         ...(rest ? [{ account: v.creditId || v.moneyId, debit: 0, credit: rest }] : []),
+        // عمولة الدفع من الخزينة الرئيسية (مش الآجل)
+        ...(feeAmt(v) && !v.creditId && v.moneyId ? [...feeOf(v), { account: v.moneyId, debit: 0, credit: feeAmt(v) }] : []),
       ];
     }
   }
@@ -145,7 +149,8 @@ export function voucherProblem(v: VoucherInput): string {
   if (v.type === "transfer" && v.otherId === v.moneyId) return "التحويل بين خزينتين مختلفتين";
   if ((v.vat ?? 0) < 0) return "الضريبة لا تكون بالسالب";
   if ((v.fee ?? 0) < 0) return "الرسوم لا تكون بالسالب";
-  if (v.fee && v.fx && needsFx(v.fx, v.type)) return "رسوم التحويل مش متاحة مع عملة تانية";
+  if (v.fee && v.fx && needsFx(v.fx, v.type)) return "الرسوم مش متاحة مع عملة تانية";
+  if (v.fee && v.type === "receipt") return "العمولة على الدفع بس";
   if (v.items?.length) {
     if (v.type === "transfer") return "التحويل بند واحد";
     if (v.fx && needsFx(v.fx, v.type)) return "أكتر من بند مش متاح مع عملة تانية";

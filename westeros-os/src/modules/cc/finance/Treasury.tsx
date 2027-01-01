@@ -1,4 +1,5 @@
 /** الخزينة والبنوك: الخزائن والحسابات البنكية، سندات القبض والصرف، التحويلات، المصروفات، المصروفات المقدمة، جرد الخزينة وتسوية البنك. */
+import { usePayFee } from "./payFee";
 import { useViewBranchState } from "@/auth/viewBranch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -242,6 +243,9 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
     party: d.party, memo: d.memo, branchId: d.branchId || null, centreId: null, method: onCredit ? "آجل" : d.method, ref: d.ref, attachments: files,
     ...(paySplits.length ? { splits: paySplits } : {}),
   };
+  // عمولة الدفع من الحساب (Saqr 2027-01-01): على اللي اندفع من الخزينة الرئيسية
+  const pf = usePayFee(fin, onCredit ? "" : d.moneyId, amount + vat - paySplits.reduce((a, x) => a + x.amount, 0), { off: fxOn || !!drawer || !!edit });
+  if (pf.fee) { input.fee = pf.fee; input.feeId = pf.feeId; }
   const creditAcc = input.creditId ? fin.byId.get(input.creditId) : undefined;
   const cashOnly = (onCredit && !!sup && supplierOf(sup).credit === false) || (!!creditAcc && creditAcc.linkType === SUPPLIER_LINK && suppliers.some((x) => x.kind === SUPPLIER && x.id === creditAcc.linkId && supplierOf(x).credit === false));
   const fxValue = fxOn ? voucherLines(input, "vat").reduce((a, l) => a + l.debit, 0) : 0;
@@ -331,6 +335,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
               <Select label="من خزينة أو بنك" value={d.moneyId} hint={moneyHint} onChange={(e) => set({ moneyId: e.target.value })} options={[{ value: "", label: "اختر" }, ...money.map((a) => ({ value: a.id, label: `${a.name.ar} (${MONEY_LABEL[a.kind]})` }))]} />
             </>}
           <SplitPays rows={splits} onChange={setSplits} total={amount + vat} mainLabel={d.onCredit ? "آجل على الحساب المختار" : "من الخزينة المختارة"} accounts={money.filter((a) => a.id !== d.moneyId)} /></>}
+          {pf.field}
           {multi && !drawer ? (
             <div className="grid gap-2 rounded-xl border border-brass/40 bg-brass-soft/30 p-3 text-[13px]">
               <div className="flex justify-between"><span className="text-muted">عملة الدفع</span><b>{currencyName(mc)} ({mc})</b></div>

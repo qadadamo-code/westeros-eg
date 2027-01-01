@@ -136,7 +136,7 @@ export function returnLines(a: { net: Units; vat: Units; cost: Units; accruedId:
   ];
 }
 
-export interface PayInput { supplierId: string; date: string; moneyId: string; /** what leaves the till or bank */ amount: Units; withholdBp?: number; /** خصم مكتسب */ discount?: Units; memo: string; method?: string; ref?: string; branchId: string | null; /** الفواتير اللي اتعلم عليها في سند الصرف (للعرض؛ الأعمار بتسدد الأقدم أولا) */ applied?: { entryId: string; amount: Units }[]; /** عملة المبلغ */ paidIn?: { currency: string; amount: Units; rate: number } }
+export interface PayInput { supplierId: string; date: string; moneyId: string; /** what leaves the till or bank */ amount: Units; withholdBp?: number; /** خصم مكتسب */ discount?: Units; memo: string; method?: string; ref?: string; branchId: string | null; /** الفواتير اللي اتعلم عليها في سند الصرف (للعرض؛ الأعمار بتسدد الأقدم أولا) */ applied?: { entryId: string; amount: Units }[]; /** عملة المبلغ */ paidIn?: { currency: string; amount: Units; rate: number }; /** عمولة الدفع (Saqr 2027-01-01): فوق المبلغ من نفس الحساب */ fee?: Units; feeId?: string }
 /** what the payment settles of the supplier's balance: cash + tax withheld + discount earned */
 export function paySplit(v: Pick<PayInput, "amount" | "withholdBp" | "discount">) {
   const bp = v.withholdBp ?? 0;
@@ -149,7 +149,8 @@ export function payLines(v: PayInput, ids: { supplierAccountId: string; withhold
   const s = paySplit(v);
   return [
     { account: ids.supplierAccountId, debit: s.settled, credit: 0 },
-    { account: v.moneyId, debit: 0, credit: v.amount },
+    { account: v.moneyId, debit: 0, credit: v.amount + (v.fee && v.feeId ? v.fee : 0) },
+    ...(v.fee && v.feeId ? [{ account: v.feeId, debit: v.fee, credit: 0, memo: "عمولة دفع" }] : []),
     ...(s.withheld && ids.withholdId ? [{ account: ids.withholdId, debit: 0, credit: s.withheld }] : []),
     ...(s.discount && ids.discountId ? [{ account: ids.discountId, debit: 0, credit: s.discount }] : []),
   ];
