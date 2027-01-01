@@ -4,7 +4,7 @@ import { itemCode } from "@/lib/codes";
 import { useLinkedStores } from "../finance/linkedStores";
 import { useArea } from "../useAccess";
 import { useMemo, useState } from "react";
-import { ArrowLeftRight, Plus, X } from "lucide-react";
+import { ArrowLeftRight, Pencil, Plus, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { usePermCheck } from "../perms";
 import { useDb, useLive } from "@/data/hooks";
@@ -38,6 +38,8 @@ export default function Moves() {
   const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit: 300 });
   const moves = live.data;
   const [add, setAdd] = useState(false);
+  const may = usePermCheck();
+  const [fix, setFix] = useState<StockMove | null>(null);
   const rows = useMemo(() => { const br = new Map(cc.locations.map((l) => [l.id, l.branchId])); return moves.filter((m) => KIND_LABEL[m.kind] && cc.inView(br.get(m.locationId))); }, [moves, cc]);
   const picked = itemId ? cc.itemById.get(itemId) : undefined;
   const filtered = !!(kind || itemId || locId);
@@ -55,6 +57,7 @@ export default function Moves() {
     { key: "qty", header: "الكمية", align: "end", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="num" dir="ltr">{num(toLine(m.qty, it))}</span> : "—"; } },
     { key: "unit", header: "وحدة الكمية", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="text-muted">{lineUnit(it).label}</span> : "—"; } },
     { key: "by", header: "امين المخزن", hideOnMobile: true, cell: (m) => cc.memberById.get(m.by ?? "")?.name ?? "—" },
+    ...(may("opening.stock") ? [{ key: "fix", header: "", align: "end" as const, cell: (m: StockMove) => (m.kind === "opening" ? <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setFix(m)}>تعديل</Button> : null) }] : []),
   ];
   return (
     <div className="grid gap-4">
@@ -90,6 +93,7 @@ export default function Moves() {
         <Table columns={columns} rows={rows} rowKey={(m) => m.id} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
       </Card>
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
+      {fix ? <OpeningFix cc={cc} move={fix} onClose={() => setFix(null)} /> : null}
     </div>
   );
 }
@@ -161,6 +165,43 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
           <h3 className="text-[14.5px] font-bold">اختيار المخزون</h3>
           <StockLines items={items} itemById={cc.itemById} lines={lines} onChange={setLines} available={(id) => cc.onHand(id, from)} qtyLabel="الكمية المراد تحريكها" placeholder="أضف مخزون من مواد الخام أو المنتجات المصنعة: اكتب الاسم أو الكود" />
         </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** تعديل رصيد أول المدة للمخزن (Saqr 2027-01-01): the new total for the item in this warehouse; the difference is posted
+ *  as another opening move at the same unit value, so the stock account and the opening balances account stay right */
+function OpeningFix({ cc, move, onClose }: { cc: Cc; move: StockMove; onClose: () => void }) {
+  const db = useDb();
+  const { toast } = useToast();
+  const it = cc.itemById.get(move.itemId);
+  const loc = cc.locations.find((l) => l.id === move.locationId);
+  const all = useLive("stockMoves", { where: { kind: "opening", itemId: move.itemId, locationId: move.locationId } });
+  const total = all.data.reduce((a, m) => a + m.qty, 0);
+  const [qty, setQty] = useState("");
+  const [busy, setBusy] = useState(false);
+  const unitValue = move.qty ? move.value / move.qty : it?.lastCost ?? 0;
+  const next = it && qty.trim() !== "" ? toBaseQty(Number(qty) || 0, it) : null;
+  const diff = next == null ? 0 : Math.round((next - total) * 1000) / 1000;
+  const save = async () => {
+    if (!it || !loc || next == null || !diff) return onClose();
+    setBusy(true);
+    try {
+      const groupId = uuid();
+      await applyMoves(db, [{ itemId: it.id, locationId: loc.id, branchId: loc.branchId, kind: "opening", qty: diff, value: Math.round(diff * unitValue), groupId, refType: "opening", refId: groupId, at: move.at }]);
+      toast({ tone: "success", title: "تم تعديل رصيد أول المدة" });
+      onClose();
+    } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onClose={onClose} title={`تعديل رصيد أول المدة: ${it?.name.ar ?? ""}`}
+      footer={<div className="flex items-center justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={next == null || next < 0 || all.loading} onClick={save}>حفظ</Button></div>}>
+      <div className="grid gap-3">
+        <ReadOnly label="المخزن">{loc ? whName(cc, loc) : "—"}</ReadOnly>
+        <ReadOnly label="رصيد أول المدة الحالي (مجموع حركاته)">{it ? `${num(toLine(total, it))} ${lineUnit(it).label}` : "—"}</ReadOnly>
+        <Input label={`رصيد أول المدة الصحيح${it ? ` (${lineUnit(it).label})` : ""}`} dir="ltr" inputMode="decimal" autoFocus value={qty} onChange={(e) => setQty(e.target.value)}
+          hint={next != null && it ? (diff ? `بيتسجل فرق ${diff > 0 ? "+" : ""}${num(toLine(diff, it))} ${lineUnit(it).label} كرصيد افتتاحي بنفس سعر الوحدة` : "نفس الرصيد الحالي") : "اكتب الكمية الصحيحة كاملة، مش الفرق"} />
       </div>
     </Dialog>
   );

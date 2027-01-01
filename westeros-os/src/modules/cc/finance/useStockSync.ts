@@ -5,7 +5,7 @@ import { useSession } from "@/auth/session";
 import { useDb, useLive } from "@/data/hooks";
 import { FINANCE_ON } from "./flag";
 import { syncStock, type SyncResult } from "./sync";
-import { syncShifts, type PosSyncResult } from "./posSync";
+import { errText, syncShifts, type PosSyncResult } from "./posSync";
 import { useActor } from "./perms";
 import type { Actor } from "./journalOps";
 
@@ -22,7 +22,7 @@ export async function runSync(db: ReturnType<typeof useDb>) {
     set({ ...r, at: new Date().toISOString(), busy: false });
     return r;
   } catch (e) {
-    const r = { posted: 0, problems: [e instanceof Error ? e.message : String(e)] };
+    const r = { posted: 0, problems: [`الترحيل: ${errText(e)}`] };
     set({ ...r, at: new Date().toISOString(), busy: false });
     return r;
   }
@@ -70,7 +70,7 @@ export const useShiftSyncState = () => useSyncExternalStore((f) => { shiftSubs.a
 
 export async function runShiftSync(db: ReturnType<typeof useDb>, actor: Actor) {
   let r: PosSyncResult;
-  try { r = await syncShifts(db, actor); } catch (e) { r = { posted: 0, problems: [e instanceof Error ? e.message : String(e)] }; }
+  try { r = await syncShifts(db, actor); } catch (e) { r = { posted: 0, problems: [`الترحيل: ${errText(e)}`] }; }
   lastShifts = { ...r, at: new Date().toISOString() };
   shiftSubs.forEach((f) => f());
   return r;

@@ -3,6 +3,7 @@
  * on) and posts one entry per action. Safe to run again and again, and from two screens at once: an action is posted
  * once. The warehouses and their data are only read here, never written.
  */
+import { errText } from "./posSync";
 import type { Db } from "@/data/hooks";
 import type { FinAccount, FinEntry, FinLine, FinSettingsData } from "@/data/financeTypes";
 import type { StockItem, StockMove, StorageLocation } from "@/data/inventoryTypes";
@@ -142,7 +143,7 @@ async function run(db: Db): Promise<SyncResult> {
     });
     try {
       if (targets.length) await post({ sourceType: `${STOCK_SOURCE}start`, sourceId: "start", date: start, memo: `رصيد المخزون في تاريخ بداية القيود التلقائية (${dayBefore(start).split("-").reverse().join("/")})`, branchId: null, kind: "opening", targets, meta: { refType: "start" } });
-    } catch (e) { out.problems.push(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { out.problems.push(errText(e)); }
   }
 
   const done = postedMoves(c.j.entries);
@@ -157,7 +158,7 @@ async function run(db: Db): Promise<SyncResult> {
       const ms = p.moveIds.map((id) => byId.get(id)!);
       await post({ sourceType, sourceId: n ? `${p.refId}#${n + 1}` : p.refId, date: cairoDay(p.at), memo: memoOf(p, ms), branchId: p.branchId, targets: p.lines, meta: { moves: p.moveIds, refType: p.refType, refId: p.refId } });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errText(e);
       if (!out.problems.includes(msg)) out.problems.push(msg);
     }
   }
