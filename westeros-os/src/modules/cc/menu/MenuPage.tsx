@@ -231,7 +231,7 @@ function Body() {
         { value: "discount", label: "عليها خصم" },
         { value: "off", label: "مش متاحة" },
         { value: "side", label: "خيارات إضافية" },
-        ...(canSale ? [{ value: "sale" as const, label: "أصناف البيع" }] : []),
+        ...(canSale ? [{ value: "sale" as const, label: "مكونات الأصناف" }] : []),
       ]} />
       {view === "sale" && canSale ? <AreaGate id="catalog.sale"><SaleItems /></AreaGate> : view === "prices" ? <PriceTable branchId={mb} items={items} cats={cats} readOnly={!manage} /> : view === "side" ? (
         <div className="grid gap-3">

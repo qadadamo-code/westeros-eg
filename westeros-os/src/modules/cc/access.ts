@@ -57,7 +57,7 @@ const LISTED: Area[] = [
   { id: "mfg.log", screen: "cc-mfg", label: "سجل التشغيلات", acts: ["view", "delete", "export"], note: "الحذف: إلغاء التشغيلة." },
   { id: "catalog.products", screen: "cc-mfg", was: "cc-catalog", label: "المنتجات المصنعة", acts: ALL },
   // moved to المنيو (Saqr 2026-12-28)
-  { id: "catalog.sale", screen: "cc-menu", was: ["cc-catalog", "cc-mfg"], label: "أصناف البيع", acts: ALL },
+  { id: "catalog.sale", screen: "cc-menu", was: ["cc-catalog", "cc-mfg"], label: "مكونات الأصناف", acts: ALL },
   { id: "mfg.summary", screen: "cc-mfg", label: "ملخص التصنيع", acts: ["view"], summary: true },
 
   { id: "users.list", screen: "cc-users", label: "المستخدمين", acts: ALL },

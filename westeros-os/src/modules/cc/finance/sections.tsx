@@ -2,7 +2,7 @@
  * أقسام الحسابات: the accounting departments, each with its own summary and pages.
  * The same list feeds the drop-down under الحسابات in the main menu and the section bar inside the page.
  */
-import { ClipboardCheck, ContactRound, CreditCard, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ScanSearch, Banknote, BookOpen, Briefcase, FileBarChart, Flag, Gauge, HandCoins, Landmark, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
+import { ScrollText, ClipboardCheck, ContactRound, CreditCard, ChefHat, TrendingUp, FileSpreadsheet, Split, Armchair, ScanSearch, Banknote, BookOpen, Briefcase, FileBarChart, Flag, Gauge, HandCoins, Landmark, ListTree, Lock, Percent, PiggyBank, ReceiptText, ShoppingCart, SlidersHorizontal, Target, Truck, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMay } from "../useAccess";
 import { useFinPerms } from "./perms";
@@ -57,6 +57,7 @@ export function allSections(o: { reports: boolean; budget: boolean }): FinSectio
       { to: "/finance/prices", label: "أسعار الموردين", icon: <TrendingUp />, area: "finance.purchases", hidden: true },
     ], "المشتريات"),
     sec("selling", "المبيعات", ReceiptText, [
+      { to: "/finance/sales-log", label: "سجل المبيعات", icon: <ScrollText />, area: "finance.sales", simple: true },
       { to: "/finance/sales", label: "التسويات", icon: <ReceiptText />, area: "finance.sales", simple: true },
       { to: "/finance/sales-invoice", label: "فاتورة مبيعات", icon: <FileSpreadsheet />, area: "finance.sales", simple: true },
       { to: "/finance/partners", label: "تسويات شركات التوصيل والتطبيقات", icon: <HandCoins />, area: "finance.sales", simple: true },

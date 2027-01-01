@@ -10,7 +10,7 @@ import { useDb, useLive } from "@/data/hooks";
 import type { MenuCategory, MenuItem, MfgRecipeLine, Recipe } from "@/data/types";
 import { formatMoney } from "@/lib/money";
 import { LinesEditor } from "@/modules/production/ui";
-import { Button, Card, Dialog, EmptyState, IconButton, Input, Select, Table, useToast } from "@/ui";
+import { Button, Card, Dialog, EmptyState, IconButton, Input, Segmented, Select, Table, useToast } from "@/ui";
 import { ExportButton, ImageField, Result } from "../ui";
 import { nextCode } from "../menu/codes";
 import { useAutoCodes } from "../menu/useAutoCodes";
@@ -18,13 +18,11 @@ import { listsOf } from "../lib";
 import { mainBranchOf, onMenuOf, sameItem } from "../menu/menuBranch";
 import { useCc, type Cc } from "../useCc";
 import { allSideOptions, type SideOpt } from "../menu/sideOptions";
-import { BulkBar, useSelection, type DeleteResult } from "./Bulk";
 import { SideCard, SideList } from "./SideList";
 import { flatLines, saleTree } from "@/modules/inventory/saleLines";
-import { CellInput, CellSelect, EditModeButton, PrevNext, useColumnPicker, type PickCol } from "./tableTools";
+import { PrevNext, useColumnPicker, type PickCol } from "./tableTools";
 
 const money = (u: number) => formatMoney(u, { lang: "ar" });
-const SIDES = "__sides";
 type CostLine = { itemId: string; qty: number; use?: "dine" | "pickup" };
 /** تكلفة محلي / تكلفة استلام (Saqr 2026-11-25): the same components, with the packaging of that kind of order only */
 const linesCost = (lines: CostLine[], unitCost: (id: string) => number, kind: "dine" | "pickup") =>
@@ -36,7 +34,6 @@ const blank = (categoryId: string): Omit<MenuItem, "id" | "createdAt" | "updated
 
 export default function SaleItems() {
   const cc = useCc();
-  const db = useDb();
   const { can } = useSession();
   const liveItems = useLive("menuItems", { orderBy: [{ field: "sort" }] }).data;
   const deletedItems = listsOf(useLive("mfgSettings").data[0]).deletedItems;
@@ -61,6 +58,8 @@ export default function SaleItems() {
   const [cat, setCat] = useState("");
   const [edit, setEdit] = useState<MenuItem | "new" | null>(null);
   const [editSide, setEditSide] = useState<SideOpt | null>(null);
+  // مكونات الأصناف (Saqr 2027-01-01): الأصناف الرئيسية والإضافات كل واحد بتبويب فرعي، مش جدولين فوق بعض
+  const [view, setView] = useState<"items" | "sides">("items");
   // الخيارات الإضافية (Saqr 2026-11-25): every side option with a price, straight from المنيو > الخيارات الإضافية, so its
   // components and cost are set here. An option that stands for a menu item uses that item's recipe, so it isn't listed.
   // كل الإضافات (Saqr 2026-12-28): ربطها بصنف بيع ومكوناتها ووين تظهر بيتحددوا هنا
@@ -68,7 +67,7 @@ export default function SaleItems() {
   const sideRecipeOf = (id: string) => recipes.find((r) => r.ownerType === "modifier" && r.ownerId === id && !r.scopeItemId) ?? null;
   const sideRows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return (cat && cat !== SIDES ? [] : sides).filter((o) => searchHit(n, o.nameAr || o.name, o.name));
+    return sides.filter((o) => searchHit(n, o.nameAr || o.name, o.name));
   }, [sides, q, cat]); // eslint-disable-line react-hooks/exhaustive-deps
   const area = useArea();
   const manage = can("menu.edit");
@@ -81,51 +80,16 @@ export default function SaleItems() {
   const costOf = (id: string, kind: "dine" | "pickup" = "dine") => linesCost(flatLines(recipeOf(id)?.lines ?? [], (x) => recipeById.get(x), new Set([id])), cc.prod.unitCost, kind);
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return cat === SIDES ? [] : items.filter((i) => (!cat || i.categoryId === cat) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "sale", i.sku)));
+    return items.filter((i) => (!cat || i.categoryId === cat) && (searchHit(n, i.name.ar, i.sku) || codeHit(n, "sale", i.sku)));
   }, [items, q, cat]);
-  const sel = useSelection(rows, (i) => i.id);
-  const move = async (categoryId: string) => {
-    for (const i of sel.rows) if (i.categoryId !== categoryId) await db.update("menuItems", i.id, { categoryId });
-    return sel.rows.length;
-  };
-  const remove = async (): Promise<DeleteResult> => {
-    const out: DeleteResult = { deleted: 0, refused: [] };
-    for (const i of sel.rows) {
-      // an item that was sold stays: its orders point at it
-      if ((await db.list("orderItems", { where: { itemId: i.id }, limit: 1 })).length) {
-        out.refused.push({ name: i.name.ar, why: "اتباع في طلبات" });
-        continue;
-      }
-      try {
-        await db.remove("menuItems", i.id);
-        for (const r of recipes.filter((x) => x.ownerType === "menu_item" && x.ownerId === i.id)) await db.remove("recipes", r.id);
-        out.deleted++;
-      } catch {
-        out.refused.push({ name: i.name.ar, why: "مرتبط ببيانات أخرى" });
-      }
-    }
-    return out;
-  };
-  // تعديل مباشر على الجدول + اختيار الأعمدة (Saqr 2026-12-23)
+  // مكونات الأصناف (Saqr 2027-01-01): بيانات الصنف بتتعدل من المنيو بس، هنا المكونات
   const canEdit = manage && area.edit;
-  const [editing, setEditing] = useState(false);
-  const live = editing && canEdit;
-  const { toast } = useToast();
-  const put = async (i: MenuItem, patch: Partial<MenuItem>) => {
-    try {
-      await db.update("menuItems", i.id, patch);
-    } catch (e) {
-      toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) });
-    }
-  };
+  const live = false;
   const cols: PickCol<MenuItem>[] = [
-    ...(manage ? [{ ...sel.column, fixed: true }] : []),
     { key: "code", fixed: true, header: "كود الصنف", cell: (i) => <span className="num text-muted" dir="ltr">{fmtCode("sale", i.sku) || "—"}</span> },
-    { key: "name", fixed: true, header: "اسم الصنف", cell: (i) => <span className="font-semibold">{i.name.ar}</span>,
-      edit: (i) => <CellInput value={i.name.ar} onSave={(v) => v.trim() && put(i, { name: { ar: v.trim(), en: i.name.en && i.name.en !== i.name.ar ? i.name.en : v.trim() } })} /> },
-    { key: "en", off: true, header: "الاسم بالإنجليزي", hideOnMobile: true, cell: (i) => <span dir="ltr">{i.name.en || "—"}</span>,
-      edit: (i) => <CellInput dir="ltr" value={i.name.en} onSave={(v) => put(i, { name: { ar: i.name.ar, en: v.trim() || i.name.ar } })} /> },
-    { key: "cat", header: "فئة الصنف", cell: (i) => catName(i.categoryId), edit: (i) => <CellSelect value={i.categoryId} options={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onSave={(categoryId) => put(i, { categoryId })} /> },
+    { key: "name", fixed: true, header: "اسم الصنف", cell: (i) => <span className="font-semibold">{i.name.ar}</span> },
+    { key: "en", off: true, header: "الاسم بالإنجليزي", hideOnMobile: true, cell: (i) => <span dir="ltr">{i.name.en || "—"}</span> },
+    { key: "cat", header: "فئة الصنف", cell: (i) => catName(i.categoryId) },
     { key: "price", off: true, header: "سعر البيع", align: "end", cell: (i) => <span className="num">{money(i.price)}</span> },
     { key: "act", off: true, header: "ظاهر في المنيو", hideOnMobile: true, cell: (i) => (i.active ? "نعم" : "لا") },
     { key: "comp", header: "مكونات الصنف", hideOnMobile: true, cell: (i) => { const n = recipeOf(i.id)?.lines.length ?? 0; return n ? <span className="num">{n} مكون</span> : <span className="text-faint">—</span>; } },
@@ -133,18 +97,18 @@ export default function SaleItems() {
   const { columns, picker } = useColumnPicker("saleItems", cols, live);
   return (
     <div className="grid gap-4">
-      <p className="text-[13px] text-muted">أصناف البيع وفئاتها بتتضاف وتتعدل من المنيو بس. هنا بتحدد مكونات كل صنف. التكاليف وتقاريرها في الحسابات ← تكلفة الأكل وهندسة المنيو.</p>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
+      <Segmented label="مكونات الأصناف" value={view} onChange={setView} options={[{ value: "items", label: `الأصناف الرئيسية (${items.length})` }, { value: "sides", label: `الإضافات (${sides.length})` }]} />
+      <p className="text-[13px] text-muted">الأصناف والإضافات وأسعارها وبياناتها بتتضاف وتتعدل من المنيو بس. هنا بتحدد مكونات الصنف الرئيسي والإضافة بس. التكاليف وتقاريرها في الحسابات ← تكلفة الأكل وهندسة المنيو.</p>
+      <div className={view === "items" ? "grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]" : "grid gap-3"}>
         <Input icon={<Search />} placeholder="ابحث باسم الصنف أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar })), ...(sides.length ? [{ value: SIDES, label: "الإضافات" }] : [])]} />
-        <ExportButton file="أصناف البيع" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0])} />
+        {view === "items" ? <Select value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: "", label: "كل الفئات" }, ...cats.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : null}
+        {view === "items" ? <ExportButton file="مكونات الأصناف" head={["كود الصنف", "اسم الصنف", "فئة الصنف", "عدد المكونات"]} rows={() => rows.map((i) => [i.sku ?? "", i.name.ar, catName(i.categoryId), recipeOf(i.id)?.lines.length ?? 0])} /> : null}
       </div>
-      <div className="flex flex-wrap justify-end gap-2">{picker}{canEdit ? <EditModeButton on={editing} onChange={setEditing} /> : null}</div>
-      {manage ? <BulkBar count={sel.rows.length} noun="صنف" onClear={sel.clear} onEdit={() => setEdit(sel.rows[0])} categories={cats.map((c) => ({ value: c.id, label: c.name.ar }))} onMove={move} onDelete={remove} /> : null}
-      <Card className="overflow-hidden">
+      {view === "items" ? <div className="flex flex-wrap justify-end gap-2">{picker}</div> : null}
+      {view === "items" ? <Card className="overflow-hidden">
         <Table columns={columns} rows={rows} rowKey={(i) => i.id} dense onRowClick={live ? undefined : (i) => setEdit(i)} empty={<EmptyState compact icon={<UtensilsCrossed />} title="لا توجد أصناف بيع" body="أصناف البيع وفئاتها بتتضاف من المنيو بس، وبتظهر هنا لوحدها علشان تحدد مكوناتها" />} />
-      </Card>
-      {sideRows.length ? <SideList rows={sideRows} items={items} cc={cc} recipes={recipes} costOf={costOf} canEdit={canEdit} onOpen={setEditSide} /> : null}
+      </Card> : null}
+      {view === "sides" ? <SideList rows={sideRows} items={items} cc={cc} recipes={recipes} costOf={costOf} canEdit={canEdit} onOpen={setEditSide} /> : null}
       {editSide ? <SideCard key={editSide.id} opt={editSide} recipe={sideRecipeOf(editSide.id)} items={items} cc={cc} costOf={costOf} readOnly={!manage || !area.edit} onClose={() => setEditSide(null)} /> : null}
       {edit ? <SaleDialog key={edit === "new" ? "new" : edit.id} item={edit === "new" ? null : edit} recipe={edit === "new" ? null : recipeOf(edit.id)} cats={cats} items={items} cc={cc} costOf={costOf} recipeOf={(x) => recipeById.get(x)} readOnly={!manage || (edit === "new" ? !area.add : !area.edit)} onClose={() => setEdit(null)}
         nav={edit === "new" ? undefined : <PrevNext list={rows} current={edit} idOf={(i) => i.id} onGo={setEdit} />} /> : null}
@@ -182,7 +146,8 @@ function SaleDialog({ item, recipe, cats, items, cc, costOf, recipeOf, readOnly,
     try {
       const n = d.name.trim();
       const fields = { name: { ar: n, en: item?.name.en && item.name.en !== item.name.ar ? item.name.en : n }, imageUrl: d.imageUrl, sku: sku.trim() || null, categoryId: d.categoryId };
-      const row = item ? await db.update("menuItems", item.id, fields) : await db.insert("menuItems", { ...blank(d.categoryId), ...fields, sort: items.length + 1 });
+      // بيانات الصنف من المنيو بس (Saqr 2027-01-01): صنف موجود بيتحفظ له المكونات بس
+      const row = item ? item : await db.insert("menuItems", { ...blank(d.categoryId), ...fields, sort: items.length + 1 });
       const clean = [...lines.filter((l) => l.qty > 0), ...saleLines.filter((l) => l.qty > 0 && l.itemId && l.itemId !== row.id)];
       if (recipe) await db.update("recipes", recipe.id, { lines: clean, updatedBy: db.actorId });
       else if (clean.length) await db.insert("recipes", { ownerType: "menu_item", ownerId: row.id, scopeItemId: null, lines: clean, yieldQty: 1, method: "", updatedBy: db.actorId });
@@ -196,12 +161,12 @@ function SaleDialog({ item, recipe, cats, items, cc, costOf, recipeOf, readOnly,
     }
   };
   return (
-    <Dialog open onClose={onClose} size="xl" title={item ? "تعديل صنف" : "اضافة صنف"}
+    <Dialog open onClose={onClose} size="xl" title={item ? `مكونات: ${item.name.ar}` : "اضافة صنف"}
       footer={<div className="flex w-full flex-wrap items-center justify-between gap-2"><div>{nav}</div><div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{readOnly ? "إغلاق" : "إلغاء"}</Button>{readOnly ? null : <Button loading={busy} disabled={!d.name.trim() || !d.categoryId || dupe} onClick={save}>حفظ</Button>}</div></div>}>
       <fieldset disabled={readOnly} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="اسم الصنف" value={d.name} onChange={(e) => set({ name: e.target.value })} />
-          <Input label="كود الصنف" dir="ltr" className="num" value={sku} onChange={(e) => set({ sku: e.target.value })} error={dupe ? "الكود مستخدم لصنف آخر" : undefined} hint={!item && d.sku === null ? (auto ? "تلقائي حسب فئة الصنف" : "هيتحط تلقائي بعد الحفظ") : undefined} />
+          <Input label="اسم الصنف" disabled={!!item} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          <Input label="كود الصنف" disabled={!!item} dir="ltr" className="num" value={sku} onChange={(e) => set({ sku: e.target.value })} error={dupe ? "الكود مستخدم لصنف آخر" : undefined} hint={!item && d.sku === null ? (auto ? "تلقائي حسب فئة الصنف" : "هيتحط تلقائي بعد الحفظ") : undefined} />
         </div>
         {item ? (
           <div className="grid gap-2 rounded-xl border border-line p-3 text-[13.5px] sm:grid-cols-4">
@@ -210,12 +175,12 @@ function SaleDialog({ item, recipe, cats, items, cc, costOf, recipeOf, readOnly,
             <Info label="ظاهر في المنيو">{item.active ? "أيوه" : "لأ"}{!item.available ? " · خلصان" : ""}</Info>
             <Info label="مجموعات الخيارات"><span className="num">{item.modifierGroupIds.length || "—"}</span></Info>
             {item.description.ar || item.description.en ? <div className="sm:col-span-4"><Info label="الوصف">{item.description.ar || item.description.en}</Info></div> : null}
-            <p className="text-[12px] text-muted sm:col-span-4">السعر والوصف والخيارات بتتعدل من المنيو. الصنف ده هو نفس صنف المنيو.</p>
+            <p className="text-[12px] text-muted sm:col-span-4">الاسم والكود والفئة والصورة والسعر والوصف والخيارات بتتعدل من المنيو. الصنف ده هو نفس صنف المنيو.</p>
           </div>
         ) : null}
-        <ImageField value={d.imageUrl} onChange={(imageUrl) => set({ imageUrl })} />
+        {item ? null : <ImageField value={d.imageUrl} onChange={(imageUrl) => set({ imageUrl })} />}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Select label="فئة الصنف" value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })} options={cats.map((c) => ({ value: c.id, label: c.name.ar }))} />
+          <Select label="فئة الصنف" disabled={!!item} value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })} options={cats.map((c) => ({ value: c.id, label: c.name.ar }))} />
           <div className="grid grid-cols-2 gap-3">
             <Result label="تكلفة محلي">{money(cost("dine"))}</Result>
             <Result label="تكلفة استلام">{money(cost("pickup"))}</Result>

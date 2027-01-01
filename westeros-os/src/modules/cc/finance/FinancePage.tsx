@@ -33,6 +33,7 @@ import Tax from "./Tax";
 import Treasury from "./Treasury";
 import Customers from "./Customers";
 import PosAudit from "./PosAudit";
+import SalesLog from "./SalesLog";
 import SafeMoves from "./SafeMoves";
 import StaffMoves from "./StaffMoves";
 import { useAutoRates } from "./useRates";
@@ -134,6 +135,7 @@ export default function FinancePage() {
         <Route path="suppliers" element={gate("finance.purchases", <Purchases key="sup" view="suppliers" />)} />
         <Route path="reviews" element={gate("finance.purchases", <Purchases key="rev" view="reviews" />)} />
         <Route path="customers" element={gate("finance.sales", <Customers />)} />
+        <Route path="sales-log" element={gate("finance.sales", <SalesLog />)} />
         <Route path="pos-audit" element={gate("finance.sales", <PosAudit />)} />
         <Route path="safe-moves" element={gate("finance.sales", <SafeMoves />)} />
         <Route path="staff-moves" element={gate("finance.payroll", <StaffMoves />)} />
