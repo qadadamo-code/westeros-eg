@@ -165,7 +165,7 @@ function BatchDialog({ batch, prod, onClose }: { batch: MfgBatch | null; prod: P
             {b.grossWeightKg != null ? <Fact label={L("الوزن الإجمالي", "Gross weight")} value={fmtG(b.grossWeightKg * 1000, lang)} /> : null}
             {b.netWeightKg != null ? <Fact label={L("الوزن الصافي", "Net weight")} value={fmtKg(b.netWeightKg, lang)} /> : null}
             {b.expectedCount != null ? <Fact label={L("العدد المتوقع", "Expected count")} value={b.expectedCount} /> : null}
-            {b.waste != null ? <Fact label={L("الهدر", "Waste")} value={b.method === "portion" ? `${b.waste} ${L("قطعة", "pcs")}` : fmtG(b.waste, lang)} /> : null}
+            {b.waste != null ? <Fact label={L("فرق الميزان", "Scale difference")} value={b.method === "portion" ? `${b.waste} ${L("قطعة", "pcs")}` : fmtG(b.waste, lang)} /> : null}
             {b.debrisKg != null ? <Fact label={L("الدوبريه", "Trimmings")} value={`${fmtKg(b.debrisKg, lang)} · ${fmtPct(b.debrisBp)}`} /> : null}
             {b.fatWeightKg != null ? <Fact label={L("الدهن المضاف / المقترح", "Fat added / suggested")} value={`${fmtKg(b.fatWeightKg, lang)} / ${fmtKg(b.suggestedFatKg, lang)}`} /> : null}
             {b.scaleDiffG != null ? <Fact label={L("هدر الميزان", "Scale difference")} value={fmtG(b.scaleDiffG, lang)} /> : null}

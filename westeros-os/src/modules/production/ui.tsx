@@ -308,7 +308,7 @@ export function ResultPanel({ built, footer }: { built: BuiltBatch; footer?: Rea
           {built.netWeightKg != null ? <Row label={L("الوزن الصافي", "Net weight")} value={fmtG(built.netWeightKg * 1000, lang)} /> : null}
           {built.expectedCount != null ? <Row label={L("العدد المتوقع", "Expected count")} value={built.expectedCount} /> : null}
           {built.waste != null ? (
-            <Row label={L("الهدر", "Waste")} value={built.method === "portion" ? `${built.waste} ${L("قطعة", "pcs")}` : fmtG(built.waste, lang)} tone={built.waste > 0 ? "danger" : built.waste < 0 ? "warn" : undefined} />
+            <Row label={L("فرق الميزان", "Scale difference")} value={built.method === "portion" ? `${built.waste} ${L("قطعة", "pcs")}` : fmtG(built.waste, lang)} tone={built.waste > 0 ? "danger" : built.waste < 0 ? "warn" : undefined} />
           ) : null}
           {built.debrisKg != null ? <Row label={L("الدوبريه", "Trimmings")} value={`${fmtKg(built.debrisKg, lang)} · ${fmtPct(built.debrisBp)}`} tone={built.debrisKg < 0 ? "danger" : undefined} /> : null}
           {built.suggestedFatKg != null ? <Row label={L("وزن الدهن المقترح", "Suggested fat")} value={fmtKg(built.suggestedFatKg, lang)} /> : null}

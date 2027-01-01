@@ -102,7 +102,7 @@ export default function MfgSummary() {
         <ListCard icon={<ChefHat />} title="انجاز الشيفات" subtitle="عدد التشغيلات، الشهر الحالي" rows={s.byChef} format={(v) => <span className="num">{v} تشغيلة</span>} empty="لا توجد تشغيلات هذا الشهر." />
         <DonutCard icon={<Layers />} title="التشغيلات حسب طريقة التصنيع" subtitle="الشهر الحالي" rows={s.byMethod} empty="لا توجد تشغيلات هذا الشهر." />
         <ListCard icon={<BookOpenCheck />} title="أكثر المنتجات تصنيعاً" subtitle="عدد التشغيلات، الشهر الحالي" rows={s.byProduct} format={(v) => <span className="num">{v} تشغيلة</span>} empty="لا توجد تشغيلات هذا الشهر." />
-        <ListCard icon={<Scale />} title="فرق الميزان والهدر" subtitle="مجموع الفرق لكل منتج بالكيلو، الشهر الحالي" rows={s.diff} format={(v) => <span className="num">{num(v)} كجم</span>} empty="لا يوجد فرق ميزان هذا الشهر." />
+        <ListCard icon={<Scale />} title="فرق الميزان" subtitle="مجموع الفرق لكل منتج بالكيلو، الشهر الحالي" rows={s.diff} format={(v) => <span className="num">{num(v)} كجم</span>} empty="لا يوجد فرق ميزان هذا الشهر." />
       </Masonry>
     </div>
   );
