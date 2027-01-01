@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import type { Tone } from "./Badge";
 import { useReduced } from "./motion";
 import { useCountUp } from "./report";
+import { HelpDot } from "./HelpDot";
 
 const ICON_TONE: Record<Tone, string> = {
   neutral: "bg-surface-3 text-ink-2",
@@ -16,7 +17,7 @@ const ICON_TONE: Record<Tone, string> = {
 };
 
 /** KPI tile: label, big value, a sub line, optional sparkline values. */
-export function StatTile({ label, value, sub, icon, tone = "primary", spark, className, index = 0 }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: Tone; spark?: number[]; className?: string; index?: number }) {
+export function StatTile({ label, value, sub, icon, tone = "primary", spark, className, index = 0, help }: { label: ReactNode; value: ReactNode; sub?: ReactNode; /** طريقة الحساب: shown behind a small «؟» */ help?: ReactNode; icon?: ReactNode; tone?: Tone; spark?: number[]; className?: string; index?: number }) {
   const reduced = useReduced();
   const valRef = useRef<HTMLDivElement>(null);
   useCountUp(valRef, [], 1000);
@@ -30,6 +31,7 @@ export function StatTile({ label, value, sub, icon, tone = "primary", spark, cla
       <div className="relative flex items-center gap-2.5">
         {icon ? <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[18px]", ICON_TONE[tone])}>{icon}</span> : null}
         <p className="min-w-0 truncate text-[13.5px] font-semibold text-muted">{label}</p>
+        {help ? <HelpDot text={help} className="shrink-0" /> : null}
       </div>
       <div ref={valRef} className="relative mt-3 truncate font-display text-[23px] font-semibold leading-none tracking-tight sm:text-[30px]">{value}</div>
       {spark && spark.length > 1 && spark.some((v) => v > 0) ? <Sparkline values={spark} className="absolute bottom-0 end-0 h-12 w-1/2 opacity-50" /> : null}

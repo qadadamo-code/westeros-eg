@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { HelpLabel } from "./HelpDot";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "./Skeleton";
 import { useAnyLoading } from "@/lib/loading";
@@ -13,6 +14,8 @@ export interface Column<T> {
   /** hide below md */
   hideOnMobile?: boolean;
   className?: string;
+  /** طريقة الحساب for a calculated column */
+  help?: ReactNode;
 }
 
 export function Table<T>({ columns, rows, rowKey, onRowClick, empty, loading, dense, className, caption, selectedKey, rowClassName }: {
@@ -44,7 +47,7 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, empty, loading, de
                 style={{ width: c.width }}
                 className={cn("sticky top-0 z-[1] border-b border-line bg-surface-2/90 px-4 py-2.5 text-[12px] font-semibold whitespace-nowrap text-muted backdrop-blur", al(c.align), c.hideOnMobile && "max-md:hidden")}
               >
-                {c.header}
+                {c.help ? <HelpLabel help={c.help}>{c.header}</HelpLabel> : c.header}
               </th>
             ))}
           </tr>

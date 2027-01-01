@@ -16,7 +16,7 @@ import { boughtLate, qtyDiffs } from "../stores/purchase";
 import { PURCHASE, purchaseOf } from "../finance/purchases";
 import { useTemps } from "../stores/Temps";
 import { tempState } from "../stores/temps";
-import { useShiftSyncState } from "../finance/useStockSync";
+import { lastPostingFailure, useShiftSyncState } from "../finance/useStockSync";
 import { FINANCE_ON } from "../finance/flag";
 import { useReviews } from "../finance/reviews";
 import { useKitchenReview } from "@/modules/kitchen/ReviewAlerts";
@@ -180,6 +180,7 @@ export function useCenterAlerts(): CenterAlert[] {
     // ٥ الحسابات: اللي ما اترحلش، والقيود المستنية اعتماد
     if (writer) {
       if (sync.problems.length) out.push({ id: "posting", sig: sync.problems.join("|"), level: "high", group: "الحسابات", title: `${sync.problems.length} حاجة ما اترحلتش للحسابات`, detail: sync.problems[0] ?? "", path: "/finance/pos-audit" });
+      else { const f = lastPostingFailure(); if (f && Date.now() - Date.parse(f.at) < 2 * 86_400_000) out.push({ id: "posting:was", sig: f.at, level: "info", group: "الحسابات", title: `ترحيل اتأخر الساعة ${new Date(f.at).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" })} واترحل بعدها لوحده`, detail: f.problems.join(" · "), path: "/finance/pos-audit" }); }
       if (pendingEntries.length) out.push({ id: "entries:pending", sig: pendingEntries.map((e) => e.id).join(), level: "warn", group: "الحسابات", title: `${pendingEntries.length} قيد أو مصروف مستني الاعتماد`, detail: names(pendingEntries.map((e) => e.memo)), path: "/finance/journal", focus: pendingEntries[0]?.memo });
     }
 

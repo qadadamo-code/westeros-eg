@@ -63,6 +63,9 @@ const AUTO_EVERY = 10 * 60_000;
 let autoAt = 0;
 
 /* ───────── ورديات الكاشير ───────── */
+export const POSTING_LAST = "westeros.postingLast";
+/** the last run that left something unposted: when and why */
+export function lastPostingFailure(): { at: string; problems: string[] } | null { try { const v = JSON.parse(localStorage.getItem(POSTING_LAST) ?? "null"); return v && Array.isArray(v.problems) ? v : null; } catch { return null; } }
 let lastShifts: PosSyncResult & { at: string | null } = { posted: 0, problems: [], at: null };
 const shiftSubs = new Set<() => void>();
 /** the result of the last run of the till's shifts, for the audit screen */
@@ -72,6 +75,8 @@ export async function runShiftSync(db: ReturnType<typeof useDb>, actor: Actor) {
   let r: PosSyncResult;
   try { r = await syncShifts(db, actor); } catch (e) { r = { posted: 0, problems: [`الترحيل: ${errText(e)}`] }; }
   lastShifts = { ...r, at: new Date().toISOString() };
+  // keep the last failure for the alerts bell, also after a later run posted it (Saqr 2027-01-01: «اختفت الرسالة»)
+  if (r.problems.length) { try { localStorage.setItem(POSTING_LAST, JSON.stringify({ at: lastShifts.at, problems: r.problems.slice(0, 10) })); } catch { /* private mode */ } }
   shiftSubs.forEach((f) => f());
   return r;
 }
