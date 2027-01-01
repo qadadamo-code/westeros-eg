@@ -34,8 +34,8 @@ export default function Moves() {
   const [kind, setKind] = useState<MoveKind | "">("");
   const [itemId, setItemId] = useState("");
   const [locId, setLocId] = useState("");
-  const where: { kind?: MoveKind; itemId?: string | string[]; locationId?: string } = {};
-  if (kind) where.kind = kind;
+  // الأنواع اللي بتظهر هون بس (Saqr 2027-01-01 22:02: حركات البيع كانت تاكل الحد فحركات كتير ما بتبين)
+  const where: { kind: MoveKind | MoveKind[]; itemId?: string | string[]; locationId?: string } = { kind: kind || (Object.keys(KIND_LABEL) as MoveKind[]) };
   // خامة أساسية (Saqr 2027-01-01): its moves are those of the raw materials under it
   if (itemId) {
     const it = cc.itemById.get(itemId);
@@ -43,7 +43,8 @@ export default function Moves() {
     where.itemId = it?.spec?.base ? (kids.length ? kids : ["-"]) : itemId;
   }
   if (locId) where.locationId = locId;
-  const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit: 300 });
+  const [limit, setLimit] = useState(2000);
+  const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit });
   const moves = live.data;
   const [add, setAdd] = useState(false);
   const may = usePermCheck();
@@ -115,13 +116,14 @@ export default function Moves() {
       </div>
       {filtered ? (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
-          <span>{rows.length >= 300 ? "أحدث 300 حركة مطابقة" : `${groups.length} حركة مطابقة`}</span>
+          <span>{`${groups.length} حركة مطابقة`}</span>
           <button type="button" className="font-semibold text-primary hover:underline" onClick={() => (setKind(""), setItemId(""), setLocId(""))}>مسح الفلاتر</button>
         </div>
       ) : null}
       <Card className="overflow-hidden">
         <Table columns={columns} rows={groups} rowKey={(g) => g.key} onRowClick={(g) => setOpen(g)} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
       </Card>
+      {moves.length >= limit ? <div className="flex justify-center"><Button variant="secondary" loading={live.loading} onClick={() => setLimit((n) => n + 2000)}>عرض حركات أقدم</Button></div> : null}
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
       {raw ? <RawDialog key={raw.id} item={cc.itemById.get(raw.id) ?? raw} cc={cc} cats={cc.lists.rawCategories} readOnly={!mayArea("catalog.raws", "edit")} onClose={() => setRaw(null)} /> : null}
       {open ? (
