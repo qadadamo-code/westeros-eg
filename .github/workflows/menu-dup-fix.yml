@@ -1,0 +1,41 @@
+name: Menu duplicate fix 2027-01-01
+
+# One-off (Saqr 2027-01-01): a branch deleted at 14:02 UTC moved its own menu (branch_id → null) onto the main branch,
+# so every category and item showed twice. Hides (active = false, nothing deleted) only the rows that lost their branch
+# in that change; the main branch's own menu, sales, recipes and stock are untouched. Reversible from السجل والاسترجاع.
+on:
+  push:
+    branches: [claude/project-thread-erj3kt]
+    paths: [.github/workflows/menu-dup-fix.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Hide the moved copy
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          set statement_timeout = '60s';
+          begin;
+          create temp table moved as
+            select distinct c.table_name, c.row_id from public.change_log c
+            where c.table_name in ('menu_categories','menu_items') and c.op = 'U'
+              and c.created_at between '2027-01-01 14:02:00+00' and '2027-01-01 14:03:00+00'
+              and c.before->'branch_id' <> 'null'::jsonb and c.after->'branch_id' = 'null'::jsonb;
+          select table_name, count(*) moved from moved group by 1;
+          update public.menu_items i set active = false, updated_at = now()
+            from moved m where m.table_name = 'menu_items' and m.row_id = i.id and i.branch_id is null and i.active;
+          update public.menu_categories x set active = false, updated_at = now()
+            from moved m where m.table_name = 'menu_categories' and m.row_id = x.id and x.branch_id is null and x.active;
+          select count(*) cats, count(distinct name->>'ar') names from public.menu_categories where active and branch_id is null;
+          select count(*) items, count(distinct name->>'ar') names from public.menu_items where active and branch_id is null;
+          commit;
+          SQL
+          echo "MENU FIX DONE"
