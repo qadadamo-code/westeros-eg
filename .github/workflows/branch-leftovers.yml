@@ -38,7 +38,10 @@ jobs:
             select i.id from public.menu_items i join moved m on m.table_name = 'menu_items' and m.row_id = i.id
             where i.branch_id is null and not exists (select 1 from public.order_items oi where oi.item_id = i.id);
           create temp table del_groups as
-            select g.id from public.modifier_groups g join moved m on m.table_name = 'modifier_groups' and m.row_id = g.id where g.branch_id is null;
+            select g.id from public.modifier_groups g join moved m on m.table_name = 'modifier_groups' and m.row_id = g.id where g.branch_id is null
+              and not exists (select 1 from public.menu_items i where i.active and g.id = any (i.modifier_group_ids));
+          select 'groups used by live items (kept)' what, count(*) from public.modifier_groups g join moved m on m.table_name = 'modifier_groups' and m.row_id = g.id
+            where exists (select 1 from public.menu_items i where i.active and g.id = any (i.modifier_group_ids));
           create schema if not exists branch_del_backup_2027;
           create table branch_del_backup_2027.menu_items as select * from public.menu_items where id in (select id from del_items);
           create table branch_del_backup_2027.modifier_groups as select * from public.modifier_groups where id in (select id from del_groups);
