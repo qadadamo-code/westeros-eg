@@ -2,13 +2,14 @@
 import { storePath } from "./branchTree";
 import { itemCode } from "@/lib/codes";
 import { useLinkedStores } from "../finance/linkedStores";
-import { useArea } from "../useAccess";
+import { useArea, useMay } from "../useAccess";
+import { RawDialog } from "../catalog/RawMaterials";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Pencil, Plus, X } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { usePermCheck } from "../perms";
 import { useDb, useLive } from "@/data/hooks";
-import type { MoveKind, StockMove } from "@/data/types";
+import type { MoveKind, StockItem, StockMove } from "@/data/types";
 import { uuid } from "@/lib/id";
 import { applyMoves } from "@/modules/inventory/stock";
 import { ItemPicker } from "@/modules/production/ui";
@@ -68,6 +69,11 @@ export default function Moves() {
   }, [rows]);
   const [open, setOpen] = useState<MoveGroup | null>(null);
   const [addTo, setAddTo] = useState<MoveGroup | null>(null);
+  // بطاقة المادة الخام من اسمها (Saqr 2027-01-01): بصلاحية اضافة وتعديل مواد الخام
+  const mayArea = useMay();
+  const rawCard = can("inventory.manage") && (mayArea("catalog.raws", "add") || mayArea("catalog.raws", "edit"));
+  const rawIds = useMemo(() => new Set(cc.raws.map((r) => r.id)), [cc.raws]);
+  const [raw, setRaw] = useState<StockItem | null>(null);
   const columns: Column<MoveGroup>[] = [
     { key: "no", header: "رقم الحركة", cell: (g) => <span className="num font-semibold" dir="ltr">{g.no}</span> },
     { key: "at", header: "التاريخ والوقت", cell: (g) => <span className="num whitespace-nowrap text-[13px]">{fmtAt(g.at)}</span> },
@@ -112,12 +118,13 @@ export default function Moves() {
         <Table columns={columns} rows={groups} rowKey={(g) => g.key} onRowClick={(g) => setOpen(g)} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
       </Card>
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
+      {raw ? <RawDialog key={raw.id} item={cc.itemById.get(raw.id) ?? raw} cc={cc} cats={cc.lists.rawCategories} readOnly={!mayArea("catalog.raws", "edit")} onClose={() => setRaw(null)} /> : null}
       {open ? (
         <Dialog open onClose={() => setOpen(null)} size="lg" title={`حركة ${open.no} · ${KIND_LABEL[open.kind] ?? "حركة"} · ${fmtAt(open.at)}`}>
           <p className="mb-3 text-[13.5px] text-muted">{(() => { const l = locById.get(open.locationId); return l ? whName(cc, l) : ""; })()} · {cc.memberById.get(open.by ?? "")?.name ?? "—"}</p>
           <Table dense rows={perItem(open.lines)} rowKey={(m) => m.id} columns={[
             { key: "code", header: "الكود", cell: (m) => <span className="num text-muted" dir="ltr">{itemCode(cc.itemById.get(m.itemId))}</span> },
-            { key: "item", header: "المخزون", cell: (m) => <span className="font-semibold">{cc.itemById.get(m.itemId)?.name.ar ?? "—"}</span> },
+            { key: "item", header: "المخزون", cell: (m) => { const it = cc.itemById.get(m.itemId); return rawCard && it && rawIds.has(it.id) ? <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setRaw(it)}>{it.name.ar}</button> : <span className="font-semibold">{it?.name.ar ?? "—"}</span>; } },
             { key: "qty", header: "الكمية", align: "end", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="num" dir="ltr">{num(toLine(m.qty, it))}</span> : "—"; } },
             { key: "unit", header: "وحدة الكمية", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="text-muted">{lineUnit(it).label}</span> : "—"; } },
           ]} />
