@@ -18,12 +18,14 @@ import { AccountSelect, Amount, BranchSelect, fmt, fromText, periodLabel, period
 import { useFinance, type Fin } from "./useFinance";
 import { planTidy, runTidy, GROUPS } from "../partners/chartTidy";
 import { AccountIcon } from "./AccountIcon";
+import { usePendingCash } from "./pendingCash";
 import { baseOf, currencyName, isForeign } from "./currency";
 
 const err = (e: unknown) => String((e as Error).message ?? e);
 
 export default function Chart() {
   const fin = useFinance();
+  const pendingCash = usePendingCash(fin.accounts, fin.entries, (fin.settings as { startDate?: string | null }).startDate);
   const db = useDb();
   const nav = useNavigate();
   const { toast } = useToast();
@@ -144,7 +146,7 @@ export default function Chart() {
                     </td>
                     <td className="hidden border-b border-line/60 px-3 py-2 text-muted md:table-cell">{typeInfo(a.type).ar}</td>
                     <td className="hidden border-b border-line/60 px-3 py-2 text-muted lg:table-cell">{isDebit(a.type) ? "مدين" : "دائن"}</td>
-                    <td className={cn("border-b border-line/60 px-3 py-2 text-end", !a.postable && "font-bold")}><Amount value={bal} tone="auto" /></td>
+                    <td className={cn("border-b border-line/60 px-3 py-2 text-end", !a.postable && "font-bold")}><Amount value={bal} tone="auto" />{pendingCash.get(a.id) ? <span className="block whitespace-nowrap text-[11.5px] font-normal text-muted" title="مبيعات كاش مقفولة بتترحّل على الصندوق بعد إقفال اليوم">{pendingCash.get(a.id)! > 0 ? "+" : "−"} {fmt(Math.abs(pendingCash.get(a.id)!))} مبيعات لسا ما ترحلت</span> : null}</td>
                     <td className="border-b border-line/60 px-2 py-1 text-end">
                       <Popover align="end" width="w-56" trigger={({ props }) => <IconButton label={`إجراءات ${a.name.ar}`} size="sm" {...props}><MoreVertical /></IconButton>}>
                         {(close) => (
