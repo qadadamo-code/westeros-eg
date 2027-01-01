@@ -29,7 +29,7 @@ import { ERROR_TEXT, LinesEditor, Num, ResultPanel, r3 } from "./ui";
 import { useProduction, type Prod } from "./useProduction";
 import { COST_CONTROL_ONLY } from "@/costControl";
 import { StepsButton } from "@/modules/cc/mfg/RecipeCard";
-import { lineUnit, productStoreType, storeTemp, storeType, storeTypeName } from "@/modules/cc/lib";
+import { lineUnit, productStoreType, storeTemp, storeType, storeTypeName, tempOfLocation, tempOfStoreType } from "@/modules/cc/lib";
 
 type Tab = MfgMethod;
 /**
@@ -218,7 +218,7 @@ function SaveBar({ prod, draft, ready, onDone, afterSave, beforeSave }: { prod: 
   const central = useMemo(() => new Set(branches.filter((b) => b.isCentral).map((b) => b.id)), [branches]);
   // الربط الخاص (Saqr 12-09): a product tied to a warehouse is stored there only
   const tiedOf = useLinkedStores();
-  const suits = (p: MfgProduct) => { const tied = tiedOf({ id: p.stockItemId, spec: null, note: "" }); return tied ? locations.filter((l) => l.active && tied.includes(l.id)) : locations.filter((l) => l.active && central.has(l.branchId) && storeType(l.type)?.id === productStoreType(p)); };
+  const suits = (p: MfgProduct) => { const tied = tiedOf({ id: p.stockItemId, spec: null, note: "" }); return tied ? locations.filter((l) => l.active && tied.includes(l.id)) : locations.filter((l) => l.active && central.has(l.branchId) && (storeType(l.type)?.id === productStoreType(p) || tempOfLocation(l) === tempOfStoreType(productStoreType(p)))); };
   const chosen = (p: MfgProduct) => { const ok = suits(p); return ok.find((l) => l.id === where[p.stockItemId])?.id ?? ok[0]?.id ?? ""; };
   // a chef signs their own batches; a manager may record one on behalf of the chef who made it
   // Cost Control: the batch always belongs to the signed-in user; only management may put it under another chef
