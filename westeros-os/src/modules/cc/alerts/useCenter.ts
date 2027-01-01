@@ -12,6 +12,8 @@ import { isManagement, memberCan } from "../perms";
 import { lotsLeft, lotsOf, expiryState } from "../stores/expiry";
 import { lowIn, branchQty, levelsFor, levelState, rollUp } from "../stores/levels";
 import { pendingFor } from "../stores/supply";
+import { boughtLate, qtyDiffs } from "../stores/purchase";
+import { PURCHASE, purchaseOf } from "../finance/purchases";
 import { useTemps } from "../stores/Temps";
 import { tempState } from "../stores/temps";
 import { useShiftSyncState } from "../finance/useStockSync";
@@ -69,6 +71,10 @@ export function useCenterAlerts(): CenterAlert[] {
   const sync = useShiftSyncState();
   const devices = useLive("staffRequests", { where: { kind: USER_DEVICE, status: ["pending", "active"] } }, { enabled: hrBoss }).data;
   const payrolls = useLive("finDocs", { where: { kind: "payroll", status: "review" } }, { enabled: hrBoss }).data;
+  // تنبيهات المشتريات (Saqr 2027-01-01): كل دور بيتحدد له من المستخدمين ← الأدوار
+  const alertLate = !!staff && memberCan(staff, cc.lists, "purchase.alertLate");
+  const alertDiff = !!staff && memberCan(staff, cc.lists, "purchase.alertDiff");
+  const buyDocs = useLive("finDocs", { where: { kind: PURCHASE } }, { enabled: alertDiff }).data;
   const pendingEntries = useLive("finEntries", { where: { status: "pending" } }, { enabled: writer }).data;
   const reviews = useReviews();
   const kitchen = useKitchenReview(!!staff && memberCan(staff, cc.lists, "kitchen.review"));
@@ -140,6 +146,20 @@ export function useCenterAlerts(): CenterAlert[] {
       row("confirm", p.toConfirm, "طلب شراء مستني تأكد استلامه", "/stores/purchase", "info");
     }
 
+    // اشتريناه وما استلمناه، وفرق الكمية (Saqr 2027-01-01)
+    if (alertLate) {
+      const late = requests.filter((r) => boughtLate(r)).sort((a, b) => a.number - b.number);
+      if (late.length) out.push({ id: "purchase:late", sig: late.map((r) => r.id).join(), level: "high", group: "الطلبات", title: `${late.length} طلب شراء اتشرى وما اتوثق استلامه`, detail: `رقم ${late.map((r) => r.number).slice(0, 6).join("، ")}: عدّى عليه أكتر من 24 ساعة من «تم الشراء»`, path: "/stores/purchase", focus: String(late[0].number) });
+    }
+    if (alertDiff) {
+      const inv = new Map(buyDocs.filter((d) => d.status !== "cancelled").map((d) => [d.id, purchaseOf(d)] as const));
+      const qtyOn = (id: string, item: string) => { const p = inv.get(id); if (!p) return null; const q = p.lines.filter((l) => l.itemId === item).reduce((a, l) => a + l.qty, 0); return q || null; };
+      const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+      const diffs = qtyDiffs(requests, qtyOn, since);
+      if (diffs.length) out.push({ id: "purchase:diff", sig: diffs.map((x) => `${x.request.id}:${x.name}:${x.got}:${x.invoiced}`).join(), level: "warn", group: "الطلبات", title: `فرق كمية في ${new Set(diffs.map((x) => x.request.id)).size} طلب شراء`,
+        detail: diffs.slice(0, 3).map((x) => `${x.name} (طلب ${x.request.number}): مطلوب ${x.asked}، مستلم ${x.got}${x.invoiced != null ? `، بالفاتورة ${x.invoiced}` : ""} ${x.unit}`).join(" · "), path: "/stores/purchase", focus: String(diffs[0].request.number) });
+    }
+
     // ٤ حرارة الثلاجات والفريزرات برا المسموح (آخر 12 ساعة)
     if (boss && temps.cold.length) {
       const cutoff = new Date(Date.now() - 12 * 3600_000).toISOString();
@@ -183,5 +203,5 @@ export function useCenterAlerts(): CenterAlert[] {
       if (payrolls.length) out.push({ id: "payroll", sig: payrolls.map((d) => d.id).join(), level: "warn", group: "الموظفين", title: "كشف رواتب مستني اعتمادك", detail: payrolls.map((d) => d.name).join("، "), path: "/hr/payslips", focus: payrolls[0]?.name });
     }
     return sortAlerts(out);
-  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews, kitchen, branches, minute]);
+  }, [cc, staff, may, stores, boss, hrBoss, writer, requests, batches, temps, sync.problems, devices, payrolls, pendingEntries, reviews, kitchen, branches, minute, alertLate, alertDiff, buyDocs]);
 }

@@ -18,7 +18,7 @@ import { fmtAt, fmtDay, fromLocal, lineUnit, nowLocal, num, REQUEST_STATUS, requ
 import { isManagement, memberCan } from "../perms";
 import { ReadOnly, StockLines, type QtyLine } from "../ui";
 import { useCc, type Cc } from "../useCc";
-import { awaitingInvoice, documentReceipt, markBought } from "./purchase";
+import { awaitingInvoice, boughtLate, documentReceipt, markBought } from "./purchase";
 import { setRequestStatus } from "./supply";
 import { whName } from "./Moves";
 
@@ -34,7 +34,7 @@ const ACTION: Record<string, string> = { new: "طلب الشراء", edit: "تع
 
 /** the status as the purchase request reads it: تم الشراء, then تم الاستلام waiting for (or with) its invoice */
 function statusOf(r: StockRequest): { ar: string; tone: "neutral" | "info" | "warn" | "brass" | "ok" | "danger" } {
-  if (r.status === "sent") return { ar: "تم الشراء، مستني الاستلام", tone: "brass" };
+  if (r.status === "sent") return boughtLate(r) ? { ar: "اتشرى من أكتر من يوم وما اتوثق استلامه", tone: "danger" } : { ar: "تم الشراء، مستني الاستلام", tone: "brass" };
   if (r.status === "done" && r.lines.some((l) => l.receivedQty != null)) return r.lines.some(awaitingInvoice) ? { ar: "تم الاستلام، مستني فاتورة", tone: "warn" } : { ar: "تم الاستلام والفاتورة", tone: "ok" };
   if (r.status === "done") return { ar: "تم الشراء", tone: "ok" };
   return { ar: REQUEST_STATUS[r.status]?.ar ?? r.status, tone: REQUEST_STATUS[r.status]?.tone ?? "neutral" };
@@ -45,7 +45,10 @@ const canReceive = (cc: Cc, r: StockRequest) => requestOpen(r) && !!cc.staff && 
 /** editable and deletable: not started yet, by the employee who asked or by management */
 const canChange = (cc: Cc, r: StockRequest) => r.status === "new" && !r.receivedAt && (r.keeperId === cc.staff?.id || isManagement(cc.staff));
 
-export default function Purchases() {
+/** الحسابات ← المشتريات ← طلبات الشراء (Saqr 2027-01-01): the same list, with each request's purchase invoices */
+export interface FinanceLink { invoiceCode: (id: string) => string | null; onInvoice?: (r: StockRequest) => void; onOpenInvoice?: (id: string) => void }
+
+export default function Purchases({ finance }: { finance?: FinanceLink } = {}) {
   const cc = useCc();
   const { can } = useSession();
   const area = useArea();
@@ -74,6 +77,13 @@ export default function Purchases() {
     { key: "c", header: "الخامات", align: "end", cell: (r) => <span className="num">{r.lines.length}</span> },
     { key: "p", header: "الموظف", hideOnMobile: true, cell: (r) => r.keeperName || "—" },
     { key: "s", header: "الحالة", cell: (r) => <Badge tone={statusOf(r).tone} size="sm">{statusOf(r).ar}</Badge> },
+    ...(finance ? [{ key: "inv", header: "فاتورة الشراء", cell: (r: StockRequest) => {
+      const ids = [...new Set(r.lines.map((l) => l.invoiceId).filter((x): x is string => !!x))];
+      return <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {ids.map((id) => <Button key={id} size="sm" variant="ghost" onClick={() => finance.onOpenInvoice?.(id)}><span className="num">{finance.invoiceCode(id) ?? "فاتورة"}</span></Button>)}
+        {r.lines.some(awaitingInvoice) && finance.onInvoice ? <Button size="sm" variant="soft" onClick={() => finance.onInvoice!(r)}>تسجيل فاتورة</Button> : !ids.length ? <span className="text-muted">—</span> : null}
+      </div>;
+    } } satisfies Column<StockRequest>] : []),
   ];
   const current = show ? rows.find((r) => r.id === show) ?? null : null;
   return (

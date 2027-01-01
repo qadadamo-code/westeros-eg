@@ -39,7 +39,8 @@ export async function documentReceipt(db: Db, reqId: string, actor: Actor, day: 
     const g = got[l.itemId];
     const qty = Math.max(0, Math.round((g?.qty ?? 0) * 1000) / 1000);
     if (qty > 0 && !locs.get(g?.locationId ?? "")) throw new PurchaseRequestError(`اختر المخزن اللي ${l.name.ar} هيدخله`);
-    return { ...l, receivedQty: qty, locationId: qty > 0 ? g!.locationId : null, invoiceId: null };
+    // a line already on a purchase invoice (registered before the receipt) keeps it: no second invoice
+    return { ...l, receivedQty: qty, locationId: qty > 0 ? g!.locationId : null, invoiceId: l.invoiceId ?? null };
   });
   if (!lines.some((l) => (l.receivedQty ?? 0) > 0)) throw new PurchaseRequestError("اكتب الكمية المستلمة");
   return db.update("stockRequests", req.id, {
@@ -53,10 +54,43 @@ export async function linkInvoice(db: Db, reqId: string, invoiceId: string, item
   const req = await db.get("stockRequests", reqId);
   if (!req) return null;
   const ids = new Set(itemIds);
-  const lines = req.lines.map((l) => (awaitingInvoice(l) && ids.has(l.itemId) ? { ...l, invoiceId } : l));
+  // received lines waiting for their invoice; a request not received yet: its lines without an invoice (Saqr 2027-01-01)
+  const open = requestOpen(req);
+  const lines = req.lines.map((l) => ((awaitingInvoice(l) || (open && !l.invoiceId)) && ids.has(l.itemId) ? { ...l, invoiceId } : l));
   return db.update("stockRequests", req.id, { lines, history: [...(req.history ?? []), event(actor, "invoiced")] });
 }
 
 /** the purchase requests with received quantities that are not on an invoice yet, oldest receipt first */
 export const awaitingInvoices = (requests: StockRequest[]) =>
   requests.filter((r) => r.kind === "purchase" && r.lines.some(awaitingInvoice)).sort((a, b) => (a.receivedAt ?? "").localeCompare(b.receivedAt ?? ""));
+
+/** the open or received purchase requests a new invoice with these raw materials could belong to (Saqr 2027-01-01) */
+export function requestsFor(requests: StockRequest[], itemIds: string[]): StockRequest[] {
+  const ids = new Set(itemIds);
+  if (!ids.size) return [];
+  return requests.filter((r) => r.kind === "purchase" && r.status !== "rejected" && r.lines.some((l) => ids.has(l.itemId) && (awaitingInvoice(l) || (requestOpen(r) && !l.invoiceId))))
+    .sort((a, b) => Number(b.lines.some(awaitingInvoice)) - Number(a.lines.some(awaitingInvoice)) || b.number - a.number);
+}
+
+/** اشتريناه وما استلمناه: تم الشراء more than a day ago and the receipt is not documented */
+export const LATE_RECEIPT_MS = 24 * 3600_000;
+export const boughtLate = (r: StockRequest, now = Date.now()) => r.kind === "purchase" && r.status === "sent" && !!r.sentAt && now - Date.parse(r.sentAt) > LATE_RECEIPT_MS;
+
+export interface QtyDiff { request: StockRequest; name: string; unit: string; asked: number; got: number | null; invoiced: number | null }
+const same = (a: number, b: number) => Math.abs(a - b) < 0.0005;
+/**
+ * فرق الكمية: received ≠ asked on a purchase request, or the invoice quantity ≠ the received one. `invoiceQty` gives
+ * the quantity of a raw material on an invoice (null when the invoice is not known).
+ */
+export function qtyDiffs(requests: StockRequest[], invoiceQty: (invoiceId: string, itemId: string) => number | null, since: string): QtyDiff[] {
+  const out: QtyDiff[] = [];
+  for (const r of requests) {
+    if (r.kind !== "purchase" || !r.receivedAt || r.receivedAt < since) continue;
+    for (const l of r.lines) {
+      if (l.receivedQty == null) continue;
+      const inv = l.invoiceId ? invoiceQty(l.invoiceId, l.itemId) : null;
+      if (!same(l.receivedQty, l.qty) || (inv != null && !same(inv, l.receivedQty))) out.push({ request: r, name: l.name.ar, unit: l.unit, asked: l.qty, got: l.receivedQty, invoiced: inv });
+    }
+  }
+  return out;
+}

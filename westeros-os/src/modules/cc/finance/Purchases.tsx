@@ -6,7 +6,8 @@ import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip,
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
-import { awaitingInvoice, awaitingInvoices } from "../stores/purchase";
+import { awaitingInvoice, awaitingInvoices, requestsFor } from "../stores/purchase";
+import { usePermCheck } from "../perms";
 import { cn } from "@/lib/cn";
 import { readImage } from "@/modules/inventory/bits";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
@@ -31,10 +32,11 @@ import { useCc } from "../useCc";
 import { useMay } from "../useAccess";
 import { RawDialog } from "../catalog/RawMaterials";
 import SupplierPrices from "./SupplierPrices";
+import RequestsList from "../stores/Purchases";
 import { SuppliersExcel } from "./SuppliersExcel";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
-type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices";
+type Tab = "received" | "drawer" | "suppliers" | "invoices" | "returns" | "ageing" | "prices" | "requests";
 /** Saqr 2026-12-16: المشتريات والمصاريف (فواتير + مرتجعات) / الموردين (الموردون + أعمار الديون + الأسعار) / مراجعات */
 export type PurchasesView = "buy" | "suppliers" | "reviews";
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
@@ -71,7 +73,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   const returns = useMemo(() => docs.filter((d) => d.kind === PURCHASE_RETURN).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs]);
   const owed = suppliers.reduce((s, x) => s + x.open.balance, 0), overdue = suppliers.reduce((s, x) => s + x.overdue, 0), soon = suppliers.reduce((s, x) => s + x.soon, 0);
   const TABS: Record<PurchasesView, { value: Tab; label: string }[]> = {
-    buy: [{ value: "invoices", label: "فواتير الشراء" }, { value: "returns", label: "المرتجعات" }],
+    buy: [{ value: "invoices", label: "فواتير الشراء" }, { value: "requests", label: "طلبات الشراء" }, { value: "returns", label: "المرتجعات" }],
     suppliers: [{ value: "suppliers", label: "الموردون" }, { value: "ageing", label: "أعمار الديون" }, { value: "prices", label: "أسعار الموردين" }],
     reviews: [{ value: "received", label: received.length ? `مستلم بدون فاتورة (${received.length})` : "مستلم بدون فاتورة" }, { value: "drawer", label: openMoves ? `مدفوعات بدون فاتورة/سند (${openMoves})` : "مدفوعات بدون فاتورة/سند" }],
   };
@@ -129,6 +131,7 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
         ) : <Card><EmptyState compact icon={<FileText />} title={tab === "invoices" ? "لا توجد فواتير شراء" : "لا توجد مرتجعات"} body={tab === "invoices" ? "فاتورة الشراء تدخل البضاعة المخزن بسعرها، وتسجل الضريبة ورصيد المورد في قيد واحد." : "المرتجع يخرج البضاعة من المخزن ويخصم قيمتها من رصيد المورد."} /></Card>
       ) : null}
 
+      {tab === "requests" ? <RequestsList finance={{ invoiceCode: (id) => docs.find((x) => x.id === id)?.code ?? null, onInvoice: can ? (r) => setInvoice({ request: r }) : undefined, onOpenInvoice: (id) => { const x = docs.find((y) => y.id === id); if (x) setShow(x); } }} /> : null}
       {tab === "ageing" ? <Ageing suppliers={suppliers} /> : null}
       {tab === "prices" ? <SupplierPrices /> : null}
 
@@ -366,6 +369,21 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const due = d.due || addDays(d.date, terms);
   const lines: PurchaseLine[] = rows.map((r) => ({ type: r.type, ...(r.type === "item" ? { itemId: r.itemId, locationId: r.locationId } : { accountId: r.accountId, centreId: r.centreId || null, memo: r.memo.trim() }), qty: r.type === "account" ? 1 : Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) }));
   const filled = lines.filter((l) => l.itemId || l.accountId || l.price);
+  // طلب الشراء (Saqr 2027-01-01): فاتورة جديدة بأصناف طلب شراء مفتوح أو مستلم بتتربط بيه، وأصناف المخزن لازم تكون على
+  // استلام أمين المخزن إلا لصاحب صلاحية «فاتورة شراء بدون استلام» (صرف درج الكاشير مستثنى)
+  const allRequests = useLive("stockRequests").data;
+  const [linked, setLinked] = useState<StockRequest | null>(request ?? null);
+  const linkedNow = linked ? allRequests.find((r) => r.id === linked.id) ?? linked : null;
+  const itemIds = filled.filter((l) => l.type === "item" && l.itemId).map((l) => l.itemId!);
+  const fresh = mode === "invoice" && !edit && !drawer;
+  const candidates = fresh && !linked ? requestsFor(allRequests, itemIds).slice(0, 3) : [];
+  const permCheck = usePermCheck();
+  const gotIds = new Set((linkedNow?.lines ?? []).filter(awaitingInvoice).map((l) => l.itemId));
+  const notReceived = fresh && !permCheck("purchase.noReceipt") ? itemIds.filter((id) => !gotIds.has(id)) : [];
+  const qtyGaps = linkedNow ? filled.flatMap((l) => {
+    const g = l.type === "item" ? linkedNow.lines.find((x) => x.itemId === l.itemId && awaitingInvoice(x)) : undefined;
+    return g && Math.abs((g.receivedQty ?? 0) - l.qty) > 0.0005 ? [`${g.name.ar}: الفاتورة ${l.qty} والمستلم ${g.receivedQty} ${g.unit}`] : [];
+  }) : [];
   const discount = fromText(d.discount);
   const t = purchaseTotals(filled, mode === "invoice" ? discount : 0);
   const [splits, setSplits] = useState<SplitRow[]>([]);
@@ -387,6 +405,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const problem = (foreignPay && !(payRate > 0) ? `اكتب سعر ${payCur}` : "") || (foreignPay && splits.length ? "التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية" : "")
     || (auto && noCredit && payment === "credit" && filled.length ? "المورد ده مش بيقبل الآجل: اكتب المبلغ المدفوع كامل" : "")
     || purchaseProblem({ supplierId: d.supplierId, date: d.date, payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
+    || (notReceived.length ? `${itemById.get(notReceived[0])?.name.ar ?? "صنف"}${notReceived.length > 1 ? ` و${notReceived.length - 1} كمان` : ""} لسا أمين المخزن ما وثّق استلامه: اربط الفاتورة بطلب شراء مستلم، أو اطلب صلاحية «فاتورة شراء بدون استلام»` : "")
     || (drawer && filled.length && t.total !== drawer.amount ? `إجمالي الفاتورة (${fmt(t.total)}) لازم يساوي مبلغ الصرف من الدرج (${fmt(drawer.amount)})` : "");
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
@@ -421,7 +440,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     try {
       const common = { supplierId: d.supplierId, date: d.date, moneyId: payment === "cash" ? d.moneyId : null, note: d.note, branchId: d.branchId || null };
       const pv = { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: null, drawerMoveId: null, ...(foreignPay ? { payRate } : {}) };
-      const doc = edit ? await editPurchase(db, edit.id, pv, actor, today()) : mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: request?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
+      const doc = edit ? await editPurchase(db, edit.id, pv, actor, today()) : mode === "invoice" ? await postPurchase(db, { ...common, invoiceNo: d.invoiceNo, due, payment, splits: paySplits, lines: filled, discount, attachments: files, requestId: linked?.id ?? null, drawerMoveId: drawer?.id ?? null, ...(foreignPay ? { payRate } : {}) }, actor) : await postReturn(db, { ...common, lines: filled, refund: d.payment, ofInvoice: of?.id ?? null }, actor);
       // دفع أكتر من الفاتورة (Saqr 2026-12-11): الزيادة سند صرف على حساب المورد (دفعة مقدمة)
       const over = mode === "invoice" && payment === "cash" ? extra.filter((x) => x.amount > 0) : [];
       if (over.length && supplier) for (const x of over) await paySupplier(db, { supplierId: supplier.id, date: d.date, moneyId: x.moneyId, amount: x.amount as never, memo: `دفعة مقدمة للمورد ${supplier.name} مع فاتورة ${doc.code}`, branchId: d.branchId || null, method: buy.list.find((m) => m.accountId === x.moneyId)?.name ?? "" }, actor);
@@ -507,6 +526,13 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
               <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => setD({ ...d, branchId: v })} />
             </div>
           </section>
+
+          {candidates.length || (linkedNow && !request) || qtyGaps.length ? <section className="grid gap-2 rounded-xl border border-brass/40 bg-brass/5 p-3 text-[13.5px]">
+            {candidates.length ? <><div className="font-semibold">في طلب شراء بنفس الأصناف، اربط الفاتورة بيه عشان ما تتسجلش مرتين:</div>
+              <div className="flex flex-wrap gap-2">{candidates.map((r) => <Button key={r.id} size="sm" variant="soft" onClick={() => setLinked(r)}>طلب رقم {r.number} · {r.lines.some(awaitingInvoice) ? "مستلم" : "لسا ما استلم"}</Button>)}</div></> : null}
+            {linkedNow && !request ? <div className="flex flex-wrap items-center justify-between gap-2"><span>مربوطة بطلب الشراء رقم <b className="num">{linkedNow.number}</b>{linkedNow.lines.some(awaitingInvoice) ? "" : " (لسا ما استلم: لما أمين المخزن يوثق الاستلام ما بتستنى فاتورة تانية)"}</span><Button size="sm" variant="ghost" onClick={() => setLinked(null)}>فك الربط</Button></div> : null}
+            {qtyGaps.length ? <div className="text-warn"><b>فرق كمية عن استلام أمين المخزن:</b> {qtyGaps.join("، ")}</div> : null}
+          </section> : null}
 
           <section className="grid gap-2 border-t border-line pt-4">
             {head("2", "الأصناف")}

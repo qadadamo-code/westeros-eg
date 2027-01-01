@@ -53,6 +53,9 @@ export const PURCHASE_PERMS = [
     label: "مسؤول المشتريات",
     help: "يوصله إشعار ورسالة عند فتح السيستم بأي طلب شراء جديد. يحدد حالة الطلب (قيد التنفيذ أو مؤجل) ولما الخامات تتشترى يدخلها المخزن.",
   },
+  { id: "purchase.noReceipt", label: "فاتورة شراء بدون استلام", help: "يسجّل فاتورة شراء فيها أصناف مخزن من غير ما أمين المخزن يوثّق استلامها على طلب شراء. من غيرها الفاتورة لازم تكون على استلام (فواتير صرف درج الكاشير مستثناة)." },
+  { id: "purchase.alertLate", label: "تنبيه: اشتريناه وما استلمناه", help: "يوصله تنبيه لما طلب شراء يبقى «تم الشراء» وعدّى عليه أكتر من 24 ساعة وأمين المخزن ما وثّقش الاستلام." },
+  { id: "purchase.alertDiff", label: "تنبيه: فرق كمية في المشتريات", help: "يوصله تنبيه لما الكمية المستلمة تختلف عن المطلوبة في طلب الشراء، أو كمية فاتورة الشراء تختلف عن المستلمة." },
 ] as const;
 /** الموارد البشرية */
 export const HR_PERMS = [
@@ -155,8 +158,8 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
-  manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "hr.approve", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
+  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "purchase.noReceipt", "purchase.alertLate", "purchase.alertDiff", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
+  manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "purchase.noReceipt", "purchase.alertLate", "purchase.alertDiff", "hr.approve", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
   chef: ["kitchen.interact", "store.qrTemp"],
   kitchen: ["kitchen.interact", "store.qrTemp"],
   cashier: ["pos.print", "pos.kitchenCopy"],
