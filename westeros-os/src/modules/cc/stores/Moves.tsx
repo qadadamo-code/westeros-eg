@@ -23,6 +23,8 @@ export const KIND_LABEL: Partial<Record<MoveKind, string>> = {
   opening: "رصيد افتتاحي", receive: "شراء (دخول)", waste: "اتلاف", transfer_out: "نقل (خروج)", transfer_in: "نقل (دخول)", production_in: "تصنيع (ناتج)", production_out: "تصنيع (مكونات)", count_adjust: "تسوية جرد",
 };
 
+interface MoveGroup { key: string; kind: MoveKind; locationId: string; at: string; by: string | null; lines: StockMove[] }
+
 export default function Moves() {
   const cc = useCc();
   const { can } = useSession();
@@ -49,15 +51,26 @@ export default function Moves() {
     const l = locById.get(m.locationId);
     return [fmtAt(m.at), KIND_LABEL[m.kind] ?? "", l?.name.ar ?? "", l ? cc.branchName(l.branchId) : "", itemCode(it), it?.name.ar ?? "", it ? toLine(m.qty, it) : m.qty, it ? lineUnit(it).label : "", cc.memberById.get(m.by ?? "")?.name ?? ""];
   });
-  const columns: Column<StockMove>[] = [
-    { key: "at", header: "التاريخ والوقت", cell: (m) => <span className="num whitespace-nowrap text-[13px]">{fmtAt(m.at)}</span> },
-    { key: "kind", header: "نوع الحركة", cell: (m) => <Badge tone={m.kind === "waste" ? "danger" : m.kind === "opening" ? "brass" : "info"} size="sm">{KIND_LABEL[m.kind]}</Badge> },
-    { key: "loc", header: "المخزن", cell: (m) => { const l = locById.get(m.locationId); return l ? <span>{l.name.ar} <span className="text-[12.5px] text-muted">({cc.branchName(l.branchId)})</span></span> : "—"; } },
-    { key: "item", header: "المخزون", cell: (m) => <span className="font-semibold">{cc.itemById.get(m.itemId)?.name.ar ?? "—"}</span> },
-    { key: "qty", header: "الكمية", align: "end", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="num" dir="ltr">{num(toLine(m.qty, it))}</span> : "—"; } },
-    { key: "unit", header: "وحدة الكمية", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="text-muted">{lineUnit(it).label}</span> : "—"; } },
-    { key: "by", header: "امين المخزن", hideOnMobile: true, cell: (m) => cc.memberById.get(m.by ?? "")?.name ?? "—" },
-    ...(may("opening.stock") ? [{ key: "fix", header: "", align: "end" as const, cell: (m: StockMove) => (m.kind === "opening" ? <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setFix(m)}>تعديل</Button> : null) }] : []),
+  // قائمة الحركات بالحركة مش بالصنف (Saqr 2027-01-01): one row per movement (its lines share a group), its items in a dialog
+  const groups = useMemo(() => {
+    const m = new Map<string, MoveGroup>();
+    for (const x of rows) {
+      const key = `${x.groupId || x.refId || `${x.at}|${x.by ?? ""}`}|${x.kind}|${x.locationId}`;
+      const g = m.get(key);
+      if (g) g.lines.push(x);
+      else m.set(key, { key, kind: x.kind, locationId: x.locationId, at: x.at, by: x.by, lines: [x] });
+    }
+    return [...m.values()];
+  }, [rows]);
+  const [open, setOpen] = useState<MoveGroup | null>(null);
+  const columns: Column<MoveGroup>[] = [
+    { key: "at", header: "التاريخ والوقت", cell: (g) => <span className="num whitespace-nowrap text-[13px]">{fmtAt(g.at)}</span> },
+    { key: "kind", header: "نوع الحركة", cell: (g) => <Badge tone={g.kind === "waste" ? "danger" : g.kind === "opening" ? "brass" : "info"} size="sm">{KIND_LABEL[g.kind]}</Badge> },
+    { key: "loc", header: "المخزن", cell: (g) => { const l = locById.get(g.locationId); return l ? <span>{l.name.ar} <span className="text-[12.5px] text-muted">({cc.branchName(l.branchId)})</span></span> : "—"; } },
+    { key: "items", header: "الأصناف", cell: (g) => g.lines.length === 1
+      ? <span className="font-semibold">{cc.itemById.get(g.lines[0].itemId)?.name.ar ?? "—"} <span className="num text-muted" dir="ltr">{(() => { const it = cc.itemById.get(g.lines[0].itemId); return it ? `${num(toLine(g.lines[0].qty, it))} ${lineUnit(it).label}` : ""; })()}</span></span>
+      : <span className="font-semibold">{g.lines.length} صنف <span className="text-[12.5px] font-normal text-muted">({g.lines.slice(0, 2).map((l) => cc.itemById.get(l.itemId)?.name.ar ?? "").join("، ")}{g.lines.length > 2 ? "…" : ""})</span></span> },
+    { key: "by", header: "امين المخزن", hideOnMobile: true, cell: (g) => cc.memberById.get(g.by ?? "")?.name ?? "—" },
   ];
   return (
     <div className="grid gap-4">
@@ -85,14 +98,26 @@ export default function Moves() {
       </div>
       {filtered ? (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
-          <span>{rows.length >= 300 ? "أحدث 300 حركة مطابقة" : `${rows.length} حركة مطابقة`}</span>
+          <span>{rows.length >= 300 ? "أحدث 300 حركة مطابقة" : `${groups.length} حركة مطابقة`}</span>
           <button type="button" className="font-semibold text-primary hover:underline" onClick={() => (setKind(""), setItemId(""), setLocId(""))}>مسح الفلاتر</button>
         </div>
       ) : null}
       <Card className="overflow-hidden">
-        <Table columns={columns} rows={rows} rowKey={(m) => m.id} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
+        <Table columns={columns} rows={groups} rowKey={(g) => g.key} onRowClick={(g) => setOpen(g)} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
       </Card>
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
+      {open ? (
+        <Dialog open onClose={() => setOpen(null)} size="lg" title={`${KIND_LABEL[open.kind] ?? "حركة"} · ${fmtAt(open.at)}`}>
+          <p className="mb-3 text-[13.5px] text-muted">{(() => { const l = locById.get(open.locationId); return l ? whName(cc, l) : ""; })()} · {cc.memberById.get(open.by ?? "")?.name ?? "—"}</p>
+          <Table dense rows={open.lines} rowKey={(m) => m.id} columns={[
+            { key: "code", header: "الكود", cell: (m) => <span className="num text-muted" dir="ltr">{itemCode(cc.itemById.get(m.itemId))}</span> },
+            { key: "item", header: "المخزون", cell: (m) => <span className="font-semibold">{cc.itemById.get(m.itemId)?.name.ar ?? "—"}</span> },
+            { key: "qty", header: "الكمية", align: "end", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="num" dir="ltr">{num(toLine(m.qty, it))}</span> : "—"; } },
+            { key: "unit", header: "وحدة الكمية", cell: (m) => { const it = cc.itemById.get(m.itemId); return it ? <span className="text-muted">{lineUnit(it).label}</span> : "—"; } },
+            ...(may("opening.stock") && open.kind === "opening" ? [{ key: "fix", header: "", align: "end" as const, cell: (m: StockMove) => <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { setOpen(null); setFix(m); }}>تعديل</Button> }] : []),
+          ]} />
+        </Dialog>
+      ) : null}
       {fix ? <OpeningFix cc={cc} move={fix} onClose={() => setFix(null)} /> : null}
     </div>
   );
