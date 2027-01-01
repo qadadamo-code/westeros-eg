@@ -271,6 +271,11 @@ function DeleteBranch({ row, cc, onClose }: { row: Branch; cc: Cc; onClose: () =
   const remove = async () => {
     setBusy(true);
     try {
+      // the branch's own menu is hidden first: deleting the branch empties its branch, which would put every category and
+      // item on the main branch's menu a second time (Saqr 2027-01-01)
+      const own = { where: { branchId: row.id } } as never;
+      for (const c of await db.list("menuCategories", own)) if (c.active) await db.update("menuCategories", c.id, { active: false });
+      for (const i of await db.list("menuItems", own)) if (i.active) await db.update("menuItems", i.id, { active: false });
       await db.remove("branches", row.id);
       toast({ tone: "success", title: `تم حذف ${row.name.ar}` });
       onClose();
