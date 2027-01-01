@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Fingerprint, KeyRound, Mail, Smartphone, WifiOff } from "lucide-react";
+import { Fingerprint, KeyRound, Mail, Smartphone, UserPlus, WifiOff } from "lucide-react";
 import { bioRecords, bioSupported, bioUnlock, dropBio } from "@/auth/biometric";
 import { useSession } from "@/auth/session";
 import { useRepo } from "@/data/hooks";
 import type { Restaurant } from "@/data/types";
 import { WESTEROS_STAFF as DEMO_STAFF } from "@/data/westeros/staff";
 import { useT } from "@/i18n/i18n";
-import { Badge, Button, EmptyState, Input, PinPad, spring, useReduced, useToast } from "@/ui";
+import { Badge, Button, Dialog, EmptyState, Input, PinPad, spring, useReduced, useToast } from "@/ui";
 import { Mark } from "@/shell/Logo";
 import { AuthToggles, StarPattern } from "./AuthChrome";
 
@@ -38,6 +38,7 @@ export function PinLoginPage() {
   const { toast } = useToast();
   const [bio, setBio] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
+  const [newcomer, setNewcomer] = useState(false);
 
   useEffect(() => {
     const rid = s.deviceRestaurantId;
@@ -184,6 +185,12 @@ export function PinLoginPage() {
                   </Button>
                 ) : null}
                 <PinPad onComplete={tryPin} disabled={cooldown > 0} error={cooldown ? t("pin.cooldown", { s: cooldown }) : null} />
+                {repo.kind !== "local" && lang === "ar" ? (
+                  <button type="button" onClick={() => setNewcomer(true)} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[14.5px] font-semibold text-primary hover:bg-surface-3">
+                    <UserPlus className="size-4" aria-hidden /> موظف جديد؟ أول دخول
+                  </button>
+                ) : null}
+                {newcomer && s.deviceRestaurantId ? <FirstPinOnDevice restaurantId={s.deviceRestaurantId} onClose={() => setNewcomer(false)} onDone={(pin) => { setNewcomer(false); void tryPin(pin); }} /> : null}
               </>
             )}
             {repo.kind === "local" ? (
@@ -293,5 +300,49 @@ function LinkDevice({ bare }: { bare?: boolean }) {
         الدخول بالإيميل (للإدارة)
       </Link>
     </section>
+  );
+}
+
+/**
+ * موظف جديد على جهاز مسجّل (Saqr 2027-01-01): a shared device (manufacturing, cashier) shows only the PIN pad. A new
+ * employee types the mobile number and the national id / passport number from their file, picks their own PIN, and is in.
+ * The device keeps its own account; this works once, for someone who has no PIN yet.
+ */
+function FirstPinOnDevice({ restaurantId, onClose, onDone }: { restaurantId: string; onClose: () => void; onDone: (pin: string) => void }) {
+  const repo = useRepo();
+  const [phone, setPhone] = useState("");
+  const [nid, setNid] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const phoneOk = phone.replace(/\D/g, "").length >= 10;
+  const pinOk = /^\d{6}$/.test(pin) && pin === pin2;
+  const save = async () => {
+    if (!repo.auth.deviceFirstPin || !phoneOk || nid.trim().length < 6 || !pinOk) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await repo.auth.deviceFirstPin(restaurantId, phone, nid, pin);
+      if (r.ok) return onDone(pin);
+      setError("رقم الموبايل أو رقم البطاقة مش مطابق لملفك، أو عندك PIN من قبل. لو نسيته اطلب من الإدارة.");
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setError(code === "pin_taken" ? "الـPIN ده مستخدم عند حد تاني، اختار رقم تاني." : code === "link_locked" ? "محاولات غلط كتير، استنى 10 دقايق وجرّب تاني." : code === "not_ready" ? "الخدمة دي بتشتغل بعد إقفال الليلة. لحد هداك الإدارة بتحطلك PIN من بطاقة المستخدم." : "تعذر الحفظ. اتأكد من النت وجرّب تاني.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} title="موظف جديد: أول دخول على الجهاز"
+      footer={<div className="flex items-center justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!phoneOk || nid.trim().length < 6 || !pinOk} onClick={save}>احفظ وادخل</Button></div>}>
+      <div className="grid gap-3">
+        <p className="text-[13.5px] text-muted">اكتب رقم موبايلك ورقم البطاقة أو الجواز زي ما هم في ملفك، واختار PIN خاص فيك (6 أرقام). بعد هيك بتدخل بالـPIN بس.</p>
+        <Input label="رقم الموبايل" type="tel" inputMode="tel" dir="ltr" icon={<Smartphone />} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" />
+        <Input label="رقم البطاقة أو الجواز" type="password" dir="ltr" icon={<KeyRound />} value={nid} onChange={(e) => setNid(e.target.value)} />
+        <Input label="الـPIN (6 أرقام)" type="password" inputMode="numeric" dir="ltr" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+        <Input label="اكتب الـPIN تاني" type="password" inputMode="numeric" dir="ltr" maxLength={6} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ""))} error={pin2.length === 6 && pin !== pin2 ? "الـPIN مش زي بعض في المرتين." : error} />
+      </div>
+    </Dialog>
   );
 }

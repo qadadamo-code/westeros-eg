@@ -88,6 +88,8 @@ export interface AuthApi {
   setPin(restaurantId: string, membershipId: string, pin: string): Promise<void>;
   /** a new device joins with the person's mobile number + PIN (no email); returns a one-time sign-in */
   /** secret = the PIN, the member's own password, or (first login only) the national id / passport no. */
+  /** موظف جديد على جهاز مسجّل: mobile + national id → their own PIN, the device keeps its account (0157) */
+  deviceFirstPin?(restaurantId: string, phone: string, id: string, pin: string): Promise<{ ok: boolean; membershipId?: string }>;
   linkDevice?(phone: string, secret: string): Promise<{ ok: boolean; reason?: "email"; email?: string; password?: string; restaurant_id?: string; membership_id?: string; name?: string; setup?: boolean }>;
   /** the first login's last step: own password + own 6-digit PIN; the id stops working */
   finishFirstLogin?(restaurantId: string, membershipId: string, password: string, pin: string): Promise<void>;

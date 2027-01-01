@@ -663,6 +663,12 @@ export class SupabaseAdapter implements Repo {
       if (error) throw /link_locked/.test(error.message) ? Object.assign(new Error("link_locked"), { code: "link_locked" }) : error;
       return data as { ok: boolean; reason?: "email"; email?: string; password?: string; restaurant_id?: string; membership_id?: string; name?: string; setup?: boolean };
     },
+    deviceFirstPin: async (restaurantId, phone, id, pin) => {
+      const { data, error } = await this.client.rpc("device_first_pin", { p_restaurant_id: restaurantId, p_phone: phone, p_id: id, p_pin: pin });
+      if (error) throw Object.assign(new Error(error.message), { code: error.code === "PGRST202" ? "not_ready" : /pin_taken/.test(error.message) ? "pin_taken" : /link_locked/.test(error.message) ? "link_locked" : error.code });
+      const r = data as { ok: boolean; membership_id?: string };
+      return { ok: !!r?.ok, membershipId: r?.membership_id };
+    },
     finishFirstLogin: async (restaurantId, membershipId, password, pin) => {
       const { error } = await this.client.rpc("finish_first_login", { p_restaurant_id: restaurantId, p_membership_id: membershipId, p_password: password, p_pin: pin });
       if (error) throw Object.assign(new Error(error.message), { code: /pin_taken/.test(error.message) ? "pin_taken" : /password_short/.test(error.message) ? "password_short" : error.code });
