@@ -12,6 +12,7 @@ import { sheetCode, sheetNumber } from "../xlsx";
 import { periodStatus } from "./journal";
 import { OPENING, saveOpening } from "./journalOps";
 import { useActor, useFinPerms } from "./perms";
+import { usePermCheck } from "../perms";
 import { TYPES, typeInfo } from "./tree";
 import { fmt, fromText, toText, today, Toolbar } from "./ui";
 import { useFinance } from "./useFinance";
@@ -22,7 +23,8 @@ export default function Opening() {
   const db = useDb();
   const { toast } = useToast();
   const actor = useActor();
-  const can = useFinPerms().has("journal.enter");
+  const may = usePermCheck();
+  const can = useFinPerms().has("journal.enter") && may("opening.accounts");
   const cur = fin.entries.find((e) => e.kind === "opening" && e.sourceType === OPENING && !e.reversedBy) ?? null;
   const leaves = useMemo(() => fin.ix.ordered().filter((a) => a.postable && typeInfo(a.type).statement === "balance" && (a.allowManual || !!cur?.lines.some((l) => l.account === a.id)) && (a.active || cur?.lines.some((l) => l.account === a.id))), [fin.ix, cur]);
   const [date, setDate] = useState(cur?.date ?? fin.settings.startDate ?? today());

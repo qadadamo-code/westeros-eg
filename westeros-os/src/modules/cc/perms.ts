@@ -56,6 +56,11 @@ export const PURCHASE_PERMS = [
   { id: "purchase.alertLate", label: "تنبيه: اشتريناه وما استلمناه", help: "يوصله تنبيه لما طلب شراء يبقى «تم الشراء» وعدّى عليه أكتر من 24 ساعة وأمين المخزن ما وثّقش الاستلام." },
   { id: "purchase.alertDiff", label: "تنبيه: فرق كمية في المشتريات", help: "يوصله تنبيه لما الكمية المستلمة تختلف عن المطلوبة في طلب الشراء، أو كمية فاتورة الشراء تختلف عن المستلمة." },
 ] as const;
+/** رصيد أول المدة (Saqr 2027-01-01) */
+export const OPENING_PERMS = [
+  { id: "opening.accounts", label: "تسجيل وتعديل رصيد أول المدة للحسابات", help: "يكتب ويعدل الأرصدة الافتتاحية للحسابات (الحسابات ← الأرصدة الافتتاحية). يحتاج كمان صلاحية كتابة القيود في الحسابات." },
+  { id: "opening.stock", label: "تسجيل وتعديل رصيد أول المدة للمخازن", help: "يسجل حركة «رصيد افتتاحي للمخزن» من الحركات المخزنية." },
+] as const;
 /** الموارد البشرية */
 export const HR_PERMS = [
   { id: "hr.approve", label: "الموارد البشرية: اعتماد الطلبات", help: "يعتمد أو يرفض خطوة \"الموارد البشرية\" في الطلبات، والخطوات اللي مالهاش مدير مباشر أو رئيس قسم. ويوصله إشعار بالطلبات المستنية." },
@@ -105,7 +110,7 @@ export const KITCHEN_PERMS = [
 export const APPROVAL_PERMS = [
   { id: "approve.remote", label: "يستقبل طلبات الموافقة على موبايله", help: "لما حد يطلب موافقة (خصم، إلغاء صنف أو طلب، تعديل، مرتجع) ويدوس «اطلب من المدير على موبايله»، موبايله يرن ويطلع إشعار كل 3 ثواني، ويشوف مين طلب والسبب، ويوافق بالرقم السري أو يرفض. لازم الدور يكون مستوى مدير أو أعلى. لو مفيش ولا دور متعلم عليها، الطلب بيروح لكل المديرين." },
 ] as const;
-export type SupplyPerm = (typeof STORE_QR_PERMS)[number]["id"] | (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"] | (typeof DATA_PERMS)[number]["id"];
+export type SupplyPerm = (typeof STORE_QR_PERMS)[number]["id"] | (typeof APPROVAL_PERMS)[number]["id"] | (typeof SUPPLY_PERMS)[number]["id"] | (typeof PURCHASE_PERMS)[number]["id"] | (typeof OPENING_PERMS)[number]["id"] | (typeof HR_PERMS)[number]["id"] | (typeof POS_PERMS)[number]["id"] | (typeof KITCHEN_PERMS)[number]["id"] | (typeof DATA_PERMS)[number]["id"];
 
 /** what each screen lets its users do: the line under the screen's tick */
 export const SCREEN_HELP: Record<string, string> = {
@@ -145,6 +150,7 @@ export function permGroups(financeOn: boolean): PermGroup[] {
     { id: "supply", title: "المخازن والفروع: طلبات التوريد", items: SUPPLY_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "storeqr", title: "المخازن والفروع: كرت المخزن (QR)", items: STORE_QR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "purchase", title: "المخازن والفروع: طلبات الشراء", items: PURCHASE_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
+    { id: "opening", title: "رصيد أول المدة", items: OPENING_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "hr", title: "الموارد البشرية", note: "تشتغل لما شاشة الموارد البشرية تكون متعلم عليها.", items: HR_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "pos", title: "الكاشير", items: POS_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
     { id: "approval", title: "موافقة المدير من موبايله", note: "مدة الرنين واللي بيحصل لو محدش رد بيتحددوا تحت لكل دور (للطلبات اللي بيعملها مستخدمين الدور).", items: APPROVAL_PERMS.map((p) => ({ id: p.id, label: p.label, help: p.help })) },
@@ -157,7 +163,7 @@ export function permGroups(financeOn: boolean): PermGroup[] {
 }
 
 const LEVEL_PERMS: Record<MfgUserType["role"], SupplyPerm[]> = {
-  admin: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "purchase.alertLate", "purchase.alertDiff", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
+  admin: ["opening.accounts", "opening.stock", "store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "purchase.alertLate", "purchase.alertDiff", "hr.approve", "hr.salary", "hr.branches", "hr.jobs", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
   manager: ["store.qrTemp", "store.qrContents", "store.qrCount", "supply.branch", "supply.handle", "supply.noSticker", "supply.diff", "purchase.handle", "purchase.alertLate", "purchase.alertDiff", "hr.approve", "pos.customerCredit", "kitchen.review", "pos.print", "pos.expected", "pos.ordersRange", "pos.discount", "pos.void", "pos.safeMove", "pos.safeReceive", "pos.safePost", "pos.boxView", "approve.remote", "pos.closedPay", "pos.closedRefund", "pos.customerRename", "kitchen.interact", "pos.dayClose", "pos.shiftSales", "pos.ordersTotals", "pos.kitchenCopy", "pos.eta", "pos.advanceApprove", "data.export", "data.import"],
   chef: ["kitchen.interact", "store.qrTemp"],
   kitchen: ["kitchen.interact", "store.qrTemp"],

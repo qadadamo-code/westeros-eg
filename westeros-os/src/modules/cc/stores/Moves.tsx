@@ -6,6 +6,7 @@ import { useArea } from "../useAccess";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, X } from "lucide-react";
 import { useSession } from "@/auth/session";
+import { usePermCheck } from "../perms";
 import { useDb, useLive } from "@/data/hooks";
 import type { MoveKind, StockMove } from "@/data/types";
 import { uuid } from "@/lib/id";
@@ -103,8 +104,10 @@ export const whName = (cc: Cc, l: { id?: string; name: { ar: string }; branchId:
 function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   const db = useDb();
   const { toast } = useToast();
+  const may = usePermCheck();
+  const types = (Object.keys(TYPE_LABEL) as MoveType[]).filter((t) => t !== "opening" || may("opening.stock"));
   const [at, setAt] = useState(nowLocal);
-  const [type, setType] = useState<MoveType>("opening");
+  const [type, setType] = useState<MoveType>(() => (may("opening.stock") ? "opening" : "damage"));
   const [from, setFrom] = useState(cc.viewWarehouses[0]?.id ?? "");
   const [to, setTo] = useState("");
   const [lines, setLines] = useState<QtyLine[]>([]);
@@ -149,7 +152,7 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="التاريخ والوقت" type="datetime-local" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
-          <Select label="نوع الحركة" value={type} onChange={(e) => setType(e.target.value as MoveType)} options={(Object.keys(TYPE_LABEL) as MoveType[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
+          <Select label="نوع الحركة" value={type} onChange={(e) => setType(e.target.value as MoveType)} options={types.map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
           <Select label={type === "transfer" ? "من مخزن" : "المخزن"} value={from} onChange={(e) => (setFrom(e.target.value), setLines([]))} options={cc.viewWarehouses.map((l) => ({ value: l.id, label: whName(cc, l) }))} />
           {type === "transfer" ? <Select label="الى مخزن" value={to} onChange={(e) => setTo(e.target.value)} options={[{ value: "", label: "اختر المخزن" }, ...cc.warehouses.filter((l) => l.id !== from).map((l) => ({ value: l.id, label: whName(cc, l) }))]} /> : null}
           <ReadOnly label="اسم امين المخزن">{cc.staff?.name ?? "—"}</ReadOnly>
