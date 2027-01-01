@@ -80,13 +80,16 @@ function Rpc([string]$name, $body) {
 }
 
 $script:nextPoll = Get-Date
+# every 1.5 s for 5 min after a job or a wake from the cashier screen on this device, else every 10 s (Saqr 2027-01-01)
+$script:busyUntil = (Get-Date).AddMinutes(5)
 function Poll {
   if (-not $cfg) { return }
   if ((Get-Date) -lt $script:nextPoll) { return }
-  $script:nextPoll = (Get-Date).AddMilliseconds(1500)
+  if ((Get-Date) -lt $script:busyUntil) { $script:nextPoll = (Get-Date).AddMilliseconds(1500) } else { $script:nextPoll = (Get-Date).AddSeconds(10) }
   try { $jobs = Rpc 'print_station_claim' @{ p_token = $cfg.token } } catch { Log "server: $($_.Exception.Message)"; $script:nextPoll = (Get-Date).AddSeconds(5); return }
   foreach ($j in @($jobs)) {
     if (-not $j.id) { continue }
+    $script:busyUntil = (Get-Date).AddMinutes(5); $script:nextPoll = (Get-Date).AddMilliseconds(1500)
     $err = $null
     try {
       $copies = 1; if ($j.copies) { $copies = [int]$j.copies }
@@ -372,7 +375,7 @@ $script:zkDown = @{}
 function PullFinger {
   if (-not $cfg) { return }
   if ((Get-Date) -lt $script:nextFinger) { return }
-  $script:nextFinger = (Get-Date).AddSeconds(10)
+  $script:nextFinger = (Get-Date).AddSeconds(30)
   $now = Get-Date
   if ($null -eq $script:fingerDevs -or ($now - $script:devsAt).TotalSeconds -gt 180) {
     try { $script:fingerDevs = @(Rpc 'attendance_station_devices' @{ p_token = $cfg.token }); $script:devsAt = $now }
@@ -467,8 +470,9 @@ function Handle($ctx) {
   $req = $ctx.Request
   $path = $req.Url.AbsolutePath
   if ($req.HttpMethod -eq 'OPTIONS') { Send-Reply $ctx 204 ''; return $true }
-  if ($path -eq '/ping') { $l = 'false'; if ($cfg) { $l = 'true' }; Send-Reply $ctx 200 ('{"ok":true,"v":4,"os":"windows","linked":' + $l + '}'); return $true }
+  if ($path -eq '/ping') { $l = 'false'; if ($cfg) { $l = 'true' }; Send-Reply $ctx 200 ('{"ok":true,"v":5,"os":"windows","linked":' + $l + '}'); return $true }
   if ($path -eq '/quit') { Send-Reply $ctx 200 '{"ok":true}'; return $false }
+  if ($path -eq '/wake') { $script:busyUntil = (Get-Date).AddMinutes(5); $script:nextPoll = Get-Date; Send-Reply $ctx 200 '{"ok":true}'; return $true }
   $body = ''
   if ($req.HttpMethod -eq 'POST') { $reader = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $body = $reader.ReadToEnd() }
   if ($path -eq '/link' -and $req.HttpMethod -eq 'POST') {

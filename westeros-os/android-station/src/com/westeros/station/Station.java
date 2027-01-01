@@ -23,7 +23,7 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 7;
+    static final int VERSION = 8;
     private static Station inst;
     private final SharedPreferences prefs;
     private final Context ctx;
@@ -121,6 +121,15 @@ final class Station {
     }
 
     volatile long lastLoop = 0;
+    /** أول ما يكون في طلب جديد تفحص زي المعتاد (Saqr 2027-01-01): every 1.5 s for 5 min after a job or a wake from the
+     *  cashier screen on this device, else every 10 s, so an idle station doesn't load a device that is also the cashier */
+    volatile long busyUntil = System.currentTimeMillis() + 300000;
+    private final Object wakeLock = new Object();
+    void wake() { busyUntil = System.currentTimeMillis() + 300000; synchronized (wakeLock) { wakeLock.notifyAll(); } }
+    private void idle() {
+        long ms = System.currentTimeMillis() < busyUntil ? 1500 : 10000;
+        synchronized (wakeLock) { try { wakeLock.wait(ms); } catch (InterruptedException ignored) {} }
+    }
 
     private void pollForever() {
         while (true) {
@@ -168,7 +177,7 @@ final class Station {
                     rpc("print_station_done", b);
                 } catch (Exception e) { log("السيرفر: " + e.getMessage()); }
             }
-            if (jobs.length() == 0) sleep(1500);
+            if (jobs.length() == 0) idle(); else busyUntil = System.currentTimeMillis() + 300000;
             if (lastLog.startsWith("السيرفر")) lastLog = "";
         }
     }
@@ -238,7 +247,7 @@ final class Station {
     private void fingerForever() {
         sleep(15000);
         while (true) {
-            long wait = 10000;
+            long wait = 30000;
             try { if (cfg != null) wait = fingerOnce(); } catch (Throwable t) { log("البصمة: " + t.getMessage()); }
             sleep(wait);
         }
@@ -301,7 +310,7 @@ final class Station {
                 try { rpc("attendance_station_push", new JSONObject().put("p_token", token).put("p_serial", serial).put("p_rows", new JSONArray()).put("p_error", err)); } catch (Exception ignored) {}
             }
         }
-        return 10000;
+        return 30000; // كل 30 ثانية (Saqr 2027-01-01: الأونر كان بيتقّل وهو كاشير)
     }
 
     /** the watchdog: the poll thread got stuck (no turn for 2 minutes), so start a fresh one */
@@ -386,6 +395,7 @@ final class Station {
             else if (method.equals("GET") && path.equals("/ping"))
                 out = new JSONObject().put("ok", true).put("v", VERSION).put("os", "android").put("app", true).put("linked", cfg != null).toString();
             else if (method.equals("GET") && path.equals("/quit")) out = "{\"ok\":true}"; // the app keeps running
+            else if (path.equals("/wake")) { wake(); out = "{\"ok\":true}"; }
             else if (method.equals("POST") && path.equals("/link")) {
                 JSONObject b = new JSONObject(new String(body, StandardCharsets.UTF_8));
                 if (b.optString("url").isEmpty() || b.optString("key").isEmpty() || b.optString("token").isEmpty()) { code = 400; out = "{\"ok\":false,\"error\":\"missing\"}"; }
