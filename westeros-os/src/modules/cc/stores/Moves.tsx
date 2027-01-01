@@ -34,9 +34,14 @@ export default function Moves() {
   const [kind, setKind] = useState<MoveKind | "">("");
   const [itemId, setItemId] = useState("");
   const [locId, setLocId] = useState("");
-  const where: { kind?: MoveKind; itemId?: string; locationId?: string } = {};
+  const where: { kind?: MoveKind; itemId?: string | string[]; locationId?: string } = {};
   if (kind) where.kind = kind;
-  if (itemId) where.itemId = itemId;
+  // خامة أساسية (Saqr 2027-01-01): its moves are those of the raw materials under it
+  if (itemId) {
+    const it = cc.itemById.get(itemId);
+    const kids = it?.spec?.base ? cc.raws.filter((r) => r.spec?.baseId === itemId).map((r) => r.id) : [];
+    where.itemId = it?.spec?.base ? (kids.length ? kids : ["-"]) : itemId;
+  }
   if (locId) where.locationId = locId;
   const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit: 300 });
   const moves = live.data;
