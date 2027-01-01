@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { Badge, Button, Card, Dialog, Input, Segmented, Select, Skeleton, Switch, useToast } from "@/ui";
 import { MoneyInput } from "@/modules/marketing/ui";
 import { Head } from "../Help";
+import { useMore } from "../ui";
 import { AccountSelect, Confirm, fmt } from "../finance/ui";
 import { useFinance } from "../finance/useFinance";
 import { FEE_BASIS_LABEL, methodsOf } from "../finance/delivery";
@@ -164,7 +165,9 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
   const tills = branches.filter((b) => !b.isCentral);
   const fleets = all.filter((x) => x.kind === "fleet" && x.active);
   const off = new Set(p.offItems ?? []);
-  const shown = items.filter((i) => i.active !== false && (!q.trim() || i.name.ar.includes(q.trim()))).slice(0, 200);
+  const more = useMore(200);
+  const matched = items.filter((i) => i.active !== false && (!q.trim() || i.name.ar.includes(q.trim())));
+  const shown = matched.slice(0, more.shown);
   const num = (s: string) => Math.max(0, Number(s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))) || 0);
 
   const finish = async () => {
@@ -237,6 +240,7 @@ function Wizard({ initial, all, readOnly, onClose }: { initial: Partner; all: Pa
               </label>
             ))}
           </div>
+          {more.button(matched.length)}
         </div>
       </div>
     ) : (

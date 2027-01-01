@@ -34,8 +34,8 @@ export default function Moves() {
   const [kind, setKind] = useState<MoveKind | "">("");
   const [itemId, setItemId] = useState("");
   const [locId, setLocId] = useState("");
-  const where: { kind?: MoveKind; itemId?: string | string[]; locationId?: string } = {};
-  if (kind) where.kind = kind;
+  // الأنواع اللي بتظهر هون بس (Saqr 2027-01-01 22:02: حركات البيع كانت تاكل الحد فحركات كتير ما بتبين)
+  const where: { kind: MoveKind | MoveKind[]; itemId?: string | string[]; locationId?: string } = { kind: kind || (Object.keys(KIND_LABEL) as MoveKind[]) };
   // خامة أساسية (Saqr 2027-01-01): its moves are those of the raw materials under it
   if (itemId) {
     const it = cc.itemById.get(itemId);
@@ -43,7 +43,8 @@ export default function Moves() {
     where.itemId = it?.spec?.base ? (kids.length ? kids : ["-"]) : itemId;
   }
   if (locId) where.locationId = locId;
-  const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit: 300 });
+  const [limit, setLimit] = useState(2000);
+  const live = useLive("stockMoves", { where, orderBy: [{ field: "at", dir: "desc" }], limit });
   const moves = live.data;
   const [add, setAdd] = useState(false);
   const may = usePermCheck();
@@ -115,13 +116,14 @@ export default function Moves() {
       </div>
       {filtered ? (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
-          <span>{rows.length >= 300 ? "أحدث 300 حركة مطابقة" : `${groups.length} حركة مطابقة`}</span>
+          <span>{`${groups.length} حركة مطابقة`}</span>
           <button type="button" className="font-semibold text-primary hover:underline" onClick={() => (setKind(""), setItemId(""), setLocId(""))}>مسح الفلاتر</button>
         </div>
       ) : null}
       <Card className="overflow-hidden">
         <Table columns={columns} rows={groups} rowKey={(g) => g.key} onRowClick={(g) => setOpen(g)} dense loading={live.loading} empty={<EmptyState compact icon={<ArrowLeftRight />} title={filtered ? "لا توجد حركات مطابقة للفلتر" : "لا توجد حركات مخزنية"} />} />
       </Card>
+      {moves.length >= limit ? <div className="flex justify-center"><Button variant="secondary" loading={live.loading} onClick={() => setLimit((n) => n + 2000)}>عرض حركات أقدم</Button></div> : null}
       {add ? <MoveDialog cc={cc} onClose={() => setAdd(false)} /> : null}
       {raw ? <RawDialog key={raw.id} item={cc.itemById.get(raw.id) ?? raw} cc={cc} cats={cc.lists.rawCategories} readOnly={!mayArea("catalog.raws", "edit")} onClose={() => setRaw(null)} /> : null}
       {open ? (
@@ -148,6 +150,18 @@ export const whName = (cc: Cc, l: { id?: string; name: { ar: string }; branchId:
   const up = storePath(cc, l);
   return `${up.length ? `${up.join(" › ")} › ` : ""}${l.name.ar} (${cc.branchName(l.branchId)})`;
 };
+
+/** بطاقة المادة الخام من اسمها (Saqr 2027-01-01): بصلاحية اضافة وتعديل مواد الخام */
+function useRawCard(cc: Cc) {
+  const { can } = useSession();
+  const mayArea = useMay();
+  const allowed = can("inventory.manage") && (mayArea("catalog.raws", "add") || mayArea("catalog.raws", "edit"));
+  const rawIds = useMemo(() => new Set(cc.raws.map((r) => r.id)), [cc.raws]);
+  const [raw, setRaw] = useState<StockItem | null>(null);
+  const opener = (it: StockItem) => (allowed && rawIds.has(it.id) ? () => setRaw(it) : null);
+  const dialog = raw ? <RawDialog key={raw.id} item={cc.itemById.get(raw.id) ?? raw} cc={cc} cats={cc.lists.rawCategories} readOnly={!mayArea("catalog.raws", "edit")} onClose={() => setRaw(null)} /> : null;
+  return { opener, dialog };
+}
 
 function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
   const db = useDb();
@@ -194,6 +208,7 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
       setBusy(false);
     }
   };
+  const card = useRawCard(cc);
   return (
     <Dialog open onClose={onClose} size="xl" title="اضافة حركة مخزنية"
       footer={<div className="flex items-center justify-end gap-2">{short ? <span className="me-auto text-[13px] text-danger">الكمية أكبر من المتوفر في المخزن</span> : misplaced ? <span className="me-auto text-[13px] text-danger">«{cc.itemById.get(misplaced.itemId)?.name.ar}» مربوط بمخزن تاني في الربط الخاص (الحسابات)</span> : null}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!valid} onClick={save}>حفظ</Button></div>}>
@@ -207,9 +222,10 @@ function MoveDialog({ cc, onClose }: { cc: Cc; onClose: () => void }) {
         </div>
         <div className="grid gap-2">
           <h3 className="text-[14.5px] font-bold">اختيار المخزون</h3>
-          <StockLines items={items} itemById={cc.itemById} lines={lines} onChange={setLines} available={(id) => cc.onHand(id, from)} qtyLabel="الكمية المراد تحريكها" placeholder="أضف مخزون من مواد الخام أو المنتجات المصنعة: اكتب الاسم أو الكود" />
+          <StockLines onOpen={card.opener} items={items} itemById={cc.itemById} lines={lines} onChange={setLines} available={(id) => cc.onHand(id, from)} qtyLabel="الكمية المراد تحريكها" placeholder="أضف مخزون من مواد الخام أو المنتجات المصنعة: اكتب الاسم أو الكود" />
         </div>
       </div>
+      {card.dialog}
     </Dialog>
   );
 }
@@ -290,6 +306,7 @@ function EditOpening({ cc, group, onClose }: { cc: Cc; group: MoveGroup; onClose
       onClose();
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: String((e as Error).message ?? e) }); } finally { setBusy(false); }
   };
+  const card = useRawCard(cc);
   return (
     <Dialog open onClose={onClose} size="xl" title={`تعديل حركة ${group.no}: رصيد افتتاحي للمخزن`}
       footer={<div className="flex items-center justify-end gap-2"><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save}>حفظ التعديل</Button></div>}>
@@ -302,10 +319,11 @@ function EditOpening({ cc, group, onClose }: { cc: Cc; group: MoveGroup; onClose
         </div>
         <div className="grid gap-2">
           <h3 className="text-[14.5px] font-bold">اختيار المخزون</h3>
-          <StockLines items={items} itemById={cc.itemById} lines={lines} onChange={setLines} qtyLabel="الكمية" placeholder="أضف مخزون من مواد الخام أو المنتجات" />
+          <StockLines onOpen={card.opener} items={items} itemById={cc.itemById} lines={lines} onChange={setLines} qtyLabel="الكمية" placeholder="أضف مخزون من مواد الخام أو المنتجات" />
           <p className="text-[12.5px] text-muted">عدّل الكميات، أضف أصناف، أو احذف صنف من الجدول. بيتسجل الفرق بس جوا نفس الحركة.</p>
         </div>
       </div>
+      {card.dialog}
     </Dialog>
   );
 }
