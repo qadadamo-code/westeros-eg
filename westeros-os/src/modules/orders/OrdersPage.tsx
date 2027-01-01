@@ -101,9 +101,9 @@ function periodRange(p: Period, day: string, until = day): { from: string; to: s
   }
 }
 
-/** ترتيب رقم الطلب لكل يوم (Saqr 2027-01-01): اليوم الأحدث أول، وجوا اليوم برقم الطلب من الأكبر */
+/** ترتيب رقم الطلب لكل يوم (Saqr 2027-01-01): تصاعدي: الأيام من الأقدم، وجوا اليوم من أصغر رقم طلب (Saqr 12:49) */
 const cairoDayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso));
-const byDayThenNumber = (a: Order, b: Order) => cairoDayOf(b.openedAt).localeCompare(cairoDayOf(a.openedAt)) || b.number - a.number || b.openedAt.localeCompare(a.openedAt);
+const byDayThenNumber = (a: Order, b: Order) => cairoDayOf(a.openedAt).localeCompare(cairoDayOf(b.openedAt)) || a.number - b.number || a.openedAt.localeCompare(b.openedAt);
 export default function OrdersPage() {
   const { L, lang } = useT();
   const db = useDb();
