@@ -7,7 +7,6 @@ import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
 import { awaitingInvoice, awaitingInvoices, requestsFor } from "../stores/purchase";
-import { usePermCheck } from "../perms";
 import { cn } from "@/lib/cn";
 import { readImage } from "@/modules/inventory/bits";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
@@ -369,17 +368,14 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const due = d.due || addDays(d.date, terms);
   const lines: PurchaseLine[] = rows.map((r) => ({ type: r.type, ...(r.type === "item" ? { itemId: r.itemId, locationId: r.locationId } : { accountId: r.accountId, centreId: r.centreId || null, memo: r.memo.trim() }), qty: r.type === "account" ? 1 : Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) }));
   const filled = lines.filter((l) => l.itemId || l.accountId || l.price);
-  // طلب الشراء (Saqr 2027-01-01): فاتورة جديدة بأصناف طلب شراء مفتوح أو مستلم بتتربط بيه، وأصناف المخزن لازم تكون على
-  // استلام أمين المخزن إلا لصاحب صلاحية «فاتورة شراء بدون استلام» (صرف درج الكاشير مستثنى)
+  // طلب الشراء (Saqr 2027-01-01): فاتورة جديدة بأصناف طلب شراء مفتوح أو مستلم بتتربط بيه. الفاتورة قبل الاستلام مسموحة
+  // (عربون لتاجر لحد التوريد، Saqr 09:16)، ولما الطلب المربوط يستلم ما بيستنى فاتورة تانية
   const allRequests = useLive("stockRequests").data;
   const [linked, setLinked] = useState<StockRequest | null>(request ?? null);
   const linkedNow = linked ? allRequests.find((r) => r.id === linked.id) ?? linked : null;
   const itemIds = filled.filter((l) => l.type === "item" && l.itemId).map((l) => l.itemId!);
   const fresh = mode === "invoice" && !edit && !drawer;
   const candidates = fresh && !linked ? requestsFor(allRequests, itemIds).slice(0, 3) : [];
-  const permCheck = usePermCheck();
-  const gotIds = new Set((linkedNow?.lines ?? []).filter(awaitingInvoice).map((l) => l.itemId));
-  const notReceived = fresh && !permCheck("purchase.noReceipt") ? itemIds.filter((id) => !gotIds.has(id)) : [];
   const qtyGaps = linkedNow ? filled.flatMap((l) => {
     const g = l.type === "item" ? linkedNow.lines.find((x) => x.itemId === l.itemId && awaitingInvoice(x)) : undefined;
     return g && Math.abs((g.receivedQty ?? 0) - l.qty) > 0.0005 ? [`${g.name.ar}: الفاتورة ${l.qty} والمستلم ${g.receivedQty} ${g.unit}`] : [];
@@ -405,7 +401,6 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const problem = (foreignPay && !(payRate > 0) ? `اكتب سعر ${payCur}` : "") || (foreignPay && splits.length ? "التوزيع على أكتر من طريقة مش متاح مع خزينة بعملة تانية" : "")
     || (auto && noCredit && payment === "credit" && filled.length ? "المورد ده مش بيقبل الآجل: اكتب المبلغ المدفوع كامل" : "")
     || purchaseProblem({ supplierId: d.supplierId, date: d.date, payment, moneyId: d.moneyId, lines: filled, discount, noCredit, splits: paySplits }, fin.settings)
-    || (notReceived.length ? `${itemById.get(notReceived[0])?.name.ar ?? "صنف"}${notReceived.length > 1 ? ` و${notReceived.length - 1} كمان` : ""} لسا أمين المخزن ما وثّق استلامه: اربط الفاتورة بطلب شراء مستلم، أو اطلب صلاحية «فاتورة شراء بدون استلام»` : "")
     || (drawer && filled.length && t.total !== drawer.amount ? `إجمالي الفاتورة (${fmt(t.total)}) لازم يساوي مبلغ الصرف من الدرج (${fmt(drawer.amount)})` : "");
   const set = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const itemOptions = useMemo(() => [{ value: "", label: "اختر الصنف" }, ...items.filter((i) => i.active !== false).sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar")).map((i) => ({ value: i.id, label: `${i.name.ar}${i.sku ? ` · ${i.sku}` : ""}` }))], [items]);
