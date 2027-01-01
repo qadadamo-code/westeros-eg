@@ -3,6 +3,7 @@
  * وفواتير البيع اليدوية (لموظف أو مورد أو زبون) ومرتجعاتها. فلاتر، اختيار أعمدة محفوظ على الجهاز،
  * تفاصيل الفاتورة، صف إجماليات، وتصدير إكسل للأعمدة الظاهرة أو لسطور الأصناف.
  */
+import { DraftChecks } from "../catalog/tableTools";
 import { useMemo, useState } from "react";
 import { Columns3, FileSpreadsheet, Search } from "lucide-react";
 import type { Check, Customer, Order, Receipt } from "@/data/types";
@@ -80,7 +81,7 @@ const DEFAULT_OFF = ["branch", "orderNo", "shift", "phone", "address", "service"
 
 function useCols() {
   const [off, setOff] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(COLS_KEY) ?? "null"); return Array.isArray(v) ? v : DEFAULT_OFF; } catch { return DEFAULT_OFF; } });
-  const toggle = (k: string) => setOff((o) => { const n = o.includes(k) ? o.filter((x) => x !== k) : [...o, k]; try { localStorage.setItem(COLS_KEY, JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  const toggle = (ks: string[]) => setOff((o) => { const n = [...o.filter((x) => !ks.includes(x)), ...ks.filter((k) => !o.includes(k))]; try { localStorage.setItem(COLS_KEY, JSON.stringify(n)); } catch { /* private mode */ } return n; });
   return { shown: COLS.filter((c) => !off.includes(c.key)), off, toggle };
 }
 
@@ -222,11 +223,11 @@ export default function SalesLog() {
         <div className="flex flex-wrap items-center gap-2">
           <Popover align="end" width="w-60" trigger={({ props }) => <Button {...props} size="sm" variant="secondary" icon={<Columns3 />}>الأعمدة</Button>}>
             <div className="grid gap-1 p-2">
-              {COLS.map((c) => (
+              <DraftChecks items={COLS.map((c) => ({ key: c.key, label: c.label }))} isOn={(k) => !off.includes(k)} onCommit={toggle} render={(c, on, flip) => (
                 <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-white/5">
-                  <input type="checkbox" className="accent-[var(--color-primary)]" checked={!off.includes(c.key)} onChange={() => toggle(c.key)} />{c.label}
+                  <input type="checkbox" className="accent-[var(--color-primary)]" checked={on} onChange={flip} />{c.label}
                 </label>
-              ))}
+              )} />
             </div>
           </Popover>
           <Popover align="end" width="w-72" trigger={({ props }) => <Button {...props} size="sm" variant="secondary" icon={<FileSpreadsheet />}>تصدير إكسل</Button>}>

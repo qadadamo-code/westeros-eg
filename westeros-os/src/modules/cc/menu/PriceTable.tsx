@@ -6,6 +6,7 @@
  * (2026-11-24) لكل صنف قنوات البيع المفعل فيها: الصنف المقفول على قناة بيختفي من الكاشير لما الطلب عليها.
  * وتصدير واستيراد اكسل بالكود (ربط الأعمدة، مراجعة، اعتماد): الكود الموجود بيتعدل، والكود الجديد اللي معاه اسم بيتضاف صنف جديد (Saqr 2026-12-20).
  */
+import { DraftChecks } from "../catalog/tableTools";
 import { costNum, costText } from "./itemCost";
 import { codeHit } from "@/lib/codes";
 import { nextCode } from "./codes";
@@ -100,9 +101,9 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40, branch
   const [shown, setShown] = useState<string[]>(() => readCols() ?? allCols.filter((c) => c.def).map((c) => c.key));
   // a channel added after the columns were saved shows up by itself, unless it was hidden
   const cols = allCols.filter((c) => shown.includes(c.key) || (c.def && (c.key.startsWith("ch:") || c.key === "cost") && !shown.includes(`-${c.key}`)));
-  const toggleCol = (key: string) => {
-    const on = cols.some((c) => c.key === key);
-    const next = on ? [...shown.filter((k) => k !== key), `-${key}`] : [...shown.filter((k) => k !== `-${key}`), key];
+  const toggleCol = (keys: string[]) => {
+    let next = shown;
+    for (const key of keys) { const on = cols.some((c) => c.key === key); next = on ? [...next.filter((k) => k !== key), `-${key}`] : [...next.filter((k) => k !== `-${key}`), key]; }
     setShown(next);
     try {
       localStorage.setItem(COLS_KEY, JSON.stringify(next));
@@ -304,15 +305,15 @@ export function PriceTable({ items, cats, readOnly, costOf, warnPct = 40, branch
       {picking ? (
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-surface-2 p-2.5" data-col-picker>
           <span className="w-full text-[12.5px] font-semibold text-muted">اختار الأعمدة اللي تظهر في القائمة:</span>
-          {allCols.map((c) => {
-            const on = cols.some((x) => x.key === c.key);
+          <DraftChecks items={allCols.map((c) => ({ key: c.key, label: c.label }))} isOn={(k) => cols.some((x) => x.key === k)} onCommit={toggleCol} render={(it, on, flip) => {
+            const c = allCols.find((x) => x.key === it.key)!;
             return (
               <label key={c.key} className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-semibold", on ? "border-primary bg-primary-soft" : "border-line bg-surface")}>
-                <input type="checkbox" className="size-4 accent-[var(--sf-primary)]" checked={on} onChange={() => toggleCol(c.key)} />
+                <input type="checkbox" className="size-4 accent-[var(--sf-primary)]" checked={on} onChange={flip} />
                 {c.label}{c.sub ? <span className="text-[11px] font-normal text-muted">{c.sub}</span> : null}
               </label>
             );
-          })}
+          }} />
         </div>
       ) : null}
       <p className="text-[12.5px] text-muted">

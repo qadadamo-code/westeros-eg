@@ -2,7 +2,7 @@
  * أدوات جداول الكتالوج (Saqr 2026-12-23): اختيار الأعمدة اللي تظهر (محفوظ على الجهاز)، تعديل مباشر جوه الجدول،
  * وزرّي السابق / التالي في كرت الصنف.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Columns3, PencilLine } from "lucide-react";
 import { Button, Dialog, type Column } from "@/ui";
 
@@ -26,7 +26,10 @@ export function useColumnPicker<T>(storeKey: string, cols: PickCol<T>[], editing
     return new Set(cols.filter((c) => c.off).map((c) => c.key));
   });
   useEffect(() => { try { localStorage.setItem(k, JSON.stringify([...hidden])); } catch { /* private mode */ } }, [k, hidden]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpenRaw] = useState(false);
+  // الاختيار بيتطبق لما تسكّر القائمة، مش مع كل ضغطة (Saqr 2027-01-01)
+  const [draft, setDraft] = useState<Set<string>>(hidden);
+  const setOpen = (v: boolean) => { if (v) setDraft(new Set(hidden)); else setHidden(new Set(draft)); setOpenRaw(v); };
   // على الجوال كل الأعمدة اللي مختارها بتظهر والجدول بيتسحب يمين وشمال (Saqr 2026-12-25: جدول المواد الخام ناقص على الجوال)
   const columns = cols.filter((c) => c.fixed || !hidden.has(c.key)).map((c) => ({ ...c, ...(editing && c.edit ? { cell: c.edit } : {}), hideOnMobile: false, className: `${c.className ?? ""} max-md:whitespace-nowrap` }));
   const choosable = cols.filter((c) => !c.fixed);
@@ -36,14 +39,14 @@ export function useColumnPicker<T>(storeKey: string, cols: PickCol<T>[], editing
       {open ? (
         <Dialog open onClose={() => setOpen(false)} size="sm" title="الأعمدة اللي تظهر" description="اختيارك بيتحفظ على الجهاز ده"
           footer={<div className="flex w-full justify-between gap-2">
-            <Button variant="ghost" onClick={() => setHidden(new Set())}>إظهار الكل</Button>
+            <Button variant="ghost" onClick={() => setDraft(new Set())}>إظهار الكل</Button>
             <Button onClick={() => setOpen(false)}>تمام</Button>
           </div>}>
           <div className="grid gap-1">
             {choosable.map((c) => (
               <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-[14px] hover:bg-surface-2">
-                <input type="checkbox" className="size-4 accent-[var(--color-brand,#F8BB18)]" checked={!hidden.has(c.key)}
-                  onChange={(e) => setHidden((h) => { const n = new Set(h); if (e.target.checked) n.delete(c.key); else n.add(c.key); return n; })} />
+                <input type="checkbox" className="size-4 accent-[var(--color-brand,#F8BB18)]" checked={!draft.has(c.key)}
+                  onChange={(e) => setDraft((h) => { const n = new Set(h); if (e.target.checked) n.delete(c.key); else n.add(c.key); return n; })} />
                 {c.header}
               </label>
             ))}
@@ -96,4 +99,23 @@ export function PrevNext<T>({ list, current, idOf, onGo }: { list: T[]; current:
       <Button variant="secondary" size="sm" disabled={at === list.length - 1} onClick={() => onGo(list[at + 1])}>التالي<ChevronLeft className="size-4 ltr:rotate-180" /></Button>
     </div>
   );
+}
+
+/**
+ * اختيار الأعمدة بيتطبق لما تسكّر القائمة (Saqr 2027-01-01): the checks live in a draft, and when this list unmounts
+ * (the menu or panel closes) the keys whose state changed go to onCommit in one call.
+ */
+export function DraftChecks({ items, isOn, onCommit, render }: {
+  items: { key: string; label: ReactNode }[]; isOn: (key: string) => boolean; onCommit: (changed: string[]) => void;
+  render: (it: { key: string; label: ReactNode }, on: boolean, flip: () => void) => ReactNode;
+}) {
+  const [draft, setDraft] = useState<Record<string, boolean>>(() => Object.fromEntries(items.map((i) => [i.key, isOn(i.key)])));
+  const latest = useRef({ draft, isOn, onCommit, items });
+  latest.current = { draft, isOn, onCommit, items };
+  useEffect(() => () => {
+    const { draft: d, isOn: was, onCommit: c, items: its } = latest.current;
+    const changed = its.filter((i) => i.key in d && d[i.key] !== was(i.key)).map((i) => i.key);
+    if (changed.length) c(changed);
+  }, []);
+  return <>{items.map((i) => render(i, draft[i.key] ?? isOn(i.key), () => setDraft((x) => ({ ...x, [i.key]: !(x[i.key] ?? isOn(i.key)) }))))}</>;
 }

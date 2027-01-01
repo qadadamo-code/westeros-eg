@@ -2,6 +2,7 @@
  * قائمة الموظفين كجدول (Saqr 2026-12-17): المعلومات الأساسية (رقم الموظف، مكان العمل، الراتب الأساسي، النقاط) وكل بيانات
  * الموظف، مع اختيار الأعمدة المعروضة (بيتحفظ على الجهاز) وتعديل مباشر في الخانة.
  */
+import { DraftChecks } from "../catalog/tableTools";
 import { fmtCode } from "@/lib/codes";
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
@@ -78,8 +79,8 @@ export function EmployeesTable({ hrx, rows, canEdit }: { hrx: Hrx; rows: Members
     { id: "status", label: "الحالة", show: (m) => { const st = EMP_STATUS[m.active ? hrx.fileOfMember(m.id).empStatus : "ended"]; return <Badge size="sm" tone={st.tone}>{st.label}</Badge>; } },
   ];
   const [shown, setShown] = useState<string[]>(() => readCols() ?? cols.filter((c) => c.def).map((c) => c.id));
-  const toggle = (id: string) => {
-    const next = shown.includes(id) ? shown.filter((x) => x !== id) : cols.map((c) => c.id).filter((x) => x === id || shown.includes(x));
+  const toggle = (ids: string[]) => {
+    const next = cols.map((c) => c.id).filter((x) => shown.includes(x) !== ids.includes(x));
     setShown(next);
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
   };
@@ -109,11 +110,11 @@ export function EmployeesTable({ hrx, rows, canEdit }: { hrx: Hrx; rows: Members
           <button type="button" {...props} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line px-3 text-[13px] font-semibold text-ink-2 hover:border-line-strong hover:text-ink"><Columns3 className="size-4" />الأعمدة ({vis.length})</button>
         )}>
           <div className="grid max-h-80 gap-0.5 overflow-y-auto p-1.5">
-            {cols.map((c) => (
-              <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-surface-3">
-                <input type="checkbox" className="size-4 accent-[var(--sf-primary,currentColor)]" checked={shown.includes(c.id)} onChange={() => toggle(c.id)} />{c.label}
+            <DraftChecks items={cols.map((c) => ({ key: c.id, label: c.label }))} isOn={(k) => shown.includes(k)} onCommit={toggle} render={(c, on, flip) => (
+              <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-surface-3">
+                <input type="checkbox" className="size-4 accent-[var(--sf-primary,currentColor)]" checked={on} onChange={flip} />{c.label}
               </label>
-            ))}
+            )} />
           </div>
         </Popover>
       </div>
