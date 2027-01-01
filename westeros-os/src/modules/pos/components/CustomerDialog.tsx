@@ -1,5 +1,5 @@
 /** Customer by phone (find or create), delivery address + fee, pickup time. The fee follows مقدم خدمة التوصيل: by the area, by the straight distance from the branch, fixed or typed (خدمة التوصيل, 2026-11-23). */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bike, Check, Clock, MapPin, Phone, Plus, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { Confirm } from "@/modules/cc/finance/ui";
 import { useSession } from "@/auth/session";
@@ -93,10 +93,23 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
     setPickupIn(initial.pickupAt ? Math.max(5, Math.round((Date.parse(initial.pickupAt) - Date.now()) / 60_000)) : 20);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   // العملاء بيتحملوا بعد ما الشاشة تتفتح: أول مرة كانت بتفتح فاضية وبيانات زبون الشيك ما بتظهرش لحد ما تتقفل وتتفتح تاني (Saqr 2026-12-18)
+  // زبون الشيك بيتقرا لوحده بالـ id على طول، من غير ما يستنى قايمة كل العملاء (Saqr 2027-01-01: 5 ثواني)
+  const filled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) { filled.current = null; return; }
+    if (!initial.customerId) return;
+    let live = true;
+    void db.get("customers", initial.customerId).then((c) => { if (live && c) fillFrom(c); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [open, initial.customerId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open || !initial.customerId || picked || phone || name) return;
     const c = customers.find((x) => x.id === initial.customerId);
-    if (!c) return;
+    if (c) fillFrom(c);
+  }, [open, customers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fillFrom = (c: Customer) => {
+    if (filled.current === c.id) return;
+    filled.current = c.id;
     setPicked(c);
     setPhone(c.phone);
     setName(c.name);
@@ -106,7 +119,7 @@ export function CustomerDialog({ open, onClose, kind, initial, onDone, channelNa
       if (a) { setZoneId(a.zoneId ?? zoneByArea(zones, a.area ?? "")?.id ?? ""); setLoc(a.lat != null && a.lng != null ? `${a.lat}, ${a.lng}` : ""); if (!initial.deliveryFee && a.fee) { setFee(String(a.fee / 100_000)); setKeepFee(true); } }
     }
     setAddrIdx(c.addresses.findIndex((a) => a.address === (initial.delivery?.address ?? c.addresses[0]?.address)));
-  }, [open, customers]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
 
   const digits = latinDigits(phone).replace(/\D/g, "");
   // البحث عن الزبون بالموبايل أو بالاسم (Saqr 2026-11-29)
