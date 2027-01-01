@@ -10,6 +10,8 @@ import { listSoon } from "@/data/quick";
 import type { Check, Discount, MenuCategory, MenuItem, Modifier, Order, OrderItem, OrderItemModifier, OrderMode, OrderSource } from "@/data/types";
 import { nowIso } from "@/lib/time";
 import { sameLine, sendableItems } from "./math";
+import { isHeld } from "./hold";
+import { clientOf } from "@/modules/cc/print/station";
 import { deductForItems, onLineVoided } from "@/modules/inventory/deduct";
 import { channelOf, priceFor } from "@/modules/menu/rules";
 import { comboMods } from "@/modules/menu/sold";
@@ -204,16 +206,22 @@ async function kitchenDueAt(db: Db, t: Ticket, lines: OrderItem[], at: string): 
 /** lines this device already sent (a line never goes back to «new») */
 const firedOnce = new Set<string>();
 
-export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null }): Promise<number> {
+export async function sendToKitchen(db: Db, t: Ticket, course?: number, opts?: { background?: boolean; /** the estimate the cashier already shows above the send button: no reads before sending (Saqr 2026-12-07) */ etaMinutes?: number | null; /** the held order's time came: send it, one device only (claimed) */ held?: boolean }): Promise<number> {
+  // طلب مؤجل (Saqr 2027-01-01): nothing goes to the kitchen before its time; a cashier device sends it then
+  if (!opts?.held && t.orders.some((o) => o.status !== "void" && isHeld(o.note))) return 0;
   t = await mergeExtraOrders(db, t);
   // a line goes to the kitchen once: a second press (or the screen still showing it «new») never re-fires it (Saqr 2026-12-07: 3 copies)
-  const list = (course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course)).filter((i) => !firedOnce.has(i.id));
+  let list = (course == null ? sendableItems(t.items) : t.items.filter((i) => i.status === "new" && i.course === course)).filter((i) => !firedOnce.has(i.id));
   list.forEach((i) => firedOnce.add(i.id));
   const at = nowIso();
   try {
     const dueAt = !list.length ? null : opts?.etaMinutes != null ? new Date(Date.parse(at) + opts.etaMinutes * 60_000).toISOString() : await kitchenDueAt(db, t, list, at);
     // one round trip for all of them, not one per line (Saqr 2026-11-25: faster cashier)
-    await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
+    if (opts?.held) {
+      // two cashier devices can reach the time together: only the lines this one turned from «new» are its to send
+      const mine = await claimLines(db, list.map((i) => i.id), { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) });
+      list = list.filter((i) => mine.has(i.id));
+    } else await Promise.all(list.map((i) => db.update("orderItems", i.id, { status: "sent", firedAt: at, ...(dueAt ? { dueAt } : {}) })));
   } catch (e) {
     // a slow network can fail the call after the server already saved it (Saqr 2026-12-31: a bill printed twice in the
     // kitchen): only the lines the server still has as «new» may be sent again; if it can't be asked, all of them
@@ -456,4 +464,21 @@ export async function discardTicket(db: Db, t: Ticket, reason?: string) {
     db.update("checks", t.check.id, { status: "void", closedAt: at }),
     ...t.check.tableIds.map((tid) => setTableStatus(db, tid, "free")),
   ]);
+}
+
+/** «new» → sent only where the line is still «new» on the server; returns the ids this call turned */
+async function claimLines(db: Db, ids: string[], patch: Partial<OrderItem>): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const client = clientOf(db);
+  if (!client) {
+    const cur = await db.list("orderItems", { where: { id: ids } });
+    const free = cur.filter((r) => r.status === "new").map((r) => r.id);
+    await Promise.all(free.map((id) => db.update("orderItems", id, patch)));
+    return new Set(free);
+  }
+  const row: Record<string, unknown> = { status: patch.status, fired_at: patch.firedAt };
+  if (patch.dueAt) row.due_at = patch.dueAt;
+  const { data, error } = await client.from("order_items").update(row).in("id", ids).eq("status", "new").select("id");
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((r: { id: string }) => r.id));
 }

@@ -2,7 +2,7 @@
 import { modText } from "@/lib/modCount";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
-import { ArrowLeftRight, BadgePercent, ChefHat, Flame, Minus, MoreHorizontal, PauseCircle, Plus, Printer, ReceiptText, Scissors, Send, ShoppingBag, Shuffle, Ticket, Trash2, Users, Wallet } from "lucide-react";
+import { ArrowLeftRight, BadgePercent, ChefHat, Clock, StickyNote, Flame, Minus, MoreHorizontal, PauseCircle, Plus, Printer, ReceiptText, Scissors, Send, ShoppingBag, Shuffle, Ticket, Trash2, Users, Wallet } from "lucide-react";
 import type { Check, Order, OrderItem, OrderItemStatus } from "@/data/types";
 import { useT } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
@@ -37,6 +37,12 @@ export interface TicketActions {
   onResend?: () => void;
   /** نسخة مكررة للمطبخ (Saqr 2026-12-20): given only with pos.kitchenCopy in kitchen-printers mode */
   onKitchenCopy?: () => void;
+  /** ملاحظة على الطلب كله وتأجيل التجهيز (Saqr 2027-01-01) */
+  onNote?: () => void;
+  noteText?: string;
+  onLater?: () => void;
+  /** «18:30» while the order waits for its time */
+  laterAt?: string | null;
   /** lines whose kitchen ticket did not print (Saqr 2026-11-26) */
   printFailed?: Set<string>;
   /** lines missing required options: yellow until they are picked (Saqr 2026-12-10) */
@@ -251,6 +257,11 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
           </span>
           <AnimatedMoney value={check ? (check.paid ? due : check.total) : 0} className="text-[30px] font-semibold leading-none tracking-tight" />
         </div>
+        {a.laterAt ? (
+          <button type="button" onClick={a.onLater} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-warn-soft px-3 py-1.5 text-start text-[13px] font-semibold text-warn">
+            <Clock className="size-4" /> {L(`طلب مؤجل: بيدخل المطبخ الساعة ${a.laterAt}`, `Scheduled: goes to the kitchen at ${a.laterAt}`)}
+          </button>
+        ) : null}
         <div className="mt-3 grid grid-cols-[auto_1fr_1.25fr] gap-2">
           <IconButton label={L("أكتر", "More")} variant="secondary" size="lg" onClick={() => setMore(true)} disabled={!check}>
             <MoreHorizontal />
@@ -287,6 +298,8 @@ export function TicketPanel({ check, orders, items, header, busy, className, ...
           {[
             { icon: <BadgePercent />, label: L("خصم", "Discount"), key: "D", run: a.onDiscount },
             ...(a.onPromo ? [{ icon: <Ticket />, label: L("عروض وكوبونات ونقاط", "Offers, coupons & points"), key: "C", run: a.onPromo }] : []),
+            ...(a.onNote ? [{ icon: <StickyNote />, label: a.noteText ? `${L("ملاحظة", "Note")}: ${a.noteText.length > 18 ? a.noteText.slice(0, 18) + "…" : a.noteText}` : L("ملاحظة على الطلب", "Order note"), run: a.onNote }] : []),
+            ...(a.onLater ? [{ icon: <Clock />, label: a.laterAt ? L(`مؤجل للساعة ${a.laterAt}`, `Held till ${a.laterAt}`) : L("تأجيل", "Schedule"), run: a.onLater }] : []),
             { icon: <Scissors />, label: L("تقسيم", "Split"), key: "X", run: a.onSplit },
             ...(a.onChannel ? [{ icon: <Shuffle />, label: L("تحويل الطلب", "Change channel"), run: a.onChannel }] : []),
             { icon: <ArrowLeftRight />, label: L("نقل", "Transfer"), key: "T", run: a.onTransfer },

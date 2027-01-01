@@ -43,6 +43,9 @@ import { hasPhone, mealLeft, profileOf, staffPrice } from "@/modules/cc/staffbuy
 import { recordStaffMeal, usedOf } from "@/modules/cc/staffbuy/ops";
 import { lineUnitPrice } from "@/data/pricing";
 import { PaymentDialog, type TenderInput } from "./components/PaymentDialog";
+import { holdClock, holdOf, isHeld, userNoteOf, withHold, withUserNote } from "./hold";
+import { useHeldSender } from "./useHeldSender";
+import { OrderNoteDialog, LaterDialog } from "./components/NoteLater";
 import { ReceiptDialog, useReceiptPrint } from "./components/ReceiptDialog";
 import { KitchenPrintAlerts, useKitchenPrintIssues } from "@/modules/cc/print/issues";
 import { PrintStatusChip } from "@/modules/cc/print/status";
@@ -251,8 +254,10 @@ export default function Register() {
   // الزبون موظف (رقمه في ملف موظف مسموح له يشتري على حسابه): Saqr 2026-12-04
   const staffProfiles = useLive("staffRequests", { where: { kind: "profile", status: "active" } }).data;
   // المميزات طول ما الموظف شغال بس (Saqr 2026-12-26 21:47): حسابه موقوف أو خدمته خلصت = مفيش سعر موظف
-  const staffMembers = useLive("memberships", undefined, { enabled: !!customer?.phone }).data;
-  const staffHr = useLive("staffProfiles", undefined, { enabled: !!customer?.phone }).data;
+  // بس الموظف اللي رقمه زي رقم الزبون، مش كل الموظفين (Saqr 2027-01-01: الكاشير بطيء لما يختار زبون)
+  const staffMatch = useMemo(() => (customer?.phone ? staffProfiles.filter((x) => x.memberId && hasPhone(profileOf(x), customer.phone)).map((x) => x.memberId!) : []), [customer?.phone, staffProfiles]);
+  const staffMembers = useLive("memberships", { where: { id: staffMatch.length ? staffMatch : ["-"] } }, { enabled: staffMatch.length > 0 }).data;
+  const staffHr = useLive("staffProfiles", { where: { membershipId: staffMatch.length ? staffMatch : ["-"] } }, { enabled: staffMatch.length > 0 }).data;
   const buyer = useMemo(() => {
     if (!customer?.phone) return null;
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
@@ -274,7 +279,7 @@ export default function Register() {
   const [lineTab, setLineTab] = useState<"edit" | "discount" | "void">("edit");
   // a line reopened in the options sheet to change its size, extras or notes
   const [editLine, setEditLine] = useState<OrderItem | null>(null);
-  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay" | "gift" | "handover">(null);
+  const [dlg, setDlg] = useState<null | "table" | "customer" | "discount" | "split" | "pay" | "checks" | "transfer" | "merge" | "moveTable" | "itemsToTable" | "guests" | "shift" | "ticket" | "promo" | "code" | "channel" | "cancel" | "discard" | "closed" | "deliveries" | "pager" | "staffPay" | "gift" | "handover" | "note" | "later">(null);
   const [chOpen, setChOpen] = useState(false);
   /** تطبيق توصيل: the channel waiting for the app's order code before the order starts */
   const [aggCh, setAggCh] = useState<SalesChannelDef | null>(null);
@@ -835,6 +840,10 @@ export default function Register() {
     // the ticket on screen (kept live), not two more reads (Saqr 2026-12-07)
     const t = check && live && !itemsQ.loading && orders.length && items.length ? { check, orders, items } : await ticket();
     if (!t) return;
+    if (t.orders.some((o) => isHeld(o.note))) {
+      const at = holdOf(t.orders.find((o) => isHeld(o.note))?.note);
+      return void toast({ tone: "warn", title: L(`الطلب مؤجل، بيدخل المطبخ لحاله الساعة ${at ? holdClock(at) : ""}`, "This order is scheduled; it goes to the kitchen by itself at its time") });
+    }
     const n = await sendNow(t);
     if (n) {
       // من غير إشعار (كان بيغطي زر الدفع): زر «ابعت» الأخضر بيطفي ويرجع «ابعت تاني» (Saqr 2026-12-23)
@@ -843,7 +852,7 @@ export default function Register() {
   };
   // طلب ما دخلش المطبخ (Saqr 2026-12-06): الخروج منه بيسأل «دخّله المطبخ» أو «متابعة»
   const [leaveAsk, setLeaveAsk] = useState<null | { next: () => void }>(null);
-  const unsentNow = !!check && live && items.some((i) => i.status === "new");
+  const unsentNow = !!check && live && items.some((i) => i.status === "new") && !orders.some((o) => isHeld(o.note));
   const leave = (next: () => void) => (unsentNow ? setLeaveAsk({ next }) : next());
   const sendThenLeave = async () => {
     const a = leaveAsk;
@@ -883,6 +892,21 @@ export default function Register() {
     if (!t) return;
     const n = await run(() => sendToKitchen(db, t, course));
     if (n) toast({ title: L(`الكورس ${course} اتبعت`, `Course ${course} fired`), tone: "success" });
+  };
+  // ملاحظة على الطلب وتأجيل التجهيز (Saqr 2027-01-01)
+  useHeldSender();
+  const heldAt = order && isHeld(order.note) ? holdOf(order.note) : null;
+  const saveOrderNote = async (text: string) => {
+    const t = await ticket();
+    setDlg(null);
+    if (t) await run(() => setTicketMeta(db, t, { note: withUserNote(t.orders[0]?.note, text) }));
+  };
+  const saveLater = async (at: Date | null) => {
+    const t = await ticket();
+    setDlg(null);
+    if (!t) return;
+    await run(() => setTicketMeta(db, t, { note: withHold(t.orders[0]?.note, at) }));
+    if (at) toast({ tone: "success", title: L(`الطلب مؤجل: بيدخل المطبخ الساعة ${holdClock(at)}`, `Scheduled for ${holdClock(at)}`) });
   };
   const hold = async () => {
     // a check is thrown away only when the database says it has no line at all: the lines on screen may still be
@@ -1417,6 +1441,10 @@ export default function Register() {
       onMerge={() => setDlg("merge")}
       onChannel={() => setDlg("channel")}
       onPrebill={() => void prebill()}
+      onNote={() => setDlg("note")}
+      noteText={userNoteOf(order?.note)}
+      onLater={() => setDlg("later")}
+      laterAt={heldAt ? holdClock(heldAt) : null}
       onDiscard={() => void discard()}
       onGuests={() => setDlg("guests")}
     />
@@ -1664,6 +1692,8 @@ export default function Register() {
         footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOutAsk(false)}>{L("لا", "No")}</Button><Button onClick={startAddOn}>{L("نعم، طلب جديد ملحق", "Yes, a new add-on order")}</Button></div>}>
         <p className="text-[14px]">{L("الطلب خرج وفي الطريق للزبون، فما ينفعش تضيف أو تعدل عليه. هل ترغب في عمل طلب جديد ملحق بنفس بيانات العميل؟", "The order left and is on its way to the customer, so it can't be changed. Start a new add-on order with the same customer details?")}</p>
       </Dialog>
+      <OrderNoteDialog open={dlg === "note"} initial={userNoteOf(order?.note)} onClose={() => setDlg(null)} onSave={(x) => void saveOrderNote(x)} />
+      <LaterDialog open={dlg === "later"} initial={heldAt} onClose={() => setDlg(null)} onSave={(at) => void saveLater(at)} />
       <Dialog open={dlg === "channel"} onClose={() => setDlg(null)} size="sm" title={L("تحويل الطلب لقناة بيع تانية", "Move the order to another channel")}>
         <div className="grid gap-2 sm:grid-cols-2">
           {visibleChannels.map((c) => (
