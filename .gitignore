@@ -5,3 +5,4 @@ dist/
 .env*.local
 .vercel/
 site/
+westeros-os/public/*.idsig
