@@ -1,0 +1,75 @@
+name: Manufactured stock estimated cost 2027-01-02
+
+# One-off (Saqr 2027-01-02 12:37): manufactured products entered as opening stock had no price. Each product whose stock
+# item has no cost gets an estimated cost from its recipe and the raw materials' prices (sub-recipes first, several
+# passes), and each warehouse balance of it with quantity but no value gets that value as an opening-value move
+# (qty 0, ref_type opening_value). Weight → recipe cost ÷ recipe weight; portion → per piece by portion grams; single
+# raw / burger → (main raw per kg + recipe per kg) ÷ (1 kg + recipe weight). The log shows counts only (public repo).
+# mode dryrun rolls back, run commits.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dryrun or run
+        required: true
+        default: dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Estimate
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 <<SQL
+          set statement_timeout = '120s';
+          begin;
+          create temp table c as select id, base_unit, last_cost::numeric cost, last_cost = 0 was_zero from public.stock_items;
+          create temp table p as select mp.id, mp.method, mp.unit, coalesce(mp.portion_grams,0) portion, mp.stock_item_id, mp.lines, mp.packaging,
+            case mp.method when 'chicken' then s.chicken_item_id when 'burger' then coalesce(s.minced_chicken_item_id, (s.meat_types->0->>'stockItemId')::uuid) end main_id
+            from public.mfg_products mp left join public.mfg_settings s on s.restaurant_id = mp.restaurant_id;
+          create temp table est (product_id uuid, stock_item_id uuid, cost numeric, pass int);
+          do \$\$
+          declare r record; lc numeric; lg numeric; ok int; pk numeric; mc numeric; v numeric; i int;
+          begin
+            for i in 1..5 loop
+              for r in select p.* from p join c on c.id = p.stock_item_id where c.cost = 0 loop
+                select coalesce(sum((l->>'qty')::numeric * c.cost),0), coalesce(sum((l->>'qty')::numeric) filter (where c.base_unit in ('g','ml')),0), coalesce(bool_and(c.cost > 0), true)::int
+                  into lc, lg, ok from jsonb_array_elements(r.lines) l join c on c.id = (l->>'itemId')::uuid where (l->>'qty')::numeric > 0;
+                if ok = 0 and i < 5 then continue; end if;
+                select coalesce(sum((l->>'qty')::numeric * c.cost),0) into pk from jsonb_array_elements(r.packaging) l join c on c.id = (l->>'itemId')::uuid where (l->>'qty')::numeric > 0;
+                v := null;
+                if r.method in ('weight','portion') then
+                  if lg > 0 then v := (lc + pk) / lg; if r.unit = 'pc' then v := case when r.portion > 0 then v * r.portion else lc + pk end; end if; end if;
+                else
+                  select cost into mc from c where id = r.main_id; mc := coalesce(mc, 0);
+                  if mc > 0 or lc > 0 then v := (mc * 1000 + lc + pk) / (1000 + lg); if r.unit = 'pc' then v := v * greatest(r.portion, 1); end if; end if;
+                end if;
+                if v is not null and v > 0 then
+                  update c set cost = round(v) where id = r.stock_item_id;
+                  insert into est values (r.id, r.stock_item_id, round(v), i);
+                end if;
+              end loop;
+            end loop;
+          end \$\$;
+          \echo === products by method
+          select p.method, p.unit, count(*) products, count(*) filter (where cz.was_zero) zero_before, count(e.product_id) estimated, count(*) filter (where cz.was_zero and e.product_id is null) still_zero
+            from p join c cz on cz.id = p.stock_item_id left join est e on e.product_id = p.id group by 1,2 order by 1,2;
+          update public.stock_items s set last_cost = e.cost from est e where s.id = e.stock_item_id and s.last_cost = 0;
+          create temp table fix as select l.id, l.restaurant_id, l.branch_id, l.location_id, l.item_id, round(l.qty * e.cost)::bigint v, l.value old
+            from public.stock_levels l join est e on e.stock_item_id = l.item_id where l.qty > 0 and l.value <= 0;
+          insert into public.stock_moves (restaurant_id, branch_id, location_id, item_id, kind, qty, value, unit_cost, ref_type, ref_id, note)
+            select restaurant_id, branch_id, location_id, item_id, 'opening', 0, v - old, 0, 'opening_value', null, 'قيمة تقديرية من الوصفة' from fix;
+          update public.stock_levels l set value = fix.v, last_move_at = now() from fix where l.id = fix.id;
+          \echo === balances valued
+          select count(*) balances_valued, count(distinct item_id) products_valued from fix;
+          \echo === in-stock manufactured balances still without value
+          select count(*) from public.stock_levels l join p on p.stock_item_id = l.item_id where l.qty > 0 and l.value <= 0;
+          ${END};
+          SQL
