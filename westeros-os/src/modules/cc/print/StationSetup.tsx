@@ -118,7 +118,7 @@ export function StationLink() {
           : linked ? <Badge tone="ok" icon={<CheckCircle2 className="size-3.5" />}>الجهاز ده محطة مربوطة وشغالة في الخلفية</Badge>
           : info.linked ? <Badge tone="warn">المحطة اتحذفت من النظام: اربط الجهاز ده من جديد</Badge>
           : <Badge tone="warn">برنامج المحطة شغال على الجهاز ده ومستني الربط</Badge>}
-        {info && (info.v ?? 1) < (info.os === "windows" ? 5 : info.os === "android" ? 8 : 2) ? <Badge tone="warn">نسخة قديمة من البرنامج: نزّل الجديدة وشغلها</Badge> : null}
+        {info && (info.v ?? 1) < (info.os === "windows" ? 6 : info.os === "android" ? 9 : 2) ? <Badge tone="warn">نسخة قديمة من البرنامج: نزّل الجديدة وشغلها</Badge> : null}
       </div>
       {info && !linked && (info.v ?? 1) >= 2 ? (
         <Button className="w-fit" icon={<Link2 />} loading={busy} onClick={() => void link()}>ربط الجهاز ده كمحطة {branchName ? `لفرع ${branchName}` : "للفرع"}</Button>

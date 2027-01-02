@@ -23,7 +23,7 @@ import java.util.zip.GZIPInputStream;
  */
 final class Station {
     static final int PORT = 17777;
-    static final int VERSION = 8;
+    static final int VERSION = 9;
     private static Station inst;
     private final SharedPreferences prefs;
     private final Context ctx;
@@ -121,13 +121,13 @@ final class Station {
     }
 
     volatile long lastLoop = 0;
-    /** أول ما يكون في طلب جديد تفحص زي المعتاد (Saqr 2027-01-01): every 1.5 s for 5 min after a job or a wake from the
-     *  cashier screen on this device, else every 10 s, so an idle station doesn't load a device that is also the cashier */
-    volatile long busyUntil = System.currentTimeMillis() + 300000;
+    /** أول ما يكون في طلب جديد تفحص زي المعتاد (Saqr 2027-01-01): every 1.5 s for 30 min after a job or a wake from the
+     *  cashier screen on this device, else every 3 s (10 s delayed receipts from another device, Saqr 2027-01-02) */
+    volatile long busyUntil = System.currentTimeMillis() + 1800000;
     private final Object wakeLock = new Object();
-    void wake() { busyUntil = System.currentTimeMillis() + 300000; synchronized (wakeLock) { wakeLock.notifyAll(); } }
+    void wake() { busyUntil = System.currentTimeMillis() + 1800000; synchronized (wakeLock) { wakeLock.notifyAll(); } }
     private void idle() {
-        long ms = System.currentTimeMillis() < busyUntil ? 1500 : 10000;
+        long ms = System.currentTimeMillis() < busyUntil ? 1500 : 3000;
         synchronized (wakeLock) { try { wakeLock.wait(ms); } catch (InterruptedException ignored) {} }
     }
 
@@ -177,7 +177,7 @@ final class Station {
                     rpc("print_station_done", b);
                 } catch (Exception e) { log("السيرفر: " + e.getMessage()); }
             }
-            if (jobs.length() == 0) idle(); else busyUntil = System.currentTimeMillis() + 300000;
+            if (jobs.length() == 0) idle(); else busyUntil = System.currentTimeMillis() + 1800000;
             if (lastLog.startsWith("السيرفر")) lastLog = "";
         }
     }

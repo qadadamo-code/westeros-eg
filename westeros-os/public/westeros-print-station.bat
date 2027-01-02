@@ -1,5 +1,5 @@
 @echo off
-rem Westeros OS - print station (v4). Run once: it starts now, hidden, and every time Windows starts.
+rem Westeros OS - print station (v6). Run once: it starts now, hidden, and every time Windows starts.
 rem v4 (Saqr 2026-12-31): the same as the Android station 1.7: punches read live (a cheap check every 10 s), employee
 rem names written on the fingerprint terminal from Westeros, a stuck printer is dropped after 20 s and retried once.
 rem Saqr 2026-12-31 (standing): every change to the Android station (android-station/) is made here at the same time.
@@ -39,7 +39,7 @@ try { Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$port/quit" -Tim
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$port/")
 try { $listener.Start() } catch { Log "already running (port $port busy)"; exit }
-Log "print station v4 running"
+Log "print station v6 running"
 
 $cfg = $null
 if (Test-Path $cfgFile) { try { $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json } catch { $cfg = $null } }
@@ -80,16 +80,16 @@ function Rpc([string]$name, $body) {
 }
 
 $script:nextPoll = Get-Date
-# every 1.5 s for 5 min after a job or a wake from the cashier screen on this device, else every 10 s (Saqr 2027-01-01)
-$script:busyUntil = (Get-Date).AddMinutes(5)
+# every 1.5 s for 30 min after a job or a wake from the cashier screen on this device, else every 3 s (Saqr 2027-01-01, 01-02)
+$script:busyUntil = (Get-Date).AddMinutes(30)
 function Poll {
   if (-not $cfg) { return }
   if ((Get-Date) -lt $script:nextPoll) { return }
-  if ((Get-Date) -lt $script:busyUntil) { $script:nextPoll = (Get-Date).AddMilliseconds(1500) } else { $script:nextPoll = (Get-Date).AddSeconds(10) }
+  if ((Get-Date) -lt $script:busyUntil) { $script:nextPoll = (Get-Date).AddMilliseconds(1500) } else { $script:nextPoll = (Get-Date).AddSeconds(3) }
   try { $jobs = Rpc 'print_station_claim' @{ p_token = $cfg.token } } catch { Log "server: $($_.Exception.Message)"; $script:nextPoll = (Get-Date).AddSeconds(5); return }
   foreach ($j in @($jobs)) {
     if (-not $j.id) { continue }
-    $script:busyUntil = (Get-Date).AddMinutes(5); $script:nextPoll = (Get-Date).AddMilliseconds(1500)
+    $script:busyUntil = (Get-Date).AddMinutes(30); $script:nextPoll = (Get-Date).AddMilliseconds(1500)
     $err = $null
     try {
       $copies = 1; if ($j.copies) { $copies = [int]$j.copies }
@@ -470,9 +470,9 @@ function Handle($ctx) {
   $req = $ctx.Request
   $path = $req.Url.AbsolutePath
   if ($req.HttpMethod -eq 'OPTIONS') { Send-Reply $ctx 204 ''; return $true }
-  if ($path -eq '/ping') { $l = 'false'; if ($cfg) { $l = 'true' }; Send-Reply $ctx 200 ('{"ok":true,"v":5,"os":"windows","linked":' + $l + '}'); return $true }
+  if ($path -eq '/ping') { $l = 'false'; if ($cfg) { $l = 'true' }; Send-Reply $ctx 200 ('{"ok":true,"v":6,"os":"windows","linked":' + $l + '}'); return $true }
   if ($path -eq '/quit') { Send-Reply $ctx 200 '{"ok":true}'; return $false }
-  if ($path -eq '/wake') { $script:busyUntil = (Get-Date).AddMinutes(5); $script:nextPoll = Get-Date; Send-Reply $ctx 200 '{"ok":true}'; return $true }
+  if ($path -eq '/wake') { $script:busyUntil = (Get-Date).AddMinutes(30); $script:nextPoll = Get-Date; Send-Reply $ctx 200 '{"ok":true}'; return $true }
   $body = ''
   if ($req.HttpMethod -eq 'POST') { $reader = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $body = $reader.ReadToEnd() }
   if ($path -eq '/link' -and $req.HttpMethod -eq 'POST') {

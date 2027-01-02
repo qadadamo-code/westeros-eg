@@ -222,10 +222,12 @@ export async function queuePrint(db: Db, job: { printer: PrinterDef; kind: Print
   if (await printLocal(job.kind, job.payload, job.printer, setup, job.copies ?? 1))
     return db.insert("printJobs", { printerId: job.printer.id, kind: job.kind, payload: { local: true }, copies: job.copies ?? 1, status: "done", error: null, createdBy: by, branchId: db.branchId, data: null });
   const data = await drawJob(job.kind, job.payload, job.printer, setup);
-  return db.insert("printJobs", {
+  const row = await db.insert("printJobs", {
     printerId: job.printer.id, kind: job.kind, payload: data ? {} : job.payload, copies: job.copies ?? 1, status: "queued", error: null, createdBy: by,
     branchId: db.branchId, data,
   });
+  wakeStation();
+  return row;
 }
 
 /** any printable page (تقرير X/Z, Saqr 2026-12-04 23:45) straight to the station's printer; throws when this browser cannot draw it */
@@ -233,7 +235,15 @@ export async function queueNodePrint(db: Db, printer: PrinterDef, node: ReactNod
   if (!canDraw) throw new Error("cannot draw here");
   const bytes = escpos(mono(await nodeToCanvas(node, dotsFor(printer.paper))), { cut: printer.cut ?? "full" });
   const data = [await chunkOf(printer, bytes)];
-  return db.insert("printJobs", { printerId: printer.id, kind: "receipt", payload: {}, copies: 1, status: "queued", error: null, createdBy: by, branchId: db.branchId, data });
+  const row = await db.insert("printJobs", { printerId: printer.id, kind: "receipt", payload: {}, copies: 1, status: "queued", error: null, createdBy: by, branchId: db.branchId, data });
+  wakeStation();
+  return row;
+}
+
+/** تأخير طباعة الكاشير (Saqr 2027-01-02): an idle station checks every few seconds; a queued job wakes the station on
+ * this device at once (harmless when there is none) */
+function wakeStation() {
+  fetch(`${HELPER}/wake`, { mode: "no-cors", signal: AbortSignal.timeout(2000) }).catch(() => undefined);
 }
 
 /** may this setup send a print to the station for this printer? */
