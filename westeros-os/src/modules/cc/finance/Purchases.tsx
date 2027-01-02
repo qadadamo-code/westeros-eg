@@ -5,7 +5,7 @@ import { HelpLabel } from "@/ui";
 import { fmtCode } from "@/lib/codes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Truck, Trash2, Undo2, X } from "lucide-react";
+import { Banknote, BellRing, FileText, Receipt, PackageCheck, Wallet, Paperclip, Pencil, Plus, Search, Truck, Trash2, Undo2, X } from "lucide-react";
 import { useDb, useLive } from "@/data/hooks";
 import type { FinDoc, FinEntry } from "@/data/financeTypes";
 import type { StockItem, StockRequest } from "@/data/inventoryTypes";
@@ -90,6 +90,14 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
   const [show, setShow] = useState<FinDoc | null>(null);
   const [view, setView] = useState<FinEntry | null>(null);
   const suppliers = useSuppliers(fin, docs);
+  // بحث + إخفاء الموردين برصيد صفر في قائمة الموردين (Saqr 2027-01-02)
+  const [supQ, setSupQ] = useState("");
+  const [hideZero, setHideZeroRaw] = useState(() => { try { return localStorage.getItem("westeros.fin.sup.hideZero") === "1"; } catch { return false; } });
+  const setHideZero = (v: boolean) => { setHideZeroRaw(v); try { localStorage.setItem("westeros.fin.sup.hideZero", v ? "1" : "0"); } catch { /* ignore */ } };
+  const supShown = useMemo(() => {
+    const q = supQ.trim().toLowerCase();
+    return suppliers.filter((s) => (!hideZero || Math.abs(s.open.balance) >= 0.005) && (!q || [s.doc.name, s.doc.code, fmtCode("supplier", s.doc.code), s.data.phone].some((v) => String(v ?? "").toLowerCase().includes(q))));
+  }, [suppliers, supQ, hideZero]);
   const invoices = useMemo(() => docs.filter((d) => d.kind === PURCHASE).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs]);
   const returns = useMemo(() => docs.filter((d) => d.kind === PURCHASE_RETURN).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || Number(b.code) - Number(a.code)), [docs]);
   const owed = suppliers.reduce((s, x) => s + x.open.balance, 0), overdue = suppliers.reduce((s, x) => s + x.overdue, 0), soon = suppliers.reduce((s, x) => s + x.soon, 0);
@@ -126,10 +134,15 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
       {tab === "drawer" ? <DrawerMoves fin={fin} rows={moves} can={can} onInvoice={(m) => setInvoice({ drawer: m })} onVoucher={setVoucher} onExpense={setExpense} onOpen={(m) => (m.settled?.by === "invoice" ? setShow(m.settled.doc) : m.settled ? setView(m.settled.entry) : setView(m.entry))} /> : null}
 
       {tab === "suppliers" ? (
-        suppliers.length ? (
-          <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
+        suppliers.length ? (<>
+          <div className="flex flex-wrap items-end gap-3">
+            <Input label="بحث عن مورد" className="w-64 max-sm:w-full" wrapClassName="max-sm:w-full" icon={<Search />} placeholder="اسم أو كود أو تليفون" value={supQ} onChange={(e) => setSupQ(e.target.value)} />
+            <div className="pb-1"><Switch checked={hideZero} onChange={setHideZero} label="إخفاء الموردين برصيد صفر" /></div>
+            <span className="pb-2 text-[12.5px] text-muted">{supShown.length === suppliers.length ? `${suppliers.length} مورد` : `${supShown.length} من ${suppliers.length} مورد`}</span>
+          </div>
+          {supShown.length ? <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
             <thead><tr className="text-[12.5px] text-muted">{["الكود", "المورد", "التليفون", "مدة السداد", "الرصيد المستحق", "متأخر", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i >= 4 && i < 6 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
-            <tbody>{suppliers.map((s) => (
+            <tbody>{supShown.map((s) => (
               <tr key={s.doc.id} className="border-t border-line/60">
                 <td className="num whitespace-nowrap px-3 py-2 text-muted" dir="ltr">{fmtCode("supplier", s.doc.code)}</td>
                 <td className="px-3 py-2 font-semibold">{s.doc.name}{s.doc.status !== "active" ? <Badge size="sm" tone="neutral" className="ms-2">موقوف</Badge> : null}</td>
@@ -144,8 +157,8 @@ export default function Purchases({ view: part = "buy" }: { view?: PurchasesView
                 </div></td>
               </tr>
             ))}</tbody>
-          </table></div></Card>
-        ) : <Card><EmptyState compact icon={<Truck />} title="لا يوجد موردون" body="أضف المورد مرة واحدة، وبعدها سجل فواتيره وسداده وشوف رصيده وكشف حسابه." /></Card>
+          </table></div></Card> : <Card><EmptyState compact icon={<Search />} title="ما في موردين مطابقين" body={hideZero ? "جرّب تمسح البحث أو تطفي «إخفاء الموردين برصيد صفر»." : "جرّب كلمة تانية أو امسح البحث."} /></Card>}
+        </>) : <Card><EmptyState compact icon={<Truck />} title="لا يوجد موردون" body="أضف المورد مرة واحدة، وبعدها سجل فواتيره وسداده وشوف رصيده وكشف حسابه." /></Card>
       ) : null}
 
       {tab === "invoices" || tab === "returns" ? (
