@@ -37,7 +37,7 @@ type Tab = MfgMethod;
  * steps screen «out» = what came out + storing and saving. «all» is the one-page form.
  */
 export type Phase = "all" | "qty" | "out";
-interface FlowProps { phase?: Phase; onNext?: () => void; /** the products this run makes (for the steps screen) */ onMade?: (ids: string[]) => void }
+interface FlowProps { phase?: Phase; onNext?: () => void; /** the products this run makes (for the steps screen) */ onMade?: (ids: string[]) => void; /** the run as typed so far: the recipe panel beside the steps (Saqr 2027-01-02) */ onDraft?: (d: BatchDraft) => void }
 
 /** one product's form, by its method (used by the full-screen flow) */
 export function MakeForm({ prod, product, onDone, ...flow }: { prod: Prod; product: MfgProduct; onDone: () => void } & FlowProps) {
@@ -473,7 +473,7 @@ function MealButtons({ options, value, onChange }: { options: number[]; value: n
   );
 }
 
-function SimpleForm({ method, prod, onDone, initial, chosen, phase = "all", onNext, onMade }: { method: Extract<MfgMethod, "weight" | "portion">; prod: Prod; onDone: () => void; initial?: MfgProduct; /** the product was chosen before the form: no product step */ chosen?: boolean } & FlowProps) {
+function SimpleForm({ method, prod, onDone, initial, chosen, phase = "all", onNext, onMade, onDraft }: { method: Extract<MfgMethod, "weight" | "portion">; prod: Prod; onDone: () => void; initial?: MfgProduct; /** the product was chosen before the form: no product step */ chosen?: boolean } & FlowProps) {
   const { L } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -507,6 +507,8 @@ function SimpleForm({ method, prod, onDone, initial, chosen, phase = "all", onNe
     method === "weight"
       ? { method, productId, meals, netKg: net, lines: scaleLines(lines, meals), packaging: scaleLines(packaging, packBy, wholePack) }
       : { method, productId, meals, netCount: Math.round(net), lines: scaleLines(lines, meals), packaging: scaleLines(packaging, packBy) };
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => { onDraft?.(draft); }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const built = useMemo(() => buildBatch(draft, ctx), [JSON.stringify(draft), ctx]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cost Control: a recipe may have no ingredients yet (the batch then costs its packaging only)
   const ready = !built.errors.length && (fixed || lines.some((l) => l.qty > 0));
@@ -571,7 +573,7 @@ interface ChickenRow {
   packaging: MfgRecipeLine[];
 }
 
-function ChickenForm({ prod, onDone, initial, chosen, phase = "all", onNext, onMade }: { prod: Prod; onDone: () => void; initial?: MfgProduct; chosen?: boolean } & FlowProps) {
+function ChickenForm({ prod, onDone, initial, chosen, phase = "all", onNext, onMade, onDraft }: { prod: Prod; onDone: () => void; initial?: MfgProduct; chosen?: boolean } & FlowProps) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -611,6 +613,8 @@ function ChickenForm({ prod, onDone, initial, chosen, phase = "all", onNext, onM
   const packByOf = (r: ChickenRow) => (fixed && modeOf(r) !== "weight" ? Math.round(r.count) : r.weightKg);
   const packOf = (r: ChickenRow) => scaleLines(packagingOf(r), packByOf(r), fixed);
   const draft: BatchDraft = { method: "chicken", itemId: rawId || null, chickenKg, outputs: rows.map((r) => ({ productId: r.productId, weightKg: r.weightKg, count: Math.round(r.count), lines: scaleLines(linesOf(r), r.weightKg), packaging: packOf(r) })) };
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => { onDraft?.(draft); }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const built = useMemo(() => buildBatch(draft, ctx), [JSON.stringify(draft), ctx]); // eslint-disable-line react-hooks/exhaustive-deps
   const MODE = { weight: L("بالوزن", "By weight"), pre_count: L("متبل قبل العد", "Marinated before counting"), post_count: L("متبل بعد العد", "Marinated after counting") };
   return (
@@ -724,7 +728,7 @@ function BurgerTab({ prod, onDone, initial }: { prod: Prod; onDone: () => void; 
   );
 }
 
-function BurgerForm({ kind, categoryId, leadId, prod, onDone, phase = "all", onNext, onMade }: { kind: "beef" | "chicken"; categoryId: string; leadId: string; prod: Prod; onDone: () => void } & FlowProps) {
+function BurgerForm({ kind, categoryId, leadId, prod, onDone, phase = "all", onNext, onMade, onDraft }: { kind: "beef" | "chicken"; categoryId: string; leadId: string; prod: Prod; onDone: () => void } & FlowProps) {
   const { L, lang, loc } = useT();
   const db = useDb();
   const ctx = useCtx(prod);
@@ -771,6 +775,8 @@ function BurgerForm({ kind, categoryId, leadId, prod, onDone, phase = "all", onN
     cuts: setup.cuts, fatItemId: setup.fatItemId, minceItemId: setup.minceItemId,
     products: list.map((p) => ({ productId: p.id, count: Math.round(counts[p.id] ?? 0) })),
   };
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => { onDraft?.(draft); }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const built = useMemo(() => buildBatch(draft, burgerCtx), [JSON.stringify(draft), burgerCtx]); // eslint-disable-line react-hooks/exhaustive-deps
   const savePortions = async () => {
     for (const p of missing) if (portions[p.id] > 0 && (counts[p.id] ?? 0) > 0) await db.update("mfgProducts", p.id, { portionGrams: portions[p.id] });
