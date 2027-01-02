@@ -471,6 +471,16 @@ export class SupabaseAdapter implements Repo {
   }
 
   async update<C extends CollectionName>(c: C, id: string, patch: Patch<RowOf<C>>): Promise<RowOf<C>> {
+    // ثوابت النظام (Saqr 2027-01-02 «الأدوار اختفت»): a screen saves the whole lists from its copy; a copy that lost keys
+    // wiped the roles. What the screen sends goes over what the table holds now, so a key it didn't have stays.
+    if (c === "mfgSettings" && (patch as { lists?: unknown }).lists && typeof navigator !== "undefined" && navigator.onLine) {
+      try {
+        const { data } = await this.client.from(TABLE_NAMES[c]).select("lists").eq("id", id).maybeSingle();
+        const server = (data as { lists?: Record<string, unknown> | null } | null)?.lists;
+        const mine = (patch as unknown as { lists: Record<string, unknown> }).lists;
+        if (server && typeof server === "object") patch = { ...(patch as object), lists: { ...server, ...mine } } as unknown as Patch<RowOf<C>>;
+      } catch { /* offline or slow: the screen's copy is saved as is */ }
+    }
     const now = nowIso();
     const cur = this.cacheOf(c).get(id);
     const optimistic = cur ? ({ ...cur, ...(patch as object), updatedAt: now } as AnyRow) : undefined;
@@ -520,7 +530,21 @@ export class SupabaseAdapter implements Repo {
           }).catch(() => undefined);
           return;
         }
-        const row = rowFromDb<AnyRow>(raw);
+        // ثوابت النظام (Saqr 2027-01-02 «الأدوار اختفت»): an update that did not touch a big column (the system lists) can
+        // arrive without it; a device then saved the lists rebuilt from defaults and the roles were lost. The settings
+        // row is read again from the table instead, and any other row keeps the columns the update left out.
+        if (type === "update" && c === "mfgSettings") {
+          void this.list(c).then((rows) => {
+            for (const r of rows as unknown as AnyRow[]) {
+              this.cacheOf(c).set(r.id, r);
+              this.emit({ collection: c, type: "update", id: r.id, row: r as never, origin: "server" });
+            }
+          }).catch(() => undefined);
+          return;
+        }
+        const fresh = rowFromDb<AnyRow>(raw);
+        const prev = type === "update" ? this.cacheOf(c).get(fresh.id) : undefined;
+        const row = prev ? ({ ...prev, ...Object.fromEntries(Object.entries(fresh).filter(([, v]) => v !== undefined && v !== "unchanged_toast")) } as AnyRow) : fresh;
         if (type === "delete") this.cacheOf(c).delete(row.id);
         else this.cacheOf(c).set(row.id, row);
         this.setStatus({ lastSyncAt: nowIso(), online: true });
