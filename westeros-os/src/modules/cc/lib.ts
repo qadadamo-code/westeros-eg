@@ -106,17 +106,6 @@ export const tempOfStoreType = (id: string): MfgProduct["storageTemp"] => {
   return t != null && t <= -1 ? "frozen" : t != null && t <= 10 ? "chilled" : "room";
 };
 /**
- * درجة حرارة المخزن (Saqr 2027-01-01 22:20: «عندي مخزن تبريد في المطبخ المركزي» وما طلع): its type's temperature class, or
- * the older fridge / freezer kind for a warehouse saved before the types. null when it has no temperature (مستلزمات).
- */
-export const tempOfLocation = (l: { type?: string | null; kind?: string | null }): MfgProduct["storageTemp"] | null => {
-  const t = storeType(l.type);
-  if (t) return t.temp == null ? null : tempOfStoreType(t.id);
-  if (l.kind === "freezer") return "frozen";
-  if (l.kind === "fridge") return "chilled";
-  return null;
-};
-/**
  * *** المخزن فيه اصناف حسب نوعه: an item kept in a named warehouse type goes into the warehouses of that type.
  * A warehouse or an item without a type (saved before the types) is not limited.
  */

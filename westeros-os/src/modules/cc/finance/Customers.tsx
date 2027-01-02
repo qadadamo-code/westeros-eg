@@ -16,7 +16,6 @@ import { ExportButton } from "../ui";
 import { useFinPerms } from "./perms";
 import { Confirm, fmt, fromText, toText, Toolbar } from "./ui";
 import { importTick } from "../importProgress";
-import { useMore } from "../ui";
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^\d+]/g, "");
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
@@ -36,7 +35,6 @@ const sheetAddrs = (r: Record<string, string>) =>
 const tagsOf = (t: string) => t.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
 
 export default function Customers() {
-  const more = useMore(500);
   const rows = useLive("customers").data;
   const db = useDb();
   const { toast } = useToast();
@@ -120,7 +118,7 @@ export default function Customers() {
       {list.length ? (
         <Card className="overflow-hidden"><div className="overflow-x-auto thin-scrollbar"><table className="w-full text-[14px]">
           <thead><tr className="text-[12.5px] text-muted">{["الزبون", "التليفون", "العنوان", "الزيارات", "المشتريات", "آخر زيارة", ""].map((h, i) => <th key={i} className={cn("border-b border-line px-3 py-2.5 font-semibold", i === 3 || i === 4 ? "text-end" : "text-start")}>{h}</th>)}</tr></thead>
-          <tbody>{list.slice(0, more.shown).map((c) => (
+          <tbody>{list.slice(0, 500).map((c) => (
             <tr key={c.id} className="border-t border-line/60">
               <td className="px-3 py-2"><div className="font-semibold">{c.name}<TierCrown customer={c} />{c.creditOn ? <span className="ms-2 rounded-full bg-primary-soft px-2 text-[11.5px] font-bold text-primary">آجل{c.creditLimit != null ? ` · حد ${fmt(c.creditLimit)}` : ""}</span> : null}{c.discountBp ? <span className="ms-2 rounded-full bg-brass/15 px-2 text-[11.5px] font-bold text-brass">خصم {c.discountBp / 100}%{c.discountCap ? ` · حد ${fmt(c.discountCap)}` : ""}</span> : null}</div>{c.tags?.length ? <div className="text-[12px] text-muted">{c.tags.join("، ")}</div> : null}</td>
               <td className="num px-3 py-2" dir="ltr">{c.phone}</td>
@@ -134,7 +132,7 @@ export default function Customers() {
               </div></td>
             </tr>
           ))}</tbody>
-        </table></div>{more.button(list.length)}</Card>
+        </table></div>{list.length > 500 ? <p className="border-t border-line px-3 py-2 text-[13px] text-muted">ظاهر أول 500 زبون، استخدم البحث للباقي.</p> : null}</Card>
       ) : <Card><EmptyState compact icon={<ContactRound />} title={q ? "لا يوجد زبون بهذا البحث" : "لا يوجد زبائن بعد"} body={q ? undefined : "أضف زبون أو استورد قائمة الزبائن من إكسل."} /></Card>}
 
       {edit ? <CustomerDialog row={edit === "new" ? null : edit} all={rows} onClose={() => setEdit(null)} /> : null}

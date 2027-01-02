@@ -30,9 +30,9 @@ export default function ApprovalsPage() {
   const { staff, restaurant } = useSession();
   const lists = listsOf(useLive("mfgSettings").data[0] ?? null);
   const [from] = useState(since);
-  const rows = useLive("staffRequests", { where: { kind: "approval" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }] }).data.filter((r) => r.kind === "approval");
+  const rows = useLive("staffRequests", { where: { kind: "approval" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 100 }).data.filter((r) => r.kind === "approval");
   // طلبات الشراء على حساب الموظفين (Saqr 2026-12-09): الموظف يوافق على طلبه هنا بالرقم السري، والمدير يشوف المستني
-  const buys = useLive("staffRequests", { where: { kind: "request" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }] }).data.filter((r) => r.kind === "request");
+  const buys = useLive("staffRequests", { where: { kind: "request" }, gte: { createdAt: from }, orderBy: [{ field: "createdAt", dir: "desc" }], limit: 100 }).data.filter((r) => r.kind === "request");
   const isManager = !!staff && ["owner", "admin", "manager"].includes(staff.role);
   const buyPending = buys.filter((r) => r.status === "pending" && (r.memberId === staff?.id || isManager));
   const [buyOpen, setBuyOpen] = useState<StaffRequest | null>(null);

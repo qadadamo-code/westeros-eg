@@ -15,7 +15,6 @@ import { useCc, type Cc } from "../useCc";
 import { DraftScope, useDraftGuard, useDrafts } from "../Drafts";
 import { branchQty, levelsFor, levelState, rollUp, tracked, type LevelState } from "./levels";
 import { baseIdOf, isBase } from "@/modules/inventory/bases";
-import { useMore } from "../ui";
 
 export const LEVEL_STATE: Record<LevelState, { label: string; tone: "danger" | "warn" | "ok" | "neutral"; color: string }> = {
   empty: { label: "خلص", tone: "danger", color: "var(--sf-danger)" },
@@ -43,7 +42,6 @@ function Body() {
   const [kind, setKind] = useState<Kind>("all");
   const [show, setShow] = useState<Show>("all");
   const [q, setQ] = useState("");
-  const more = useMore(300);
   const raw = useMemo(() => branchQty(cc.levels, cc.locations, branchId), [cc.levels, cc.locations, branchId]);
   const qty = useMemo(() => rollUp(raw, cc.all), [raw, cc.all]);
   // الحدود القديمة على خامات صارت تحت أساسية بتتنقل للأساسية (أكبر رقم)، مسودة لحد «حفظ التعديلات» (Saqr 2026-12-29)
@@ -99,9 +97,9 @@ function Body() {
             <Segmented<Show> label="عرض" size="sm" value={show} onChange={setShow} options={[{ value: "all", label: "الكل" }, { value: "low", label: "الناقص بس" }, { value: "unset", label: "من غير حدود" }]} />
           </div>
           {shown.length ? (
-            <><ul className="grid gap-1.5">
-              {shown.slice(0, more.shown).map((r) => <LevelRow key={`${branchId}:${r.item.id}`} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} types={isBase(r.item) ? cc.all.filter((i) => i.active && baseIdOf(i) === r.item.id).map((i) => ({ item: i, qty: raw.get(i.id) ?? 0 })) : undefined} />)}
-            </ul>{more.button(shown.length)}</>
+            <ul className="grid gap-1.5">
+              {shown.slice(0, 300).map((r) => <LevelRow key={`${branchId}:${r.item.id}`} cc={cc} item={r.item} branchId={branchId} have={r.have} state={r.state} editable={area.edit || area.add} types={isBase(r.item) ? cc.all.filter((i) => i.active && baseIdOf(i) === r.item.id).map((i) => ({ item: i, qty: raw.get(i.id) ?? 0 })) : undefined} />)}
+            </ul>
           ) : <EmptyState compact icon={<CheckCircle2 />} title="مفيش أصناف هنا" />}
         </div>
       </Card>

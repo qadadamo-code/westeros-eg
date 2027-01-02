@@ -13,7 +13,6 @@ import { Badge, Button, Card, Dialog, IconButton, Input, Segmented, Switch } fro
 import { memberReport, modeOf, periodRange, type PeriodKey } from "./logic";
 import { whenOf } from "./MyTasks";
 import { photoUrl } from "./photo";
-import { useMore } from "../ui";
 
 type Props = { hall: HallSetup; save: (p: Partial<PrintSetup>) => Promise<unknown>; readOnly: boolean; branchId: string | null };
 
@@ -149,7 +148,6 @@ function Times({ t, readOnly, onChange }: { t: StaffTask; readOnly: boolean; onC
 }
 
 function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | null }) {
-  const more = useMore(200);
   const staff = useStaff(branchId);
   const [p, setP] = useState<PeriodKey>("day");
   const range = useMemo(() => periodRange(p), [p]);
@@ -185,7 +183,7 @@ function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | nu
       <Card>
         <Head icon={<Camera />} title={who ? `اللي اتعمل: ${name.get(who) ?? ""}` : "اللي اتعمل بالصور"} help={`${shown.length} مرة`} />
         <ul className="grid gap-1.5 p-3 pt-0">
-          {shown.slice(0, more.shown).map((l) => (
+          {shown.slice(0, 200).map((l) => (
             <li key={l.id} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[14px]">
               <Thumb photo={l.photo ?? ""} />
               <span className="min-w-0 flex-1 truncate"><b>{l.title}</b>{l.place ? ` · ${l.place}` : ""}</span>
@@ -195,7 +193,6 @@ function Report({ tasks, branchId }: { tasks: StaffTask[]; branchId: string | nu
           ))}
           {!shown.length ? <li className="py-3 text-center text-[13px] text-muted">لسه مفيش</li> : null}
         </ul>
-        {more.button(shown.length)}
       </Card>
     </div>
   );

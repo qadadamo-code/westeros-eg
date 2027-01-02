@@ -12,12 +12,9 @@ export default function StoresSummary() {
   const cc = useCc();
   const f = useStockFigures(cc);
   const requests = useLive("stockRequests").data.filter((r) => cc.inView(r.branchId ?? cc.locations.find((l) => l.id === (r.branchLocationId ?? r.toLocationId))?.branchId));
-  // كل حركات الفترات المعروضة (مش آخر 3000 سطر: البيع كان ياكلها) (Saqr 2027-01-01 22:09)
-  const [span, setSpan] = useState<Span>("day");
-  const since = useMemo(() => periods(span)[0].from, [span]);
-  const monthFrom = new Date(Date.now() - 31 * 86_400_000).toISOString().slice(0, 10);
-  const movesAll = useLive("stockMoves", { gte: { at: `${since < monthFrom ? since : monthFrom}T00:00:00.000Z` }, orderBy: [{ field: "at", dir: "desc" }] }).data;
+  const movesAll = useLive("stockMoves", { orderBy: [{ field: "at", dir: "desc" }], limit: 3000 }).data;
   const moves = useMemo(() => { const br = new Map(cc.locations.map((l) => [l.id, l.branchId])); return movesAll.filter((m) => cc.inView(br.get(m.locationId))); }, [movesAll, cc]);
+  const [span, setSpan] = useState<Span>("day");
   const flow = useMemo(
     () =>
       periods(span).map((p) => {
