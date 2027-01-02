@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { Factory, PlusCircle } from "lucide-react";
 import { PageHeader } from "@/shell/PageHeader";
+import { PullRefresh } from "@/shell/PullRefresh";
 import { AreaGate } from "../useAccess";
 import { useMfgTabs } from "./tabs";
 import { RouteTabs } from "@/modules/marketing/ui";
@@ -22,6 +23,7 @@ export default function MfgPage() {
   const canMake = tabs.some((t) => t.to === "/manufacturing/make");
   return (
     <div className="grid gap-5">
+      <PullRefresh />
       <PageHeader icon={<Factory />} title="التصنيع"
         actions={canMake ? <Button size="lg" icon={<PlusCircle className="size-5" />} onClick={() => nav("/manufacturing/make")}>تصنيع صنف</Button> : null} />
       <RouteTabs
