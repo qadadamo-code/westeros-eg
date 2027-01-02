@@ -19,14 +19,21 @@ export async function runSync(db: ReturnType<typeof useDb>) {
   set({ ...last, busy: true });
   try {
     const r = await syncStock(db);
-    set({ ...r, at: new Date().toISOString(), busy: false });
-    return r;
+    const out = { ...r, problems: realProblems(r.problems) };
+    set({ ...out, at: new Date().toISOString(), busy: false });
+    return out;
   } catch (e) {
-    const r = { posted: 0, problems: [`الترحيل: ${errText(e)}`] };
+    const r = { posted: 0, problems: realProblems([`الترحيل: ${errText(e)}`]) };
     set({ ...r, at: new Date().toISOString(), busy: false });
     return r;
   }
 }
+
+/** «permission denied for table …» (Saqr 2027-01-02 «ليش الرسالة المش مفهومة بتضلها تطلعلي»): the device asked while its
+ *  sign-in to the database had lapsed (token not refreshed yet after sleep / no one signed in), so nothing is wrong with the
+ *  entries themselves — the next run with a live sign-in posts them. It is not shown as a posting problem. */
+const NOT_SIGNED = /permission denied|JWT expired|invalid JWT|not authenticated/i;
+export const realProblems = (ps: string[]) => ps.filter((p) => !NOT_SIGNED.test(p));
 
 /** the database lets only these write the journal */
 const WRITERS = new Set(["owner", "admin", "manager", "accountant"]);
@@ -39,7 +46,7 @@ export function useStockSync() {
   const db = useDb();
   const { role } = useSession();
   const off = useOffService();
-  const on = FINANCE_ON && (!role || WRITERS.has(role)) && off;
+  const on = FINANCE_ON && !!role && WRITERS.has(role) && off;
   const start = useLive("finSettings").data[0]?.data?.startDate ?? null;
   // only the newest movement is watched: downloading every movement on every app open just to count them grew
   // slower each day; a new movement changes this id and starts a run
@@ -65,7 +72,7 @@ let autoAt = 0;
 /* ───────── ورديات الكاشير ───────── */
 export const POSTING_LAST = "westeros.postingLast";
 /** the last run that left something unposted: when and why */
-export function lastPostingFailure(): { at: string; problems: string[] } | null { try { const v = JSON.parse(localStorage.getItem(POSTING_LAST) ?? "null"); return v && Array.isArray(v.problems) ? v : null; } catch { return null; } }
+export function lastPostingFailure(): { at: string; problems: string[] } | null { try { const v = JSON.parse(localStorage.getItem(POSTING_LAST) ?? "null"); if (!v || !Array.isArray(v.problems)) return null; const problems = realProblems(v.problems); return problems.length ? { ...v, problems } : null; } catch { return null; } }
 let lastShifts: PosSyncResult & { at: string | null } = { posted: 0, problems: [], at: null };
 const shiftSubs = new Set<() => void>();
 /** the result of the last run of the till's shifts, for the audit screen */
@@ -74,6 +81,7 @@ export const useShiftSyncState = () => useSyncExternalStore((f) => { shiftSubs.a
 export async function runShiftSync(db: ReturnType<typeof useDb>, actor: Actor) {
   let r: PosSyncResult;
   try { r = await syncShifts(db, actor); } catch (e) { r = { posted: 0, problems: [`الترحيل: ${errText(e)}`] }; }
+  r = { ...r, problems: realProblems(r.problems) };
   lastShifts = { ...r, at: new Date().toISOString() };
   // keep the last failure for the alerts bell, also after a later run posted it (Saqr 2027-01-01: «اختفت الرسالة»)
   if (r.problems.length) { try { localStorage.setItem(POSTING_LAST, JSON.stringify({ at: lastShifts.at, problems: r.problems.slice(0, 10) })); } catch { /* private mode */ } }
@@ -87,7 +95,7 @@ export function useShiftSync() {
   const { role } = useSession();
   const actor = useActor();
   const off = useOffService();
-  const on = FINANCE_ON && (!role || WRITERS.has(role)) && off;
+  const on = FINANCE_ON && !!role && WRITERS.has(role) && off;
   const start = useLive("finSettings").data[0]?.data?.startDate ?? null;
   const closed = useLive("shifts", { where: { status: "closed" } }).data.length;
   // ترحيلات الصناديق المستنية القيد (Saqr 2026-12-08)
