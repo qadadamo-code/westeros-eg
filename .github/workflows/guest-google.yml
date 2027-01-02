@@ -1,0 +1,52 @@
+name: Order site Google sign-in 2027-01-02
+
+# Mohammed set up Google sign-in in Supabase (2027-01-02). This turns on the «الدخول بجيميل» switch of the order site
+# (mfg_settings.lists.online.login.google) and checks the public auth settings: Google enabled, and whether the order
+# site's address is accepted as a return address. mode check only reads; run also turns the switch on.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check or run
+        required: true
+        default: check
+
+permissions:
+  contents: read
+
+jobs:
+  google:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Switch
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+          begin;
+          select count(*) rows, count(*) filter (where lists->'online' is not null) with_online, string_agg(coalesce(lists->'online'->'login'->>'google','-'), ',') google_before, string_agg(coalesce(lists->'online'->'login'->>'facebook','-'), ',') facebook from public.mfg_settings;
+          update public.mfg_settings set lists = jsonb_set(lists, '{online,login}', coalesce(lists->'online'->'login', '{}'::jsonb) || '{"google": true}'::jsonb) where lists->'online' is not null;
+          select string_agg(coalesce(lists->'online'->'login'->>'google','-'), ',') google_after from public.mfg_settings;
+          select count(*) google_users from auth.identities where provider = 'google';
+          ${END};
+          SQL
+      - name: Auth settings
+        run: |
+          APP=https://westeros-os-planet-crm.vercel.app
+          HTML=$(curl -s $APP/app/)
+          KEY=""; URL=""
+          for f in $(echo "$HTML" | grep -o '/app/assets/[^"]*\.js' | sort -u); do
+            JS=$(curl -s "$APP$f")
+            K=$(echo "$JS" | grep -oE 'sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}' | head -1)
+            U=$(echo "$JS" | grep -oE 'https://[a-z0-9]+\.supabase\.co' | head -1)
+            [ -n "$K" ] && KEY=$K; [ -n "$U" ] && URL=$U
+            [ -n "$KEY" ] && [ -n "$URL" ] && break
+          done
+          echo "backend found: $([ -n "$URL" ] && echo yes || echo no), key found: $([ -n "$KEY" ] && echo yes || echo no)"
+          curl -s "$URL/auth/v1/settings" -H "apikey: $KEY" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("google:", d.get("external",{}).get("google"), "facebook:", d.get("external",{}).get("facebook"))'
+          for R in "$APP/order/" "$APP/order/account"; do
+            LOC=$(curl -s -o /dev/null -w '%{redirect_url}' "$URL/auth/v1/authorize?provider=google&redirect_to=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$R")" -H "apikey: $KEY")
+            echo "authorize for $R -> $(echo "$LOC" | cut -c1-60)"
+          done
