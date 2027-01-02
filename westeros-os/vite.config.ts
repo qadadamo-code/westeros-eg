@@ -24,7 +24,9 @@ export default defineConfig({
     },
   },
   server: { fs: { allow: [root, path.join(root, "../westeros-finance")] } },
-  build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 900 },
+  // تابلت التصنيع (Saqr 2027-01-02): a file named perms-*.js never downloaded on that tablet (content filters block names
+  // like perms/ads/track/analytics), so those chunks get a neutral name.
+  build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 900, rollupOptions: { output: { chunkFileNames: (c: { name: string }) => (/perm|^ads?|ads?$|track|analytic|advert|banner|popup/i.test(c.name) ? "assets/m-[hash].js" : "assets/[name]-[hash].js") } } },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     environment: "node",

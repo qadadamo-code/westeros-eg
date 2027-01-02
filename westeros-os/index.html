@@ -68,6 +68,15 @@
           d.innerHTML = '<div style="max-width:560px;display:grid;gap:14px"><div style="font-size:20px;font-weight:700">' + (off ? 'النت مفصول عن الجهاز' : 'الشاشة ما فتحت') + '</div>' + (off ? '<div style="font-size:15px;opacity:.85">أول ما يرجع النت الشاشة بتفتح لحالها</div>' : '') + '<div id="boot-info" style="font-size:12px;opacity:.75;word-break:break-word" dir="ltr"></div><button id="boot-re" style="padding:14px;border-radius:14px;border:0;background:#d4a017;color:#000;font-weight:700;font-size:16px">افتح من جديد</button><button id="boot-clr" style="padding:12px;border-radius:14px;border:1px solid #555;background:transparent;color:#eee;font-size:14px">امسح النسخة المخزنة وافتح</button></div>';
           document.body.appendChild(d);
           document.getElementById("boot-info").textContent = info;
+          // فحص الملفات: which of the page's own files this device can't download (status or network error), shown on screen
+          try {
+            var urls = [].slice.call(document.querySelectorAll('script[type=module][src],link[rel=modulepreload],link[rel=stylesheet][href*="/app/assets/"]')).map(function (x) { return x.src || x.href; });
+            var bad = [], left = urls.length, t0 = Date.now();
+            var fin = function () { var el = document.getElementById("boot-info"); if (el) el.textContent = info + " — فحص " + urls.length + " ملف (" + Math.round((Date.now() - t0) / 1000) + "ث): " + (bad.length ? bad.slice(0, 6).join(" | ") : "كلها نزلت"); };
+            urls.forEach(function (u) {
+              fetch(u, { cache: "no-store" }).then(function (r) { if (!r.ok) bad.push(u.split("/").pop() + " " + r.status); return r.text(); }).catch(function (er) { bad.push(u.split("/").pop() + " " + (er && er.message || er)); }).then(function () { if (--left === 0) fin(); });
+            });
+          } catch (x) {}
           document.getElementById("boot-re").onclick = function () { var u = new URL(location.href); u.searchParams.set("_r", Date.now()); location.replace(u.toString()); };
           document.getElementById("boot-clr").onclick = function () {
             var done = function () { var u = new URL(location.href); u.searchParams.set("_r", Date.now()); location.replace(u.toString()); };
