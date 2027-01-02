@@ -17,6 +17,7 @@ import { readImage } from "@/modules/inventory/bits";
 import { Badge, Button, Card, Dialog, EmptyState, Input, Segmented, Select, Switch, Textarea, useToast } from "@/ui";
 import { fmtDay, lineUnit } from "../lib";
 import { ExportButton } from "../ui";
+import { DiscountField } from "./DiscountField";
 import { EntryView } from "./Journal";
 import { useActor, useFinPerms } from "./perms";
 import { useLinkedStores } from "./linkedStores";
@@ -706,7 +707,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
           ) : null}
           <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[14px]">
             <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(t.net)}</span></div>
-            {mode === "invoice" ? <div className="flex items-center justify-between gap-2"><span className="text-muted">خصم</span><Input aria-label="خصم على الفاتورة" dir="ltr" inputMode="decimal" placeholder="0" className="w-28" value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} /></div> : null}
+            {mode === "invoice" ? <DiscountField base={t.gross} value={d.discount} onChange={(v) => setD((x) => ({ ...x, discount: v }))} /> : null}
             <div className="flex justify-between"><span className="text-muted">ضريبة القيمة المضافة</span><span className="num" dir="ltr">{fmt(t.vat)}</span></div>
             <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(t.total)}</span></div>
           </div>

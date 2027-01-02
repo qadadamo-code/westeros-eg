@@ -24,6 +24,7 @@ import { addMoneyAccount, editVoucher, ensureBranchTills, postCashCount, runPrep
 import { warmJournal } from "./journalOps";
 import { settleDrawerExpense, type DrawerMoveRow } from "./drawerSettle";
 import { AccountSelect, gridArrow, useSectionKeys, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
+import { DiscountField } from "./DiscountField";
 import { useFinance, type Fin } from "./useFinance";
 import { VoucherForm } from "./VoucherForm";
 import { baseOf, denomsOf, currencyName, currencyOf, currencySymbol, foreignBalance, isForeign, parseRate, rateOf, rateText } from "./currency";
@@ -222,7 +223,18 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
   const put = (key: number, p: Partial<ExpRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const centres = fin.centres.filter((c) => c.active);
-  const items = rows.filter((r) => r.accountId || r.amount.trim()).map((r) => { const amount = fromText(r.amount); return { accountId: r.accountId, amount, vat: Math.round(amount * (Number(r.vat) || 0) / 100), memo: r.memo.trim(), centreId: r.centreId || null }; });
+  // خصم على المصروف بقيمة أو نسبة (Saqr 2027-01-02): spread over the lines by their amounts, the tax follows the net
+  const [discT, setDiscT] = useState("");
+  const rawItems = rows.filter((r) => r.accountId || r.amount.trim()).map((r) => ({ accountId: r.accountId, gross: fromText(r.amount), pct: Number(r.vat) || 0, memo: r.memo.trim(), centreId: r.centreId || null }));
+  const grossSum = rawItems.reduce((a, x) => a + x.gross, 0);
+  const disc = Math.min(Math.max(0, fromText(discT)), grossSum);
+  let discLeft = disc;
+  const items = rawItems.map((x, i) => {
+    const cut = i === rawItems.length - 1 ? discLeft : grossSum > 0 ? Math.round((disc * x.gross) / grossSum) : 0;
+    discLeft -= cut;
+    const amount = x.gross - cut;
+    return { accountId: x.accountId, amount, vat: Math.round(amount * x.pct / 100), memo: x.memo, centreId: x.centreId };
+  });
   const amount = items.reduce((a, x) => a + x.amount, 0), vat = items.reduce((a, x) => a + x.vat, 0);
   const paidSum = paid.reduce((x, p) => x + p.amount, 0);
   const onCredit = drawer ? false : tiles ? amount + vat > 0 && paidSum < amount + vat : d.onCredit;
@@ -353,7 +365,9 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
             </div>
           ) : null}
           <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3 text-[14px]">
-            <div className="flex justify-between"><span className="text-muted">قبل الضريبة</span><span className="num" dir="ltr">{fmt(amount)}</span></div>
+            {disc ? <div className="flex justify-between"><span className="text-muted">قبل الخصم</span><span className="num" dir="ltr">{fmt(grossSum)}</span></div> : null}
+            {drawer ? null : <DiscountField base={grossSum} value={discT} onChange={setDiscT} />}
+            <div className="flex justify-between"><span className="text-muted">{disc ? "بعد الخصم قبل الضريبة" : "قبل الضريبة"}</span><span className="num" dir="ltr">{fmt(amount)}</span></div>
             <div className="flex justify-between"><span className="text-muted">ضريبة القيمة المضافة</span><span className="num" dir="ltr">{fmt(vat)}</span></div>
             <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(amount + vat)}</span></div>
             {amount + vat > 0 ? <div className="text-[12px] text-muted">{tafqeet(amount + vat)}</div> : null}
