@@ -30,6 +30,7 @@ jobs:
           update public.mfg_settings set lists = jsonb_set(lists, '{online,login}', coalesce(lists->'online'->'login', '{}'::jsonb) || '{"google": true}'::jsonb) where lists->'online' is not null;
           select string_agg(coalesce(lists->'online'->'login'->>'google','-'), ',') google_after from public.mfg_settings;
           select count(*) google_users from auth.identities where provider = 'google';
+          select slug from public.restaurants;
           ${END};
           SQL
       - name: Auth settings
