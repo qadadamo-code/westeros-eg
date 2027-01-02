@@ -23,7 +23,7 @@ import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MO
 import { addMoneyAccount, editVoucher, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
 import { warmJournal } from "./journalOps";
 import { settleDrawerExpense, type DrawerMoveRow } from "./drawerSettle";
-import { AccountSelect, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
+import { AccountSelect, gridArrow, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { VoucherForm } from "./VoucherForm";
 import { baseOf, denomsOf, currencyName, currencyOf, currencySymbol, foreignBalance, isForeign, parseRate, rateOf, rateText } from "./currency";
@@ -266,6 +266,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
   };
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const onKeys = (e: React.KeyboardEvent) => {
+    if (gridArrow(e, nav.current)) return;
     if (e.key !== "Enter") return;
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
     const el = e.target as HTMLElement;
@@ -283,7 +284,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
     all[all.indexOf(el) + 1]?.focus();
   };
   const head = (n: string, title: string) => <div className="flex items-center gap-2 text-[14.5px] font-bold"><span className="grid size-6 place-items-center rounded-full bg-brass text-[12px] text-bg num">{n}</span>{title}</div>;
-  const grid = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_110px_70px_100px_32px]";
+  const grid = "md:grid-cols-[28px_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_110px_70px_100px_32px]";
   return (
     <Dialog open onClose={onClose} size="2xl" title={edit ? `تعديل مصروف ${String(edit.meta?.voucherNo ?? "")}` : drawer ? "فاتورة مصروف لصرف من درج الكاشير" : "مصروف"}>
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -299,9 +300,11 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
           </section>
           <section className="grid gap-2 border-t border-line pt-4">
             {head("2", "بنود المصروف")}
-            <div className={cn("hidden gap-2 px-1 text-[12px] font-semibold text-muted md:grid", grid)}><span>حساب المصروف</span><span>البيان</span><span>مركز التكلفة</span><span>المبلغ</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span /></div>
-            {rows.map((r) => { const a = fromText(r.amount); return (
+            <div className="line-table grid gap-2">
+            <div className={cn("lt-head hidden gap-2 px-1 text-[12px] font-semibold text-muted md:grid", grid)}><span className="text-center">#</span><span>حساب المصروف</span><span>البيان</span><span>مركز التكلفة</span><span>المبلغ</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span /></div>
+            {rows.map((r, i) => { const a = fromText(r.amount); return (
               <div key={r.key} data-row={r.key} className={cn("grid items-center gap-2 rounded-xl border border-line/70 p-2 md:rounded-none md:border-0 md:border-b md:px-1", grid)}>
+                <span className="lt-n">{i + 1}</span>
                 <AccountSelect fin={fin} manualOnly noOpen placeholder="حساب المصروف" value={r.accountId} onChange={(v) => put(r.key, { accountId: v })} filter={(x) => x.type === "expense" || x.type === "cogs"} />
                 <Input aria-label="البيان" placeholder="البيان" value={r.memo} onChange={(e) => put(r.key, { memo: e.target.value })} />
                 {centres.length ? <Select aria-label="مركز التكلفة" value={r.centreId} onChange={(e) => put(r.key, { centreId: e.target.value })} options={[{ value: "", label: "بدون مركز" }, ...centres.map((c) => ({ value: c.id, label: c.name.ar }))]} /> : <span className="text-[12px] text-muted max-md:hidden">—</span>}
@@ -310,6 +313,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
                 <div className="num text-end text-[14px] font-semibold" dir="ltr">{fmt(a + Math.round(a * (Number(r.vat) || 0) / 100), "—")}</div>
                 <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف البند" tabIndex={-1} disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
               </div>); })}
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
               <button type="button" onClick={() => setRows([...rows, expRow()])}>+ بند</button>
               <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>

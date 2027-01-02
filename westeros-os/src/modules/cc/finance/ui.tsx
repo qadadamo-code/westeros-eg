@@ -1,6 +1,6 @@
 /** Shared pieces of the finance screens: amounts, the period picker, the account picker, printing a table. */
 import { useExportPeriod } from "../exportPeriod";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, Ellipsis, ListFilter, PictureInPicture2, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/data/hooks";
@@ -344,4 +344,23 @@ export function MoneyPlacesSync() {
   const n = (useLive("finSettings").data[0]?.data as { moneyPlaces?: number } | undefined)?.moneyPlaces ?? 2;
   setMoneyPlaces(n);
   return null;
+}
+
+/** جدول السطور في الفواتير: سهم فوق/تحت ينقل لنفس الخانة في السطر اللي قبل/بعد (Saqr 2027-01-02) */
+export function gridArrow(e: ReactKeyboardEvent, root: HTMLElement | null): boolean {
+  if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.ctrlKey || e.metaKey || !root) return false;
+  const el = e.target as HTMLElement;
+  if (el.tagName !== "INPUT" || ["date", "file", "checkbox", "radio"].includes((el as HTMLInputElement).type)) return false;
+  const row = el.closest<HTMLElement>("[data-row]");
+  if (!row) return false;
+  const rows = [...root.querySelectorAll<HTMLElement>("[data-row]")];
+  const target = rows[rows.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)];
+  if (!target) return false;
+  const cells = (r: HTMLElement) => [...r.querySelectorAll<HTMLElement>("input:not([data-nonav]), select")].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  const to = cells(target)[cells(row).indexOf(el)];
+  if (!to) return false;
+  e.preventDefault();
+  to.focus();
+  if (to instanceof HTMLInputElement) to.select();
+  return true;
 }

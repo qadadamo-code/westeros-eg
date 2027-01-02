@@ -190,6 +190,20 @@
     .fin-filters.fin-closed > :not(.fin-wide) { display: none !important; }
     .fin-filters.fin-closed:not(:has(> .fin-wide)) { display: none; }
   }
+  /* سطور الأصناف في فواتير الشراء/المبيعات/المصروف كجدول (Saqr 2027-01-02) */
+  @media (min-width: 768px) {
+    .line-table { gap: 0 !important; border: 1px solid var(--sf-line); border-radius: 14px; overflow-x: auto; overflow-y: hidden; background: var(--sf-surface); scrollbar-width: thin; }
+    .line-table > * { min-width: var(--lt-min, 0px); column-gap: 6px !important; }
+    .line-table > .lt-head { position: sticky; top: 0; z-index: 2; padding: 9px 10px !important; background: var(--sf-surface-2); border-bottom: 1px solid var(--sf-line-strong); color: var(--sf-ink-2); }
+    .line-table > .lt-head > * { border-inline-start: 1px solid transparent; }
+    .line-table > [data-row] { margin: 0; padding: 5px 10px !important; border: 0 !important; border-radius: 0 !important; border-bottom: 1px solid var(--sf-line) !important; transition: background-color .12s; }
+    .line-table > [data-row]:nth-child(odd of [data-row]) { background: color-mix(in srgb, var(--sf-surface-2) 60%, transparent); }
+    .line-table > [data-row]:hover { background: color-mix(in srgb, var(--sf-brass-soft) 55%, transparent); }
+    .line-table > [data-row]:focus-within { background: color-mix(in srgb, var(--sf-brass-soft) 90%, transparent); box-shadow: inset -3px 0 0 var(--sf-brass); }
+    .line-table > [data-row]:last-child { border-bottom: 0 !important; }
+  }
+  .lt-n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--sf-muted); text-align: center; }
+  @media (max-width: 767.98px) { .lt-n { display: none; } }
   /* a form laid on a grid: every field fills its cell */
   .fin-fill :is(button, input) { width: 100% !important; }
   .no-scrollbar { scrollbar-width: none; }

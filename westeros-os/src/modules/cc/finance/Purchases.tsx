@@ -25,7 +25,7 @@ import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier, type
 import { warmJournal } from "./journalOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
-import { AccountSelect, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
+import { AccountSelect, gridArrow, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
 import { baseOf, currencyName, currencyOf, currencySymbol, parseRate, rateOf, rateText } from "./currency";
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
@@ -547,6 +547,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   const addAccount = () => { const r = blank("account"); setRows((rs) => [...rs, r]); focusCell(r.key, "acc"); };
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]):not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
   const onKeys = (e: React.KeyboardEvent) => {
+    if (gridArrow(e, nav.current)) return;
     if (e.key !== "Enter") return;
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
     const el = e.target as HTMLElement;
@@ -608,17 +609,18 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
               ) : null}
             </div>
             {rows.length ? (
-              <div className="grid gap-1.5">
-                <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
-                  <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>السعر</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
+              <div className="line-table grid gap-1.5" style={{ "--lt-min": "660px" } as React.CSSProperties}>
+                <div className="lt-head hidden grid-cols-[28px_minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
+                  <span className="text-center">#</span><span>الصنف</span><span>المخزن</span><span>الكمية</span><span>السعر</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
-                {rows.map((r) => {
+                {rows.map((r, i) => {
                   const item = itemById.get(r.itemId);
                   const last = item ? lastPrice.get(item.id) : undefined;
                   const now = fromText(r.price);
                   const diff = last && now && last !== now ? Math.round(((now - last) / last) * 1000) / 10 : 0;
                   return (
-                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] md:border-0 md:border-b md:rounded-none md:px-1">
+                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[28px_minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] md:border-0 md:border-b md:rounded-none md:px-1">
+                      <span className="lt-n">{i + 1}</span>
                       {r.type === "item" ? <>
                         <div className="min-w-0">
                           {item ? <><b className="block truncate text-[14px]">{item.name.ar}</b><span className="text-[11.5px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span>{diff ? <span className={cn("ms-1 num", diff > 0 ? "text-danger" : "text-ok")} dir="ltr">{diff > 0 ? "+" : ""}{diff}%</span> : null}</> : item.sku || "أول مرة من المورد ده"}</span></>

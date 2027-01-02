@@ -17,7 +17,7 @@ import { useActor, useFinPerms } from "./perms";
 import { SUPPLIER } from "./purchases";
 import { onAccount, PARTY_LABEL, partyOf, postStaffSale, returnable, returnMoney, returnStaffSale, saleReturnOf, saleTotal, saleTotals, STAFF_SALE, STAFF_SALE_RETURN, staffSaleOf, staffSaleProblem, type SaleParty, type StaffSaleInput } from "./staffSale";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
-import { AccountSelect, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
+import { AccountSelect, gridArrow, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
@@ -286,6 +286,7 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
   const onKeys = (e: React.KeyboardEvent) => {
+    if (gridArrow(e, nav.current)) return;
     if (e.key !== "Enter") return;
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); void save(); return; }
     const el = e.target as HTMLElement;
@@ -349,11 +350,11 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
               ) : null}
             </div>
             {rows.length ? (
-              <div className="grid gap-1.5">
-                <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_90px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
-                  <span>الصنف</span><span>المخزن</span><span>الكمية</span><span>التكلفة</span><span>سعر البيع</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
+              <div className="line-table grid gap-1.5" style={{ "--lt-min": "724px" } as React.CSSProperties}>
+                <div className="lt-head hidden grid-cols-[24px_minmax(120px,1.5fr)_minmax(100px,1fr)_96px_70px_96px_56px_86px_28px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
+                  <span className="text-center">#</span><span>الصنف</span><span>المخزن</span><span>الكمية</span><span>التكلفة</span><span>سعر البيع</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
-                {rows.map((r) => {
+                {rows.map((r, i) => {
                   const item = r.menuId ? undefined : itemById.get(r.itemId);
                   const mi = r.menuId ? menuById.get(r.menuId) : undefined;
                   const unit = item ? lineUnit(item).label : mi ? "قطعة" : "";
@@ -361,7 +362,8 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
                   const price = fromText(r.price);
                   const short = !r.menuId && r.itemId && r.locationId && (Number(r.qty) || 0) > have(r.itemId, r.locationId) + 1e-6;
                   return (
-                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_90px_110px_70px_100px_32px] md:rounded-none md:border-0 md:border-b md:px-1">
+                    <div key={r.key} data-row={r.key} className="grid items-center gap-2 rounded-xl border border-line/70 p-2 md:grid-cols-[24px_minmax(120px,1.5fr)_minmax(100px,1fr)_96px_70px_96px_56px_86px_28px] md:rounded-none md:border-0 md:border-b md:px-1">
+                      <span className="lt-n">{i + 1}</span>
                       {mi ? <>
                         <div className="min-w-0"><b className="block truncate text-[14px]">{mi.name.ar}</b><span className="text-[11.5px] text-brass-text">صنف بيع</span></div>
                         <span className="text-[12.5px] text-muted">بالوصفة من مخازن الفرع</span>
