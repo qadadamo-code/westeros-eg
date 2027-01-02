@@ -58,7 +58,7 @@ export default function UsersList() {
   const [branch, setBranch] = useState(ALL);
   const [hide, setHide] = useState(() => loadRaw(HIDE_KEY) !== "0");
   const [edit, setEdit] = useState<Membership | "new" | null>(null);
-  const [bulk, setBulk] = useState<"role" | "branch" | "delete" | null>(null);
+  const [bulk, setBulk] = useState<"role" | "branch" | "delete" | "inactive" | null>(null);
   // what this employee may do on the tab (المستخدمين ← الأدوار)
   const area = useArea();
   const excel = { members, profiles, settings: cc.prod.settings!, branches: cc.branches };
@@ -134,6 +134,8 @@ export default function UsersList() {
         <Button variant={hide ? "soft" : "outline"} icon={<Power />} onClick={() => { const v = !hide; setHide(v); saveRaw(HIDE_KEY, v ? "1" : "0"); }}>
           {hide ? `إظهار غير النشطين${stopped ? ` (${stopped})` : ""}` : "إخفاء غير النشطين"}
         </Button>
+        {/* حذف كل غير النشطين مرة وحدة (Saqr 2027-01-02) — نفس فحص الحذف: اللي إله شغل مسجل بيضل ويطلع السبب */}
+        {area.delete && stopped ? <Button variant="outline" icon={<Trash2 />} onClick={() => setBulk("inactive")}>حذف غير النشطين ({stopped})</Button> : null}
         {cc.prod.settings ? <ExportButton file="المستخدمين" head={USER_HEAD} rows={() => exportUsers(excel, rows)} /> : null}
         {cc.prod.settings ? <ExcelImport noun="مستخدمين" fields={USER_FIELDS} run={(sheet, dry) => importUsers(db, excel, sheet, dry)} skipNote="من غير كود، كود برا مدى أكواد الأدوار، كود جديد من غير اسم، دور مختلف عن مدى الكود، أو فرع مش معروف." /> : null}
         {area.add ? <Button icon={<Plus />} onClick={() => setEdit("new")}>مستخدم جديد</Button> : null}
@@ -159,6 +161,7 @@ export default function UsersList() {
       {bulk === "role" ? <BulkRole cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "branch" ? <BulkBranch cc={cc} members={picked.filter((m) => m.role !== "owner")} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
       {bulk === "delete" ? <BulkDelete cc={cc} members={picked} locked={locked} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
+      {bulk === "inactive" ? <BulkDelete cc={cc} members={members.filter((m) => !m.active && m.role !== "owner")} locked={locked} onClose={() => setBulk(null)} onDone={sel.clear} /> : null}
     </div>
   );
 }
