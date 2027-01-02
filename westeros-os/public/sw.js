@@ -1,5 +1,5 @@
 /* Sufra OS service worker: app shell offline, static assets cache-first. Data lives in IndexedDB / Supabase. */
-const VERSION = "sufra-os-v1"; // 2026-12-23: answered approvals close everywhere // 2026-12-22: item photos kept on the device // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
+const VERSION = "sufra-os-v1"; // 2027-01-02: a slow page request opens the saved copy after 6 s // 2026-12-23: answered approvals close everywhere // 2026-12-22: item photos kept on the device // 2026-12-21: approval close push // 2026-12-08: approvals ring with sound and open /approvals // v2 2026-11-29: push; v3 2026-12-03: radio push
 const SHELL = "/app/index.html";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll([SHELL, "/app/manifest.webmanifest", "/app/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -29,7 +29,11 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== location.origin || !url.pathname.startsWith("/app/")) return;
   // Pages: network first so updates show immediately; offline → cached shell.
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(SHELL, copy)); return res; }).catch(() => caches.match(SHELL)));
+    // شاشة بيضا على تابلت التصنيع (Saqr 2027-01-02): on a weak connection the page request could hang with nothing on
+    // screen. After 6 s the saved copy opens (if there is one) while the network answer still refreshes it for next time.
+    const net = fetch(req).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(SHELL, copy)); } return res; });
+    const slow = new Promise((ok) => setTimeout(ok, 6000)).then(() => caches.match(SHELL)).then((hit) => hit || net);
+    e.respondWith(Promise.race([net, slow]).catch(() => caches.match(SHELL).then((hit) => hit || net)));
     return;
   }
   // Hashed assets, icons, images: cache first.
