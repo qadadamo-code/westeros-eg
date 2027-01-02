@@ -44,8 +44,11 @@
         window.addEventListener("error", function (e) {
           var t = e && e.target, u = t && (t.src || t.href);
           if (!u || !/\/app\/assets\//.test(u) || navigator.onLine === false) return;
-          try { var last = +sessionStorage.getItem("boot-fix") || 0; if (Date.now() - last < 60000) return; sessionStorage.setItem("boot-fix", String(Date.now())); } catch (x) { return; }
-          var go = function () { var q = new URL(location.href); q.searchParams.set("_r", Date.now()); location.replace(q.toString()); };
+          if (window.__bootFix) return; window.__bootFix = 1;
+          // weak Wi-Fi: each try keeps the files that did arrive (the worker saves them), so a few tries finish the set;
+          // up to 8 tries in 5 minutes, then the help screen stays.
+          try { var st = JSON.parse(sessionStorage.getItem("boot-fix2") || "{}"); if (!st.t || Date.now() - st.t > 300000) st = { t: Date.now(), n: 0 }; if (st.n >= 8) return; st.n++; sessionStorage.setItem("boot-fix2", JSON.stringify(st)); } catch (x) { return; }
+          var go = function () { setTimeout(function () { var q = new URL(location.href); q.searchParams.set("_r", Date.now()); location.replace(q.toString()); }, 1500); };
           fetch("/app/index.html?fresh=" + Date.now(), { cache: "no-store" }).then(function (res) {
             if (!res.ok || !window.caches) return go();
             return caches.open("sufra-os-v1").then(function (c) { return c.put("/app/index.html", res); }).then(go, go);
