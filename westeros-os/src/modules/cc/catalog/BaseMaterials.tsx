@@ -27,8 +27,10 @@ export function useMembers(cc: Cc) {
   return useMemo(() => {
     const last = new Map<string, string>();
     for (const m of moves) if (m.qty > 0 && !last.has(m.itemId)) last.set(m.itemId, m.at);
-    return (baseId: string) => cc.raws.filter((i) => i.spec?.baseId === baseId).sort((a, b) => (last.get(a.id) ?? "").localeCompare(last.get(b.id) ?? ""));
-  }, [moves, cc.raws]);
+    // the turn goes to a raw material that has stock (Saqr 2027-01-02 11:50: an empty one showed «عليها الدور»)
+    const has = (id: string) => (cc.onHand(id) > 0.0005 ? 0 : 1);
+    return (baseId: string) => cc.raws.filter((i) => i.spec?.baseId === baseId).sort((a, b) => has(a.id) - has(b.id) || (last.get(a.id) ?? "").localeCompare(last.get(b.id) ?? ""));
+  }, [moves, cc.raws, cc.onHand]);
 }
 
 export default function BaseMaterials({ cc, onOpenRaw }: { cc: Cc; onOpenRaw: (i: StockItem) => void }) {

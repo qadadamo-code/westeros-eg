@@ -28,7 +28,12 @@ export async function fifoOrder(db: Db, memberIds: string[]): Promise<string[]> 
   const moves = await db.list("stockMoves", { where: { itemId: memberIds, kind: [...INBOUND] as StockMove["kind"][] }, orderBy: [{ field: "at", dir: "desc" }], limit: 400 }).catch(() => [] as StockMove[]);
   const last = new Map<string, string>();
   for (const m of moves) if (m.qty > 0 && !last.has(m.itemId)) last.set(m.itemId, m.at);
-  return [...memberIds].sort((a, b) => (last.get(a) ?? "").localeCompare(last.get(b) ?? ""));
+  // a raw material with stock comes before an empty one (Saqr 2027-01-02): what nobody holds then lands on one that has stock
+  const levels = await db.list("stockLevels", { where: { itemId: memberIds } }).catch(() => [] as StockLevel[]);
+  const held = new Map<string, number>();
+  for (const l of levels) held.set(l.itemId, (held.get(l.itemId) ?? 0) + l.qty);
+  const has = (id: string) => ((held.get(id) ?? 0) > 0.0005 ? 0 : 1);
+  return [...memberIds].sort((a, b) => has(a) - has(b) || (last.get(a) ?? "").localeCompare(last.get(b) ?? ""));
 }
 
 /**
