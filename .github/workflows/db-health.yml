@@ -45,8 +45,8 @@ jobs:
             -c "select count(*) sold_moved_items from public.order_items oi where oi.created_at > '2027-01-01 14:02+00' and oi.item_id in (select row_id from public.change_log c where c.table_name='menu_items' and c.created_at > now() - interval '3 hours' and c.after->'branch_id' = 'null'::jsonb)" \
             -c "select table_name, op, count(*) from public.change_log where created_at between '2027-01-01 13:40+00' and '2027-01-01 14:05+00' and (op = 'D' or (after ? 'branch_id' and after->'branch_id' = 'null'::jsonb and before->'branch_id' <> 'null'::jsonb) or (after ? 'location_id' and after->'location_id' = 'null'::jsonb and before->'location_id' <> 'null'::jsonb)) group by 1,2 order by 1" \
             -c "select count(*) order_lines_last_day from public.order_items where created_at > now() - interval '1 day'" \
-            -c "select l.type, l.kind, l.active, b.is_central, b.active branch_active, count(*) from public.storage_locations l left join public.branches b on b.id = l.branch_id group by 1,2,3,4,5 order by 4,1" \
-            -c "select count(*) filter (where is_central) central, count(*) filter (where is_central and active) central_active, count(*) branches from public.branches" \
+            -c "select l.type, l.kind, l.active, b.is_central, (b.id is null) no_branch, count(*) from public.storage_locations l left join public.branches b on b.id = l.branch_id group by 1,2,3,4,5 order by 4,1" \
+            -c "select count(*) filter (where is_central) central, count(*) branches from public.branches" \
             -c "select store_type, storage_temp, count(*) from public.mfg_products group by 1,2" \
             -c "select now()"
       - name: API reachability
