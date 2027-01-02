@@ -82,7 +82,7 @@ export function BaseDialog({ cc, base, members, free, readOnly, onClose, onOpenR
   const db = useDb();
   const { toast } = useToast();
   const recipes = useLive("recipes").data;
-  const ctx = { lists: cc.lists, recipes, products: cc.prod.products };
+  const ctx = { lists: cc.lists, recipes, products: cc.prod.products, settings: cc.prod.settings };
   const [name, setName] = useState(base?.name.ar ?? "");
   const [pick, setPick] = useState<string[]>([]);
   const [outs, setOuts] = useState<Set<string>>(new Set());

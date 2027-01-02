@@ -1,0 +1,73 @@
+name: Recipes and methods on base materials 2027-01-02
+
+# One-off (Saqr 2027-01-02 15:20): recipes, manufactured products and method settings still pointed at a raw material
+# that now sits under a base material. Every such reference moves to the base (like sale items), so a raw material can
+# change any time without breaking manufacturing; the base's stock is taken from its raw materials, old stock first.
+# Two lines that land on the same base are added together. Logs counts only. mode dryrun rolls back, run commits.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dryrun or run
+        required: true
+        default: dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Move references to bases
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+          set statement_timeout = '120s';
+          begin;
+          create temp table m as
+            select i.id::text member, b.id::text base
+            from public.stock_items i join public.stock_items b on b.id::text = i.spec->>'baseId' and coalesce((b.spec->>'base')::boolean, false)
+            where coalesce((i.spec->>'base')::boolean, false) = false;
+          create function pg_temp.to_base(x text) returns text language sql stable as \$\$ select coalesce((select base from m where member = x), x) \$\$;
+          create function pg_temp.hits(lines jsonb) returns boolean language sql stable as \$\$
+            select exists (select 1 from jsonb_array_elements(coalesce(lines,'[]'::jsonb)) e join m on m.member = e->>'itemId') \$\$;
+          create function pg_temp.swap(lines jsonb) returns jsonb language sql stable as \$\$
+            with e as (select ord, el, pg_temp.to_base(el->>'itemId') nid from jsonb_array_elements(lines) with ordinality t(el, ord)),
+                 g as (select nid, el->>'use' u, min(ord) o, sum((el->>'qty')::numeric) q, (array_agg(el order by ord))[1] f from e group by nid, el->>'use')
+            select coalesce(jsonb_agg(f || jsonb_build_object('itemId', nid, 'qty', round(q, 3)) order by o), '[]'::jsonb) from g \$\$;
+          select count(*) raws_under_bases from m;
+          select count(*) recipes_to_move from public.recipes where pg_temp.hits(lines);
+          select count(*) products_lines_to_move from public.mfg_products where pg_temp.hits(lines) or pg_temp.hits(packaging);
+          select count(*) products_setup_to_move from public.mfg_products p where exists (select 1 from m where m.member in (p.setup->>'rawItemId', p.setup->>'fatItemId', p.setup->>'minceItemId'))
+            or exists (select 1 from jsonb_array_elements(coalesce(p.setup->'cuts','[]'::jsonb)) c join m on m.member = c->>'stockItemId');
+          select count(*) settings_to_move from public.mfg_settings s where exists (select 1 from m where m.member in (s.chicken_item_id::text, s.raw_fat_item_id::text, s.minced_chicken_item_id::text))
+            or exists (select 1 from jsonb_array_elements(coalesce(s.meat_types,'[]'::jsonb)) c join m on m.member = c->>'stockItemId');
+
+          update public.recipes set lines = pg_temp.swap(lines), updated_at = now() where pg_temp.hits(lines);
+          update public.mfg_products set lines = pg_temp.swap(lines), packaging = pg_temp.swap(packaging), updated_at = now() where pg_temp.hits(lines) or pg_temp.hits(packaging);
+          update public.mfg_products p set setup = p.setup
+              || case when p.setup ? 'rawItemId' and p.setup->>'rawItemId' is not null then jsonb_build_object('rawItemId', pg_temp.to_base(p.setup->>'rawItemId')) else '{}'::jsonb end
+              || case when p.setup ? 'fatItemId' and p.setup->>'fatItemId' is not null then jsonb_build_object('fatItemId', pg_temp.to_base(p.setup->>'fatItemId')) else '{}'::jsonb end
+              || case when p.setup ? 'minceItemId' and p.setup->>'minceItemId' is not null then jsonb_build_object('minceItemId', pg_temp.to_base(p.setup->>'minceItemId')) else '{}'::jsonb end
+              || case when jsonb_typeof(p.setup->'cuts') = 'array' then jsonb_build_object('cuts', (select coalesce(jsonb_agg(case when c->>'stockItemId' is null then c else c || jsonb_build_object('stockItemId', pg_temp.to_base(c->>'stockItemId')) end order by o), '[]'::jsonb) from jsonb_array_elements(p.setup->'cuts') with ordinality t(c, o))) else '{}'::jsonb end,
+              updated_at = now()
+            where p.setup is not null and (exists (select 1 from m where m.member in (p.setup->>'rawItemId', p.setup->>'fatItemId', p.setup->>'minceItemId'))
+              or exists (select 1 from jsonb_array_elements(coalesce(p.setup->'cuts','[]'::jsonb)) c join m on m.member = c->>'stockItemId'));
+          update public.mfg_settings s set
+              chicken_item_id = pg_temp.to_base(s.chicken_item_id::text)::uuid,
+              raw_fat_item_id = pg_temp.to_base(s.raw_fat_item_id::text)::uuid,
+              minced_chicken_item_id = pg_temp.to_base(s.minced_chicken_item_id::text)::uuid,
+              meat_types = (select coalesce(jsonb_agg(case when c->>'stockItemId' is null then c else c || jsonb_build_object('stockItemId', pg_temp.to_base(c->>'stockItemId')) end order by o), '[]'::jsonb) from jsonb_array_elements(coalesce(s.meat_types,'[]'::jsonb)) with ordinality t(c, o)),
+              updated_at = now()
+            where exists (select 1 from m where m.member in (s.chicken_item_id::text, s.raw_fat_item_id::text, s.minced_chicken_item_id::text))
+              or exists (select 1 from jsonb_array_elements(coalesce(s.meat_types,'[]'::jsonb)) c join m on m.member = c->>'stockItemId');
+
+          select count(*) recipes_left from public.recipes where pg_temp.hits(lines);
+          select count(*) products_left from public.mfg_products p where pg_temp.hits(lines) or pg_temp.hits(packaging)
+            or exists (select 1 from m where m.member in (p.setup->>'rawItemId', p.setup->>'fatItemId', p.setup->>'minceItemId'));
+          $END;
+          SQL
