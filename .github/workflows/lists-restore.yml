@@ -1,0 +1,41 @@
+name: Restore system lists 2027-01-02
+
+# One-off (Saqr 2027-01-02 15:33 «الأدوار اختفت»): at 15:27:14 UTC a device saved the system lists (mfg_settings.lists)
+# from a copy that had lost most keys (roles, categories...). This puts back the lists as they were just before that
+# save, keeping only the order-site settings saved since. Logs counts only. mode dryrun rolls back, run commits.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dryrun or run
+        required: true
+        default: dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Restore lists
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+          set statement_timeout = '60s';
+          begin;
+          create temp table src as
+            select c.row_id, c.before->'lists' lists from public.change_log c
+            where c.table_name = 'mfg_settings' and c.op = 'U' and c.created_at between '2027-01-02 15:27:13+00' and '2027-01-02 15:27:16+00'
+              and jsonb_array_length(coalesce(c.before->'lists'->'userTypes','[]'::jsonb)) > 0
+            order by c.created_at limit 1;
+          select count(*) found, (select jsonb_array_length(lists->'userTypes') from src) user_types_then, (select count(*) from jsonb_object_keys((select lists from src))) keys_then from src;
+          select count(*) keys_now from public.mfg_settings s, jsonb_object_keys(s.lists) where s.id::text = (select row_id::text from src);
+          update public.mfg_settings s set lists = src.lists || jsonb_build_object('online', coalesce(s.lists->'online', src.lists->'online')), updated_at = now()
+            from src where s.id::text = src.row_id::text;
+          select jsonb_array_length(coalesce(lists->'userTypes','[]'::jsonb)) user_types_after, (select count(*) from jsonb_object_keys(lists)) keys_after from public.mfg_settings;
+          $END;
+          SQL
