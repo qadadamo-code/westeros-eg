@@ -1,6 +1,6 @@
 /** Shared pieces of the finance screens: amounts, the period picker, the account picker, printing a table. */
 import { useExportPeriod } from "../exportPeriod";
-import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDown, Ellipsis, ListFilter, PictureInPicture2, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/data/hooks";
@@ -363,4 +363,39 @@ export function gridArrow(e: ReactKeyboardEvent, root: HTMLElement | null): bool
   to.focus();
   if (to instanceof HTMLInputElement) to.select();
   return true;
+}
+
+/** اختصارات الفواتير (Saqr 2027-01-02): Ctrl+Enter ينقل بين الأقسام 1 ← 2 ← 3 ← 1، وCtrl+S يحفظ ويرحّل */
+export function sectionKeys(e: KeyboardEvent, root: HTMLElement | null, save: () => void): boolean {
+  const box = root?.closest<HTMLElement>("[role=dialog]") ?? root;
+  const t = e.target as Node | null;
+  if (!root || !box || !(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return false;
+  // من جوه نفس الفاتورة بس (مش من شاشة فوقها زي «صنف جديد»)
+  if (!(t && box.contains(t)) && t !== document.body) return false;
+  if (t instanceof HTMLElement && t.closest("[role=dialog]") && t.closest("[role=dialog]") !== box) return false;
+  if (e.code === "KeyS" || e.key.toLowerCase() === "s") { e.preventDefault(); save(); return true; }
+  if (e.key !== "Enter") return false;
+  e.preventDefault();
+  const secs = [...root.querySelectorAll<HTMLElement>("[data-sec]")];
+  if (!secs.length) return true;
+  const cur = (e.target as HTMLElement).closest<HTMLElement>("[data-sec]");
+  const next = secs[(cur ? secs.indexOf(cur) + 1 : 0) % secs.length];
+  const vis = (sel: string) => [...next.querySelectorAll<HTMLElement>(sel)].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  const to = vis("[data-sec-focus]")[0] ?? vis("input:not([type=file]):not([type=hidden]), select, textarea")[0] ?? vis("button")[0];
+  if (to) {
+    to.focus();
+    to.scrollIntoView({ block: "nearest" });
+    if (to instanceof HTMLInputElement && to.type !== "date") to.select();
+  }
+  return true;
+}
+
+export function useSectionKeys(root: RefObject<HTMLElement | null>, save: () => void) {
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { sectionKeys(e, root.current, () => saveRef.current()); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [root]);
 }

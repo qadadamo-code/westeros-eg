@@ -25,7 +25,7 @@ import { editPurchase, paySupplier, postPurchase, postReturn, saveSupplier, type
 import { warmJournal } from "./journalOps";
 import { METHODS, MONEY_LABEL, moneyAccounts } from "./treasury";
 import { BuyMethodSelect, BuyPayTiles, useBuyMethods } from "./PayMethods";
-import { AccountSelect, gridArrow, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
+import { AccountSelect, gridArrow, useSectionKeys, useBalanceHint, BranchSelect, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, printDoc, PrintButton, printTable, toText, today, Toolbar } from "./ui";
 import { baseOf, currencyName, currencyOf, currencySymbol, parseRate, rateOf, rateText } from "./currency";
 import { useAmountCurrency } from "./AmountCurrency";
 import { useFinance, type Fin } from "./useFinance";
@@ -416,8 +416,16 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
   // a cash-only supplier: the invoice switches to نقدي by itself
   useEffect(() => { if (noCredit && d.payment === "credit") setD((x) => ({ ...x, payment: "cash" })); }, [noCredit, d.payment]);
   const due = d.due || addDays(d.date, terms);
+  // أول مصروف بفاتورة الشراء تلقائي على حساب 6207، ولو بدون مبلغ ما بيتسجل (Saqr 2027-01-02)
+  const exp6207 = useMemo(() => (ep || mode !== "invoice" ? undefined : fin.ix.ordered().find((a) => a.code === "6207" && a.active && a.postable)), [fin.ix, ep, mode]);
+  const expAdded = useRef(false);
+  useEffect(() => {
+    if (!exp6207 || expAdded.current) return;
+    expAdded.current = true;
+    setRows((rs) => (rs.some((r) => r.type === "account") ? rs : [...rs, { ...blank("account"), accountId: exp6207.id }]));
+  }, [exp6207]);
   const lines: PurchaseLine[] = rows.map((r) => ({ type: r.type, ...(r.type === "item" ? { itemId: r.itemId, locationId: r.locationId } : { accountId: r.accountId, centreId: r.centreId || null, memo: r.memo.trim() }), qty: r.type === "account" ? 1 : Number(r.qty) || 0, price: fromText(r.price), vatBp: Math.round((Number(r.vat) || 0) * 100) }));
-  const filled = lines.filter((l) => l.itemId || l.accountId || l.price);
+  const filled = lines.filter((l) => (l.type === "account" ? l.price > 0 : l.itemId || l.price));
   // طلب الشراء (Saqr 2027-01-01): فاتورة جديدة بأصناف طلب شراء مفتوح أو مستلم بتتربط بيه. الفاتورة قبل الاستلام مسموحة
   // (عربون لتاجر لحد التوريد، Saqr 09:16)، ولما الطلب المربوط يستلم ما بيستنى فاتورة تانية
   const allRequests = useLive("stockRequests").data;
@@ -541,21 +549,22 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
     if (was) return focusCell(was.key, "qty");
     const last = lastPrice.get(it.id);
     const r: Row = { ...blank("item"), itemId: it.id, locationId: autoLoc(it, rows[rows.length - 1]?.locationId ?? ""), price: last != null ? toText(last) : mode === "return" ? toText(Math.round(it.lastCost * lineUnit(it).factor)) : "" };
-    setRows((rs) => [...rs, r]);
+    setRows((rs) => { const k = rs.findIndex((x) => x.type === "account"); return k < 0 ? [...rs, r] : [...rs.slice(0, k), r, ...rs.slice(k)]; });
     focusCell(r.key, "qty");
   };
   const addAccount = () => { const r = blank("account"); setRows((rs) => [...rs, r]); focusCell(r.key, "acc"); };
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]):not([data-nonav]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  useSectionKeys(nav, () => (problem ? toast({ tone: "error", title: problem }) : trySave()));
   const onKeys = (e: React.KeyboardEvent) => {
     if (gridArrow(e, nav.current)) return;
-    if (e.key !== "Enter") return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
+    if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
     const el = e.target as HTMLElement;
     if (el === search.current || el.tagName === "TEXTAREA" || el.tagName === "BUTTON" || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
     // آخر خانة في آخر سطر: يرجع لخانة البحث عشان يضيف صنف جديد
     const row = el.closest<HTMLElement>("[data-row]");
-    const lastRow = row && row.dataset.row === String(rows[rows.length - 1]?.key);
+    const lastItem = [...rows].reverse().find((x) => x.type === "item") ?? rows[rows.length - 1];
+    const lastRow = row && (row.dataset.row === String(lastItem?.key) || row.dataset.row === String(rows[rows.length - 1]?.key));
     const cells = row ? fields().filter((x) => row.contains(x)) : [];
     if (lastRow && cells[cells.length - 1] === el) { search.current?.focus(); return; }
     const all = fields(), i = all.indexOf(el);
@@ -568,7 +577,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
       {newRaw ? <NewRaw onClose={() => setNewRaw(false)} onSaved={(it) => { setNewRaw(false); addItem(it); }} /> : null}
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid min-w-0 content-start gap-4">
-          <section className="grid gap-3">
+          <section data-sec="1" className="grid gap-3">
             {head("1", mode === "invoice" ? "المورد والفاتورة" : "المورد والمرتجع")}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
               <Select label="المورد" value={d.supplierId} onChange={(e) => setD({ ...d, supplierId: e.target.value, due: "" })} options={[{ value: "", label: "اختر المورد" }, ...active.map((s) => ({ value: s.id, label: s.name }))]} />
@@ -585,31 +594,10 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             {qtyGaps.length ? <div className="text-warn"><b>فرق كمية عن استلام أمين المخزن:</b> {qtyGaps.join("، ")}</div> : null}
           </section> : null}
 
-          <section className="grid gap-2 border-t border-line pt-4">
+          <section data-sec="2" className="grid gap-2 border-t border-line pt-4">
             {head("2", "الأصناف")}
-            <div className="relative flex gap-2">
-              <input ref={search} value={q} data-nonav placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
-                className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                onChange={(e) => { setQ(e.target.value); setHi(0); }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
-                  else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
-                  else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
-                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
-                }} />
-              {can("inventory.manage") && may("catalog.raws", "add") ? <Button type="button" variant="secondary" className="h-12 shrink-0" icon={<Plus />} title="تعريف صنف جديد (مادة خام)" onClick={() => setNewRaw(true)}>صنف جديد</Button> : null}
-              {matches.length ? (
-                <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
-                  {matches.map((it, i) => { const last = lastPrice.get(it.id); return (
-                    <button key={it.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => addItem(it)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
-                      <b className="min-w-0 flex-1 truncate">{it.name.ar}</b>{it.sku ? <span className="num text-[12px] text-muted" dir="ltr">{it.sku}</span> : null}
-                      <span className="text-[12px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span></> : lineUnit(it).label}</span>
-                    </button>); })}
-                </div>
-              ) : null}
-            </div>
-            {rows.length ? (
-              <div className="line-table grid gap-1.5" style={{ "--lt-min": "660px" } as React.CSSProperties}>
+            <div>
+              <div className="line-table lt-joined grid gap-1.5" style={{ "--lt-min": "660px" } as React.CSSProperties}>
                 <div className="lt-head hidden grid-cols-[28px_minmax(0,1.5fr)_minmax(150px,1.2fr)_110px_110px_70px_100px_32px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
                   <span className="text-center">#</span><span>الصنف</span><span>المخزن</span><span>الكمية</span><span>السعر</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
@@ -650,12 +638,33 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
                   );
                 })}
               </div>
-            ) : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">لسه مفيش أصناف. اكتب اسم الصنف فوق وادوس Enter.</p>}
+            <div className="lt-add relative flex gap-2">
+              <input ref={search} value={q} data-nonav data-sec-focus placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
+                className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
+                onChange={(e) => { setQ(e.target.value); setHi(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+                  else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) addItem(it); }
+                }} />
+              {can("inventory.manage") && may("catalog.raws", "add") ? <Button type="button" variant="secondary" className="h-12 shrink-0" icon={<Plus />} title="تعريف صنف جديد (مادة خام)" onClick={() => setNewRaw(true)}>صنف جديد</Button> : null}
+              {matches.length ? (
+                <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
+                  {matches.map((it, i) => { const last = lastPrice.get(it.id); return (
+                    <button key={it.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => addItem(it)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
+                      <b className="min-w-0 flex-1 truncate">{it.name.ar}</b>{it.sku ? <span className="num text-[12px] text-muted" dir="ltr">{it.sku}</span> : null}
+                      <span className="text-[12px] text-muted">{last != null ? <>آخر سعر <span className="num" dir="ltr">{fmt(last)}</span></> : lineUnit(it).label}</span>
+                    </button>); })}
+                </div>
+              ) : null}
+            </div>
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
               <button type="button" onClick={() => { search.current?.focus(); search.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>+ إضافة صنف</button>
               {mode === "invoice" ? <button type="button" onClick={addAccount}>+ مصروف أو أصل على نفس الفاتورة</button> : null}
               <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
-              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
+              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> القسم اللي بعده · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+S</kbd> حفظ</span>
             </div>
             <Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
             {mode === "invoice" ? (
@@ -668,7 +677,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
           </section>
         </div>
 
-        <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
+        <aside data-sec="3" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
           {head("3", mode === "invoice" ? "الدفع والإجمالي" : "قيمة المرتجع والإجمالي")}
           {supplier ? <div className="flex flex-wrap gap-1.5 text-[12px]">
             {supBal != null ? <span className="rounded-full bg-surface px-2.5 py-1">رصيد المورد <b className="num" dir="ltr">{fmt(supBal)}</b></span> : null}
@@ -702,7 +711,7 @@ function InvoiceDialog({ fin, mode, suppliers, supplierId, of, request, drawer, 
             <div className="flex justify-between border-t border-line pt-2 text-[17px] font-bold"><span>الإجمالي</span><span className="num" dir="ltr">{fmt(t.total)}</span></div>
           </div>
           {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : null}
-          <Button loading={busy} disabled={!!problem} onClick={trySave}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button loading={busy} disabled={!!problem} onClick={trySave}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+S</kbd></Button>
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
         </aside>
       </div>

@@ -17,7 +17,7 @@ import { useActor, useFinPerms } from "./perms";
 import { SUPPLIER } from "./purchases";
 import { onAccount, PARTY_LABEL, partyOf, postStaffSale, returnable, returnMoney, returnStaffSale, saleReturnOf, saleTotal, saleTotals, STAFF_SALE, STAFF_SALE_RETURN, staffSaleOf, staffSaleProblem, type SaleParty, type StaffSaleInput } from "./staffSale";
 import { MONEY_LABEL, moneyAccounts } from "./treasury";
-import { AccountSelect, gridArrow, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
+import { AccountSelect, gridArrow, useSectionKeys, BranchSelect, esc, fmt, fromText, printDoc, PrintButton, toText, today, useBalanceHint } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 
 const err = (e: unknown) => String((e as Error)?.message ?? e);
@@ -285,10 +285,10 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
       onSaved(doc);
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
+  useSectionKeys(nav, () => (problem ? toast({ tone: "error", title: problem }) : void save()));
   const onKeys = (e: React.KeyboardEvent) => {
     if (gridArrow(e, nav.current)) return;
-    if (e.key !== "Enter") return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); void save(); return; }
+    if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
     const el = e.target as HTMLElement;
     if (el.dataset.nonav != null || el.tagName === "TEXTAREA" || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
@@ -304,7 +304,7 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
     <Dialog open onClose={onClose} size="2xl" title="فاتورة مبيعات">
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid min-w-0 content-start gap-4">
-          <section className="grid gap-3">
+          <section data-sec="1" className="grid gap-3">
             {head("1", "المستفيد والفاتورة")}
             <Segmented label="المستفيد" block value={d.party} onChange={(p) => { setD({ ...d, party: p, partyId: "" }); setPq(""); }} options={PARTIES.map((p) => ({ value: p, label: PARTY_LABEL[p] }))} />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr]">
@@ -326,31 +326,10 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
             </div>
           </section>
 
-          <section className="grid gap-2 border-t border-line pt-4">
+          <section data-sec="2" className="grid gap-2 border-t border-line pt-4">
             {head("2", "الأصناف")}
-            <div className="relative">
-              <input ref={search} value={q} data-nonav placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
-                className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
-                onChange={(e) => { setQ(e.target.value); setHi(0); }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
-                  else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
-                  else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
-                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) pick(it); }
-                }} />
-              {matches.length ? (
-                <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
-                  {matches.map((p, i) => { const it = p.menu ? null : itemById.get(p.id); const lv = it ? levels.filter((l) => l.itemId === it.id).reduce((s, l) => s + l.qty, 0) / lineUnit(it).factor : 0; const mp = p.menu ? menuById.get(p.menu)?.price : null; return (
-                    <button key={`${p.menu ? "m" : "s"}${p.id}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.menu ? "bg-brass-soft text-brass-text" : p.tag === "مصنع" ? "bg-ok/15 text-ok" : "bg-surface-2 text-muted")}>{p.tag}</span>
-                      <b className="min-w-0 flex-1 truncate">{p.name}</b>{p.sku ? <span className="num text-[12px] text-muted" dir="ltr">{p.sku}</span> : null}
-                      <span className="text-[12px] text-muted">{it ? <>المتوفر <span className="num" dir="ltr">{Math.round(lv * 100) / 100}</span> {lineUnit(it).label}</> : mp ? <>سعر المنيو <span className="num" dir="ltr">{fmt(mp)}</span></> : null}</span>
-                    </button>); })}
-                </div>
-              ) : null}
-            </div>
-            {rows.length ? (
-              <div className="line-table grid gap-1.5" style={{ "--lt-min": "724px" } as React.CSSProperties}>
+            <div>
+              <div className="line-table lt-joined grid gap-1.5" style={{ "--lt-min": "724px" } as React.CSSProperties}>
                 <div className="lt-head hidden grid-cols-[24px_minmax(120px,1.5fr)_minmax(100px,1fr)_96px_70px_96px_56px_86px_28px] gap-2 px-1 text-[12px] font-semibold text-muted md:grid">
                   <span className="text-center">#</span><span>الصنف</span><span>المخزن</span><span>الكمية</span><span>التكلفة</span><span>سعر البيع</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span />
                 </div>
@@ -387,16 +366,37 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
                   );
                 })}
               </div>
-            ) : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">لسه مفيش أصناف. اكتب اسم الصنف فوق وادوس Enter.</p>}
+            <div className="lt-add relative">
+              <input ref={search} value={q} data-nonav data-sec-focus placeholder="اكتب اسم الصنف أو الكود وادوس Enter يتضاف سطر …" aria-label="بحث عن صنف"
+                className="h-12 w-full rounded-xl border border-brass/50 bg-surface px-3 text-[14.5px] outline-none focus:border-brass focus:ring-2 focus:ring-brass/30"
+                onChange={(e) => { setQ(e.target.value); setHi(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+                  else if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+                  else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); const it = matches[hi]; if (it) pick(it); }
+                }} />
+              {matches.length ? (
+                <div className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-xl">
+                  {matches.map((p, i) => { const it = p.menu ? null : itemById.get(p.id); const lv = it ? levels.filter((l) => l.itemId === it.id).reduce((s, l) => s + l.qty, 0) / lineUnit(it).factor : 0; const mp = p.menu ? menuById.get(p.menu)?.price : null; return (
+                    <button key={`${p.menu ? "m" : "s"}${p.id}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-[14px]", i === hi ? "bg-brass-soft" : "hover:bg-surface-2")}>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.menu ? "bg-brass-soft text-brass-text" : p.tag === "مصنع" ? "bg-ok/15 text-ok" : "bg-surface-2 text-muted")}>{p.tag}</span>
+                      <b className="min-w-0 flex-1 truncate">{p.name}</b>{p.sku ? <span className="num text-[12px] text-muted" dir="ltr">{p.sku}</span> : null}
+                      <span className="text-[12px] text-muted">{it ? <>المتوفر <span className="num" dir="ltr">{Math.round(lv * 100) / 100}</span> {lineUnit(it).label}</> : mp ? <>سعر المنيو <span className="num" dir="ltr">{fmt(mp)}</span></> : null}</span>
+                    </button>); })}
+                </div>
+              ) : null}
+            </div>
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
               <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
-              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
+              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> القسم اللي بعده · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+S</kbd> حفظ</span>
             </div>
             <Textarea label="ملاحظات" rows={2} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
           </section>
         </div>
 
-        <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
+        <aside data-sec="3" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
           {head("3", "الدفع والإجمالي")}
           {who && partyBal != null ? <div className="flex flex-wrap gap-1.5 text-[12px]"><span className="rounded-full bg-surface px-2.5 py-1">رصيد ال{label} <b className="num" dir="ltr">{fmt(partyBal)}</b> {partyBal > 0 ? "مدين" : partyBal < 0 ? "دائن" : ""}</span></div> : null}
           <Segmented label="الدفع" block value={d.payment} onChange={(p) => setD({ ...d, payment: p })} options={[{ value: "credit", label: `آجل على ال${label}` }, { value: "cash", label: "نقدي" }]} />
@@ -412,7 +412,7 @@ function InvoiceDialog({ fin, onClose, onSaved }: { fin: Fin; onClose: () => voi
             {t.net && cost ? <div className="flex justify-between text-[12.5px]"><span className="text-muted">الربح</span><span className={cn("num font-semibold", t.net - cost < 0 ? "text-danger" : "text-ok")} dir="ltr">{fmt(t.net - cost)}</span></div> : null}
           </div>
           {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : null}
-          <Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button loading={busy} disabled={!!problem} onClick={save}>حفظ وترحيل <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+S</kbd></Button>
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
         </aside>
       </div>

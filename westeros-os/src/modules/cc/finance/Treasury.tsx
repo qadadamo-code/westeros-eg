@@ -23,7 +23,7 @@ import { autoMatch, BANK_RECON, bankRecon, CASH_COUNT, countedTotal, METHODS, MO
 import { addMoneyAccount, editVoucher, ensureBranchTills, postCashCount, runPrepaid, saveBankRecon, savePrepaid, saveVoucher } from "./treasuryOps";
 import { warmJournal } from "./journalOps";
 import { settleDrawerExpense, type DrawerMoveRow } from "./drawerSettle";
-import { AccountSelect, gridArrow, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
+import { AccountSelect, gridArrow, useSectionKeys, useBalanceHint, Amount, BranchSelect, Confirm, esc, fmt, fromText, SplitPays, splitsOf, type SplitRow, periodLabel, periodOf, PeriodPicker, printDoc, PrintButton, printTable, sheetDay, toText, today, type Period, Toolbar } from "./ui";
 import { useFinance, type Fin } from "./useFinance";
 import { VoucherForm } from "./VoucherForm";
 import { baseOf, denomsOf, currencyName, currencyOf, currencySymbol, foreignBalance, isForeign, parseRate, rateOf, rateText } from "./currency";
@@ -160,7 +160,7 @@ export default function Treasury({ start = "accounts", kind: firstKind = "" }: {
 
 /**
  * المصروف بالشكل الجديد (Saqr 2026-12-10، شكل 2): المستفيد والمستند، بنود المصروف (أكتر من بند كل واحد على حسابه)،
- * والدفع والإجمالي ثابتين على الجنب. Enter ينقل للخانة اللي بعدها (وفي آخر بند يفتح بند جديد)، Ctrl+Enter يحفظ.
+ * والدفع والإجمالي ثابتين على الجنب. Enter ينقل للخانة اللي بعدها (وفي آخر بند يفتح بند جديد)، Ctrl+Enter ينقل بين الأقسام، Ctrl+S يحفظ.
  * With other currencies in use the old voucher dialog is used.
  */
 type ExpRow = { key: number; accountId: string; memo: string; centreId: string; amount: string; vat: string };
@@ -265,10 +265,10 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
     } catch (e) { toast({ tone: "error", title: "تعذر الحفظ", description: err(e), duration: 9000 }); } finally { setBusy(false); }
   };
   const fields = () => [...(nav.current?.querySelectorAll<HTMLElement>("input:not([type=file]), select") ?? [])].filter((x) => x.offsetParent !== null && !(x as HTMLInputElement).disabled);
+  useSectionKeys(nav, () => (problem ? toast({ tone: "error", title: problem }) : trySave()));
   const onKeys = (e: React.KeyboardEvent) => {
     if (gridArrow(e, nav.current)) return;
-    if (e.key !== "Enter") return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); trySave(); return; }
+    if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
     const el = e.target as HTMLElement;
     if (!/^(INPUT|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
@@ -289,7 +289,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
     <Dialog open onClose={onClose} size="2xl" title={edit ? `تعديل مصروف ${String(edit.meta?.voucherNo ?? "")}` : drawer ? "فاتورة مصروف لصرف من درج الكاشير" : "مصروف"}>
       <div ref={nav} onKeyDown={onKeys} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid min-w-0 content-start gap-4">
-          <section className="grid gap-3">
+          <section data-sec="1" className="grid gap-3">
             {head("1", "المستفيد والمستند")}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
               <PartyInput autoFocus value={d.party} onChange={(v) => set({ party: v })} suppliers={supList} picked={sup} />
@@ -298,9 +298,10 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
               <BranchSelect fin={fin} label="الفرع" className="w-full" all={null} value={d.branchId} onChange={(v) => set({ branchId: v })} />
             </div>
           </section>
-          <section className="grid gap-2 border-t border-line pt-4">
+          <section data-sec="2" className="grid gap-2 border-t border-line pt-4">
             {head("2", "بنود المصروف")}
-            <div className="line-table grid gap-2">
+            <div>
+            <div className="line-table lt-joined grid gap-2">
             <div className={cn("lt-head hidden gap-2 px-1 text-[12px] font-semibold text-muted md:grid", grid)}><span className="text-center">#</span><span>حساب المصروف</span><span>البيان</span><span>مركز التكلفة</span><span>المبلغ</span><span>ضريبة %</span><span className="text-end">الإجمالي</span><span /></div>
             {rows.map((r, i) => { const a = fromText(r.amount); return (
               <div key={r.key} data-row={r.key} className={cn("grid items-center gap-2 rounded-xl border border-line/70 p-2 md:rounded-none md:border-0 md:border-b md:px-1", grid)}>
@@ -314,10 +315,11 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
                 <Button size="sm" variant="ghost" icon={<X />} aria-label="حذف البند" tabIndex={-1} disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} />
               </div>); })}
             </div>
+            <button type="button" className="lt-add w-full rounded-xl border border-dashed border-line px-3 py-2.5 text-start text-[13.5px] font-semibold text-brass-text hover:bg-brass-soft" onClick={() => { const r = expRow(); setRows([...rows, r]); setTimeout(() => nav.current?.querySelector<HTMLElement>(`[data-row="${r.key}"] select, [data-row="${r.key}"] input`)?.focus(), 30); }}>+ إضافة بند</button>
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-brass-text">
-              <button type="button" onClick={() => setRows([...rows, expRow()])}>+ بند</button>
               <button type="button" onClick={() => setRows(rows.map((r) => ({ ...r, vat: "14" })))}>ضريبة 14% على الكل</button>
-              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> حفظ</span>
+              <span className="ms-auto font-normal text-muted"><kbd className="rounded border border-line px-1 text-[11px]">Enter</kbd> للخانة اللي بعدها · <kbd className="rounded border border-line px-1 text-[11px]">Alt+C</kbd> حاسبة · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+Enter</kbd> القسم اللي بعده · <kbd className="rounded border border-line px-1 text-[11px]">Ctrl+S</kbd> حفظ</span>
             </div>
             <Textarea label="ملاحظات (البيان العام)" rows={2} value={d.memo} onChange={(e) => set({ memo: e.target.value })} />
             <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +329,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
             </div>
           </section>
         </div>
-        <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
+        <aside data-sec="3" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/50 p-3 lg:sticky lg:top-0 lg:self-start">
           {head("3", "الدفع والإجمالي")}
           {drawer ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">الدفع من درج الكاشير: <b className="num" dir="ltr">{fmt(drawer.amount)}</b> ج.م <span className="text-muted">({fmtDay(drawer.date)})</span><div className="mt-1 text-[12.5px] text-muted">{drawer.memo}</div></div>
           : tiles ? <BuyPayTiles initial={initialPaid} methods={buy} method={d.method} moneyId={d.moneyId} onPick={(name, acc) => { set({ method: name, moneyId: acc }); setSplits(splits.filter((x) => x.moneyId !== acc)); }} splits={splits} onSplits={setSplits} total={amount + vat} hint={moneyHint} onPaid={setPaid} creditText={sup ? `هيتسجل آجل على ${sup.name}` : "هيتسجل آجل"} />
@@ -357,7 +359,7 @@ export function ExpenseDialog({ fin, moneyId, edit, drawer, onClose, onSaved }: 
             {amount + vat > 0 ? <div className="text-[12px] text-muted">{tafqeet(amount + vat)}</div> : null}
           </div>
           {problem ? <span className="text-[13px] font-semibold text-danger">{problem}</span> : waits ? <span className="text-[13px] text-muted">المبلغ فوق حد الاعتماد، المصروف يروح للمدير</span> : null}
-          <Button loading={busy} disabled={!!problem} onClick={trySave}>{waits ? "إرسال للاعتماد" : "حفظ وترحيل"} <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+Enter</kbd></Button>
+          <Button loading={busy} disabled={!!problem} onClick={trySave}>{waits ? "إرسال للاعتماد" : "حفظ وترحيل"} <kbd className="ms-2 rounded border border-current/30 px-1 text-[11px] opacity-70">Ctrl+S</kbd></Button>
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
         </aside>
       </div>

@@ -190,17 +190,30 @@
     .fin-filters.fin-closed > :not(.fin-wide) { display: none !important; }
     .fin-filters.fin-closed:not(:has(> .fin-wide)) { display: none; }
   }
-  /* سطور الأصناف في فواتير الشراء/المبيعات/المصروف كجدول (Saqr 2027-01-02) */
+  /* سطور الأصناف في فواتير الشراء/المبيعات/المصروف كجدول زي الإكسل (Saqr 2027-01-02) */
   @media (min-width: 768px) {
-    .line-table { gap: 0 !important; border: 1px solid var(--sf-line); border-radius: 14px; overflow-x: auto; overflow-y: hidden; background: var(--sf-surface); scrollbar-width: thin; }
-    .line-table > * { min-width: var(--lt-min, 0px); column-gap: 6px !important; }
-    .line-table > .lt-head { position: sticky; top: 0; z-index: 2; padding: 9px 10px !important; background: var(--sf-surface-2); border-bottom: 1px solid var(--sf-line-strong); color: var(--sf-ink-2); }
-    .line-table > .lt-head > * { border-inline-start: 1px solid transparent; }
-    .line-table > [data-row] { margin: 0; padding: 5px 10px !important; border: 0 !important; border-radius: 0 !important; border-bottom: 1px solid var(--sf-line) !important; transition: background-color .12s; }
-    .line-table > [data-row]:nth-child(odd of [data-row]) { background: color-mix(in srgb, var(--sf-surface-2) 60%, transparent); }
-    .line-table > [data-row]:hover { background: color-mix(in srgb, var(--sf-brass-soft) 55%, transparent); }
-    .line-table > [data-row]:focus-within { background: color-mix(in srgb, var(--sf-brass-soft) 90%, transparent); box-shadow: inset -3px 0 0 var(--sf-brass); }
+    .line-table { gap: 0 !important; border: 1px solid var(--sf-line-strong); border-radius: 12px; overflow-x: auto; overflow-y: hidden; background: var(--sf-surface); scrollbar-width: thin; }
+    .line-table.lt-joined { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .line-table > :is(.lt-head, [data-row]) { min-width: var(--lt-min, 0px); column-gap: 0 !important; padding: 0 !important; margin: 0; }
+    .line-table > :is(.lt-head, [data-row]) > * { align-self: stretch; padding: 4px 5px; border-inline-start: 1px solid var(--sf-line); }
+    .line-table > :is(.lt-head, [data-row]) > :first-child { border-inline-start: 0; }
+    .line-table > :is(.lt-head, [data-row]) > :not(.flex):not(button) { display: flex; flex-direction: column; justify-content: center; }
+    .line-table > .lt-head { position: sticky; top: 0; z-index: 2; background: var(--sf-surface-2); border-bottom: 1px solid var(--sf-line-strong); color: var(--sf-ink-2); }
+    .line-table > .lt-head > * { padding: 9px 8px; }
+    .line-table > [data-row] { border: 0 !important; border-radius: 0 !important; border-bottom: 1px solid var(--sf-line) !important; transition: background-color .12s; }
+    .line-table > [data-row]:nth-child(odd of [data-row]) { background: color-mix(in srgb, var(--sf-surface-2) 55%, transparent); }
+    .line-table > [data-row]:hover { background: color-mix(in srgb, var(--sf-brass-soft) 45%, transparent); }
+    .line-table > [data-row]:focus-within { background: color-mix(in srgb, var(--sf-brass-soft) 85%, transparent); box-shadow: inset -3px 0 0 var(--sf-brass); }
     .line-table > [data-row]:last-child { border-bottom: 0 !important; }
+    .line-table > [data-row] > button { height: auto !important; width: auto !important; border-radius: 0 !important; border-top: 0 !important; border-bottom: 0 !important; border-inline-end: 0 !important; background: transparent !important; }
+    .line-table > [data-row] > button:hover { background: var(--sf-danger-soft) !important; }
+    /* الخانات جوه الخلايا: من غير إطار لحد ما تقف عليها */
+    .line-table > [data-row] :is(input, select) { border-color: transparent !important; background-color: transparent !important; border-radius: 7px !important; box-shadow: none !important; }
+    .line-table > [data-row] :is(input, select):hover { border-color: var(--sf-line) !important; background-color: var(--sf-surface) !important; }
+    .line-table > [data-row] :is(input, select):focus { border-color: var(--sf-brass) !important; background-color: var(--sf-surface) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--sf-brass) 25%, transparent) !important; }
+    /* سطر إضافة صنف: آخر سطر في الجدول */
+    .lt-add { padding: 6px 8px !important; border: 1px solid var(--sf-line-strong) !important; border-top: 1px dashed var(--sf-line-strong) !important; border-radius: 0 0 12px 12px !important; }
+    .lt-add > input { height: 40px !important; border-style: dashed !important; }
   }
   .lt-n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--sf-muted); text-align: center; }
   @media (max-width: 767.98px) { .lt-n { display: none; } }
