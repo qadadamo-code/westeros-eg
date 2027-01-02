@@ -1,0 +1,62 @@
+name: Base material negatives 2027-01-02
+
+# One-off (Saqr 2027-01-02 12:07 «انقل السالب»): sales of a base material landed on an empty raw material under it
+# (it was wrongly first in turn) and drove it negative. In each warehouse, the negative raw material gets back what a
+# raw material of the same base holds there, as a pair of count_adjust moves at the stocked one's average cost
+# (ref_type base_fix). Total quantity and value per warehouse stay the same. mode dryrun rolls back, run commits.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dryrun or run
+        required: true
+        default: dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Move negatives
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          END=rollback; [ "${{ github.event.inputs.mode }}" = run ] && END=commit
+          psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+          set statement_timeout = '120s';
+          begin;
+          create temp table lv as
+            select l.id, l.restaurant_id, l.branch_id, l.location_id, l.item_id, l.qty, l.value, i.spec->>'baseId' base_id
+            from public.stock_levels l join public.stock_items i on i.id = l.item_id
+            where coalesce(i.spec->>'baseId','') <> '' and coalesce((i.spec->>'base')::boolean, false) = false;
+          select count(*) filter (where qty < 0) negatives_before, round(sum(qty) filter (where qty < 0), 3) neg_qty_before from lv;
+          create temp table done (n int, qty numeric, value bigint);
+          do \$\$
+          declare neg record; pos record; amt numeric; v bigint; g uuid; n int := 0; tq numeric := 0; tv bigint := 0;
+          begin
+            for neg in select * from lv where qty < 0 order by location_id, base_id loop
+              for pos in select * from lv p where p.location_id = neg.location_id and p.base_id = neg.base_id and p.item_id <> neg.item_id and p.qty > 0 order by p.qty desc loop
+                select qty into neg.qty from lv where id = neg.id;
+                exit when neg.qty >= 0;
+                amt := least(-neg.qty, pos.qty);
+                v := round(pos.value::numeric * amt / pos.qty);
+                g := gen_random_uuid();
+                insert into public.stock_moves (restaurant_id, branch_id, location_id, item_id, kind, qty, value, unit_cost, ref_type, ref_id, group_id, note)
+                values (pos.restaurant_id, pos.branch_id, pos.location_id, pos.item_id, 'count_adjust', -amt, -v, round(v / amt), 'base_fix', neg.item_id::text, g, 'نقل سالب الخامة الأساسية'),
+                       (neg.restaurant_id, neg.branch_id, neg.location_id, neg.item_id, 'count_adjust', amt, v, round(v / amt), 'base_fix', pos.item_id::text, g, 'نقل سالب الخامة الأساسية');
+                update public.stock_levels set qty = qty - amt, value = value - v, last_move_at = now() where id = pos.id;
+                update public.stock_levels set qty = qty + amt, value = value + v, last_move_at = now() where id = neg.id;
+                update lv set qty = qty - amt, value = value - v where id = pos.id;
+                update lv set qty = qty + amt, value = value + v where id = neg.id;
+                n := n + 1; tq := tq + amt; tv := tv + v;
+              end loop;
+            end loop;
+            insert into done values (n, tq, tv);
+          end \$\$;
+          select n pairs_moved, round(qty, 3) qty_moved, value value_moved from done;
+          select count(*) filter (where qty < 0) negatives_after, count(*) filter (where qty < 0 and not exists (select 1 from lv p where p.location_id = lv.location_id and p.base_id = lv.base_id and p.qty > 0)) negatives_without_stocked_sibling from lv;
+          ${END};
+          SQL
